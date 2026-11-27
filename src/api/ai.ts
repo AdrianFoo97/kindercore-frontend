@@ -105,6 +105,10 @@ export async function compareProvidersOnPnl(file: File): Promise<Comparison> {
   return apiFetch<Comparison>('/api/ai/compare/pnl-reading', { method: 'POST', body: JSON.stringify(await pdfAsJson(file)) });
 }
 
-/** Message templates → Rewrite with AI: a suggestion only (same language, every {{placeholder}} kept). Saves nothing. */
-export const rewriteMessage = (text: string, request: string) =>
-  apiFetch<{ text: string }>('/api/ai/rewrite-message', { method: 'POST', body: JSON.stringify({ text, request }) });
+/**
+ * Message templates → Write with AI: a new message from what you ask, or a
+ * change to the one there — in that language, using only the template's
+ * placeholders. A suggestion only; saves nothing.
+ */
+export const writeMessage = (body: { request: string; language: 'en' | 'zh'; current: string; allowed: string[]; templateName?: string }) =>
+  apiFetch<{ text: string }>('/api/ai/write-message', { method: 'POST', body: JSON.stringify(body) });

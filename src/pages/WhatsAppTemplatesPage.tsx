@@ -128,8 +128,10 @@ function TemplateEditor({ name, group, contentEn, contentZh, isSystem, isAdmin, 
   const [draftZh, setDraftZh] = useState(contentZh);
   const [lang, setLang] = useState<'en' | 'zh'>('zh');
   const taRef = useRef<HTMLTextAreaElement>(null);
-  // Rewrite with AI — for the language shown; switching language drops a suggestion for the other one.
-  const rewrite = useMessageRewrite(lang === 'en' ? draftEn : draftZh, next => (lang === 'en' ? setDraftEn(next) : setDraftZh(next)));
+  // Write / rewrite with AI — for the language shown, with only this template's placeholders; switching language drops a suggestion for the other one.
+  const allowed = groups.flatMap(g => g.items.map(i => i.value));
+  const rewrite = useMessageRewrite(lang === 'en' ? draftEn : draftZh, { language: lang, allowed, templateName: draftName || name },
+    next => (lang === 'en' ? setDraftEn(next) : setDraftZh(next)));
   useEffect(() => { rewrite.discard(); }, [lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const insertPlaceholder = (placeholder: string) => {

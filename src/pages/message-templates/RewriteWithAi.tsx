@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
-import { rewriteMessage } from '../../api/ai.js';
+import { writeMessage } from '../../api/ai.js';
 
-// Message templates → "Rewrite with AI": say how the message should change
-// ("more professional", "more casual", "shorter"); the AI suggests a rewrite
-// in the same language with every {{placeholder}} kept. The suggestion shows
-// beside the message to compare; nothing changes until "Use this" — and
-// nothing is saved until Save Template.
+// Message templates → AI. A blank message: say what it should say ("remind
+// the parent about tomorrow's visit") and the AI writes it. A message there:
+// say how to change it ("shorter", "more professional") and it rewrites it.
+// Always in the language shown, with only this template's placeholders. The
+// suggestion shows beside the message; nothing changes until "Use this" —
+// and nothing is saved until Save Template.
 
 const C = { text: '#0f172a', sub: '#334155', muted: '#64748b', border: '#e2e8f0', primary: '#5a67d8', red: '#b91c1c' };
 const MAX_REQUEST = 300;
@@ -25,16 +26,19 @@ export interface MessageRewrite {
   use: () => void;
 }
 
-/** The rewrite's state, so the request box and the suggestion can sit in different places. */
-export function useMessageRewrite(text: string, onUse: (rewritten: string) => void): MessageRewrite {
+/** What the AI needs to know about the template being edited. */
+export interface MessageContext { language: 'en' | 'zh'; allowed: string[]; templateName?: string }
+
+/** The AI's state, so the request box and the suggestion can sit in different places. */
+export function useMessageRewrite(text: string, context: MessageContext, onUse: (rewritten: string) => void): MessageRewrite {
   const [request, setRequest] = useState('');
   const [busy, setBusy] = useState(false);
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const rewrite = async () => {
     setBusy(true); setProblem(null); setSuggestion(null);
-    try { setSuggestion((await rewriteMessage(text, request.trim())).text); }
-    catch (e) { setProblem(e instanceof Error ? e.message : 'Couldn’t rewrite it.'); }
+    try { setSuggestion((await writeMessage({ request: request.trim(), current: text, ...context })).text); }
+    catch (e) { setProblem(e instanceof Error ? e.message : 'Couldn’t write it.'); }
     finally { setBusy(false); }
   };
   return {
@@ -45,22 +49,26 @@ export function useMessageRewrite(text: string, onUse: (rewritten: string) => vo
   };
 }
 
-/** "How should it change?" + Rewrite — one row above the message, always in view. */
+/**
+ * One row above the message, always in view. Blank message → "Write" a new
+ * one from what you ask; a message there → "Rewrite" it the way you ask.
+ */
 export function RewriteRequest({ text, r }: { text: string; r: MessageRewrite }) {
-  const ready = !!text.trim() && !!r.request.trim() && !r.busy;
+  const writing = !text.trim();
+  const ready = !!r.request.trim() && !r.busy;
   return (
     <div style={s.box}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={s.inputWrap}>
           <span style={s.inputIcon} aria-hidden><FontAwesomeIcon icon={faWandMagicSparkles} /></span>
           {/* autoComplete off: the browser shouldn't remember and suggest past requests here. */}
-          <input id="tpl-rewrite" aria-label="Rewrite with AI — how should it change?" autoComplete="off" value={r.request} maxLength={MAX_REQUEST} onChange={e => r.setRequest(e.target.value)}
+          <input id="tpl-rewrite" aria-label={writing ? 'Write with AI — what should the message say?' : 'Rewrite with AI — how should it change?'} autoComplete="off" value={r.request} maxLength={MAX_REQUEST} onChange={e => r.setRequest(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && ready) r.rewrite(); }}
-            placeholder="Rewrite with AI — e.g. more professional, more casual, shorter" style={s.input} />
+            placeholder={writing ? 'Write with AI — e.g. remind the parent about tomorrow’s school visit' : 'Rewrite with AI — e.g. more professional, more casual, shorter'} style={s.input} />
         </div>
-        <button type="button" onClick={r.rewrite} disabled={!ready} title={!text.trim() ? 'Write the message first' : !r.request.trim() ? 'Say how it should change' : undefined}
+        <button type="button" onClick={r.rewrite} disabled={!ready} title={!r.request.trim() ? (writing ? 'Say what the message should say' : 'Say how it should change') : undefined}
           style={{ ...s.primary, opacity: ready ? 1 : 0.55, cursor: ready ? 'pointer' : 'default' }}>
-          {r.busy ? 'Rewriting…' : 'Rewrite'}
+          {r.busy ? (writing ? 'Writing…' : 'Rewriting…') : (writing ? 'Write' : 'Rewrite')}
         </button>
       </div>
       {r.problem && <p role="alert" style={{ margin: '8px 0 0', fontSize: 13, color: C.red }}>{r.problem}</p>}
