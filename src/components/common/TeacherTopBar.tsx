@@ -223,6 +223,10 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
       backTo: GO_BACK,
     };
   }
+  if (tail === 'timetable') {
+    // Opened from Home's quick actions (or a new-timetable notification) — real history back.
+    return { title: 'Timetable', showBack: true, backTo: GO_BACK };
+  }
   if (tail === 'my-training') {
     // Opened from Home's quick actions — real history back.
     return { title: 'My Training', showBack: true, backTo: GO_BACK };

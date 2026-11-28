@@ -4,7 +4,7 @@ import { fetchMyTraining, trainingKey } from '../../api/sop-observations.js';
 import { trainingToGive } from './myTraining.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faBookMedical, faCartShopping, faChalkboardUser, faClipboardCheck, faLightbulb, faWrench } from '@fortawesome/free-solid-svg-icons';
+import { faBookMedical, faCalendarDays, faCartShopping, faChalkboardUser, faClipboardCheck, faLightbulb, faWrench } from '@fortawesome/free-solid-svg-icons';
 
 // Teacher Home → quick actions: one-tap shortcuts to the things a teacher
 // does that aren't already on the bottom nav (Career / Pay / Rewards /
@@ -17,6 +17,8 @@ interface QuickAction { label: string; icon: IconDefinition; to: string; color: 
 
 function actionsFor(teacherId: string, toTrain: number): QuickAction[] {
   return [
+    // The published timetable: their own lessons and tasks, a class's, and (supervisors) their team's.
+    { label: 'Timetable', icon: faCalendarDays, to: `/teachers/${teacherId}/timetable`, color: '#4f46e5', bg: '#eef2ff' },
     // One entry for incidents — the log lists your reports and has the "Report an Incident" button (same shape as Facilities).
     { label: 'Incident Log', icon: faBookMedical, to: `/teachers/${teacherId}/incidents`, color: '#dc2626', bg: '#fef2f2' },
     // Named after the place it opens — "Report a problem" read as anything at all.

@@ -93,6 +93,7 @@ import TeacherReportIncidentPage from './pages/TeacherReportIncidentPage.js';
 import IncidentsPage from './pages/IncidentsPage.js';
 import FacilityIssuesPage from './pages/facilities/FacilityIssuesPage.js';
 import TeacherFacilitiesPage from './pages/facilities/TeacherFacilitiesPage.js';
+import TeacherTimetablePage from './pages/timetable/TeacherTimetablePage.js';
 import TeacherReportFacilityPage from './pages/facilities/TeacherReportFacilityPage.js';
 import ShoppingListPage from './pages/purchases/ShoppingListPage.js';
 import TeacherPurchasesPage from './pages/purchases/TeacherPurchasesPage.js';
@@ -144,6 +145,7 @@ import GuideShareRedirect from './pages/operations/GuideShareRedirect.js';
 import StaffOnboardingPage from './pages/staffOnboarding/StaffOnboardingPage.js';
 import AppraisalsPage from './pages/appraisals/AppraisalsPage.js';
 import AppraisalSchedulePage from './pages/appraisals/AppraisalSchedulePage.js';
+import AppraisalAnalysisPage from './pages/appraisals/analysis/AppraisalAnalysisPage.js';
 import ScheduleNewPage from './pages/appraisals/ScheduleNewPage.js';
 import AppraisalTasksPage from './pages/appraisals/AppraisalTasksPage.js';
 import AppraisalRunPage from './pages/appraisals/AppraisalRunPage.js';
@@ -197,7 +199,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 // they read as a focused phone-first app, not a back-office screen.
 // Single source of truth so navbar + footer suppression never drift
 // apart from what TeacherMobileNav itself treats as a teacher route.
-const TEACHER_SURFACE = /\/teachers\/[^/]+\/(home|my-career|my-compensation|my-training|rewards|leaderboard|career\/missions|settings|incidents|facilities|purchases)/;
+const TEACHER_SURFACE = /\/teachers\/[^/]+\/(home|my-career|my-compensation|my-training|rewards|leaderboard|career\/missions|settings|incidents|facilities|purchases|timetable)/;
 // Mission Board is shared: the gamified teacher app links here with the
 // phone chrome, but the HR Career Path page (TeacherCareerPage.tsx) also
 // links into this exact same route to let a supervisor browse a teacher's
@@ -434,6 +436,7 @@ export default function App() {
           <Route path="/hr/new-staff" element={<RequireModule module={MODULES.HR}><RequireView view="HR_SEE_ALL_STAFF"><ErrorBoundary><NewStaffPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/onboarding" element={<RequireModule module={MODULES.HR}><RequireView view="HR_SEE_ALL_STAFF"><ErrorBoundary><StaffOnboardingPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/appraisals" element={<RequireModule module={MODULES.HR}><ErrorBoundary><AppraisalsPage /></ErrorBoundary></RequireModule>} />
+        <Route path="/hr/appraisal-analysis" element={<RequireModule module={MODULES.HR}><ErrorBoundary><AppraisalAnalysisPage /></ErrorBoundary></RequireModule>} />
         <Route path="/hr/appraisal-schedule" element={<RequireModule module={MODULES.HR}><ErrorBoundary><AppraisalSchedulePage /></ErrorBoundary></RequireModule>} />
         <Route path="/hr/appraisal-schedule/new" element={<RequireModule module={MODULES.HR}><ErrorBoundary><ScheduleNewPage /></ErrorBoundary></RequireModule>} />
         {/* Appraisals to do, and one appraisal — no module gate here: the server lets in whoever is on its
@@ -484,6 +487,7 @@ export default function App() {
           <Route path="/teachers/:id/incidents" element={<ErrorBoundary><TeacherIncidentsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/incidents/new" element={<ErrorBoundary><TeacherReportIncidentPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/facilities" element={<ErrorBoundary><TeacherFacilitiesPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/timetable" element={<ErrorBoundary><TeacherTimetablePage /></ErrorBoundary>} />
           <Route path="/teachers/:id/facilities/new" element={<ErrorBoundary><TeacherReportFacilityPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/purchases" element={<ErrorBoundary><TeacherPurchasesPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/purchases/new" element={<ErrorBoundary><TeacherRequestItemPage /></ErrorBoundary>} />

@@ -456,6 +456,11 @@ export default function Navbar() {
                   <FontAwesomeIcon icon={faCalendarCheck} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
                   Appraisal schedule
                 </NavLink>
+                {/* Two appraisal sections on an X–Y grid — who is strong on one and not the other. */}
+                <NavLink to="/hr/appraisal-analysis" onClick={closeAll} className={itemClass} style={linkStyle}>
+                  <FontAwesomeIcon icon={faChartLine} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
+                  Appraisal analysis
+                </NavLink>
                 <NavLink to="/hr/sop-observations" onClick={closeAll} className={itemClass} style={linkStyle}>
                   <FontAwesomeIcon icon={faClipboardCheck} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
                   Practice Observations

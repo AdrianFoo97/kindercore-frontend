@@ -49,6 +49,7 @@ export const MANAGER_AREA_GROUPS: ManagerAreaGroup[] = [
   { heading: 'Performance Management', areas: [
     { label: 'Appraisals', path: '/hr/appraisals', icon: faStar, module: MODULES.HR },
     { label: 'Appraisal Schedule', path: '/hr/appraisal-schedule', icon: faCalendarCheck, module: MODULES.HR },
+    { label: 'Appraisal Analysis', path: '/hr/appraisal-analysis', icon: faChartLine, module: MODULES.HR },
     { label: 'Practice Observations', path: '/hr/sop-observations', icon: faClipboardCheck, module: MODULES.HR },
   ] },
   { heading: 'Finance', areas: [
