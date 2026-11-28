@@ -58,7 +58,7 @@ export const TABLE_NOTES: Record<string, { domain: Domain; about: string }> = {
   Package: { domain: 'Students', about: 'A fee package (programme + price) a student can be enrolled on.' },
 
   // Staff & HR
-  Teacher: { domain: 'Staff & HR', about: 'A staff member — personal details, position, salary and employment dates.' },
+  Teacher: { domain: 'Staff & HR', about: 'A staff member — personal details, position, salary and employment dates, and for the Planner the branches they work at (branchIds), what they may teach and their working hours.' },
   StaffJoinRequest: { domain: 'Staff & HR', about: 'A new staff member\'s details from the public New staff form (for people who did not apply through Recruitment), waiting for HR to approve onto the staff list or reject. Links to the staff record it became.' },
   Department: { domain: 'Staff & HR', about: 'A department staff positions belong to.' },
   Position: { domain: 'Staff & HR', about: 'A job position (e.g. Assistant Teacher) — its department, salary band and default access role.' },
@@ -121,10 +121,11 @@ export const TABLE_NOTES: Record<string, { domain: Domain; about: string }> = {
 
   // Planner & timetable
   PlannerTask: { domain: 'Planner & timetable', about: 'A task in the operations planner.' },
-  ScheduleBlock: { domain: 'Planner & timetable', about: 'A block on the timetable — who teaches what, where, when.' },
+  PlaceholderTeacher: { domain: 'Planner & timetable', about: 'A stand-in teacher for planning ahead (not hired yet) — planner only; replaced by a real teacher later. Never in HR or payroll.' },
+  ScheduleBlock: { domain: 'Planner & timetable', about: 'A block on the timetable — who teaches what, where, when — at one branch (branchId). The server refuses one that breaks a teacher’s rules or double-books a teacher (across branches) or class.' },
   Classroom: { domain: 'Planner & timetable', about: 'A class timetable blocks can be placed in — at one branch (branchId → Settings → Company → Branches).' },
   Subject: { domain: 'Planner & timetable', about: 'A subject that can be scheduled — at one branch (branchId), with weekly lessons per class of that branch.' },
-  SavedTimetable: { domain: 'Planner & timetable', about: 'A saved snapshot of a timetable.' },
+  SavedTimetable: { domain: 'Planner & timetable', about: 'A saved snapshot of one branch’s timetable (branchId); loading it replaces only that branch’s week.' },
   PurchaseRequest: { domain: 'Planner & timetable', about: 'Something staff asked to be bought (item, how many, what for). Sits on the weekly Shopping List until ticked Bought (optional cost + receipt photo) or Not buying (with a reason the requester sees).' },
   FacilityIssue: { domain: 'Planner & timetable', about: 'Something broken or unsafe in the building (door, leak, aircon…) reported by staff, moved Open → In progress → Resolved in Operation → Facilities, with a note the reporter sees.' },
 

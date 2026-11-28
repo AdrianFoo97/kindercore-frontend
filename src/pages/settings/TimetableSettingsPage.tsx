@@ -69,6 +69,8 @@ export default function TimetableSettingsPage() {
   const [capacity, setCapacity] = useState('');
   const [category, setCategory] = useState('TEACHING');
   const [defaultDuration, setDefaultDuration] = useState('60');
+  /** Most lessons of the subject a class has in one day (1 = no repeats in a day). */
+  const [maxPerDay, setMaxPerDay] = useState('1');
   const [classLessonsMap, setClassLessonsMap] = useState<Record<string, string>>({});
   const [allowedSubjectIds, setAllowedSubjectIds] = useState<string[]>([]);
   const [allowedClassroomIds, setAllowedClassroomIds] = useState<string[]>([]);
@@ -81,7 +83,7 @@ export default function TimetableSettingsPage() {
 
   const reset = () => {
     setName(''); setColor(PRESET_COLORS[0]); setCapacity(''); setCategory('TEACHING');
-    setDefaultDuration('60'); setClassLessonsMap({});
+    setDefaultDuration('60'); setClassLessonsMap({}); setMaxPerDay('1');
     setEditingId(null); setAllowedSubjectIds([]); setAllowedClassroomIds([]);
     setClassStartMinute(''); setClassEndMinute(''); setClassDays([0, 1, 2, 3, 4]);
     setWorkStartMinute(''); setWorkEndMinute(''); setWorkDays([0, 1, 2, 3, 4]);
@@ -98,6 +100,7 @@ export default function TimetableSettingsPage() {
     if (item.capacity != null) setCapacity(String(item.capacity));
     if (item.category) setCategory(item.category);
     setDefaultDuration(item.defaultDuration != null ? String(item.defaultDuration) : '60');
+    setMaxPerDay(String((item as { maxPerDay?: number | null }).maxPerDay ?? 1));
     if (item.classLessons) {
       const m: Record<string, string> = {};
       for (const [k, v] of Object.entries(item.classLessons as Record<string, number>)) m[k] = String(v);
@@ -154,7 +157,8 @@ export default function TimetableSettingsPage() {
       const cl: Record<string, number> = {};
       for (const [k, v] of Object.entries(classLessonsMap)) { if (v && Number(v) > 0) cl[k] = Number(v); }
       const clData = Object.keys(cl).length > 0 ? cl : null;
-      editingId ? updateSubjectMut.mutate({ id: editingId, data: { name: name.trim(), color, defaultDuration: dd ?? null, classLessons: clData } }) : createSubjectMut.mutate({ name: name.trim(), color, defaultDuration: dd, classLessons: clData ?? undefined, branchId });
+      const mpd = Number(maxPerDay) || 1;
+      editingId ? updateSubjectMut.mutate({ id: editingId, data: { name: name.trim(), color, defaultDuration: dd ?? null, classLessons: clData, maxPerDay: mpd } }) : createSubjectMut.mutate({ name: name.trim(), color, defaultDuration: dd, classLessons: clData ?? undefined, maxPerDay: mpd, branchId });
     } else {
       editingId ? updateTaskMut.mutate({ id: editingId, data: { name: name.trim(), category, color } }) : createTaskMut.mutate({ name: name.trim(), category, color });
     }
@@ -356,6 +360,13 @@ export default function TimetableSettingsPage() {
                     <option value="60">1 hour</option>
                     <option value="90">1.5 hours</option>
                     <option value="120">2 hours</option>
+                  </select>
+                </div>
+                <div style={{ width: 200 }}>
+                  <label style={lbl} htmlFor="subject-per-day">Most per day, per class</label>
+                  <select id="subject-per-day" style={{ ...inp, padding: '10px 12px' }} value={maxPerDay} onChange={e => setMaxPerDay(e.target.value)}>
+                    <option value="1">Once a day (no repeats)</option>
+                    {[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n} times a day</option>)}
                   </select>
                 </div>
               </div>

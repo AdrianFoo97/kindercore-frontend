@@ -37,7 +37,8 @@ import BackendArchitecturePage from './pages/BackendArchitecturePage.js';
 import AttendanceReaderSettingsPage from './pages/settings/AttendanceReaderSettingsPage.js';
 import GoogleCalendarSettingsPage from './pages/GoogleCalendarSettingsPage.js';
 import ImportStudentsPage from './pages/ImportStudentsPage.js';
-import OperationsPlannerPage from './pages/OperationsPlannerPage.js';
+import PlannerPage from './pages/planner/PlannerPage.js';
+import PlannerHomePage from './pages/planner/home/PlannerHomePage.js';
 import BugReportsPage from './pages/BugReportsPage.js';
 import ProfitSharingPage from './pages/ProfitSharingPage.js';
 import AnnualBonusPage from './pages/AnnualBonusPage.js';
@@ -156,6 +157,7 @@ import SettingsLayout from './pages/settings/SettingsLayout.js';
 import TitledSettingsPage from './pages/settings/TitledSettingsPage.js';
 import ScoreBandsPage from './pages/settings/ScoreBandsPage.js';
 import SchoolNewsSettingsPage from './pages/settings/SchoolNewsSettingsPage.js';
+import WorkingDaySettingsPage from './pages/settings/WorkingDaySettingsPage.js';
 import PracticeObservationSettingsPage from './pages/settings/PracticeObservationSettingsPage.js';
 import OrgChartPage from './pages/settings/OrgChartPage.js';
 import PositionsPage from './pages/settings/PositionsPage.js';
@@ -228,6 +230,9 @@ function isTeacherSurface(pathname: string, search: string): boolean {
   return true;
 }
 
+/** Pages that fill the whole window in their own tab (no nav bar). */
+const FULL_SCREEN = /^\/tools\/operations-planner(\/edit)?\/?$/;
+
 function ProtectedLayout() {
   const signedIn = isSignedIn();
   // The page content scrolls inside this div (the shell is
@@ -250,6 +255,8 @@ function ProtectedLayout() {
   // gate is teacherSurface AND isMobile, not teacherSurface alone.
   const showTeacherChrome = teacherSurface && isMobile;
   const showBottomNavSpace = showTeacherChrome && !!teacherNavMatch(pathname, search);
+  // Full-screen work pages (the Planner) bring their own header — no nav bar, no footer.
+  if (FULL_SCREEN.test(pathname)) return <><Outlet /><IdleSignOut /></>;
   // Staff on a phone, off the staff app = the manager view: a plain header
   // (back + "Staff app") instead of the admin nav bar — its tiles replace the menus.
   const managerTeacherId = isMobile && !teacherSurface ? user?.teacherId ?? null : null;
@@ -351,6 +358,7 @@ export default function App() {
             <Route path="/settings/packages" element={<Navigate to="/packages" replace />} />
             <Route path="/settings/onboarding" element={<ErrorBoundary><OnboardingSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/school-news" element={<ErrorBoundary><SchoolNewsSettingsPage /></ErrorBoundary>} />
+            <Route path="/settings/working-day" element={<ErrorBoundary><WorkingDaySettingsPage /></ErrorBoundary>} />
             <Route path="/settings/staff-onboarding" element={<ErrorBoundary><OnboardingSettingsPage title="Staff Onboarding" sections={STAFF_ONBOARDING_SECTIONS} /></ErrorBoundary>} />
             <Route path="/settings/calendar" element={<ErrorBoundary><GoogleCalendarSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/attendance-reader" element={<ErrorBoundary><AttendanceReaderSettingsPage /></ErrorBoundary>} />
@@ -500,7 +508,9 @@ export default function App() {
           <Route path="/admin/test-catalog" element={<ErrorBoundary><TestCatalogPage /></ErrorBoundary>} />
           <Route path="/admin/database-design" element={<ErrorBoundary><DatabaseDesignPage /></ErrorBoundary>} />
           <Route path="/admin/architecture" element={<ErrorBoundary><BackendArchitecturePage /></ErrorBoundary>} />
-          <Route path="/tools/operations-planner" element={<RequireModule module={MODULES.TOOLS}><ErrorBoundary><OperationsPlannerPage /></ErrorBoundary></RequireModule>} />
+          {/* Full screen, in its own tab — no nav bar (see FULL_SCREEN below). */}
+          <Route path="/tools/operations-planner" element={<RequireModule module={MODULES.TOOLS}><ErrorBoundary><PlannerHomePage /></ErrorBoundary></RequireModule>} />
+          <Route path="/tools/operations-planner/edit" element={<RequireModule module={MODULES.TOOLS}><ErrorBoundary><PlannerPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/incidents" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><IncidentsPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/incidents/new" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><IncidentFormPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/incidents/child/:studentId" element={<RequireModule module={MODULES.OPERATION}><RequireView view="OPERATION_INCIDENT_MANAGE"><ErrorBoundary><ChildIncidentsPage /></ErrorBoundary></RequireView></RequireModule>} />

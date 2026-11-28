@@ -160,7 +160,7 @@ export default function Navbar() {
   const incidentsMatch = useMatch('/operations/incidents/*');
   // Planner keeps its /tools URL (bookmarks, login landing) but lives in the
   // Operation menu, so it lights up Operation rather than Tools.
-  const plannerMatch = useMatch('/tools/operations-planner');
+  const plannerMatch = useMatch('/tools/operations-planner/*');
   const facilitiesMatch = useMatch('/operations/facilities');
   const shoppingMatch = useMatch('/operations/shopping-list');
   // One appraisal being scored / read — it belongs to HRMS → Appraisals.
@@ -576,6 +576,7 @@ export default function Navbar() {
                 {showPlanner && <NavSectionDivider />}
                 {showPlanner && <NavSectionLabel label="Planning" mobile={mobile} />}
                 {showPlanner && (
+                  // Opens full screen in its own tab — the timetable needs the whole window.
                   <NavLink to="/tools/operations-planner" onClick={closeAll} className={mobile ? '' : 'nav-drop-item'} style={linkStyle}>
                     <FontAwesomeIcon icon={faClipboardList} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
                     Planner

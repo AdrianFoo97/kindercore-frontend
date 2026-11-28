@@ -1,0 +1,205 @@
+import { useMemo, useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faBookOpen, faChalkboardTeacher, faCheck, faListCheck, faPen, faPlus, faUserClock } from '@fortawesome/free-solid-svg-icons';
+import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
+import { DAYS } from './timeline.js';
+import { hoursText, timeLeftByDay } from './teacherTime.js';
+import { lessonsByClass, lessonsLeft } from './subjectLessons.js';
+import { tasksLeft, weeklyTarget } from './taskRules.js';
+import { taskIcon } from './taskIcons.js';
+import { C } from './plannerStyle.js';
+
+// Operations Planner → the resources, as a row above the timetable: who and
+// what can be planned at this branch. Drag one onto the week. Each chip shows
+// what's left to plan (hours for a teacher, lessons for a subject, times for a
+// task) with a thin progress line; when nothing's left it's DONE — greyed, a ✓,
+// and it can't be dragged — and it moves to the end, so what still needs
+// planning comes first.
+
+export type DragItem = { type: 'teacher' | 'subject' | 'task'; id: string } | { type: 'block'; id: string; grabOffset: number };
+export const DRAG_MIME = 'application/x-kc-planner';
+
+type Tab = 'teachers' | 'subjects' | 'tasks';
+const OVER_BOOKED = '#b91c1c';
+const DONE = '#15803d';
+
+interface Row { key: string; label: string; value: React.ReactNode; over?: boolean }
+/** What a chip shows about what's left. */
+interface Progress {
+  /** "3" / "4.5h". */
+  left: string;
+  /** 0–1 planned so far (for the line under the chip). */
+  share: number;
+  done: boolean;
+  /** "Done" (subjects, tasks) or "Full" (a teacher with no time left). */
+  doneLabel: string;
+  over?: boolean;
+  /** Per day / per class / per teacher, on hover. */
+  rows: Row[];
+}
+
+export default function ResourceBar({ teachers, subjects, classrooms, tasks, everyBlock, branchBlocks, onDragStart, onDragEnd, onEditTask, onNewTask, onEditPlaceholder, onNewPlaceholder, onOpenSettings }: {
+  teachers: Teacher[]; subjects: PlannerSubject[]; classrooms: Classroom[]; tasks: PlannerTask[]; everyBlock: ScheduleBlock[];
+  /** This branch's blocks (a task's times a week for the branch counts these). */
+  branchBlocks: ScheduleBlock[];
+  onDragStart: (item: DragItem) => void; onDragEnd: () => void;
+  onEditTask: (task: PlannerTask) => void;
+  onNewTask: () => void;
+  /** Placeholder teachers (planning ahead): edit one, or add one on the spot. */
+  onEditPlaceholder: (id: string) => void; onNewPlaceholder: () => void;
+  onOpenSettings: (type: 'teachers' | 'subjects') => void;
+}) {
+  const [tab, setTab] = useState<Tab>('teachers');
+  // A–Z, so a name is easy to find without searching — with what's done at the end.
+  const order = <T extends { id: string; name: string }>(list: T[], done: (x: { id: string }) => boolean) => [...list].sort((a, b) => Number(done(a)) - Number(done(b)) || a.name.localeCompare(b.name));
+
+  const teacherProgress = useMemo(() => new Map(teachers.map(t => {
+    const days = timeLeftByDay(t, everyBlock);
+    if (!days) return [t.id, null] as const;
+    const work = days.reduce((s, d) => s + d.workMinutes, 0);
+    const left = days.reduce((s, d) => s + d.leftMinutes, 0);
+    const p: Progress = {
+      left: hoursText(left), share: work ? 1 - Math.max(0, left) / work : 1, done: left <= 0, doneLabel: left < 0 ? 'Over' : 'Full', over: left < 0,
+      rows: days.map(d => ({ key: String(d.day), label: DAYS[d.day], value: <><b>{hoursText(d.leftMinutes)}</b> of {hoursText(d.workMinutes)}</>, over: d.leftMinutes < 0 })),
+    };
+    return [t.id, p] as const;
+  })), [teachers, everyBlock]);
+
+  const subjectProgress = useMemo(() => new Map(subjects.map(s => {
+    const rows = lessonsByClass(s, classrooms, everyBlock);
+    if (!rows.length) return [s.id, null] as const;
+    const wanted = rows.reduce((n, r) => n + r.wanted, 0);
+    const left = lessonsLeft(rows);
+    const p: Progress = {
+      left: String(left), share: wanted ? 1 - left / wanted : 1, done: left === 0, doneLabel: 'Done',
+      rows: rows.map(r => ({ key: r.classId, label: r.className, value: <><b>{r.planned}</b> of {r.wanted} planned</> })),
+    };
+    return [s.id, p] as const;
+  })), [subjects, classrooms, everyBlock]);
+
+  const taskProgress = useMemo(() => new Map(tasks.map(t => {
+    const left = tasksLeft(t, branchBlocks, everyBlock, teachers);
+    if (!left) return [t.id, null] as const;
+    const target = (weeklyTarget(t) ?? 0) * (t.requiredForAll ? teachers.length : 1);
+    const p: Progress = {
+      left: String(left.total), share: target ? 1 - left.total / target : 1, done: left.total === 0, doneLabel: 'Done',
+      rows: left.byTeacher.length ? left.byTeacher.map(r => ({ key: r.name, label: r.name, value: <><b>{r.left}</b> left</> })) : [{ key: 'b', label: 'This branch', value: <><b>{left.total}</b> left of {target}</> }],
+    };
+    return [t.id, p] as const;
+  })), [tasks, branchBlocks, everyBlock, teachers]);
+
+  const isDone = (m: Map<string, Progress | null>) => (x: { id: string }) => !!m.get(x.id)?.done;
+  const drag = { onDragStart, onDragEnd };
+  const tabs: { key: Tab; label: string; count: number; icon: typeof faPen }[] = [
+    { key: 'teachers', label: 'Teachers', count: teachers.length, icon: faChalkboardTeacher },
+    { key: 'subjects', label: 'Subjects', count: subjects.length, icon: faBookOpen },
+    { key: 'tasks', label: 'Tasks', count: tasks.length, icon: faListCheck },
+  ];
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 16px', background: C.card, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
+      <div role="tablist" aria-label="Resources" style={{ display: 'flex', gap: 2, padding: 2, background: '#f1f5f9', borderRadius: 8, flexShrink: 0 }}>
+        {tabs.map(t => (
+          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+            style={{ minHeight: 28, padding: '0 10px', border: 'none', borderRadius: 6, background: tab === t.key ? '#fff' : 'transparent', boxShadow: tab === t.key ? '0 1px 2px rgba(15,23,42,0.08)' : 'none', fontSize: 12, fontWeight: 600, color: tab === t.key ? C.text : C.muted, cursor: 'pointer', fontFamily: 'inherit' }}>
+            <FontAwesomeIcon icon={t.icon} style={{ fontSize: 11, marginRight: 6 }} />{t.label} <span style={{ color: C.muted, fontWeight: 500 }}>{t.count}</span>
+          </button>
+        ))}
+      </div>
+
+      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', flex: 1, minWidth: 0, padding: '2px 0 4px' }}>
+        {tab === 'teachers' && [...order(teachers.filter(t => !t.isPlaceholder), isDone(teacherProgress)), ...order(teachers.filter(t => t.isPlaceholder), isDone(teacherProgress))].map(t => (
+          <Chip key={t.id} item={{ type: 'teacher', id: t.id }} label={t.name} color={t.color} placeholder={!!t.isPlaceholder} {...drag}
+            progress={teacherProgress.get(t.id) ?? null}
+            missing={teacherProgress.get(t.id) ? undefined : 'Set working hours'}
+            missingHint="Working hours are required — set them on their Edit teacher page"
+            onEdit={t.isPlaceholder ? () => onEditPlaceholder(t.id) : undefined} />
+        ))}
+        {tab === 'teachers' && (
+          <AddButton label="Placeholder" title="A stand-in teacher for planning ahead — replace with a real teacher later" onClick={onNewPlaceholder} />
+        )}
+        {tab === 'teachers' && teachers.length === 0 && (
+          <span style={{ fontSize: 13, color: C.muted }}>No teachers at this branch — tick it on their Edit teacher page.</span>
+        )}
+        {tab === 'subjects' && order(subjects, isDone(subjectProgress)).map(s => (
+          <Chip key={s.id} item={{ type: 'subject', id: s.id }} label={s.name} color={s.color} {...drag} progress={subjectProgress.get(s.id) ?? null} />
+        ))}
+        {tab === 'subjects' && subjects.length === 0 && (
+          <button type="button" onClick={() => onOpenSettings('subjects')} style={{ border: 'none', background: 'none', color: C.primary, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Add subjects in Settings</button>
+        )}
+        {tab === 'tasks' && order(tasks, isDone(taskProgress)).map(t => (
+          <Chip key={t.id} item={{ type: 'task', id: t.id }} label={t.name} color={t.color} icon={taskIcon(t.icon)} {...drag}
+            progress={taskProgress.get(t.id) ?? null} onEdit={() => onEditTask(t)} />
+        ))}
+        {tab === 'tasks' && <AddButton label="New task" onClick={onNewTask} />}
+      </div>
+    </div>
+  );
+}
+
+// ── Parts (module scope — no remounting on every render) ──
+
+function AddButton({ label, title, onClick }: { label: string; title?: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} title={title}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 10px', borderRadius: 999, border: `1px dashed ${C.border}`, background: 'none', color: C.primary, fontSize: 13, fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}>
+      <FontAwesomeIcon icon={faPlus} style={{ fontSize: 11 }} /> {label}
+    </button>
+  );
+}
+
+/** One resource: drag it onto the week — unless it's done (nothing left to plan). */
+function Chip({ item, label, color, icon, placeholder, progress, missing, missingHint, onEdit, onDragStart, onDragEnd }: {
+  item: DragItem; label: string; color: string; icon?: typeof faPen; placeholder?: boolean;
+  progress: Progress | null; missing?: string; missingHint?: string;
+  onEdit?: () => void; onDragStart: (item: DragItem) => void; onDragEnd: () => void;
+}) {
+  const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
+  const done = !!progress?.done;
+  const title = done ? `${label}: all planned — nothing left to plan this week` : progress ? undefined : `Drag ${label} onto the timetable`;
+  return (
+    <div draggable={!done} aria-disabled={done} title={title}
+      onDragStart={e => { if (done) { e.preventDefault(); return; } e.dataTransfer.setData(DRAG_MIME, JSON.stringify(item)); e.dataTransfer.effectAllowed = 'copyMove'; onDragStart(item); }}
+      onDragEnd={onDragEnd}
+      onMouseEnter={e => { if (progress?.rows.length) { const r = e.currentTarget.getBoundingClientRect(); setTip({ x: r.left, y: r.bottom + 6 }); } }}
+      onMouseLeave={() => setTip(null)}
+      style={{
+        position: 'relative', overflow: 'hidden', display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 10px', flexShrink: 0,
+        borderRadius: 999, border: placeholder ? '1px dashed #94a3b8' : `1px solid ${C.border}`, background: done ? '#f8fafc' : placeholder ? '#f8fafc' : '#fff',
+        cursor: 'default', fontSize: 13, color: done ? C.muted : C.text, userSelect: 'none',
+      }}>
+      {placeholder
+        ? <FontAwesomeIcon icon={faUserClock} aria-label="Placeholder" style={{ fontSize: 11, color, opacity: done ? 0.5 : 1 }} />
+        : icon ? <FontAwesomeIcon icon={icon} aria-hidden style={{ fontSize: 11, color, opacity: done ? 0.5 : 1 }} />
+        : <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: color, opacity: done ? 0.5 : 1 }} />}
+      {label}
+      {progress && (done
+        ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700, color: progress.over ? OVER_BOOKED : DONE }}>
+            <FontAwesomeIcon icon={faCheck} style={{ fontSize: 10 }} /> {progress.doneLabel}
+          </span>
+        : <span style={{ fontSize: 11, color: progress.over ? OVER_BOOKED : C.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}><b style={{ fontWeight: 700 }}>{progress.left}</b> left</span>)}
+      {!progress && missing && <span title={missingHint} style={{ fontSize: 11, fontWeight: 600, color: '#b45309' }}>{missing}</span>}
+      {onEdit && (
+        <button type="button" onClick={onEdit} aria-label={`Edit ${label}`} title={`Edit ${label}`}
+          style={{ width: 22, height: 22, marginRight: -6, border: 'none', background: 'none', color: C.muted, cursor: 'pointer', borderRadius: 6, fontSize: 10 }}>
+          <FontAwesomeIcon icon={faPen} />
+        </button>
+      )}
+      {/* How much is planned — a thin line along the bottom. */}
+      {progress && !done && (
+        <span aria-hidden style={{ position: 'absolute', left: 10, right: 10, bottom: 2, height: 2, borderRadius: 1, background: '#eef2f7' }}>
+          <span style={{ display: 'block', width: `${Math.round(Math.min(1, Math.max(0, progress.share)) * 100)}%`, height: '100%', borderRadius: 1, background: color }} />
+        </span>
+      )}
+      {tip && progress && (
+        // Fixed, so the scrolling chip row doesn't clip it.
+        <span role="tooltip" style={{ position: 'fixed', left: tip.x, top: tip.y, zIndex: 50, display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 12, rowGap: 2, padding: '8px 10px', background: '#fff', border: `1px solid ${C.border}`, borderRadius: 8, boxShadow: '0 4px 14px rgba(15,23,42,0.12)', fontSize: 12, color: C.text, pointerEvents: 'none' }}>
+          {progress.rows.map(r => [
+            <span key={`n${r.key}`} style={{ color: C.muted }}>{r.label}</span>,
+            <span key={`v${r.key}`} style={{ textAlign: 'right', color: r.over ? OVER_BOOKED : C.text }}>{r.value}</span>,
+          ])}
+        </span>
+      )}
+    </div>
+  );
+}

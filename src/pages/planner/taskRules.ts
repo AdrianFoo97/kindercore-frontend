@@ -1,0 +1,126 @@
+// Operations Planner → a task's planning rules in the browser (the server
+// applies the same ones). How often = TIMES A DAY × DAYS A WEEK — e.g. a lunch
+// break twice a day on 5 days is 10 a week — per teacher when every teacher
+// needs it, else for the branch; only on its ticked days. Pure, unit-tested.
+
+import type { PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
+import { teachersOn } from './plannerRules.js';
+import { clock } from './timeline.js';
+
+export const MAX_TASKS_PER_DAY = 10;
+const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const ALL_DAYS = [0, 1, 2, 3, 4];
+
+export interface TaskForm {
+  name: string; category: string; defaultDuration: number;
+  /** The days it may be on. */
+  days: number[];
+  /** A set number (else any number). */
+  counted: boolean;
+  /** Times a day (when counted). */
+  timesPerDay: number | null;
+  /** Days a week (when counted): 0 = EVERY ticked day (must happen each of them), else 1 up to the days ticked. Stored as `timesPerWeek` (0 → null). */
+  daysAWeek: number;
+  requiredForAll: boolean; usesWorkTime: boolean; autoPlanned: boolean;
+  /** Icon key; null = the default task icon. */
+  icon: string | null;
+  /** When in the day it may be done; empty = any time. */
+  timeWindows: { start: number; end: number }[];
+  /** At most this many at the same time; null = no limit. */
+  maxAtOnce: number | null;
+}
+
+/** The pop-up's fields for a task (a new one: any day, any number, counts as work, Auto-plan plans it). */
+export function taskForm(t?: PlannerTask | null): TaskForm {
+  const days = t?.daysOfWeek?.length ? [...t.daysOfWeek] : [...ALL_DAYS];
+  const counted = !!(t?.timesPerDay || t?.timesPerWeek);
+  return {
+    name: t?.name ?? '', category: t?.category ?? 'ADMIN', defaultDuration: t?.defaultDuration ?? 30, days, counted,
+    timesPerDay: counted ? t?.timesPerDay ?? 1 : 1, daysAWeek: counted && t?.timesPerWeek ? t.timesPerWeek : 0,
+    icon: t?.icon ?? null, timeWindows: t?.timeWindows ?? [], maxAtOnce: t?.maxAtOnce ?? null, requiredForAll: !!t?.requiredForAll, usesWorkTime: t ? t.usesWorkTime !== false : true, autoPlanned: t ? t.autoPlanned !== false : true,
+  };
+}
+
+/** What's wrong with the pop-up (kept as typed — never changed), or null when it can be saved. */
+export function taskFormProblem(f: TaskForm, perDayText: string): string | null {
+  if (!f.name.trim()) return 'Give the task a name.';
+  if (!f.days.length) return 'Pick at least one day.';
+  if (f.timeWindows.some(w => w.end <= w.start)) return 'Each time window must end after it starts.';
+  if (f.timeWindows.some(w => w.end - w.start < f.defaultDuration)) return 'A time window is shorter than the task itself.';
+  if (!f.counted) return null;
+  const n = Number(perDayText);
+  if (!perDayText.trim() || !Number.isInteger(n) || n < 1) return 'Times a day is a whole number, 1 or more.';
+  if (n > MAX_TASKS_PER_DAY) return `At most ${MAX_TASKS_PER_DAY} times a day.`;
+  if (f.daysAWeek && f.daysAWeek > f.days.length) return `Days a week can’t be more than the ${f.days.length} day${f.days.length === 1 ? '' : 's'} ticked.`;
+  return null;
+}
+
+/** "2× a day on 5 days = 10 a week, for each teacher". */
+export const howOftenText = (perDay: number, daysAWeek: number, perTeacher: boolean) =>
+  `${perDay * daysAWeek} a week${perTeacher ? ', for each teacher' : ' for the branch'}`;
+
+/** Days saved for the task: all five = "any day" (stored as none). */
+export const daysToSave = (days: number[]) => (days.length === ALL_DAYS.length ? null : days);
+
+/** Per day and days a week for a task; null = any number. */
+function howOften(task: Pick<PlannerTask, 'timesPerWeek' | 'timesPerDay' | 'daysOfWeek'>) {
+  if (!task.timesPerDay && !task.timesPerWeek) return null;
+  const daysAllowed = task.daysOfWeek?.length || ALL_DAYS.length;
+  return { perDay: task.timesPerDay ?? 1, days: Math.min(task.timesPerWeek ?? daysAllowed, daysAllowed) };
+}
+
+/** Why this task can't go on this day, or be planned again — or null. */
+export function taskProblem(task: PlannerTask | undefined, b: Pick<ScheduleBlock, 'id' | 'dayOfWeek' | 'teacherId' | 'assignedTeacherIds' | 'branchId'>, others: ScheduleBlock[], teachers: Teacher[]): string | null {
+  if (!task) return null;
+  const allowed = task.daysOfWeek ?? [];
+  if (allowed.length && !allowed.includes(b.dayOfWeek)) return `${task.name} is only on ${allowed.map(d => DAY[d].slice(0, 3)).join(', ')}.`;
+  const windows = task.timeWindows ?? [];
+  const at = b as Partial<Pick<ScheduleBlock, 'startMinute' | 'durationMinutes'>>;
+  if (windows.length && at.startMinute != null && at.durationMinutes != null && !windows.some(w => at.startMinute! >= w.start && at.startMinute! + at.durationMinutes! <= w.end)) {
+    return `${task.name} is only between ${windows.map(w => `${clock(w.start)}–${clock(w.end)}`).join(' or ')}.`;
+  }
+  if (task.maxAtOnce && at.startMinute != null && at.durationMinutes != null) {
+    const end = at.startMinute + at.durationMinutes;
+    const atOnce = others.filter(o => o.id !== b.id && o.taskId === task.id && (o.branchId ?? null) === (b.branchId ?? null) && o.dayOfWeek === b.dayOfWeek && o.startMinute < end && at.startMinute! < o.startMinute + o.durationMinutes).length;
+    if (atOnce >= task.maxAtOnce) return `Only ${task.maxAtOnce} can have ${task.name} at the same time.`;
+  }
+  const often = howOften(task);
+  if (!often) return null;
+  const same = others.filter(o => o.id !== b.id && o.taskId === task.id);
+  const plural = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
+  const owners = task.requiredForAll
+    ? teachersOn(b).map(id => ({ label: teachers.find(t => t.id === id)?.name ?? 'This teacher', mine: same.filter(o => teachersOn(o).includes(id)) }))
+    : [{ label: '', mine: same.filter(o => (o.branchId ?? null) === (b.branchId ?? null)) }];
+  for (const o of owners) {
+    if (o.mine.filter(x => x.dayOfWeek === b.dayOfWeek).length >= often.perDay) {
+      return task.requiredForAll ? `${o.label} already has ${task.name} ${often.perDay}× on ${DAY[b.dayOfWeek]}.` : `${task.name} is ${often.perDay}× a day — that’s all planned for ${DAY[b.dayOfWeek]}.`;
+    }
+    const used = new Set(o.mine.map(x => x.dayOfWeek));
+    if (!used.has(b.dayOfWeek) && used.size >= often.days) {
+      return task.requiredForAll ? `${o.label} already has ${task.name} on ${plural(often.days)} this week.` : `${task.name} is on ${plural(often.days)} a week — that’s all planned.`;
+    }
+  }
+  return null;
+}
+
+/** How many a week: times a day × days a week; null = any number. */
+export function weeklyTarget(task: Pick<PlannerTask, 'timesPerWeek' | 'timesPerDay' | 'daysOfWeek'>): number | null {
+  const often = howOften(task);
+  return often ? often.perDay * often.days : null;
+}
+
+/** How many of a task are still to plan this week: per teacher (each teacher's own), or for the branch. */
+export function tasksLeft(task: PlannerTask, branchBlocks: ScheduleBlock[], every: ScheduleBlock[], teachers: Teacher[]): { total: number; byTeacher: { name: string; left: number }[] } | null {
+  const wanted = weeklyTarget(task);
+  if (wanted == null) return null;
+  if (!task.requiredForAll) return { total: Math.max(0, wanted - branchBlocks.filter(b => b.taskId === task.id).length), byTeacher: [] };
+  const byTeacher = teachers.map(t => ({ name: t.name, left: Math.max(0, wanted - every.filter(b => b.taskId === task.id && teachersOn(b).includes(t.id)).length) }));
+  return { total: byTeacher.reduce((s, r) => s + r.left, 0), byTeacher };
+}
+
+/** False for a task that doesn't count as working time (e.g. a lunch break) — it doesn't use up a teacher's hours. */
+export const usesWorkTime = (b: Pick<ScheduleBlock, 'taskId' | 'task'>, tasks?: PlannerTask[]) => {
+  if (!b.taskId) return true;
+  const t = tasks?.find(x => x.id === b.taskId) ?? (b.task as PlannerTask | null | undefined);
+  return t?.usesWorkTime !== false;
+};

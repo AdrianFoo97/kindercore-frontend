@@ -2,8 +2,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faBookOpen, faBoxesStacked, faBuilding, faChalkboard, faBook, faBullseye, faChalkboardUser, faGift, faTags, faCalendarDays, faClipboardCheck, faClockRotateLeft, faCoins,
   faFileImport, faBullhorn, faGears, faRobot, faGraduationCap, faIdBadge, faLayerGroup, faUserTie, faListCheck, faMessage, faMoneyBillTrendUp, faPlug, faReceipt, faTrash,
-  faStarHalfStroke, faRankingStar, faSitemap, faUserCheck, faUserPlus, faUserShield, faUsers,
-} from '@fortawesome/free-solid-svg-icons';
+  faStarHalfStroke, faRankingStar, faSitemap, faUserCheck, faUserPlus, faUserShield, faUsers, faMugHot } from '@fortawesome/free-solid-svg-icons';
 
 // Settings navigation — the ONE list behind the Settings home page, the
 // sidebar on every settings page and settings search. Grouped by what the
@@ -168,6 +167,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         description: 'Subjects taught, for the timetable.', keywords: ['timetable', 'planner', 'lessons'] },
       { key: 'tasks', label: 'Tasks', to: '/settings/timetable/tasks', icon: faListCheck,
         description: 'Non-teaching blocks for the timetable, like lunch break.', keywords: ['timetable', 'planner', 'duties', 'break'] },
+      { key: 'working-day', label: 'Working day', to: '/settings/working-day', icon: faMugHot,
+        description: 'Each branch’s opening days and hours, and the default lunch break.', keywords: ['lunch', 'break', 'planner', 'timetable', 'working hours', 'opening hours', 'operating hours', 'branch hours', 'open days'] },
       { key: 'how-to-guides', label: 'How-to guides', to: '/settings/how-to-guides', icon: faBook,
         alsoAt: ['/settings/sop-categories', '/settings/sop-sections'],
         description: 'Categories and sections for organising guides.', keywords: ['sop', 'guides', 'categories', 'sections'] },

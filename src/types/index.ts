@@ -73,6 +73,10 @@ export interface CompanyBranch {
   address: string;
   /** Google Maps link for the address — made automatically from it (utils/mapsLink). */
   mapsUrl?: string;
+  /** Opening days (0 = Monday) and hours (minutes) — Settings → Working day. Not set = no branch limit. */
+  openDays?: number[] | null;
+  openMinute?: number | null;
+  closeMinute?: number | null;
 }
 
 export interface Settings {
@@ -370,15 +374,21 @@ export interface CareerRecord {
 export interface Teacher {
   id: string;
   name: string;
+  /** A planner-only stand-in (not hired yet) — see PlaceholderTeacher. */
+  isPlaceholder?: boolean;
   color: string;
   isActive: boolean;
   /** Who they report to (another staff member) — HR / admin views only. */
   reportsToTeacherId?: string | null;
   allowedSubjectIds: string[] | null;
   allowedClassroomIds: string[] | null;
+  /** Branches they work at — the Planner offers them only there. */
+  branchIds?: string[] | null;
   workStartMinute: number | null;
   workEndMinute: number | null;
   workDays: number[] | null;
+  /** Their own lunch break (minutes); null = the default (Settings → Operations → Working day). */
+  lunchBreakMinutes?: number | null;
   positionId: string | null;
   level: number | null;
   isFixedSalary: boolean;
@@ -421,6 +431,8 @@ export interface PlannerSubject {
   lessonsPerWeek: number | null;
   defaultDuration: number | null;
   classLessons: Record<string, number> | null;
+  /** Most lessons of it a class has in one day; null = 1 (no repeats in a day). */
+  maxPerDay?: number | null;
   /** The branch it's taught at. */
   branchId?: string | null;
   createdAt: string;
@@ -432,6 +444,23 @@ export interface PlannerTask {
   category: 'TEACHING' | 'ADMIN' | 'DUTY' | 'BREAK' | 'OTHER';
   color: string;
   defaultDuration: number;
+  /** Times a week — per teacher when requiredForAll, else for the branch; null = no set number. */
+  timesPerWeek?: number | null;
+  /** Days it may be on (0 = Monday); null = any. */
+  daysOfWeek?: number[] | null;
+  requiredForAll?: boolean;
+  /** False for e.g. a lunch break — doesn’t use up working time. */
+  usesWorkTime?: boolean;
+  /** Auto-plan plans it; false = by hand only. */
+  autoPlanned?: boolean;
+  /** Times on each of its days (per teacher when requiredForAll); null = no set number. */
+  timesPerDay?: number | null;
+  /** Its timetable icon (key from pages/planner/taskIcons.ts); null = the default. */
+  icon?: string | null;
+  /** When in the day it may be done (minutes); null = any time. */
+  timeWindows?: { start: number; end: number }[] | null;
+  /** At most this many doing it at the same time; null = no limit. */
+  maxAtOnce?: number | null;
   createdAt: string;
 }
 
@@ -447,9 +476,14 @@ export interface ScheduleBlock {
   classroomId: string | null;
   assignedTeacherIds: string[] | null;
   notes: string | null;
+  /** Locked: Auto-plan keeps it as it is and plans around it. */
+  isLocked?: boolean;
+  /** The branch it's planned for. */
+  branchId?: string | null;
   teacher: { id: string; name: string; color: string } | null;
   subject: { id: string; name: string; color: string } | null;
-  task: { id: string; name: string; category: string; color: string } | null;
+  /** usesWorkTime false = e.g. a lunch break: doesn’t use up the teacher’s hours. */
+  task: { id: string; name: string; category: string; color: string; usesWorkTime?: boolean; icon?: string | null } | null;
   classroom: { id: string; name: string } | null;
   conflicts?: Array<{ type: string; description: string }>;
 }

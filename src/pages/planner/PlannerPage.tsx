@@ -1,0 +1,354 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { createPlaceholder, deletePlaceholder, replacePlaceholder, updatePlaceholder, createTask, deleteTask, updateBlock, deleteBlock, updateTask, swapBlocks, type SavedTimetable } from '../../api/planner.js';
+import type { PlannerTask, ScheduleBlock } from '../../types/index.js';
+import ConfirmDialog from '../../components/common/ConfirmDialog.js';
+import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { useToast } from '../../components/common/Toast.js';
+import { useBranch } from '../branches/useBranch.js';
+import { PLANNER_WEEK, usePlannerData } from './usePlannerData.js';
+import { dayShown, lanesFor, lanesOfBlock, toggleFilter, type ViewMode } from './timeline.js';
+import { missingIn } from './plannerRules.js';
+import BlockMenu from './BlockMenu.js';
+import { bulkChanges, durationChanges, type BulkAction } from './bulkActions.js';
+import { dropAction } from './dropAction.js';
+import PlannerHeader from './PlannerHeader.js';
+import ResourceBar, { type DragItem } from './ResourceBar.js';
+import WeekTimeline, { type DropTarget } from './WeekTimeline.js';
+import EditTaskModal from './EditTaskModal.js';
+import PlaceholderModal from './PlaceholderModal.js';
+import { daysToSave, taskForm } from './taskRules.js';
+import BlockHoverCard from './BlockHoverCard.js';
+import { exportTimetable } from './exportTimetable.js';
+import { C, TASK_COLORS_GLOBAL } from './plannerStyle.js';
+import { readOpenTimetable, writeOpenTimetable } from './openTimetable.js';
+import { useAutoSave } from './useAutoSave.js';
+import PublishDialog from './PublishDialog.js';
+import { draftLimitProblem, publishesOn } from './publishing.js';
+
+// Operations Planner — full screen (its own tab, no nav bar). One branch at a
+// time: the resources in a row on top, the week below as day rows with time
+// across. The parts only draw; data and changes live in usePlannerData.
+
+const UNASSIGNED_KEY = 'kc-planner-show-unassigned';
+
+type Confirm = { title: string; message: React.ReactNode; label: string; destructive?: boolean; onConfirm: () => void } | null;
+
+export default function PlannerPage() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { showToast } = useToast();
+  const { branches, branchId, branchName, branch, pick } = useBranch();
+  const data = usePlannerData(branchId, msg => showToast(msg, 'error'));
+
+  const [view, setView] = useState<ViewMode>('classroom');
+  const [shown, setShown] = useState<string[]>([]); // filter chips on (none = all) — display only
+  const [shownDays, setShownDays] = useState<number[]>([]); // day filter (none = every day) — kept across views, display only
+  const [showUnassigned, setShowUnassigned] = useState(() => { try { return localStorage.getItem(UNASSIGNED_KEY) !== 'off'; } catch { return true; } });
+  const [dragging, setDragging] = useState<DragItem | null>(null);
+  // Selected blocks: a click picks one; Ctrl / ⌘ / Shift + click adds or removes one.
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  /** The name pop-up: saving as a new draft (nothing open yet, or "Save as new…"). */
+  const [saveName, setSaveName] = useState<string | null>(null);
+  /** The saved timetable the editor has open (null = a new, unsaved one). */
+  const [timetable, setTimetable] = useState<{ id: string; name: string } | null>(null);
+  const [params, setParams] = useSearchParams();
+  /** The task pop-up: an existing task to edit, or 'new'. */
+  const [editTask, setEditTask] = useState<PlannerTask | 'new' | null>(null);
+  /** The placeholder-teacher pop-up: one to edit (by id), or 'new'. */
+  const [editPlaceholder, setEditPlaceholder] = useState<string | 'new' | null>(null);
+
+  useEffect(() => { document.title = `Planner${branchName ? ` · ${branchName}` : ''} — KinderTech`; }, [branchName]);
+  useEffect(() => { setShown([]); setTimetable(null); setSelectedIds([]); }, [branchId]);
+  // Which timetable is open: ?t= (opened from the Planner home), else the one last open here — once its list has loaded.
+  const resolvedFor = useRef<string | null>(null);
+  const [resolvedBranch, setResolvedBranch] = useState<string | null>(null);
+  useEffect(() => {
+    if (!branchId || resolvedFor.current === branchId || !data.savedLoaded) return;
+    resolvedFor.current = branchId;
+    setResolvedBranch(branchId);
+    const wanted = params.get('t') ?? readOpenTimetable(branchId)?.id;
+    const found = data.savedTimetables.find(t => t.id === wanted);
+    setTimetable(found ? { id: found.id, name: found.name } : null);
+  }, [branchId, data.savedLoaded, data.savedTimetables, params]);
+  // Keep the address and the Planner home in step with what's open.
+  useEffect(() => {
+    if (resolvedFor.current !== branchId) return;
+    writeOpenTimetable(branchId, timetable);
+    if ((params.get('t') ?? null) !== (timetable?.id ?? null)) setParams(timetable ? { t: timetable.id } : {}, { replace: true });
+  }, [timetable, branchId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openInfo = data.savedTimetables.find(t => t.id === timetable?.id) ?? null;
+  // Every change is saved as a draft a moment later; the published timetable only changes by Publish.
+  const autoSave = useAutoSave({
+    branchId, ready: resolvedBranch === branchId && !data.loading, blocks: data.blocks,
+    open: timetable, status: openInfo?.status ?? null,
+    save: (name, id) => data.save(name, id),
+    onNewDraft: (t, fromPublished) => {
+      setTimetable(t); latestOpen.current = t; // Publish right after the first save must see it at once
+      if (fromPublished) showToast('Changes saved as a new draft — the live timetable is unchanged until you publish');
+    },
+  });
+  const selectedBlocks = useMemo(() => data.blocks.filter(b => selectedIds.includes(b.id)), [data.blocks, selectedIds]);
+  const selectBlock = (b: ScheduleBlock, additive: boolean) =>
+    setSelectedIds(ids => (additive ? (ids.includes(b.id) ? ids.filter(x => x !== b.id) : [...ids, b.id]) : [b.id]));
+  /** Right-click: on a selected block → acts on the whole selection; otherwise on just that block. */
+  const openMenu = (b: ScheduleBlock, x: number, y: number) => {
+    if (!selectedIds.includes(b.id)) setSelectedIds([b.id]);
+    setMenu({ x, y });
+  };
+  const runBulk = (action: BulkAction) => {
+    void data.bulk(bulkChanges(selectedBlocks, action));
+    if (action === 'delete') setSelectedIds([]);
+  };
+
+  const lanes = useMemo(() => lanesFor(view, shown, data.classrooms, data.teachers, data.tasks, showUnassigned), [view, shown, data.classrooms, data.teachers, data.tasks, showUnassigned]);
+  const filters = useMemo(() => [{ id: 'all', label: 'All' }, ...[...(view === 'teacher' ? data.teachers : view === 'task' ? data.tasks : data.classrooms)].sort((a, b) => a.name.localeCompare(b.name)).map(x => ({ id: x.id, label: x.name }))],
+    [view, data.teachers, data.tasks, data.classrooms]);
+
+  // ── Drops ──
+  const onDrop = useCallback((item: DragItem, target: DropTarget) => {
+    setDragging(null);
+    const plan = dropAction(item, target, { view, blocks: data.blocks, subjects: data.subjects, tasks: data.tasks });
+    if (plan.kind === 'create') data.create(plan.data);
+    else if (plan.kind === 'update') data.update(plan.id, plan.data);
+    else if (plan.kind === 'merge') void data.together([() => updateBlock(plan.id, plan.data), ...(plan.removeId ? [() => deleteBlock(plan.removeId!)] : [])]);
+    // Two blocks change places in one checked step — refused (with the reason) if it would double-book anyone.
+    else if (plan.kind === 'swap') void data.together([() => swapBlocks(plan.a.id, plan.b.id)]);
+  }, [view, data]);
+
+  // Blocks are planned by drag and drop; the right-click menu changes the length, locks, takes the teacher or
+  // subject off (the block stays, flagged as needing one), or deletes (Undo brings it back — no warning).
+  /** The Edit duration pop-up: the blocks it changes and the length chosen (starts at the first one's). */
+  const [lengthOf, setLengthOf] = useState<{ blocks: ScheduleBlock[]; minutes: number } | null>(null);
+
+  /** Every block shown in this view (its rows and days, with the filters applied) — Ctrl+A / Edit → Select all shown. */
+  const selectAllShown = () => { const shownRows = new Set(lanes.map(l => l.id)); setSelectedIds(data.blocks.filter(b => dayShown(shownDays, b.dayOfWeek) && lanesOfBlock(b, view).some(l => shownRows.has(l))).map(b => b.id)); };
+  // ── Keyboard: undo / redo, delete the selected block ──
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.closest('input, textarea, select');
+      if (typing || saveName !== null) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void autoSave.saveNow(); }
+      // Ctrl/⌘+A: every block shown in this view (its rows, with the filter chips applied).
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAllShown(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); data.undo(); }
+      else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) { e.preventDefault(); data.redo(); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBlocks.length) { e.preventDefault(); runBulk('delete'); }
+      else if (e.key === 'Escape' && selectedIds.length) setSelectedIds([]);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // ── Blocks missing a subject / teacher: counted in the header; tap to go to each in turn (by day, then time) ──
+  const incomplete = useMemo(() => data.blocks.filter(b => missingIn(b)).sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.startMinute - b.startMinute), [data.blocks]);
+  const goToNextIncomplete = () => {
+    if (!incomplete.length) return;
+    const at = selectedIds.length ? incomplete.findIndex(b => b.id === selectedIds[0]) : -1;
+    const next = incomplete[(at + 1) % incomplete.length];
+    if (view !== 'classroom' || (shown.length && next.classroomId && !shown.includes(next.classroomId))) { setView('classroom'); setShown([]); }
+    setSelectedIds([next.id]);
+    requestAnimationFrame(() => document.querySelector(`[data-block-id="${next.id}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }));
+  };
+
+  /** Task view opens on the first task (A–Z) — one task at a time is easiest to read; All shows every task. */
+  const firstTask = () => { const t = [...data.tasks].sort((x, y) => x.name.localeCompare(y.name))[0]; return t ? [t.id] : []; };
+
+  // ── Header actions ──
+  const unsaved = autoSave.dirty;
+  const clearAll = () => setConfirm({
+    title: `Clear ${branchName ?? 'this branch'}’s timetable?`, message: 'Every block comes off this branch’s week. Undo brings it back.', label: 'Clear all', destructive: true,
+    onConfirm: () => { void data.clearAll(); },
+  });
+  // New / open: finish saving what's here first (it's a draft), then switch — nothing is lost.
+  const startNew = async () => {
+    if (!(await autoSave.saveNow())) return;
+    autoSave.rebaseline(); setTimetable(null); void data.clearAll();
+  };
+  const loadSaved = async (t: SavedTimetable) => {
+    if (!(await autoSave.saveNow())) return;
+    autoSave.rebaseline(); data.load(t.id); setTimetable({ id: t.id, name: t.name });
+  };
+  // Publish: save any change, then publish now or schedule it (only one is ever published).
+  const [publishing, setPublishing] = useState<{ id: string; name: string } | null>(null);
+  const publishNow = async () => {
+    if (!(await autoSave.saveNow())) return;
+    if (latestOpen.current) setPublishing(latestOpen.current);
+  };
+  // Rename the open timetable (drafts get an automatic name until renamed).
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const latestOpen = useRef(timetable);
+  latestOpen.current = timetable;
+
+  // Auto-plan: just a short note — the timetable itself shows what was planned (Undo takes it back).
+  const runAutoPlan = async () => {
+    const r = await data.autoPlan();
+    if (!r) return;
+    const parts = [r.added && `${r.added} lesson${r.added === 1 ? '' : 's'} planned`, r.completed && `${r.completed} locked filled in`].filter(Boolean);
+    showToast(parts.length ? parts.join(', ') : 'Nothing more to plan');
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: C.bg, fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif' }}
+      onClick={() => setSelectedIds([])}>
+      <PlannerHeader
+        branches={branches} branchId={branchId} onBranch={pick} timetableName={timetable?.name ?? null} timetableStatus={openInfo?.status ?? null}
+        saveState={autoSave.state} onRetrySave={() => void autoSave.saveNow()}
+        branchUnpublished={data.savedLoaded && !data.savedTimetables.some(t => t.status === 'published')}
+        incomplete={incomplete.length} onNextIncomplete={goToNextIncomplete}
+        view={view} onView={v => { setView(v); setShown(v === 'task' ? firstTask() : []); }}
+        filters={filters} shown={shown} onFilter={id => setShown(s => toggleFilter(s, id))}
+        shownDays={shownDays} onDay={day => setShownDays(d => (day === null ? [] : d.includes(day) ? d.filter(x => x !== day) : [...d, day].sort()))}
+        showUnassigned={showUnassigned} onShowUnassigned={on => { setShowUnassigned(on); try { localStorage.setItem(UNASSIGNED_KEY, on ? 'on' : 'off'); } catch { /* fine */ } }}
+        unassignedLabel="Show blocks without a teacher"
+        canUndo={data.canUndo} canRedo={data.canRedo} onUndo={data.undo} onRedo={data.redo}
+        autoPlanning={data.autoPlanning} onAutoPlan={runAutoPlan}
+        onNew={() => void startNew()} onClear={clearAll} onSave={() => void autoSave.saveNow()} onSaveAs={() => setSaveName(timetable ? `${timetable.name} copy` : '')} saving={data.saving}
+        onRename={() => timetable && setRenaming(timetable.name)}
+        onRenameTo={name => void (async () => { if (!timetable) return; const r = await data.save(name, timetable.id); if (r) setTimetable({ id: r.id, name: r.name }); })()}
+        onSelectAll={selectAllShown}
+        onPublish={() => void publishNow()} canPublish={data.blocks.length > 0 && (openInfo?.status !== 'published' || autoSave.dirty)} isPublished={openInfo?.status === 'published' && !autoSave.dirty}
+        draftLimit={draftLimitProblem(data.savedTimetables.filter(t => t.status === 'draft').length)}
+        saved={data.savedTimetables} onLoad={loadSaved} hasBlocks={data.blocks.length > 0}
+        onDeleteSaved={() => timetable && setConfirm({ title: `Delete “${timetable.name}”?`, message: 'The saved copy is deleted. The week on screen stays.', label: 'Delete', destructive: true, onConfirm: () => { data.deleteSaved(timetable.id); setTimetable(null); } })}
+        onExport={() => exportTimetable(data.blocks, data.classrooms, data.allTeachers, timetable?.name ?? null)}
+      />
+      <ResourceBar
+        teachers={data.teachers} subjects={data.subjects} classrooms={data.classrooms} tasks={data.tasks} everyBlock={data.everyBlock} branchBlocks={data.blocks}
+        onDragStart={setDragging} onDragEnd={() => setDragging(null)}
+        onEditTask={setEditTask}
+        onNewTask={() => setEditTask('new')}
+        onEditPlaceholder={id => setEditPlaceholder(id)} onNewPlaceholder={() => setEditPlaceholder('new')}
+        onOpenSettings={type => navigate(`/settings/timetable/${type}`)}
+      />
+      {data.loading ? (
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LoadingSpinner /></div>
+      ) : data.loadError ? (
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b91c1c' }}>Couldn’t load the timetable. Refresh to try again.</div>
+      ) : (
+        <WeekTimeline
+          view={view} lanes={lanes} blocks={data.blocks} everyBlock={data.everyBlock} branchId={branchId} branch={branch} days={shownDays}
+          teachers={data.allTeachers} subjects={data.subjects} tasks={data.tasks} classrooms={data.classrooms}
+          dragging={dragging} selectedIds={selectedIds}
+          onDrop={onDrop} onRefused={reason => { setDragging(null); showToast(reason, 'error'); }} onBlockDragStart={setDragging} onDragEnd={() => setDragging(null)}
+          onSelectBlock={selectBlock}
+          onSelectMany={(ids, add) => setSelectedIds(cur => (add ? [...new Set([...cur, ...ids])] : ids))}
+          onBlockMenu={openMenu}
+        />
+      )}
+
+      {menu && selectedBlocks.length > 0 && (
+        <BlockMenu blocks={selectedBlocks} x={menu.x} y={menu.y} inTeacherView={view === 'teacher'} onClose={() => setMenu(null)} onAction={runBulk}
+          onEditDuration={bs => setLengthOf({ blocks: bs, minutes: bs[0].durationMinutes })} />
+      )}
+
+
+      {confirm && (
+        <ConfirmDialog title={confirm.title} message={confirm.message} confirmLabel={confirm.label} destructive={confirm.destructive}
+          onConfirm={() => { confirm.onConfirm(); setConfirm(null); }} onCancel={() => setConfirm(null)} />
+      )}
+      {saveName !== null && (
+        <ConfirmDialog title={timetable ? 'Save as a new draft' : 'Save this timetable'} confirmLabel="Save" disabled={!saveName.trim()} loading={data.saving}
+          message={
+            <>
+              <label htmlFor="tt-name" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}>Name</label>
+              <input id="tt-name" autoFocus value={saveName} onChange={e => setSaveName(e.target.value)} maxLength={191} placeholder="e.g. Term 1 2027"
+                style={{ width: '100%', boxSizing: 'border-box', minHeight: 36, padding: '6px 10px', fontSize: 14, border: '1px solid #cbd5e1', borderRadius: 8, fontFamily: 'inherit' }} />
+              <p style={{ margin: '8px 0 0', fontSize: 13, color: C.muted }}>Saves {branchName ?? 'this branch'}’s week as it is now, as a draft.</p>
+            </>
+          }
+          onConfirm={async () => { const r = await data.save(saveName.trim()); if (r) { autoSave.rebaseline(); setTimetable({ id: r.id, name: r.name }); showToast('Saved as a new draft'); } setSaveName(null); }}
+          onCancel={() => setSaveName(null)} />
+      )}
+      {publishing && (
+        <PublishDialog name={publishing.name} branchName={branchName}
+          current={data.savedTimetables.find(t => t.status === 'published' && t.id !== publishing.id)?.name ?? null}
+          onCancel={() => setPublishing(null)}
+          onPublish={async at => { const id = publishing.id; setPublishing(null); if (await data.publish(id, at)) showToast(at ? publishesOn(at.toISOString()) : 'Published'); }} />
+      )}
+      {renaming !== null && timetable && (
+        <ConfirmDialog title="Rename timetable" confirmLabel="Rename" disabled={!renaming.trim() || renaming.trim() === timetable.name}
+          message={
+            <>
+              <label htmlFor="tt-rename" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}>Name</label>
+              <input id="tt-rename" autoFocus value={renaming} onChange={e => setRenaming(e.target.value)} maxLength={191}
+                style={{ width: '100%', boxSizing: 'border-box', minHeight: 36, padding: '6px 10px', fontSize: 14, border: '1px solid #cbd5e1', borderRadius: 8, fontFamily: 'inherit' }} />
+            </>
+          }
+          onConfirm={async () => { const r = await data.save(renaming.trim(), timetable.id); if (r) setTimetable({ id: r.id, name: r.name }); setRenaming(null); }}
+          onCancel={() => setRenaming(null)} />
+      )}
+      {lengthOf && (
+        <ConfirmDialog title={lengthOf.blocks.length > 1 ? `Edit duration of ${lengthOf.blocks.length} blocks` : 'Edit duration'} confirmLabel="Save" disabled={lengthOf.blocks.every(b => b.durationMinutes === lengthOf.minutes)}
+          message={
+            <>
+              <label htmlFor="block-length" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}>Duration</label>
+              <select id="block-length" autoFocus value={lengthOf.minutes} onChange={e => setLengthOf({ ...lengthOf, minutes: Number(e.target.value) })}
+                style={{ width: '100%', minHeight: 36, padding: '6px 10px', fontSize: 14, border: '1px solid #cbd5e1', borderRadius: 8, fontFamily: 'inherit', background: '#fff' }}>
+                {durationChoices(lengthOf.blocks[0].durationMinutes).map(m => <option key={m} value={m}>{durationLabel(m)}</option>)}
+              </select>
+            </>
+          }
+          onConfirm={() => { void data.bulk(durationChanges(lengthOf.blocks, lengthOf.minutes)); setLengthOf(null); }}
+          onCancel={() => setLengthOf(null)} />
+      )}
+      {editPlaceholder && branchId && (
+        <PlaceholderModal
+          placeholder={editPlaceholder === 'new' ? null : data.placeholders.find(x => x.id === editPlaceholder) ?? null}
+          branchId={branchId} subjects={data.subjects} classrooms={data.classrooms}
+          realTeachers={data.teachers.filter(t => !t.isPlaceholder)}
+          takenColors={data.allTeachers.map(t => t.color)}
+          onClose={() => setEditPlaceholder(null)}
+          onSave={d => {
+            const done = () => { qc.invalidateQueries({ queryKey: ['planner-placeholders'] }); setEditPlaceholder(null); };
+            const fail = (e: unknown) => showToast(e instanceof Error && e.message ? e.message : 'Couldn’t save the placeholder.', 'error');
+            if (editPlaceholder === 'new') void createPlaceholder(d).then(done).catch(fail);
+            else void updatePlaceholder(editPlaceholder, d).then(done).catch(fail);
+          }}
+          onReplace={editPlaceholder === 'new' ? undefined : async teacherId => {
+            try {
+              const r = await replacePlaceholder(editPlaceholder, teacherId, PLANNER_WEEK, branchId);
+              await qc.invalidateQueries({ queryKey: ['planner-blocks'] });
+              showToast(`${r.replaced} block${r.replaced === 1 ? '' : 's'} handed over`); setEditPlaceholder(null);
+            } catch (e) { showToast(e instanceof Error && e.message ? e.message : 'Couldn’t hand those over.', 'error'); }
+          }}
+          onDelete={editPlaceholder === 'new' ? undefined : () => {
+            const ph = data.placeholders.find(x => x.id === editPlaceholder);
+            setEditPlaceholder(null);
+            setConfirm({
+              title: `Delete “${ph?.name ?? 'this placeholder'}”?`, label: 'Delete', destructive: true,
+              message: 'Its lessons stay on the timetable, marked as needing a teacher.',
+              onConfirm: async () => { await deletePlaceholder(editPlaceholder); await qc.invalidateQueries({ queryKey: ['planner-placeholders'] }); await qc.invalidateQueries({ queryKey: ['planner-blocks'] }); },
+            });
+          }}
+        />
+      )}
+      {editTask && (
+        <EditTaskModal
+          task={editTask === 'new' ? taskForm() : { id: editTask.id, ...taskForm(editTask) }}
+          onClose={() => setEditTask(null)}
+          onSave={d => {
+            const { days, counted: _counted, daysAWeek: _daysAWeek, ...rest } = d;
+            const body = { ...rest, daysOfWeek: daysToSave(days), timeWindows: rest.timeWindows.length ? rest.timeWindows : null };
+            const done = () => { qc.invalidateQueries({ queryKey: ['planner-tasks'] }); setEditTask(null); };
+            if (editTask === 'new') void createTask(body).then(done).catch(() => showToast('Couldn’t add that task.', 'error'));
+            else void updateTask(editTask.id, body).then(done).catch(() => showToast('Couldn’t save that task.', 'error'));
+          }}
+          onDelete={editTask === 'new' ? undefined : () => { void deleteTask(editTask.id).then(() => { qc.invalidateQueries({ queryKey: ['planner-tasks'] }); setEditTask(null); }); }}
+        />
+      )}
+      <BlockHoverCard />
+    </div>
+  );
+}
+
+/** Block lengths offered: every 15 minutes up to 4 hours (plus its current length). */
+const DURATION_STEP = 15;
+const MAX_BLOCK_MINUTES = 240;
+const durationChoices = (current: number) => [...new Set([...Array.from({ length: MAX_BLOCK_MINUTES / DURATION_STEP }, (_, i) => (i + 1) * DURATION_STEP), current])].sort((a, b) => a - b);
+const durationLabel = (m: number) => [Math.floor(m / 60) ? `${Math.floor(m / 60)} h` : '', m % 60 ? `${m % 60} min` : ''].filter(Boolean).join(' ');
+

@@ -10,7 +10,7 @@ export function fetchTeachers() {
 export function createTeacher(data: {
   name: string; color: string;
   allowedSubjectIds?: string[]; allowedClassroomIds?: string[];
-  workStartMinute?: number; workEndMinute?: number; workDays?: number[];
+  workStartMinute?: number; workEndMinute?: number; workDays?: number[]; lunchBreakMinutes?: number | null;
   positionId?: string | null; level?: number | null;
   attendanceAllowance?: number | null; kpiAllowance?: number | null;
   isFixedSalary?: boolean; fixedSalaryAmount?: number | null;
@@ -19,9 +19,11 @@ export function createTeacher(data: {
 }
 
 export function updateTeacher(id: string, data: Partial<{
+  branchIds: string[];
   name: string; color: string;
   allowedSubjectIds: string[] | null; allowedClassroomIds: string[] | null;
   workStartMinute: number | null; workEndMinute: number | null; workDays: number[] | null;
+  lunchBreakMinutes: number | null;
   positionId: string | null; level: number | null;
   attendanceAllowance: number | null; kpiAllowance: number | null;
   isFixedSalary: boolean; fixedSalaryAmount: number | null;
@@ -74,11 +76,11 @@ export function fetchSubjects() {
   return apiFetch<PlannerSubject[]>('/api/planner/subjects');
 }
 
-export function createSubject(data: { name: string; branchId?: string | null; color: string; lessonsPerWeek?: number; defaultDuration?: number; classLessons?: Record<string, number> }) {
+export function createSubject(data: { name: string; branchId?: string | null; color: string; lessonsPerWeek?: number; defaultDuration?: number; classLessons?: Record<string, number>; maxPerDay?: number | null }) {
   return apiFetch<PlannerSubject>('/api/planner/subjects', { method: 'POST', body: JSON.stringify(data) });
 }
 
-export function updateSubject(id: string, data: Partial<{ name: string; color: string; lessonsPerWeek: number | null; defaultDuration: number | null; classLessons: Record<string, number> | null }>) {
+export function updateSubject(id: string, data: Partial<{ name: string; color: string; lessonsPerWeek: number | null; defaultDuration: number | null; classLessons: Record<string, number> | null; maxPerDay: number | null }>) {
   return apiFetch<PlannerSubject>(`/api/planner/subjects/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 }
 
@@ -92,11 +94,14 @@ export function fetchTasks() {
   return apiFetch<PlannerTask[]>('/api/planner/tasks');
 }
 
-export function createTask(data: { name: string; category: string; color: string; defaultDuration?: number }) {
+/** A task's planning fields — how often, which days, for everyone or the branch, working time or not, Auto-planned or by hand. */
+export type TaskPlanFields = { timesPerWeek?: number | null; timesPerDay?: number | null; daysOfWeek?: number[] | null; requiredForAll?: boolean; usesWorkTime?: boolean; autoPlanned?: boolean; icon?: string | null; timeWindows?: { start: number; end: number }[] | null; maxAtOnce?: number | null };
+
+export function createTask(data: { name: string; category: string; color: string; defaultDuration?: number } & TaskPlanFields) {
   return apiFetch<PlannerTask>('/api/planner/tasks', { method: 'POST', body: JSON.stringify(data) });
 }
 
-export function updateTask(id: string, data: Partial<{ name: string; category: string; color: string; defaultDuration: number }>) {
+export function updateTask(id: string, data: Partial<{ name: string; category: string; color: string; defaultDuration: number }> & TaskPlanFields) {
   return apiFetch<PlannerTask>(`/api/planner/tasks/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 }
 
@@ -116,22 +121,64 @@ export interface CreateBlockPayload {
   taskId?: string;
   classroomId?: string;
   notes?: string;
+  /** The branch it's planned for (the Planner's branch picker). */
+  branchId?: string | null;
 }
 
 export interface UpdateBlockPayload {
   dayOfWeek?: number;
   startMinute?: number;
   durationMinutes?: number;
-  teacherId?: string;
+  teacherId?: string | null;
   subjectId?: string | null;
   taskId?: string | null;
   classroomId?: string | null;
   assignedTeacherIds?: string[] | null;
   notes?: string | null;
+  isLocked?: boolean;
 }
 
-export function fetchBlocks(weekDate: string) {
-  return apiFetch<ScheduleBlock[]>(`/api/planner/blocks?weekDate=${weekDate}`);
+/** One branch's blocks of the week (every branch when none is given). */
+export function fetchBlocks(weekDate: string, branchId?: string | null) {
+  return apiFetch<ScheduleBlock[]>(`/api/planner/blocks?weekDate=${weekDate}${branchId ? `&branchId=${encodeURIComponent(branchId)}` : ''}`);
+}
+
+export interface BlockData {
+  dayOfWeek: number; startMinute: number; durationMinutes: number;
+  teacherId: string | null; subjectId: string | null; taskId: string | null; classroomId: string | null;
+  assignedTeacherIds: string[] | null; notes: string | null;
+  isLocked?: boolean;
+}
+
+/** Put one branch's week back to exactly these blocks — undo / redo / clear all, in one request. */
+export function replaceBlocks(weekDate: string, branchId: string, blocks: BlockData[]) {
+  return apiFetch<{ blockCount: number }>('/api/planner/blocks/replace', { method: 'PUT', body: JSON.stringify({ weekDate, branchId, blocks }) });
+}
+
+export interface AutoPlanResult {
+  added: number;
+  /** Locked lessons that were missing a subject / teacher and got it. */
+  completed?: number;
+  /** How much of each class's week is planned now. */
+  load: { classId: string; className: string; plannedMinutes: number; openMinutes: number; noSubjects: boolean }[];
+  unplaced: { classId: string; className: string; subjectId: string; subjectName: string; missing: number; reason: string }[];
+}
+
+export interface BlockChanges { deletes: string[]; updates: { id: string; data: BlockData }[]; creates: BlockData[] }
+
+/** Undo / redo one change — only the blocks it touched, in one checked step. Returns the new blocks' ids, in order. */
+export function applyBlockChanges(weekDate: string, branchId: string, changes: BlockChanges) {
+  return apiFetch<{ createdIds: string[] }>('/api/planner/blocks/apply', { method: 'POST', body: JSON.stringify({ weekDate, branchId, ...changes }) });
+}
+
+/** Two blocks change places — one step; the server refuses a swap that would double-book anyone. */
+export function swapBlocks(aId: string, bId: string) {
+  return apiFetch<{ ok: true }>('/api/planner/blocks/swap', { method: 'POST', body: JSON.stringify({ aId, bId }) });
+}
+
+/** Add the lessons this branch still needs (Settings → Subjects), each with an allowed, free teacher. */
+export function autoPlan(weekDate: string, branchId: string) {
+  return apiFetch<AutoPlanResult>('/api/planner/blocks/auto-plan', { method: 'POST', body: JSON.stringify({ weekDate, branchId }) });
 }
 
 export function createBlock(data: CreateBlockPayload) {
@@ -171,19 +218,30 @@ export function checkConflicts(data: {
 
 // ── Saved Timetables ────────────────────────────────────────────────────────
 
+/** draft → (scheduled →) published → past. One published per branch. */
+export type TimetableStatus = 'draft' | 'scheduled' | 'published' | 'past';
 export interface SavedTimetable {
   id: string;
   name: string;
+  branchId?: string | null;
+  /** At most one published per branch (Planner home). */
+  status: TimetableStatus;
+  publishedAt: string | null;
+  /** When a scheduled one goes live by itself. */
+  publishAt?: string | null;
+  blockCount: number;
   createdAt: string;
   updatedAt: string;
 }
 
-export function fetchSavedTimetables() {
-  return apiFetch<SavedTimetable[]>('/api/planner/timetables');
+/** This branch's saved timetables. */
+export function fetchSavedTimetables(branchId?: string | null) {
+  return apiFetch<SavedTimetable[]>(`/api/planner/timetables${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`);
 }
 
-export function saveTimetable(data: { name: string; weekDate: string }) {
-  return apiFetch<{ id: string; name: string; blockCount: number }>('/api/planner/timetables', {
+/** Save the branch's week — over `id` when given, else as a new draft. */
+export function saveTimetable(data: { name: string; weekDate: string; branchId?: string | null; id?: string }) {
+  return apiFetch<{ id: string; name: string; status: TimetableStatus; blockCount: number }>('/api/planner/timetables', {
     method: 'POST', body: JSON.stringify(data),
   });
 }
@@ -194,6 +252,35 @@ export function loadSavedTimetable(id: string, weekDate: string) {
   });
 }
 
+/** Make this the branch's published timetable (the one before goes back to draft). */
+/** Publish now (no date), or schedule for `at` — the current one stays live until then. */
+export function publishTimetable(id: string, at?: Date | null) {
+  return apiFetch<{ id: string; status: TimetableStatus; publishAt: string | null }>(`/api/planner/timetables/${id}/publish`, { method: 'POST', body: JSON.stringify({ at: at ? at.toISOString() : null }) });
+}
+
+export function unpublishTimetable(id: string) {
+  return apiFetch<{ id: string; status: TimetableStatus }>(`/api/planner/timetables/${id}/unpublish`, { method: 'POST' });
+}
+
 export function deleteSavedTimetable(id: string) {
   return apiFetch<{ message: string }>(`/api/planner/timetables/${id}`, { method: 'DELETE' });
 }
+
+// ── Placeholder teachers (planning ahead; never in HR or payroll) ──
+
+export interface Placeholder {
+  id: string; name: string; color: string; branchIds: string[];
+  allowedSubjectIds: string[]; allowedClassroomIds: string[];
+  workStartMinute: number; workEndMinute: number; workDays: number[];
+  /** null = the default lunch break. */
+  lunchBreakMinutes: number | null;
+}
+export type PlaceholderInput = Omit<Placeholder, 'id'>;
+
+export const fetchPlaceholders = () => apiFetch<Placeholder[]>('/api/planner/placeholders');
+export const createPlaceholder = (d: PlaceholderInput) => apiFetch<Placeholder>('/api/planner/placeholders', { method: 'POST', body: JSON.stringify(d) });
+export const updatePlaceholder = (id: string, d: PlaceholderInput) => apiFetch<Placeholder>(`/api/planner/placeholders/${id}`, { method: 'PUT', body: JSON.stringify(d) });
+export const deletePlaceholder = (id: string) => apiFetch<{ message: string }>(`/api/planner/placeholders/${id}`, { method: 'DELETE' });
+/** Hand every block of this placeholder (this branch's week) to a real teacher — refused (with why) if any would break a rule. */
+export const replacePlaceholder = (id: string, teacherId: string, weekDate: string, branchId: string) =>
+  apiFetch<{ replaced: number }>(`/api/planner/placeholders/${id}/replace`, { method: 'POST', body: JSON.stringify({ teacherId, weekDate, branchId }) });

@@ -16,6 +16,9 @@ import { useToast } from '../../components/common/Toast.js';
 import { useDeleteDialog } from '../../components/common/DeleteDialog.js';
 import { AppraisalTab } from '../appraisals/AppraisalTab.js';
 import { useBranch } from '../branches/useBranch.js';
+import { allowedToSave, choiceOn, subjectChoices, toggleChoice } from './teacherPlanning.js';
+import { defaultLunch, lunchProblem } from '../../utils/lunchBreak.js';
+import { fetchSettings } from '../../api/settings.js';
 
 const C = {
   primary: '#5a67d8', primaryLight: '#eef0fa', card: '#fff', text: '#1e293b',
@@ -56,6 +59,9 @@ function randomUnusedHexColor(usedColors: string[]): string {
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 type Tab = 'personal' | 'operations' | 'career' | 'salary' | 'appraisals';
 
+/** 450 → "7 h 30 min". */
+const hoursLabel = (m: number) => { const h = Math.floor(Math.max(0, m) / 60), r = Math.max(0, m) % 60; return [h ? `${h} h` : '', r ? `${r} min` : '', !h && !r ? '0 h' : ''].filter(Boolean).join(' '); };
+
 function minutesToTime(m: number): string {
   const h = Math.floor(m / 60), mm = m % 60, p = h >= 12 ? 'PM' : 'AM';
   return `${h === 0 ? 12 : h > 12 ? h - 12 : h}:${String(mm).padStart(2, '0')} ${p}`;
@@ -83,7 +89,7 @@ export default function EditTeacherPage() {
   const { data: classrooms = [] } = useQuery({ queryKey: ['planner-classrooms'], queryFn: fetchClassrooms });
   const { data: subjects = [] } = useQuery({ queryKey: ['planner-subjects'], queryFn: fetchSubjects });
   // Classes and subjects of every branch — named with their branch so N1 at two branches can be told apart.
-  const { labelOf } = useBranch();
+  const { labelOf, branches } = useBranch();
   const { data: allPositions = [] } = useQuery({ queryKey: ['salary-positions'], queryFn: fetchPositions });
   const { data: departmentList = [] } = useQuery({ queryKey: ['departments'], queryFn: fetchDepartments });
   const { data: allIncentives = [] } = useQuery({ queryKey: ['salary-incentives'], queryFn: fetchLevelIncentives });
@@ -111,9 +117,20 @@ export default function EditTeacherPage() {
   const [joinedAt, setJoinedAt] = useState('');
   const [employmentType, setEmploymentType] = useState('full-time');
   const [allowedSubjectIds, setAllowedSubjectIds] = useState<string[]>([]);
+  // Branches they work at — the Planner offers them only there (null = not loaded yet, keep as saved).
+  const [branchIds, setBranchIds] = useState<string[] | null>(null);
+  // What they may teach comes from the branches they work at: subjects once by name, classes at those branches.
+  const theirBranches = branchIds ?? [];
+  const subjectList = subjectChoices(subjects as any[], theirBranches);
+  const classList = activeClasses.filter((c: any) => !theirBranches.length || !c.branchId || theirBranches.includes(c.branchId));
   const [allowedClassroomIds, setAllowedClassroomIds] = useState<string[]>([]);
   const [workStartMinute, setWorkStartMinute] = useState<number | ''>('');
   const [workEndMinute, setWorkEndMinute] = useState<number | ''>('');
+  // Lunch break: the default from Settings unless "their own" is ticked.
+  const { data: settingsData } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
+  const lunchDefault = defaultLunch(settingsData as Record<string, unknown> | undefined);
+  const [ownLunch, setOwnLunch] = useState(false);
+  const [lunchText, setLunchText] = useState('');
   const [workDays, setWorkDays] = useState<number[]>([0, 1, 2, 3, 4]);
   const [reportsToTeacherId, setReportsToTeacherId] = useState('');
   const [positionId, setPositionId] = useState<string>('');
@@ -161,9 +178,12 @@ export default function EditTeacherPage() {
       setJoinedAt(teacher.createdAt ? teacher.createdAt.slice(0, 10) : '');
       setEmploymentType(teacher.employmentType ?? 'full-time');
       setAllowedSubjectIds(teacher.allowedSubjectIds || []);
+      setBranchIds(teacher.branchIds ?? []);
       setAllowedClassroomIds(teacher.allowedClassroomIds || []);
       setWorkStartMinute(teacher.workStartMinute ?? '');
       setWorkEndMinute(teacher.workEndMinute ?? '');
+      setOwnLunch(teacher.lunchBreakMinutes != null);
+      setLunchText(teacher.lunchBreakMinutes != null ? String(teacher.lunchBreakMinutes) : '');
       setWorkDays(teacher.workDays || [0, 1, 2, 3, 4]);
       setReportsToTeacherId(teacher.reportsToTeacherId ?? '');
       setPositionId(teacher.positionId ?? '');
@@ -278,6 +298,9 @@ export default function EditTeacherPage() {
     .sort((a, b) => a.name.localeCompare(b.name));
   // Must be filled (only Management staff report to nobody) and allowed — Save waits, saying why.
   const chosenManager = (teachers as { id: string; positionId?: string | null }[]).find(t => t.id === reportsToTeacherId);
+  // Everyone has working hours — the planner and time-left figures depend on them.
+  const hoursIssue = workStartMinute === '' || workEndMinute === '' ? 'Set their working hours (Schedule → Start and End).'
+    : ownLunch && lunchProblem(lunchText) ? `Lunch break: ${lunchProblem(lunchText)}` : null;
   const reportsToIssue = isNew ? null : personReportsToProblem(positionId || null, chosenManager?.positionId ?? null, !!reportsToTeacherId, ranked, management);
   const nobodyAllowed = personReportsToProblem(positionId || null, null, false, ranked, management) === null;
 
@@ -297,11 +320,13 @@ export default function EditTeacherPage() {
       // derived from resignedAt vs today.
       resignedAt: resignedAt || null,
       createdAt: joinedAt || null,
-      allowedSubjectIds: allowedSubjectIds.length > 0 ? allowedSubjectIds : undefined,
+      allowedSubjectIds: allowedSubjectIds.length > 0 ? allowedToSave(allowedSubjectIds, subjects as any[], branchIds ?? []) : undefined,
+      ...(branchIds !== null ? { branchIds } : {}),
       allowedClassroomIds: allowedClassroomIds.length > 0 ? allowedClassroomIds : undefined,
       workStartMinute: workStartMinute !== '' ? workStartMinute : undefined,
       workEndMinute: workEndMinute !== '' ? workEndMinute : undefined,
       workDays: workDays.length > 0 ? workDays : undefined,
+      lunchBreakMinutes: ownLunch ? Number(lunchText) : null,
       // New staff: left out (the record doesn't exist yet to point a manager at).
       ...(isNew ? {} : { reportsToTeacherId: reportsToTeacherId || null }),
       // Pay is only sent by people who can see it (the record they loaded has none).
@@ -781,6 +806,11 @@ export default function EditTeacherPage() {
 
                 <div style={s.card}>
                   <h2 style={s.sectionTitle}>Schedule</h2>
+                  {hoursIssue && (
+                    <p role="alert" style={{ margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: '#b45309' }}>
+                      <FontAwesomeIcon icon={faCircleExclamation} style={{ fontSize: 12 }} /> Working hours are required — choose a Start and End time.
+                    </p>
+                  )}
                   <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                     <div style={{ width: 140 }}>
                       <label style={s.label}>Start</label>
@@ -821,31 +851,71 @@ export default function EditTeacherPage() {
                       </div>
                     </div>
                   </div>
+                  <div style={{ marginTop: 16 }}>
+                    <label htmlFor="lunch-break" style={s.label}>Lunch break</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input id="lunch-break" inputMode="numeric" disabled={!ownLunch} aria-invalid={ownLunch && !!lunchProblem(lunchText)}
+                        value={ownLunch ? lunchText : String(lunchDefault)} onChange={e => setLunchText(e.target.value)}
+                        style={{ ...s.input, width: 96, background: ownLunch ? '#fff' : '#f1f5f9', color: ownLunch ? C.text : C.muted, cursor: ownLunch ? 'text' : 'default' }} />
+                      <span style={{ fontSize: 13, color: C.muted }}>minutes{ownLunch ? '' : ' (the default)'}</span>
+                    </div>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 13, color: C.text, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={ownLunch} style={{ width: 16, height: 16, accentColor: C.primary }}
+                        onChange={e => { setOwnLunch(e.target.checked); if (e.target.checked && lunchText === '') setLunchText(String(lunchDefault)); }} />
+                      Use a different lunch break for this teacher
+                    </label>
+                    {ownLunch && lunchProblem(lunchText) && <p role="alert" style={{ margin: '6px 0 0', fontSize: 12, color: '#b91c1c' }}>{lunchProblem(lunchText)}</p>}
+                    {workStartMinute !== '' && workEndMinute !== '' && (
+                      <p style={{ margin: '8px 0 0', fontSize: 12, color: C.muted }}>
+                        Time to plan each day: {hoursLabel(Number(workEndMinute) - Number(workStartMinute) - (ownLunch && !lunchProblem(lunchText) ? Number(lunchText) : lunchDefault))}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
+                {branches.length > 1 && (
+                  <div style={s.card}>
+                    <h2 style={s.sectionTitle}>Branches</h2>
+                    <p style={{ margin: '0 0 10px', fontSize: 12, color: C.muted }}>The Operations Planner offers them only at these branches.</p>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {branches.map(b => {
+                        const on = (branchIds ?? []).includes(b.id);
+                        return (
+                          <button key={b.id} type="button" aria-pressed={on} onClick={() => setBranchIds(p => (p ?? []).includes(b.id) ? (p ?? []).filter(x => x !== b.id) : [...(p ?? []), b.id])}
+                            style={{ padding: '6px 14px', fontSize: 12, fontWeight: 600, borderRadius: 14, border: 'none', cursor: 'pointer', background: on ? C.primary : '#f1f5f9', color: on ? '#fff' : C.muted, transition: 'background 0.1s' }}>
+                            {on ? '✓ ' : ''}{b.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <div style={s.card}>
                   <h2 style={s.sectionTitle}>Subjects</h2>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {subjects.map((sub: any) => (
-                      <button key={sub.id} onClick={() => setAllowedSubjectIds(p => p.includes(sub.id) ? p.filter(x => x !== sub.id) : [...p, sub.id])}
-                        style={{ padding: '6px 14px', fontSize: 12, fontWeight: 600, borderRadius: 14, border: 'none', cursor: 'pointer', background: allowedSubjectIds.includes(sub.id) ? sub.color : '#f1f5f9', color: allowedSubjectIds.includes(sub.id) ? '#fff' : C.muted, transition: 'all 0.1s' }}>
-                        {labelOf(sub.name, sub.branchId)}
-                      </button>
-                    ))}
-                    {subjects.length === 0 && <span style={{ fontSize: 12, color: C.muted, fontStyle: 'italic' }}>No subjects configured</span>}
+                    {subjectList.map(sub => {
+                      const on = choiceOn(sub, allowedSubjectIds);
+                      return (
+                        <button key={sub.name} type="button" aria-pressed={on} onClick={() => setAllowedSubjectIds(p => toggleChoice(sub, p))}
+                          style={{ padding: '6px 14px', fontSize: 12, fontWeight: 600, borderRadius: 14, border: 'none', cursor: 'pointer', background: on ? sub.color : '#f1f5f9', color: on ? '#fff' : C.muted, transition: 'background 0.1s' }}>
+                          {sub.name}
+                        </button>
+                      );
+                    })}
+                    {subjectList.length === 0 && <span style={{ fontSize: 12, color: C.muted, fontStyle: 'italic' }}>No subjects configured</span>}
                   </div>
                 </div>
 
                 <div style={s.card}>
                   <h2 style={s.sectionTitle}>Classes</h2>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {activeClasses.map((cls: any) => (
+                    {classList.map((cls: any) => (
                       <button key={cls.id} onClick={() => setAllowedClassroomIds(p => p.includes(cls.id) ? p.filter(x => x !== cls.id) : [...p, cls.id])}
                         style={{ padding: '6px 14px', fontSize: 12, fontWeight: 600, borderRadius: 14, border: 'none', cursor: 'pointer', background: allowedClassroomIds.includes(cls.id) ? C.primary : '#f1f5f9', color: allowedClassroomIds.includes(cls.id) ? '#fff' : C.muted, transition: 'all 0.1s' }}>
                         {labelOf(cls.name, cls.branchId)}
                       </button>
                     ))}
-                    {activeClasses.length === 0 && <span style={{ fontSize: 12, color: C.muted, fontStyle: 'italic' }}>No classes configured</span>}
+                    {classList.length === 0 && <span style={{ fontSize: 12, color: C.muted, fontStyle: 'italic' }}>No classes at their branches</span>}
                   </div>
                 </div>
               </>
@@ -1152,8 +1222,8 @@ export default function EditTeacherPage() {
                     Choose who they report to
                   </button>
                 )}
-                <button onClick={handleSave} disabled={saving || !name.trim() || !!reportsToIssue} title={reportsToIssue ?? undefined}
-                  style={{ ...s.saveBtn, opacity: saving || !name.trim() || reportsToIssue ? 0.6 : 1, cursor: saving || !name.trim() || reportsToIssue ? 'default' : 'pointer' }}>
+                <button onClick={handleSave} disabled={saving || !name.trim() || !!reportsToIssue || !!hoursIssue} title={reportsToIssue ?? hoursIssue ?? undefined}
+                  style={{ ...s.saveBtn, opacity: saving || !name.trim() || reportsToIssue || hoursIssue ? 0.6 : 1, cursor: saving || !name.trim() || reportsToIssue || hoursIssue ? 'default' : 'pointer' }}>
                   {saving ? 'Saving…' : isNew ? 'Add Teacher' : 'Save Changes'}
                 </button>
               </div>
