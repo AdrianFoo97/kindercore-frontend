@@ -63,6 +63,18 @@ describe('Settings navigation', () => {
     expect(searchSettings('nothing like this')).toEqual([]);
   });
 
+  it('finds a branch’s opening hours under Company — Working day is only the lunch break now', () => {
+    for (const words of ['opening hours', 'branch hours', 'open days', 'operating hours']) {
+      const found = searchSettings(words).map(r => r.item.key);
+      expect(found, words).toContain('company');
+      expect(found, words).not.toContain('working-day');
+    }
+    const workingDay = SETTINGS_GROUPS.flatMap(g => g.items).find(i => i.key === 'working-day')!;
+    expect(workingDay.description).toMatch(/lunch/i);
+    expect(workingDay.description).not.toMatch(/opening|branch|hours/i);
+    expect(searchSettings('lunch').map(r => r.item.key)).toContain('working-day');
+  });
+
   it('shows test-server tools only on the test server, and drops a group left empty', () => {
     expect(visibleGroups(false).some(g => g.key === 'test-tools')).toBe(false);
     expect(visibleGroups(true).find(g => g.key === 'test-tools')?.items.map(i => i.key)).toEqual(['reset-candidates']);

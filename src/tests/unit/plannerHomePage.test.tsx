@@ -14,13 +14,14 @@ import { snapshotKey, snapshotOf } from '../../pages/planner/undoHistory.js';
 // the page and its rule run for real.
 
 const api = vi.hoisted(() => ({ loadSavedTimetable: vi.fn(async () => {}), replaceBlocks: vi.fn(async () => {}), unpublishTimetable: vi.fn(async () => {}) }));
-const fake = vi.hoisted(() => ({ blocks: [] as unknown[], saved: [] as unknown[], deleteSaved: (_id: string) => {} }));
+const fake = vi.hoisted(() => ({ blocks: [] as unknown[], saved: [] as unknown[], deleteSaved: (_id: string) => {}, branches: [{ id: 'a', name: 'Bukit Indah' }] as { id: string; name: string }[], branchesLoaded: true, isAdmin: true }));
 vi.mock('../../api/planner.js', async orig => ({ ...(await orig<typeof import('../../api/planner.js')>()), ...api }));
 vi.mock('../../pages/planner/usePlannerData.js', async orig => ({
   ...(await orig<typeof import('../../pages/planner/usePlannerData.js')>()),
   usePlannerData: () => ({ loading: false, blocks: fake.blocks, everyBlock: fake.blocks, allTeachers: [], classrooms: [], subjects: [], savedTimetables: fake.saved, deleteSaved: (id: string) => fake.deleteSaved(id), publish: vi.fn() }),
 }));
-vi.mock('../../pages/branches/useBranch.js', () => ({ useBranch: () => ({ branches: [{ id: 'a', name: 'Bukit Indah' }], branchId: 'a', branchName: 'Bukit Indah', pick: () => {} }) }));
+vi.mock('../../pages/branches/useBranch.js', () => ({ useBranch: () => ({ branches: fake.branches, branchId: fake.branches[0]?.id ?? null, branchName: fake.branches[0]?.name ?? null, pick: () => {}, loaded: fake.branchesLoaded }) }));
+vi.mock('../../hooks/usePermissions.js', () => ({ usePermissions: () => ({ isAdmin: fake.isAdmin }) }));
 vi.mock('../../pages/branches/BranchPicker.js', () => ({ default: () => null }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: () => {} }) }));
 vi.mock('../../utils/landingPath.js', () => ({ resolveLandingPath: async () => '/tools/operations-planner', storedTeacherId: () => null }));
@@ -55,6 +56,9 @@ beforeEach(() => {
   fake.blocks = [block('b1'), block('b2'), block('b3')];
   fake.saved = [draft('d1', 'Term 1'), draft('d2', 'Term 2')];
   fake.deleteSaved = () => {};
+  fake.branches = [{ id: 'a', name: 'Bukit Indah' }];
+  fake.branchesLoaded = true;
+  fake.isAdmin = true;
 });
 
 describe('Planner home — opening a timetable over the working copy', () => {
@@ -199,5 +203,38 @@ describe('Planner home — opening a timetable over the working copy', () => {
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     expect(deleted).toEqual(['d1']);
     expect([readOpenTimetable('a'), readSynced('a')]).toEqual([null, null]);
+  });
+});
+
+describe('Planner home — before any branch is set up', () => {
+  it('says no branch is set up yet, links to adding one, and New timetable says why it’s off', () => {
+    fake.branches = [];
+    fake.blocks = [];
+    fake.saved = [];
+    show();
+    expect(screen.getByRole('status').textContent).toContain('No branch set up yet.');
+    expect(screen.getByRole('link', { name: 'Add a branch' }).getAttribute('href')).toBe('/settings/company#branches');
+    const newBtn = screen.getByRole('button', { name: /New timetable/ }) as HTMLButtonElement;
+    expect(newBtn.disabled).toBe(true);
+    expect(newBtn.title).toBe('Add a branch first — Settings → Company → Branches');
+    expect(screen.queryByText(/Working copy/i)).toBeNull(); // nothing else to show yet
+  });
+
+  it('tells someone who can’t add branches to ask an admin — with no link to a page they can’t use', () => {
+    fake.branches = [];
+    fake.isAdmin = false;
+    show();
+    expect(screen.getByRole('status').textContent).toContain('Ask an admin to add one (Settings → Company → Branches).');
+    expect(screen.queryByRole('link', { name: 'Add a branch' })).toBeNull();
+    const newBtn = screen.getByRole('button', { name: /New timetable/ }) as HTMLButtonElement;
+    expect(newBtn.disabled).toBe(true);
+    expect(newBtn.title).toBe('Ask an admin to add a branch'); // not "Settings → Company", which they can't save
+  });
+
+  it('doesn’t claim there’s no branch while the branch list is still loading', () => {
+    fake.branches = [];
+    fake.branchesLoaded = false;
+    show();
+    expect(screen.queryByText('No branch set up yet.')).toBeNull();
   });
 });

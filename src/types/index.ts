@@ -73,7 +73,7 @@ export interface CompanyBranch {
   address: string;
   /** Google Maps link for the address — made automatically from it (utils/mapsLink). */
   mapsUrl?: string;
-  /** Opening days (0 = Monday) and hours (minutes) — Settings → Working day. Not set = no branch limit. */
+  /** Opening days (0 = Monday) and hours (minutes) — set on the branch (Settings → Company → Branches). Not set = no branch limit. */
   openDays?: number[] | null;
   openMinute?: number | null;
   closeMinute?: number | null;

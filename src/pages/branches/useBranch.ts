@@ -29,7 +29,7 @@ export const inBranch = (item: { branchId?: string | null }, branchId: string | 
 
 /** The branches, the one being looked at (last picked, else the first), and a setter. */
 export function useBranch() {
-  const { data } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
+  const { data, isSuccess: loaded } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
   const branches = branchesFrom(data as Record<string, unknown> | undefined);
   const [picked, setPicked] = useState<string | null>(remembered);
   const current = branches.find(b => b.id === picked) ?? branches[0] ?? null;
@@ -37,5 +37,7 @@ export function useBranch() {
   /** "N1 · Skudai" when there's more than one branch, so same-named classes can be told apart. */
   const labelOf = (name: string, branchId?: string | null) =>
     branches.length > 1 && branchId ? `${name} · ${branches.find(b => b.id === branchId)?.name ?? '?'}` : name;
-  return { branches, branchId: current?.id ?? null, branchName: current?.name ?? null, branch: current, pick, labelOf };
+  return { branches, branchId: current?.id ?? null, branchName: current?.name ?? null, branch: current, pick, labelOf,
+    /** The branch list has loaded — so "no branches" is real, not just not-yet-known. */
+    loaded };
 }

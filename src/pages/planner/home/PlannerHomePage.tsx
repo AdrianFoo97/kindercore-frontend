@@ -11,6 +11,7 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog.js';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import { useToast } from '../../../components/common/Toast.js';
 import BranchPicker from '../../branches/BranchPicker.js';
+import { usePermissions } from '../../../hooks/usePermissions.js';
 import { useBranch } from '../../branches/useBranch.js';
 import { PLANNER_WEEK, usePlannerData } from '../usePlannerData.js';
 import { inSyncWith, markLoaded, readOpenTimetable, writeOpenTimetable, writeSynced } from '../openTimetable.js';
@@ -37,7 +38,11 @@ export default function PlannerHomePage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { showToast } = useToast();
-  const { branches, branchId, branchName, pick } = useBranch();
+  const { branches, branchId, branchName, pick, loaded: branchesLoaded } = useBranch();
+  /** No branch set up yet — the Planner plans one branch at a time, so say so (and where to add one). */
+  const noBranch = branchesLoaded && branches.length === 0;
+  /** Only admins can save branches (Settings → Company); everyone else is told who can. */
+  const { isAdmin } = usePermissions();
   const data = usePlannerData(branchId, msg => showToast(msg, 'error'));
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
@@ -51,6 +56,7 @@ export default function PlannerHomePage() {
   const drafts = data.savedTimetables.filter(t => t.status === 'draft');
   const past = data.savedTimetables.filter(t => t.status === 'past');
   const limit = draftLimitProblem(drafts.length);
+  const newHint = limit ?? (noBranch ? (isAdmin ? 'Add a branch first — Settings → Company → Branches' : 'Ask an admin to add a branch') : undefined);
   const [publishing, setPublishing] = useState<SavedTimetable | null>(null);
   const [showPast, setShowPast] = useState(false);
   const open = readOpenTimetable(branchId);
@@ -126,8 +132,8 @@ export default function PlannerHomePage() {
           <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Planner</h1>
           <span style={{ flex: 1 }} />
           {limit && <span role="status" style={{ fontSize: 12, fontWeight: 600, color: C.amber }}>{limit}</span>}
-          <button type="button" onClick={startNew} disabled={busy || !branchId || !!limit} title={limit ?? undefined}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '0 16px', borderRadius: 8, border: 'none', background: limit ? '#cbd5e1' : C.primary, color: '#fff', fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: busy || limit ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>
+          <button type="button" onClick={startNew} disabled={busy || !branchId || !!limit} title={newHint}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '0 16px', borderRadius: 8, border: 'none', background: C.primary, color: '#fff', fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: busy || limit || !branchId ? 'default' : 'pointer', opacity: busy || limit || !branchId ? 0.45 : 1 }}>
             <FontAwesomeIcon icon={faPlus} /> New timetable
           </button>
         </div>
@@ -137,7 +143,17 @@ export default function PlannerHomePage() {
         <BranchPicker branches={branches} value={branchId} onChange={pick} />
       </div>
 
-      {data.loading ? (
+      {noBranch ? (
+        <main style={{ maxWidth: 1040, margin: '0 auto', padding: '8px 16px 48px' }}>
+          <div role="status" style={{ padding: 16, borderRadius: 12, background: C.card, border: `1px dashed ${C.border}` }}>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>No branch set up yet.</div>
+            <div style={{ marginTop: 4, fontSize: 13, color: C.muted }}>The Planner plans one branch at a time — add yours first.</div>
+            {isAdmin
+              ? <Link to="/settings/company#branches" style={{ display: 'inline-block', marginTop: 12, fontSize: 13, fontWeight: 600, color: C.primary }}>Add a branch</Link>
+              : <div style={{ marginTop: 12, fontSize: 13, color: C.muted }}>Ask an admin to add one (Settings → Company → Branches).</div>}
+          </div>
+        </main>
+      ) : data.loading ? (
         <div style={{ padding: 48, display: 'flex', justifyContent: 'center' }}><LoadingSpinner /></div>
       ) : (
         <main style={{ maxWidth: 1040, margin: '0 auto', padding: '8px 16px 48px', display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>

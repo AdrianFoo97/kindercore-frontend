@@ -83,7 +83,10 @@ interface Props {
   days?: number[];
   /** Turn a day on / off in the filter (null = every day) — the filter sits in the corner above the day column. */
   onDay?: (day: number | null) => void;
-  /** The branch's opening days / hours (Settings → Working day) — closed time is grey on every row and can't be planned. */
+  /** The empty state, shown once in place of the week when there are no rows: "nothing yet" (with the action that adds
+   *  it) vs "nothing matches these filters" (with Clear filters) — the caller knows which. */
+  empty?: { title: string; body?: string; action?: React.ReactNode };
+  /** The branch's opening days / hours (set on the branch, Settings → Company → Branches) — closed time is grey on every row and can't be planned. */
   branch?: (BranchHours & { name: string }) | null;
   teachers: Teacher[];
   subjects: PlannerSubject[];
@@ -305,7 +308,13 @@ function WeekTimeline(p: Props) {
         </div>
       </div>
 
-      {DAYS.map((dayName, day) => {
+      {p.lanes.length === 0 ? (
+        <div role="status" style={{ margin: 24, padding: 16, maxWidth: 480, border: `1px dashed ${C.border}`, borderRadius: 12, background: C.card, position: 'sticky', left: 24 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{p.empty?.title ?? 'Nothing to show yet.'}</div>
+          {p.empty?.body && <div style={{ marginTop: 4, fontSize: 13, color: C.muted }}>{p.empty.body}</div>}
+          {p.empty?.action && <div style={{ marginTop: 12, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>{p.empty.action}</div>}
+        </div>
+      ) : DAYS.map((dayName, day) => {
         // The day's height comes from its rows only; the name shortens to fit rather than stretching the day.
         // "No teacher" shows only on days that have a block without one.
         if (!dayShown(p.days ?? [], day)) return null;
@@ -325,7 +334,7 @@ function WeekTimeline(p: Props) {
               // Grey = closed: outside the class's days / hours, (teacher view) the teacher's working days / hours,
               // or (task view) the branch's opening hours that day — grey time can never be planned.
               const owner = lane.kind === 'teacher' ? p.teachers.find(t => t.id === lane.id) : undefined;
-              // The branch's own closed time greys every row once its hours are set (Settings → Working day).
+              // The branch's own closed time greys every row once its hours are set (Settings → Company → Branches).
               const branchClosed = lane.kind === 'task' || hasBranchHours(p.branch)
                 ? (open => closedTimes(null, open?.start, open?.end, day, range, true))(branchOpenOn(day, p.classrooms, p.teachers, p.branchId, p.branch))
                 : [];
@@ -488,7 +497,6 @@ function WeekTimeline(p: Props) {
                 </div>
               );
             })}
-            {p.lanes.length === 0 && <div style={{ padding: 12, fontSize: 13, color: C.muted }}>Nothing to show for this filter.</div>}
           </div>
         </section>
         );

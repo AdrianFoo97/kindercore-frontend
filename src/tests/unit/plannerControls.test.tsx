@@ -7,6 +7,7 @@ import EditTaskModal from '../../pages/planner/EditTaskModal.js';
 import TimetableTitle from '../../pages/planner/TimetableTitle.js';
 import { taskForm } from '../../pages/planner/taskRules.js';
 import ResourceBar from '../../pages/planner/ResourceBar.js';
+import WeekTimeline from '../../pages/planner/WeekTimeline.js';
 import type { ScheduleBlock, Teacher } from '../../types/index.js';
 
 // Operations Planner → the controls on screen: the day filter, menu items,
@@ -199,5 +200,34 @@ describe('Planner — a teacher without working hours', () => {
     bar();
     expect(screen.queryByRole('button', { name: /working hours/ })).toBeNull();
     expect(screen.getAllByText('Set working hours').map(e => e.title)).toEqual(['No working hours yet — ask HR to set them', 'No working hours yet — ask HR to set them']);
+  });
+});
+
+describe('Planner — an empty week', () => {
+  // jsdom has no ResizeObserver and no canvas (the week measures itself and its name column).
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+  const week =(empty?: { title: string; body?: string; action?: React.ReactNode }) => render(
+    <WeekTimeline view="classroom" lanes={[]} blocks={[]} everyBlock={[]} branchId="a" teachers={[]} subjects={[]} tasks={[]} classrooms={[]}
+      dragging={null} selectedIds={[]} onDrop={() => {}} onRefused={() => {}} onBlockDragStart={() => {}} onDragEnd={() => {}}
+      onSelectBlock={() => {}} onSelectMany={() => {}} onBlockMenu={() => {}} empty={empty} />,
+  );
+
+  it('with no rows, says once what the planner chose to say — with its action — instead of an empty grid per day', () => {
+    const clear = vi.fn();
+    week({ title: 'Nothing matches these filters.', action: <button type="button" onClick={clear}>Clear filters</button> });
+    const box = screen.getByRole('status');
+    expect(box.textContent).toContain('Nothing matches these filters.');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole('status')).toHaveLength(1); // once, not once per day
+  });
+
+  it('shows the title and the explanation; without one it just says there’s nothing yet', () => {
+    const { unmount } = week({ title: 'No classes at this branch yet.', body: 'Add them in Settings, then plan their week.' });
+    expect(screen.getByRole('status').textContent).toBe('No classes at this branch yet.Add them in Settings, then plan their week.');
+    unmount();
+    week();
+    expect(screen.getByRole('status').textContent).toBe('Nothing to show yet.');
   });
 });

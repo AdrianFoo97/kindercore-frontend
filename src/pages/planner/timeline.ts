@@ -139,7 +139,7 @@ export function stackRows(blocks: Pick<ScheduleBlock, 'id' | 'startMinute' | 'du
  * meeting that day and its staff working that day. Null = closed all day. Task rows grey the rest.
  */
 export function branchOpenOn(day: number, classes: Classroom[], teachers: Teacher[], branchId: string | null, hours?: BranchHours | null): TimeRange | null {
-  // Set in Settings → Working day: those are the hours.
+  // Set on the branch (Settings → Company → Branches): those are the hours.
   if (hours?.openDays?.length && !hours.openDays.includes(day)) return null;
   if (hours?.openMinute != null && hours.closeMinute != null) return { start: hours.openMinute, end: hours.closeMinute };
   const spans: TimeRange[] = [];

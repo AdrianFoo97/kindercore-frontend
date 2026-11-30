@@ -76,6 +76,10 @@ A new shared component goes in `components/common/` only after 2–3 real uses w
   filters in one row → the list / table (rows tint on hover; drill-in shows a chevron or a link).
   Full-page data on desktop = a real table; on a phone the same data becomes a card list.
 - **Settings page:** inside `SettingsLayout`, listed in `settingsNav.ts`; title only (24 px, no breadcrumb, no subtitle).
+- **A settings list whose items have more than a name** (e.g. Company → Branches: name, address, opening hours) *(new, BR-BRANCH build)*:
+  rows are read-only summaries with a pencil; "Add branch" (card header) and the pencil open a `FormModal` ("New branch" ·
+  "Add" / "Edit branch" · "Done"). The pop-up only changes the list on screen; the list still saves as one with the card's
+  Cancel / Save. No inline multi-field row edits (they can't hold days and times, and leave a half edit open when Save is pressed).
 - **Staff-app page:** `TEACHER_CONTENT_TOP` padding under the top bar, 16 px gutters, cards stacked in one column,
   the main "add" is the floating `TeacherFab`; content clears the bottom nav.
   Home order is the user's: Next up (`teacherHome/NextUpCard.tsx`) sits just above Current Focus, after the news cards.
@@ -118,11 +122,14 @@ Order: **loading → error → empty → content.**
 - Error: plain words + **Retry** ("Couldn't load the timetable. Retry").
 - Empty, nothing yet: short title ending in a period + the create action ("No requests yet." + "Request an item").
 - Empty, filtered to nothing: "No reports match these filters." + "Clear filters".
+- An empty state shows **once per view**, in place of the content — never repeated per row, day or group. Its action is
+  right there (a link / button that does it) — never "use the + button" pointing somewhere else.
 - Saving: progress in the button ("Saving…"), button disabled.
 - **A save with side effects** (e.g. it would break planned blocks): say so *before* the press, in the pop-up's `notice`
   (amber `#fffbeb`, `1px solid #fcd34d`, radius 8, `faTriangleExclamation` `#b45309`, bold first line + one plain line),
   and rename the button ("Save anyway"). No second dialog. If the check itself fails: "Couldn’t check the timetable. Retry",
-  and the button still reads "Save anyway".
+  and the button still reads "Save anyway". When the Save is on the page, not in a pop-up (e.g. Company → Branches), the same
+  notice sits just above that Save, one per Save, listing every consequence together *(new, BR-BRANCH-10/11)*.
 - **Disabled controls:** `cursor: default` (never `not-allowed`), opacity ~0.35–0.5, with a tooltip saying why.
 - **Forms:** a visible label per field; Save / Add / Next stay disabled until the form is valid; never silently change
   what the user typed — keep it, flag it, block saving with the reason.
@@ -133,10 +140,15 @@ Order: **loading → error → empty → content.**
 - Buttons are verbs ("Publish", "Mark as bought") — not "OK" / "Submit".
 - The user's words: names, classes, months — never ids, enum values or "record".
 - Errors say what happened and what to do ("That photo is over 10 MB.").
-- **Link previews** (WhatsApp etc.): one set of tags in `index.html` (`og:*`, `twitter:card`) and one card,
-  `public/share-card.png` (1200 × 630, absolute URL via `VITE_SITE_URL`), for **every** link — parent, staff and admin. So the
-  copy must be true on any link (no promises like "Book a visit", no branch name), and the logo stays inside the centre
-  630 × 630 square (WhatsApp sometimes crops to a square thumbnail).
+- **Link previews** (WhatsApp etc.): the tags in `index.html` (`og:*`, `twitter:card`) give the default card,
+  `public/share-card.png` (logo, title "Ten Toes Preschool", absolute URL via `VITE_SITE_URL`), for every link — parent,
+  staff and admin — so its copy must be true on any link (no promises like "Book a visit", no branch name).
+  A link parents get on its own may have its own card: add it in `src/utils/linkPreview.ts` (today only `ENQUIRY_CARD`
+  for `/enquiry`), built into its own HTML file and served by `public/.htaccess`. Rules for every card image:
+  1200 × 630, JPEG/PNG under 300 KB (WhatsApp drops bigger ones); logo, headline and faces inside the centre
+  630 × 630 square (small cards crop to a square); nothing important within ~16 px of the edges; headline big enough to
+  read at ~360 px wide (≈ 1/8 of the image height). `og:description` may repeat the image's text — on the square
+  thumbnail it is the only readable copy.
 - No emoji. Icons: **Font Awesome solid only**, coloured like the text beside them; icon-only buttons have
   `aria-label` + `title`.
 

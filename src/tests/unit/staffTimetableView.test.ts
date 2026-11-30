@@ -26,7 +26,7 @@ describe('Staff timetable — the day view', () => {
     expect(hourSpan(lessons, [{ openMinute: 450, closeMinute: 1080 }])).toEqual({ from: 420, to: 1080 }); // open 7:30 AM–6 PM
     expect(hourSpan(lessons, [{ openMinute: 540, closeMinute: 780 }])).toEqual({ from: 480, to: 840 }); // a block before opening still shows
     expect(hourSpan(lessons, [{ openMinute: null, closeMinute: null }])).toEqual({ from: 480, to: 840 });
-    // A branch with no hours set shows the Working-day defaults, 7 AM–7 PM
+    // A branch with no opening hours set shows the default day, 7 AM–7 PM
     expect(hourSpan(lessons, [schoolHours({ openMinute: null, closeMinute: null })])).toEqual({ from: 420, to: 1140 });
     expect(schoolHours({ openMinute: 450, closeMinute: 1080 })).toEqual({ openMinute: 450, closeMinute: 1080 });
   });

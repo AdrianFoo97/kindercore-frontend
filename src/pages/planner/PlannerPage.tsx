@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { createPlaceholder, deletePlaceholder, replacePlaceholder, updatePlaceholder, createTask, deleteTask, updateBlock, deleteBlock, updateTask, swapBlocks, type SavedTimetable } from '../../api/planner.js';
@@ -120,6 +120,24 @@ export default function PlannerPage() {
   };
 
   const lanes = useMemo(() => lanesFor(view, shown, data.classrooms, data.teachers, data.tasks, showUnassigned), [view, shown, data.classrooms, data.teachers, data.tasks, showUnassigned]);
+  // Edit teacher (the staff record, where working hours are set) is behind the HR module.
+  const { hasModule } = usePermissions();
+  const canOpenStaffRecord = hasModule(MODULES.HR);
+  // The empty week, shown once: "nothing yet" (with the action that adds it) vs "nothing matches these filters".
+  const actionLink = (to: string, text: string) => <Link to={to} style={{ fontSize: 13, fontWeight: 600, color: C.primary }}>{text}</Link>;
+  const actionBtn = (text: string, onClick: () => void) => (
+    <button type="button" onClick={onClick} style={{ minHeight: 32, padding: '0 12px', borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.text, fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}>{text}</button>
+  );
+  const empty: { title: string; body?: string; action?: React.ReactNode } = shown.length > 0
+    ? { title: 'Nothing matches these filters.', action: actionBtn('Clear filters', () => setShown([])) }
+    : view === 'classroom' && !data.classrooms.length
+      ? { title: 'No classes at this branch yet.', body: 'Add them in Settings, then plan their week.', action: actionLink('/settings/timetable/classes', 'Add classes') }
+      : view === 'teacher' && !data.teachers.length
+        ? { title: 'No teachers at this branch yet.', body: 'Tick this branch on a staff record, or plan with a placeholder.',
+            action: <>{actionBtn('Add a placeholder', () => setEditPlaceholder('new'))}{canOpenStaffRecord && actionLink('/teachers', 'Open staff records')}</> }
+        : view === 'task' && !data.tasks.length
+          ? { title: 'No tasks yet.', action: actionBtn('New task', () => setEditTask('new')) }
+          : { title: 'Nothing to show yet.' };
   const filters = useMemo(() => [{ id: 'all', label: 'All' }, ...[...(view === 'teacher' ? data.teachers : view === 'task' ? data.tasks : data.classrooms)].sort((a, b) => a.name.localeCompare(b.name)).map(x => ({ id: x.id, label: x.name }))],
     [view, data.teachers, data.tasks, data.classrooms]);
 
@@ -141,9 +159,6 @@ export default function PlannerPage() {
   /** Details menu → which pop-up is open. */
   const [details, setDetails] = useState<DetailsKind | null>(null);
   const { confirm: confirmDelete } = useDeleteDialog();
-  // Edit teacher (the staff record, where working hours are set) is behind the HR module.
-  const { hasModule } = usePermissions();
-  const canOpenStaffRecord = hasModule(MODULES.HR);
 
   /** Every block shown in this view (its rows and days, with the filters applied) — Ctrl+A / Edit → Select all shown. */
   const selectAllShown = () => { const shownRows = new Set(lanes.map(l => l.id)); setSelectedIds(data.blocks.filter(b => dayShown(shownDays, b.dayOfWeek) && lanesOfBlock(b, view).some(l => shownRows.has(l))).map(b => b.id)); };
@@ -266,7 +281,7 @@ export default function PlannerPage() {
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b91c1c' }}>Couldn’t load the timetable. Refresh to try again.</div>
       ) : (
         <WeekTimeline
-          view={view} lanes={lanes} blocks={data.blocks} everyBlock={data.everyBlock} branchId={branchId} branch={branch} days={shownDays} onDay={toggleDay}
+          view={view} lanes={lanes} blocks={data.blocks} everyBlock={data.everyBlock} branchId={branchId} branch={branch} days={shownDays} onDay={toggleDay} empty={empty}
           teachers={data.allTeachers} subjects={data.subjects} tasks={data.tasks} classrooms={data.classrooms}
           dragging={dragging} selectedIds={selectedIds}
           onDrop={onDrop} onRefused={reason => { setDragging(null); showToast(reason, 'error'); }} onBlockDragStart={setDragging} onDragEnd={() => setDragging(null)}

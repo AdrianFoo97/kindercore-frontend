@@ -2,6 +2,8 @@
 AddType application/manifest+json .webmanifest
 Options -MultiViews
 RewriteEngine On
+# The enquiry link parents get has its own link-preview card (enquiry.html = the app with that card's tags).
+RewriteRule ^enquiry/?$ enquiry.html [QSA,L]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.html [QSA,L]
 
@@ -9,7 +11,7 @@ RewriteRule ^ index.html [QSA,L]
 # itself (index.html, which every route falls back to) is always re-checked.
 # The build's /assets/ files get a new name on every change, so they need nothing.
 <IfModule mod_headers.c>
-  <FilesMatch "^index\.html$">
+  <FilesMatch "^(index|enquiry)\.html$">
     Header set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
 </IfModule>

@@ -61,7 +61,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     key: 'organisation', label: 'Organisation', items: [
       { key: 'company', label: 'Company', to: '/settings/company', icon: faBuilding,
-        description: 'Vision, mission, core values and branches.', keywords: ['school', 'branch', 'values'] },
+        description: 'Vision, mission, core values, branches and their opening hours.', keywords: ['school', 'branch', 'values', 'opening hours', 'operating hours', 'branch hours', 'open days'] },
       { key: 'integrations', label: 'Integrations', to: '/settings/calendar', icon: faPlug,
         description: 'Connect Google Calendar.', keywords: ['google', 'calendar'] },
       // Next to Integrations: AI is a connection to outside services too, plus what each AI feature does.
@@ -168,7 +168,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { key: 'tasks', label: 'Tasks', to: '/settings/timetable/tasks', icon: faListCheck,
         description: 'Non-teaching blocks for the timetable, like lunch break.', keywords: ['timetable', 'planner', 'duties', 'break'] },
       { key: 'working-day', label: 'Working day', to: '/settings/working-day', icon: faMugHot,
-        description: 'Each branch’s opening days and hours, and the default lunch break.', keywords: ['lunch', 'break', 'planner', 'timetable', 'working hours', 'opening hours', 'operating hours', 'branch hours', 'open days'] },
+        description: 'The default lunch break.', keywords: ['lunch', 'break', 'planner', 'timetable', 'working hours'] },
       { key: 'how-to-guides', label: 'How-to guides', to: '/settings/how-to-guides', icon: faBook,
         alsoAt: ['/settings/sop-categories', '/settings/sop-sections'],
         description: 'Categories and sections for organising guides.', keywords: ['sop', 'guides', 'categories', 'sections'] },

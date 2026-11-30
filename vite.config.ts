@@ -1,8 +1,25 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
+import { ENQUIRY_CARD, missingPreviewTags, withPreviewCard } from './src/utils/linkPreview';
+
+/** Writes enquiry.html: the app's page with the enquiry link's own preview card (see src/utils/linkPreview.ts). */
+const enquiryPreview = (): Plugin => ({
+  name: 'enquiry-link-preview',
+  apply: 'build',
+  enforce: 'post',
+  generateBundle(_options, bundle) {
+    const index = bundle['index.html'];
+    if (!index || index.type !== 'asset') this.error('enquiry link preview: the build has no index.html to copy.');
+    // A changed index.html that no longer has the og tags must fail the build, not ship the enquiry link without its card.
+    const missing = missingPreviewTags(String(index.source));
+    if (missing.length) this.error(`enquiry link preview: index.html has no ${missing.join(', ')} tag.`);
+    this.emitFile({ type: 'asset', fileName: 'enquiry.html', source: withPreviewCard(String(index.source), ENQUIRY_CARD) });
+  },
+});
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), enquiryPreview()],
   server: {
     port: 5173,
     watch: {

@@ -2,9 +2,14 @@ import { useState, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchSettings, patchSetting } from '../api/settings.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPen, faXmark, faCheck, faPlus, faLocationDot, faBuilding, faSitemap, faArrowUpRightFromSquare, faMapLocationDot } from '@fortawesome/free-solid-svg-icons';
+import { faPen, faXmark, faCheck, faPlus, faLocationDot, faBuilding, faSitemap, faArrowUpRightFromSquare, faClock, faGripVertical } from '@fortawesome/free-solid-svg-icons';
 import { CompanyBranch } from '../types/index.js';
-import { mapsLinkFor, withMapsLink } from '../utils/mapsLink.js';
+import { withMapsLink } from '../utils/mapsLink.js';
+import { useIsMobile } from '../hooks/useIsMobile.js';
+import { useToast } from '../components/common/Toast.js';
+import BranchFormModal from './branches/BranchFormModal.js';
+import { branchChanged } from './branches/branchForm.js';
+import { NO_HOURS_TEXT, formatOpeningHours } from './branches/branchHours.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 
 const C = {
@@ -208,44 +213,30 @@ function TextListEditor({ title, subtitle, settingKey, items, isAdmin, onSaved, 
   );
 }
 
-// ── Branches — multi-value list, each with a name and an address ───────────
-
-/** Opens the address being typed in Google Maps, to check it lands in the right place. Hidden while blank. */
-function MapsCheckLink({ address }: { address: string }) {
-  const href = mapsLinkFor(address);
-  if (!href) return null;
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="maps-check"
-      aria-label="Check this address on Google Maps" title="Check on Google Maps"
-      style={{ width: 32, height: 32, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, color: '#5a67d8', textDecoration: 'none' }}>
-      <FontAwesomeIcon icon={faMapLocationDot} />
-    </a>
-  );
-}
+// ── Branches — each with a name, an address and its opening hours ──────────
+// Read-only rows + pencil; adding and editing happen in BranchFormModal (UI-CONVENTIONS §5). The list saves as one
+// (Cancel / Save) — Add / Done in the pop-up only changes it on screen (BR-BRANCH-11).
 
 function BranchListEditor({ items, isAdmin, onSaved }: {
   items: CompanyBranch[]; isAdmin: boolean; onSaved: () => void;
 }) {
+  const { isMobile } = useIsMobile();
+  const { showToast } = useToast();
   // Every branch carries a Google Maps link made from its address — branches
   // saved before links existed get one here and keep it on the next save.
-  const [list, setList] = useState<CompanyBranch[]>(() => items.map(withMapsLink));
-  const [newName, setNewName] = useState('');
-  const [newAddress, setNewAddress] = useState('');
+  /** The list as last saved — what Cancel puts back. */
+  const [base, setBase] = useState<CompanyBranch[]>(() => items.map(withMapsLink));
+  const [list, setList] = useState<CompanyBranch[]>(base);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const dragIdx = useRef<number | null>(null);
-  const [editingIdx, setEditingIdx] = useState<number | null>(null);
-  const [editName, setEditName] = useState('');
-  const [editAddress, setEditAddress] = useState('');
+  /** The open pop-up: idx null = a new branch. */
+  const [form, setForm] = useState<null | { idx: number | null }>(null);
 
-  const mark = () => { setDirty(true); setSaved(false); };
-  const reset = () => {
-    setList(items.map(withMapsLink)); setNewName(''); setNewAddress(''); setEditingIdx(null);
-    setEditName(''); setEditAddress(''); setDirty(false); setError('');
-  };
+  const mark = () => setDirty(true);
+  const reset = () => { setList(base); setDirty(false); setError(''); };
 
   const handleDragStart = (idx: number) => { dragIdx.current = idx; };
   const handleDragOver = (e: React.DragEvent, idx: number) => { e.preventDefault(); setDragOver(idx); };
@@ -261,143 +252,118 @@ function BranchListEditor({ items, isAdmin, onSaved }: {
     dragIdx.current = null; setDragOver(null); mark();
   };
 
-  const addBranch = () => {
-    const name = newName.trim();
-    const address = newAddress.trim();
-    if (!name || !address) return;
-    setList(prev => [...prev, withMapsLink({ name, address })]);
-    setNewName(''); setNewAddress(''); mark();
+  const apply = (idx: number | null, branch: CompanyBranch) => {
+    if (!branchChanged(idx === null ? null : list[idx], branch)) return; // Done with nothing changed: no Save bar
+    setList(prev => (idx === null ? [...prev, branch] : prev.map((b, i) => (i === idx ? branch : b)))); // an edit keeps its id — its classes stay with it
+    mark();
   };
-
   const removeBranch = (idx: number) => { setList(prev => prev.filter((_, i) => i !== idx)); mark(); };
-
-  const startEdit = (idx: number) => { setEditingIdx(idx); setEditName(list[idx].name); setEditAddress(list[idx].address); };
-  const commitEdit = () => {
-    if (editingIdx === null) return;
-    const name = editName.trim();
-    const address = editAddress.trim();
-    if (name && address) {
-      setList(prev => prev.map((b, i) => i === editingIdx ? withMapsLink({ ...b, name, address }) : b)); // keeps its id — its classes stay with it
-      mark();
-    }
-    setEditingIdx(null); setEditName(''); setEditAddress('');
-  };
 
   const handleSave = async () => {
     setSaving(true); setError('');
     try {
-      await patchSetting('company_branches', list as unknown as Record<string, unknown>[]);
-      setSaved(true); setDirty(false); onSaved();
-      setTimeout(() => setSaved(false), 2000);
-    } catch (err: unknown) { setError(err instanceof Error ? err.message : 'Save failed'); }
+      const res = await patchSetting('company_branches', list as unknown as Record<string, unknown>[]);
+      // The server's saved copy becomes the list — with the ids it gave new branches, so the next Save keeps them
+      // (sent without an id again, a branch would get a new id and the old one count as removed).
+      const saved = (Array.isArray(res.value) ? res.value as CompanyBranch[] : list).map(withMapsLink);
+      setBase(saved); setList(saved);
+      setDirty(false); onSaved(); showToast('Saved');
+    } catch (err: unknown) { setError(err instanceof Error ? err.message : 'Couldn’t save the branches.'); }
     finally { setSaving(false); }
   };
 
+  const target = isMobile ? 44 : 28;
+  const addButton = (
+    <button type="button" onClick={() => setForm({ idx: null })} style={{ ...rs.addBtn, minHeight: isMobile ? 44 : 32, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <FontAwesomeIcon icon={faPlus} /> Add branch
+    </button>
+  );
+
   return (
     <div style={st.card}>
-      <style>{`.maps-link:hover { text-decoration: underline !important; } .maps-check:hover { background: #eef2ff !important; }`}</style>
-      <div style={{ ...st.cardHeader, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-        <div>
-          <h2 style={st.cardTitle}>Branches</h2>
-          <p style={st.cardSub}>Physical locations, each with an address.</p>
-        </div>
-        <span style={{ fontSize: 11, color: '#64748b', flexShrink: 0, marginLeft: 12 }}>{list.length} {list.length === 1 ? 'branch' : 'branches'}</span>
+      <style>{`.maps-link:hover { text-decoration: underline !important; } .branch-action:hover { background: #f1f5f9 !important; }`}</style>
+      <div style={{ ...st.cardHeader, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <h2 style={st.cardTitle}>Branches</h2>
+        {isAdmin && list.length > 0 && addButton}
       </div>
       <div style={st.cardBody}>
-        {isAdmin && (
-          <div style={{ display: 'flex', gap: 6, marginBottom: 12, alignItems: 'center' }}>
-            <input
-              style={{ ...st.textInput, flex: 1 }}
-              placeholder="Branch name…"
-              value={newName}
-              onChange={e => setNewName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && addBranch()}
-            />
-            <input
-              style={{ ...st.textInput, flex: 2 }}
-              placeholder="Address…"
-              value={newAddress}
-              onChange={e => setNewAddress(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && addBranch()}
-            />
-            <MapsCheckLink address={newAddress} />
-            <button onClick={addBranch} style={rs.addBtn} disabled={!newName.trim() || !newAddress.trim()}>
-              <FontAwesomeIcon icon={faPlus} style={{ marginRight: 5 }} /> Add
-            </button>
+        {list.length === 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+            <p style={{ fontSize: 13, color: '#64748b', margin: 0 }}>No branches yet.</p>
+            {isAdmin && addButton}
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {list.map((branch, idx) => {
+              const hours = formatOpeningHours(branch);
+              const canDrag = isAdmin && !isMobile;
+              return (
+                <div
+                  key={branch.id ?? `new-${idx}`}
+                  draggable={canDrag}
+                  onDragStart={() => handleDragStart(idx)}
+                  onDragOver={e => handleDragOver(e, idx)}
+                  onDrop={() => handleDrop(idx)}
+                  onDragLeave={() => setDragOver(null)}
+                  style={{
+                    ...rs.row, minHeight: 44, alignItems: 'flex-start', padding: '8px 8px',
+                    ...(dragOver === idx ? { borderColor: '#5a67d8', background: '#eef2ff' } : {}),
+                    cursor: canDrag ? 'grab' : 'default',
+                  }}
+                >
+                  {canDrag && <FontAwesomeIcon icon={faGripVertical} aria-hidden style={{ ...rs.handle, marginTop: 3 }} />}
+                  <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }}>{branch.name}</div>
+                    <div style={rs.detail}>
+                      <FontAwesomeIcon icon={faLocationDot} style={{ fontSize: 10, width: 12 }} />
+                      {branch.address}
+                      {branch.mapsUrl && (
+                        <a href={branch.mapsUrl} target="_blank" rel="noopener noreferrer" className="maps-link"
+                          onClick={e => e.stopPropagation()} draggable={false}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: isMobile ? 0 : 8, color: '#5a67d8', fontWeight: 600, textDecoration: 'none' }}>
+                          Open in Google Maps <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 9 }} />
+                        </a>
+                      )}
+                    </div>
+                    <div style={rs.detail}>
+                      <FontAwesomeIcon icon={faClock} style={{ fontSize: 10, width: 12 }} />
+                      {hours ?? NO_HOURS_TEXT}
+                    </div>
+                  </div>
+                  {isAdmin && (
+                    <div style={rs.actions}>
+                      <button type="button" className="branch-action" onClick={() => setForm({ idx })} aria-label={`Edit ${branch.name}`} title="Edit"
+                        style={{ ...rs.actionBtn, width: target, height: target }}><FontAwesomeIcon icon={faPen} /></button>
+                      <button type="button" className="branch-action" onClick={() => removeBranch(idx)} aria-label={`Remove ${branch.name}`} title="Remove"
+                        style={{ ...rs.actionBtn, width: target, height: target }}><FontAwesomeIcon icon={faXmark} /></button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {list.length === 0 && (
-            <p style={{ fontSize: 12, color: '#c4c9d4', fontStyle: 'italic', margin: '4px 0' }}>No branches added yet.</p>
-          )}
-          {list.map((branch, idx) => (
-            <div
-              key={idx}
-              draggable={isAdmin && editingIdx !== idx}
-              onDragStart={() => handleDragStart(idx)}
-              onDragOver={e => handleDragOver(e, idx)}
-              onDrop={() => handleDrop(idx)}
-              onDragLeave={() => setDragOver(null)}
-              style={{
-                ...rs.row, minHeight: 44,
-                ...(dragOver === idx ? { borderColor: '#5a79c8', background: '#f0f4fa' } : {}),
-                cursor: isAdmin && editingIdx !== idx ? 'grab' : 'default',
-              }}
-            >
-              {isAdmin && <span style={rs.handle}>⠿</span>}
-              {editingIdx === idx ? (
-                <div style={{ display: 'flex', gap: 6, flex: 1 }}>
-                  <input
-                    autoFocus
-                    style={{ ...st.textInput, flex: 1, padding: '2px 7px' }}
-                    value={editName}
-                    onChange={e => setEditName(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') { setEditingIdx(null); setEditName(''); setEditAddress(''); } }}
-                    placeholder="Branch name…"
-                  />
-                  <input
-                    style={{ ...st.textInput, flex: 2, padding: '2px 7px' }}
-                    value={editAddress}
-                    onChange={e => setEditAddress(e.target.value)}
-                    onBlur={e => {
-                      // Clicking the map check button shouldn't end editing.
-                      if ((e.relatedTarget as HTMLElement | null)?.classList.contains('maps-check')) return;
-                      commitEdit();
-                    }}
-                    onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') { setEditingIdx(null); setEditName(''); setEditAddress(''); } }}
-                    placeholder="Address…"
-                  />
-                  <MapsCheckLink address={editAddress} />
-                </div>
-              ) : (
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>{branch.name}</div>
-                  <div style={{ fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 5, marginTop: 1, flexWrap: 'wrap' }}>
-                    <FontAwesomeIcon icon={faLocationDot} style={{ fontSize: 10 }} />
-                    {branch.address}
-                    {branch.mapsUrl && (
-                      <a href={branch.mapsUrl} target="_blank" rel="noopener noreferrer" className="maps-link"
-                        onClick={e => e.stopPropagation()} draggable={false}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 8, color: '#5a67d8', fontWeight: 600, textDecoration: 'none' }}>
-                        Open in Google Maps <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 9 }} />
-                      </a>
-                    )}
-                  </div>
-                </div>
-              )}
-              {isAdmin && editingIdx !== idx && (
-                <div style={rs.actions}>
-                  <button onClick={() => startEdit(idx)} style={rs.actionBtn} title="Edit"><FontAwesomeIcon icon={faPen} /></button>
-                  <button onClick={() => removeBranch(idx)} style={{ ...rs.actionBtn, color: '#dca0a0' }} title="Remove"><FontAwesomeIcon icon={faXmark} /></button>
-                </div>
-              )}
+        {/* Room for the "N planned blocks would break" notice (BR-BRANCH-10/11, built with BR-PLAN-36), just above the Save. */}
+        {(dirty || error) && (
+          <>
+            {error && <p role="alert" style={{ color: '#b91c1c', fontSize: 12, margin: '8px 0 0' }}>{error}</p>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+              <button type="button" onClick={reset} disabled={saving} style={{ ...st.cancelBtn, minHeight: isMobile ? 44 : 32, cursor: saving ? 'default' : 'pointer' }}>Cancel</button>
+              <button type="button" onClick={handleSave} disabled={saving || !dirty} style={{ ...st.saveBtn, minHeight: isMobile ? 44 : 32, opacity: saving ? 0.6 : 1, cursor: saving ? 'default' : 'pointer' }}>
+                {saving ? 'Saving…' : 'Save'}
+              </button>
             </div>
-          ))}
-        </div>
-
-        <SaveButton saving={saving} saved={saved} dirty={dirty} onSave={handleSave} onCancel={reset} error={error} />
+          </>
+        )}
       </div>
+      {form && (
+        <BranchFormModal
+          branch={form.idx === null ? null : list[form.idx]}
+          onApply={b => apply(form.idx, b)}
+          onClose={() => setForm(null)}
+        />
+      )}
     </div>
   );
 }
@@ -414,7 +380,8 @@ const TABS: { key: TabKey; label: string; icon: any }[] = [
 
 export default function CompanySettingsPage() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<TabKey>('info');
+  // #branches opens the Branches tab (the Planner's "Add a branch" links here).
+  const [tab, setTab] = useState<TabKey>(() => (window.location.hash === '#branches' ? 'branches' : 'info'));
   const active = TABS.find(t => t.key === tab)!;
 
   const { data, isLoading, isError } = useQuery({
@@ -433,7 +400,10 @@ export default function CompanySettingsPage() {
   const missions: string[] = Array.isArray(data?.company_missions) ? data.company_missions as string[] : [];
   const coreValues: string[] = Array.isArray(data?.company_core_values) ? data.company_core_values as string[] : [];
   const branches: CompanyBranch[] = Array.isArray(data?.company_branches) ? data.company_branches as CompanyBranch[] : [];
-  const onSaved = () => queryClient.invalidateQueries({ queryKey: ['settings'] });
+  // Saving branches also moves branch-less classes, subjects, teachers and blocks onto the first branch (server), so the
+  // Planner's lists are refreshed too — not left stale for up to 30 s (ARCHITECTURE §8).
+  const onSaved = () => Promise.all(['settings', 'planner-classrooms', 'planner-subjects', 'planner-teachers', 'planner-blocks', 'saved-timetables']
+    .map(key => queryClient.invalidateQueries({ queryKey: [key] })));
 
   return (
     <div className="m-pad" style={st.page}>
@@ -547,9 +517,11 @@ const rs: Record<string, React.CSSProperties> = {
   text: { flex: 1, fontSize: 13, color: '#334155' },
   actions: { display: 'flex', gap: 4, flexShrink: 0, marginLeft: 'auto' },
   actionBtn: {
-    background: 'none', border: 'none', cursor: 'pointer', color: '#d4d4d8',
-    fontSize: 12, padding: '2px 4px', lineHeight: 1, borderRadius: 3,
+    background: 'none', border: 'none', cursor: 'pointer', color: '#64748b',
+    fontSize: 12, padding: 0, lineHeight: 1, borderRadius: 6,
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
   },
+  detail: { fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' as const },
   addBtn: {
     padding: '7px 14px', background: '#fff', border: '1px solid #e2e8f0',
     borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: '#475569',
