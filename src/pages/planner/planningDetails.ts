@@ -1,0 +1,142 @@
+// Operations Planner → Details menu (Teachers… / Subjects… / Classes…): the
+// planning details of a teacher, subject or class, edited without leaving the
+// Planner. Only the fields planning uses — the rest stays on the full pages
+// (Edit Teacher, Settings → Timetable). A teacher's working days and hours are
+// NOT here: they're part of their contract (and set hourly pay), so only HR
+// sets them, on the staff record. Typed values are kept as typed and
+// Save waits with the reason (never clamped). Pure, unit-tested.
+
+import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
+import { allowedToSave, type BranchSubject } from '../settings/teacherPlanning.js';
+import { lunchProblem } from '../../utils/lunchBreak.js';
+import { timeChoicesWith } from '../../utils/timeChoices.js';
+
+export type DetailsKind = 'teacher' | 'subject' | 'class';
+
+const sameSet = (a: number[] | string[], b: number[] | string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+const WEEKDAYS = [0, 1, 2, 3, 4];
+
+// ── Teacher ──────────────────────────────────────────────────────────────
+
+export interface TeacherDetails {
+  /** Their own lunch length, as typed; null = the default for everyone. */
+  lunch: string | null;
+  /** "Any subject" / "Any class" — or only the ticked ones. */
+  anySubject: boolean; anyClass: boolean;
+  subjectIds: string[]; classIds: string[];
+}
+
+/** What's wrong, and which field it's about (shown under that field). */
+export interface Issue<F extends string> { field: F; message: string }
+export type TeacherField = 'lunch' | 'subjects' | 'classes';
+
+export const teacherDetails = (t: Teacher): TeacherDetails => ({
+  lunch: t.lunchBreakMinutes != null ? String(t.lunchBreakMinutes) : null,
+  anySubject: !t.allowedSubjectIds?.length, anyClass: !t.allowedClassroomIds?.length,
+  subjectIds: [...(t.allowedSubjectIds ?? [])], classIds: [...(t.allowedClassroomIds ?? [])],
+});
+
+export function teacherIssue(d: TeacherDetails): Issue<TeacherField> | null {
+  if (d.lunch != null) { const p = lunchProblem(d.lunch); if (p) return { field: 'lunch', message: `Lunch break: ${p}` }; }
+  if (!d.anySubject && !d.subjectIds.length) return { field: 'subjects', message: 'Tick at least one subject.' };
+  if (!d.anyClass && !d.classIds.length) return { field: 'classes', message: 'Tick at least one class.' };
+  return null;
+}
+export const teacherProblem = (d: TeacherDetails) => teacherIssue(d)?.message ?? null;
+
+/** What to send — only lunch, subjects and classes (never working days or hours), and only what changed. Subjects are picked by name across their branches (as on Edit Teacher). */
+export function teacherPatch(t: Teacher, d: TeacherDetails, allSubjects: BranchSubject[]) {
+  const before = teacherDetails(t);
+  const p: Record<string, unknown> = {};
+  if (d.lunch !== before.lunch) p.lunchBreakMinutes = d.lunch == null ? null : Number(d.lunch);
+  // "Any" saves as none listed (the rule's own meaning of an empty list).
+  const subjects = d.anySubject ? [] : d.subjectIds, classes = d.anyClass ? [] : d.classIds;
+  if (!sameSet(subjects, before.subjectIds)) p.allowedSubjectIds = subjects.length ? allowedToSave(subjects, allSubjects, t.branchIds ?? []) : null;
+  if (!sameSet(classes, before.classIds)) p.allowedClassroomIds = classes.length ? classes : null;
+  return p;
+}
+
+// ── Subject ──────────────────────────────────────────────────────────────
+
+export interface SubjectDetails {
+  length: number | null;
+  maxPerDay: number;
+  /** Lessons a week for each class, as typed ('' = none). */
+  perClass: Record<string, string>;
+}
+
+export const subjectDetails = (s: PlannerSubject): SubjectDetails => ({
+  length: s.defaultDuration ?? null,
+  maxPerDay: s.maxPerDay ?? 1,
+  perClass: Object.fromEntries(Object.entries(s.classLessons ?? {}).map(([id, n]) => [id, String(n)])),
+});
+
+/** A subject's daily limit per class: 1 to this many. */
+export const MAX_PER_DAY = 6;
+
+/** Most lessons a week a class can have of one subject. */
+export const MAX_LESSONS_A_WEEK = 20;
+
+export function subjectIssue(d: SubjectDetails, classes: Pick<Classroom, 'id' | 'name'>[]): Issue<string> | null {
+  for (const c of classes) {
+    const v = (d.perClass[c.id] ?? '').trim();
+    if (v === '') continue;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0) return { field: c.id, message: `${c.name}: use a whole number of lessons.` };
+    if (n > MAX_LESSONS_A_WEEK) return { field: c.id, message: `${c.name}: at most ${MAX_LESSONS_A_WEEK} lessons a week.` };
+  }
+  return null;
+}
+export const subjectProblem = (d: SubjectDetails, classes: Pick<Classroom, 'id' | 'name'>[]) => subjectIssue(d, classes)?.message ?? null;
+
+/** The week's total, e.g. "12 lessons · 6 h a week" (hours only when the lesson length is set). */
+export function weeklyTotal(d: SubjectDetails, classes: Pick<Classroom, 'id'>[]): string {
+  const n = classes.reduce((sum, c) => { const v = Number(d.perClass[c.id] ?? 0); return sum + (Number.isInteger(v) && v > 0 ? v : 0); }, 0);
+  const lessons = `${n} lesson${n === 1 ? '' : 's'}`;
+  if (!d.length || !n) return `${lessons} a week`;
+  const minutes = n * d.length;
+  return `${lessons} · ${Math.round(minutes / 6) / 10} h a week`;
+}
+
+/** Lessons a week per class to save: only classes with at least one (none at all = null, as Settings saves it). */
+export function classLessonsOf(d: SubjectDetails): Record<string, number> | null {
+  const out: Record<string, number> = {};
+  for (const [id, v] of Object.entries(d.perClass)) { const n = Number(v); if (v.trim() !== '' && n > 0) out[id] = n; }
+  return Object.keys(out).length ? out : null;
+}
+
+export function subjectPatch(s: PlannerSubject, d: SubjectDetails) {
+  const p: Record<string, unknown> = {};
+  if (d.length !== (s.defaultDuration ?? null)) p.defaultDuration = d.length;
+  if (d.maxPerDay !== (s.maxPerDay ?? 1)) p.maxPerDay = d.maxPerDay;
+  const lessons = classLessonsOf(d);
+  if (JSON.stringify(lessons ?? {}) !== JSON.stringify(Object.fromEntries(Object.entries(s.classLessons ?? {}).filter(([, n]) => n > 0)))) p.classLessons = lessons;
+  return p;
+}
+
+// ── Class ────────────────────────────────────────────────────────────────
+
+export interface ClassDetails { days: number[]; start: number | null; end: number | null }
+
+export const classDetails = (c: Classroom): ClassDetails => ({ days: c.daysOfWeek?.length ? [...c.daysOfWeek] : WEEKDAYS, start: c.startMinute ?? null, end: c.endMinute ?? null });
+
+export type ClassField = 'days' | 'hours';
+export function classIssue(d: ClassDetails): Issue<ClassField> | null {
+  if (!d.days.length) return { field: 'days', message: 'Pick at least one day.' };
+  if (d.start == null || d.end == null) return { field: 'hours', message: 'Set the class’s start and end time.' };
+  if (d.end <= d.start) return { field: 'hours', message: 'End time must be after the start time.' };
+  return null;
+}
+export const classProblem = (d: ClassDetails) => classIssue(d)?.message ?? null;
+
+export function classPatch(c: Classroom, d: ClassDetails) {
+  const before = classDetails(c);
+  const p: Record<string, unknown> = {};
+  if (!sameSet(d.days, before.days)) p.daysOfWeek = [...d.days].sort();
+  if (d.start !== before.start) p.startMinute = d.start;
+  if (d.end !== before.end) p.endMinute = d.end;
+  return p;
+}
+
+/** Time choices for start / end — the app's one list (6 AM – 9 PM, half hours), plus the current value if it's off that grid. */
+export const timeChoices = (current: number | null): number[] => timeChoicesWith(current);

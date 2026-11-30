@@ -13,17 +13,17 @@ import { useToast } from '../../../components/common/Toast.js';
 import BranchPicker from '../../branches/BranchPicker.js';
 import { useBranch } from '../../branches/useBranch.js';
 import { PLANNER_WEEK, usePlannerData } from '../usePlannerData.js';
-import { readOpenTimetable, writeOpenTimetable } from '../openTimetable.js';
-import { ago, setupIssues, weekHealth, type SetupIssue, type WeekHealth } from './plannerHome.js';
+import { inSyncWith, markLoaded, readOpenTimetable, writeOpenTimetable, writeSynced } from '../openTimetable.js';
+import { snapshotKey, snapshotOf } from '../undoHistory.js';
+import { ago, weekHealth, type WeekHealth } from './plannerHome.js';
 import { resolveLandingPath, storedTeacherId } from '../../../utils/landingPath.js';
 import PublishDialog from '../PublishDialog.js';
 import { MAX_DRAFTS, draftLimitProblem, publishesOn } from '../publishing.js';
 
 // Planner home — the first thing the Planner shows (full screen, its own tab).
-// Answers three questions at a glance: what's live (the published timetable),
-// what's in progress (the working copy in the editor and the drafts), and
-// what to fix before planning (setup that stops Auto-plan). Everything opens
-// in the editor at /tools/operations-planner/edit.
+// Answers two questions at a glance: what's live (the published timetable)
+// and what's in progress (the working copy in the editor and the drafts).
+// Everything opens in the editor at /tools/operations-planner/edit.
 
 const C = {
   bg: '#f8fafc', card: '#fff', border: '#e2e8f0', text: '#0f172a', sub: '#334155', muted: '#64748b',
@@ -56,26 +56,47 @@ export default function PlannerHomePage() {
   const open = readOpenTimetable(branchId);
   const openSaved = data.savedTimetables.find(t => t.id === open?.id) ?? null;
   const health = useMemo(() => weekHealth(data.blocks, data.everyBlock, data.allTeachers, data.classrooms, data.subjects), [data.blocks, data.everyBlock, data.allTeachers, data.classrooms, data.subjects]);
-  const issues = useMemo(() => setupIssues(data.teachers, data.classrooms, data.subjects), [data.teachers, data.classrooms, data.subjects]);
   const refreshSaved = () => qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] });
 
-  /** Opening or starting a timetable replaces the working copy — say so when there's something in it. */
+  /**
+   * Opening or starting a timetable replaces the working copy. The working copy is on the server and shared,
+   * so "a draft is open in this browser" proves nothing — only a working copy that is exactly what was last saved
+   * into (or loaded from) the open timetable goes through without asking. Anything else asks first.
+   */
+  const workingKey = useMemo(() => snapshotKey(snapshotOf(data.blocks)), [data.blocks]);
+  // The server says which saved timetable the working copy is exactly (it's shared, so only the server knows);
+  // this browser's record of its last save / load is the fallback while that list refreshes.
+  const matching = data.savedTimetables.find(t => t.matchesWorkingCopy) ?? null;
+  const inSync = !!openSaved?.matchesWorkingCopy || inSyncWith(branchId, open?.id, workingKey);
   const replacing = (title: string, label: string, go: () => Promise<void>) => {
-    if (!data.blocks.length) { void go(); return; }
-    setConfirm({ title, label, message: `It replaces the working copy in the editor (${data.blocks.length} block${data.blocks.length === 1 ? '' : 's'}${openSaved ? `, from “${openSaved.name}”` : ', not saved'}). Save it first if you need it.`, onConfirm: go });
+    // Nothing is lost when the working copy is exactly a saved timetable — the open one or any other.
+    if (!data.blocks.length || inSync || matching) { void go(); return; }
+    const n = `${data.blocks.length} block${data.blocks.length === 1 ? '' : 's'}`;
+    setConfirm({
+      title, label, onConfirm: go,
+      message: openSaved
+        ? `The working copy in the editor (${n}) has changes that aren’t saved to “${openSaved.name}” — they will be replaced.`
+        : `The working copy in the editor (${n}) isn’t saved as a timetable — it will be replaced.`,
+    });
   };
-  const openTimetable = (t: SavedTimetable) => replacing(`Open “${t.name}”?`, 'Open', async () => {
-    setBusy(true);
-    try {
-      await loadSavedTimetable(t.id, PLANNER_WEEK);
-      writeOpenTimetable(branchId, { id: t.id, name: t.name });
-      navigate(`${EDITOR}?t=${t.id}`);
-    } catch { showToast('Couldn’t open that timetable.', 'error'); } finally { setBusy(false); }
-  });
+  const openTimetable = (t: SavedTimetable) => ((t.matchesWorkingCopy || (open?.id === t.id && inSync))
+    // Already in the editor, exactly as saved — just go back to it, like "Continue editing".
+    ? navigate(`${EDITOR}?t=${t.id}`)
+    : replacing(`Open “${t.name}”?`, 'Open', async () => {
+      setBusy(true);
+      try {
+        await loadSavedTimetable(t.id, PLANNER_WEEK);
+        markLoaded(branchId, t.id);
+        writeOpenTimetable(branchId, { id: t.id, name: t.name });
+        // The editor starts from the loaded week (and knows it's that timetable), not a cached one.
+        await Promise.all([qc.invalidateQueries({ queryKey: ['planner-blocks'] }), qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] })]);
+        navigate(`${EDITOR}?t=${t.id}`);
+      } catch { showToast('Couldn’t open that timetable.', 'error'); } finally { setBusy(false); }
+    }));
   const startNew = () => replacing('Start a new timetable?', 'Start new', async () => {
     if (!branchId) return;
     setBusy(true);
-    try { await replaceBlocks(PLANNER_WEEK, branchId, []); writeOpenTimetable(branchId, null); navigate(EDITOR); }
+    try { await replaceBlocks(PLANNER_WEEK, branchId, []); writeOpenTimetable(branchId, null); writeSynced(branchId, null); navigate(EDITOR); }
     catch { showToast('Couldn’t start a new timetable.', 'error'); } finally { setBusy(false); }
   });
   const publish = (t: SavedTimetable) => setPublishing(t);
@@ -92,18 +113,17 @@ export default function PlannerHomePage() {
   const remove = (t: SavedTimetable) => setConfirm({
     title: `Delete “${t.name}”?`, label: 'Delete', destructive: true,
     message: 'The saved timetable is deleted for good. The working copy in the editor stays as it is.',
-    onConfirm: () => { data.deleteSaved(t.id); if (open?.id === t.id) writeOpenTimetable(branchId, null); },
+    onConfirm: () => { data.deleteSaved(t.id); if (open?.id === t.id) { writeOpenTimetable(branchId, null); writeSynced(branchId, null); } },
   });
 
   return (
     <div style={{ minHeight: '100vh', background: C.bg, fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', color: C.text }}>
       <header style={{ position: 'sticky', top: 0, zIndex: 10, background: C.card, borderBottom: `1px solid ${C.border}` }}>
         <div style={{ maxWidth: 1040, margin: '0 auto', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          {showBack && <Link to={startPath!} title="Back to KinderTech" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 10px', borderRadius: 8, border: `1px solid ${C.border}`, color: C.sub, fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>
-            <FontAwesomeIcon icon={faArrowLeft} style={{ fontSize: 11 }} /> KinderTech
+          {showBack && <Link to={startPath!} title="Back to KinderTech" aria-label="Back to KinderTech" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, border: `1px solid ${C.border}`, color: C.sub, textDecoration: 'none' }}>
+            <FontAwesomeIcon icon={faArrowLeft} style={{ fontSize: 13 }} />
           </Link>}
           <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Planner</h1>
-          <BranchPicker branches={branches} value={branchId} onChange={pick} />
           <span style={{ flex: 1 }} />
           {limit && <span role="status" style={{ fontSize: 12, fontWeight: 600, color: C.amber }}>{limit}</span>}
           <button type="button" onClick={startNew} disabled={busy || !branchId || !!limit} title={limit ?? undefined}
@@ -113,10 +133,14 @@ export default function PlannerHomePage() {
         </div>
       </header>
 
+      <div style={{ maxWidth: 1040, margin: '0 auto', padding: '16px 16px 0', display: 'flex', justifyContent: 'flex-end' }}>
+        <BranchPicker branches={branches} value={branchId} onChange={pick} />
+      </div>
+
       {data.loading ? (
         <div style={{ padding: 48, display: 'flex', justifyContent: 'center' }}><LoadingSpinner /></div>
       ) : (
-        <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px 16px 48px', display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+        <main style={{ maxWidth: 1040, margin: '0 auto', padding: '8px 16px 48px', display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <div style={{ flex: '2 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 24 }}>
             <Section title="Published">
               {published
@@ -149,7 +173,8 @@ export default function PlannerHomePage() {
             )}
 
             <Section title="Working copy">
-              <WorkingCopy health={health} blocks={data.blocks.length} from={openSaved} onContinue={() => navigate(openSaved ? `${EDITOR}?t=${openSaved.id}` : EDITOR)} />
+              {/* "From T1" only when the working copy really is T1 (it's shared — another browser may have loaded something else). */}
+              <WorkingCopy health={health} blocks={data.blocks.length} from={inSync ? openSaved : matching} onContinue={() => { const from = inSync ? openSaved : matching; navigate(from ? `${EDITOR}?t=${from.id}` : EDITOR); }} />
             </Section>
 
             <Section title={`Drafts · ${drafts.length} of ${MAX_DRAFTS}`}>
@@ -188,12 +213,6 @@ export default function PlannerHomePage() {
               )}
             </div>
           )}
-
-          <aside style={{ flex: '1 1 280px', minWidth: 0 }}>
-            <Section title="Before you plan">
-              <SetupChecklist issues={issues} />
-            </Section>
-          </aside>
         </main>
       )}
 
@@ -318,36 +337,6 @@ function DraftRow({ t, first, isOpen, disabled, onOpen, onPublish, onDelete }: {
         <button type="button" onClick={onDelete} disabled={disabled} aria-label={`Delete ${t.name}`} title="Delete"
           style={{ ...btn(), width: 32, padding: 0, justifyContent: 'center', color: C.red }}><FontAwesomeIcon icon={faTrashCan} /></button>
       </div>
-    </div>
-  );
-}
-
-function SetupChecklist({ issues }: { issues: SetupIssue[] }) {
-  if (!issues.length) {
-    return (
-      <div style={{ padding: 16, background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-        <FontAwesomeIcon icon={faCircleCheck} style={{ color: C.green, marginTop: 2 }} />
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>All set for planning.</div>
-          <div style={{ marginTop: 2, fontSize: 13, color: C.muted }}>Every teacher has working hours and every class has its hours and subjects.</div>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, overflow: 'hidden' }}>
-      {issues.map((i, n) => (
-        <div key={i.key} style={{ padding: '12px 16px', borderTop: n ? `1px solid ${C.border}` : 'none', background: C.amberBg }}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-            <FontAwesomeIcon icon={faTriangleExclamation} style={{ color: C.amber, marginTop: 3, fontSize: 12 }} />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{i.text}</div>
-              {i.names.length > 0 && <div style={{ marginTop: 2, fontSize: 12, color: C.muted }}>{i.names.slice(0, 5).join(', ')}{i.names.length > 5 ? ` and ${i.names.length - 5} more` : ''}</div>}
-              <Link to={i.to} style={{ display: 'inline-block', marginTop: 6, fontSize: 13, fontWeight: 600, color: C.primary }}>{i.action} →</Link>
-            </div>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

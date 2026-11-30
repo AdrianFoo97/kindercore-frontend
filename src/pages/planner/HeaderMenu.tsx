@@ -48,12 +48,15 @@ export function MenuHeading({ children }: { children: React.ReactNode }) {
   return <div style={{ padding: '6px 10px 2px', fontSize: 11, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: 0.4 }}>{children}</div>;
 }
 
-export function MenuItem({ icon, label, shortcut, checked, danger, disabled, hint, onClick }: {
-  icon?: IconDefinition; label: string; shortcut?: string; checked?: boolean; danger?: boolean; disabled?: boolean; hint?: string; onClick: () => void;
+export function MenuItem({ icon, label, shortcut, checked, radio, danger, disabled, hint, onClick }: {
+  icon?: IconDefinition; label: string; shortcut?: string; checked?: boolean;
+  /** A one-of list (e.g. File → Open): announced as a radio item, not a checkbox. */
+  radio?: boolean;
+  danger?: boolean; disabled?: boolean; hint?: string; onClick: () => void;
 }) {
   const [hover, setHover] = useState(false);
   return (
-    <button type="button" role="menuitem" aria-disabled={disabled} title={hint} onClick={disabled ? undefined : onClick}
+    <button type="button" role={checked === undefined ? 'menuitem' : radio ? 'menuitemradio' : 'menuitemcheckbox'} aria-checked={checked} aria-disabled={disabled} title={hint} onClick={disabled ? undefined : onClick}
       onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}
       style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 32, padding: '0 10px', border: 'none', background: menuTint(hover, disabled, danger), borderRadius: 6, fontSize: 13, color: disabled ? '#94a3b8' : danger ? DANGER : C.text, cursor: 'default', fontFamily: 'inherit', textAlign: 'left' }}>
       <span style={{ width: 12, display: 'inline-flex', justifyContent: 'center', flexShrink: 0 }}>

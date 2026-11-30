@@ -38,7 +38,7 @@ export default function FileMenu(p: Props) {
             <div style={{ maxHeight: 220, overflowY: 'auto' }}>
               {p.saved.length === 0 && <div style={{ padding: '6px 10px 8px', fontSize: 13, color: C.muted }}>No saved timetables yet.</div>}
               {p.saved.map(t => (
-                <MenuItem key={t.id} label={t.status === 'draft' ? t.name : `${t.name} · ${statusWord[t.status]}`} checked={t.name === p.timetableName} onClick={run(() => p.onOpen(t))} />
+                <MenuItem key={t.id} label={t.status === 'draft' ? t.name : `${t.name} · ${statusWord[t.status]}`} checked={t.name === p.timetableName} radio onClick={run(() => p.onOpen(t))} />
               ))}
             </div>
 

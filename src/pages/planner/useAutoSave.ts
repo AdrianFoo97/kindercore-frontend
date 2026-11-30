@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScheduleBlock } from '../../types/index.js';
 import type { TimetableStatus } from '../../api/planner.js';
 import { snapshotKey, snapshotOf } from './undoHistory.js';
+import { takeLoaded, writeSynced } from './openTimetable.js';
 
 // Operations Planner → auto-save. A moment after any change the week is saved
 // as a DRAFT: over the open draft; as a new draft when nothing is open yet; and
@@ -51,7 +52,7 @@ export function useAutoSave(o: Options) {
   const saveNow = useCallback(async (): Promise<boolean> => {
     if (inFlight.current) await inFlight.current; // one save at a time
     const run = (async () => {
-      const { blocks, open, status, save, onNewDraft } = latest.current;
+      const { blocks, open, status, save, onNewDraft, branchId } = latest.current;
       const k = snapshotKey(snapshotOf(blocks));
       if (k === baseline.current) return true;
       if (!open && blocks.length === 0) { baseline.current = k; return true; } // nothing to keep yet
@@ -60,6 +61,7 @@ export function useAutoSave(o: Options) {
       const r = await save(target.name, target.id);
       if (!r) { setState('error'); return false; }
       baseline.current = k;
+      writeSynced(branchId, { id: r.id, key: k }); // the working copy is now exactly this saved timetable
       if (!target.id) onNewDraft({ id: r.id, name: r.name }, status === 'published' || status === 'past');
       setState('saved');
       return true;
@@ -68,14 +70,31 @@ export function useAutoSave(o: Options) {
     try { return await run; } finally { if (inFlight.current === run) inFlight.current = null; }
   }, []);
 
+  // Declared before the baseline effect, so on a branch change the reset runs first and the new branch's
+  // week becomes the baseline (never the other way round).
+  useEffect(() => { baseline.current = null; setState('idle'); }, [o.branchId]);
   useEffect(() => {
     if (!o.ready) return;
-    if (baseline.current === null) { baseline.current = key; return; }
+    if (baseline.current === null) {
+      baseline.current = key;
+      // Just loaded from a saved timetable → the working copy is exactly that timetable.
+      const loaded = takeLoaded(o.branchId);
+      if (loaded && loaded === o.open?.id) writeSynced(o.branchId, { id: loaded, key });
+      return;
+    }
     if (key === baseline.current) return;
     const t = setTimeout(() => { void saveNow(); }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(t);
   }, [key, o.ready, saveNow]);
-  useEffect(() => { baseline.current = null; setState('idle'); }, [o.branchId]);
+  // Leaving the editor (or the page) never drops a change still waiting for its save — it's saved now, not cancelled.
+  useEffect(() => {
+    const flush = () => {
+      const k = snapshotKey(snapshotOf(latest.current.blocks));
+      if (baseline.current !== null && k !== baseline.current) void saveNow();
+    };
+    window.addEventListener('pagehide', flush);
+    return () => { window.removeEventListener('pagehide', flush); flush(); };
+  }, [saveNow]);
 
   return {
     state,
@@ -85,5 +104,7 @@ export function useAutoSave(o: Options) {
     saveNow,
     /** A different timetable was just opened / started — its week is the new starting point, not a change. */
     rebaseline: () => { baseline.current = null; setState('idle'); },
+    /** Start from exactly these blocks (just loaded / just cleared) — never "whatever changes next". Returns their key. */
+    startFrom: (blocks: ScheduleBlock[]): string => { const k = snapshotKey(snapshotOf(blocks)); baseline.current = k; setState('idle'); return k; },
   };
 }

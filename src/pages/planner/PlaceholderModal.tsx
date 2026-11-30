@@ -7,6 +7,7 @@ import { lunchProblem } from '../../utils/lunchBreak.js';
 import { C, inputStyle, selectStyle } from './plannerStyle.js';
 import { freeColor } from './placeholderColor.js';
 import { clock } from './timeline.js';
+import { TIME_CHOICES } from '../../utils/timeChoices.js';
 
 // Operations Planner → a placeholder teacher ("Teacher A" — not hired yet):
 // what the planner needs to plan them like a teacher (subjects / classes they
@@ -15,7 +16,7 @@ import { clock } from './timeline.js';
 
 const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 /** Working-hour choices: 6 AM – 9 PM, every half hour. */
-const TIMES = Array.from({ length: 31 }, (_, i) => 6 * 60 + i * 30);
+const TIMES = TIME_CHOICES;
 const label: React.CSSProperties = { fontSize: 11, fontWeight: 600, color: C.muted, marginBottom: 6, display: 'block', textTransform: 'uppercase', letterSpacing: 0.5 };
 
 export default function PlaceholderModal({ placeholder, branchId, subjects, classrooms, realTeachers, takenColors, onClose, onSave, onDelete, onReplace }: {

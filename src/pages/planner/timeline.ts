@@ -73,8 +73,11 @@ export function minuteAt(x: number, width: number, duration: number, r: TimeRang
   return Math.max(r.start, Math.min(snapped, r.end - duration));
 }
 
-/** The class / teacher name column: as wide as the longest name needs, never wider than LANE_LABEL_MAX (longer names get "…"). */
-export const LANE_LABEL_MIN = 40;
+/**
+ * The class / teacher name column: as wide as the longest name needs, never wider than LANE_LABEL_MAX (longer names get "…").
+ * At least LANE_LABEL_MIN, so the day filter ("All days ⌄", "Mon, Tue ⌄") fits in the corner above it without running into the first hour.
+ */
+export const LANE_LABEL_MIN = 56;
 export const LANE_LABEL_MAX = 160;
 export const LANE_LABEL_PADDING = 18;
 export function laneLabelWidth(textWidths: number[]): number {

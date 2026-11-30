@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { blocksOn, openingDay, teacherLine, timeRange } from '../../pages/timetable/timetableView';
+import { blocksOn, hourSpan, offHours, schoolHours, nextUp, nextUpHeading, openingDay, sideBySide, teacherLine, timeRange } from '../../pages/timetable/timetableView';
 
 // Staff app → Timetable: the day it opens on and what each row says.
 
@@ -14,6 +14,119 @@ describe('Staff timetable — the day view', () => {
     const blocks = [{ dayOfWeek: 1, startMinute: 600 }, { dayOfWeek: 0, startMinute: 540 }, { dayOfWeek: 1, startMinute: 510 }];
     expect(blocksOn(blocks, 1)).toEqual([{ dayOfWeek: 1, startMinute: 510 }, { dayOfWeek: 1, startMinute: 600 }]);
     expect(timeRange(540, 90)).toBe('9 AM–10:30 AM');
+  });
+
+  it('shows the day as a time grid: whole hours around the blocks', () => {
+    expect(hourSpan([{ startMinute: 510, durationMinutes: 60 }, { startMinute: 960, durationMinutes: 30 }])).toEqual({ from: 480, to: 1020 });
+    expect(hourSpan([{ startMinute: 540, durationMinutes: 60 }])).toEqual({ from: 540, to: 600 });
+  });
+
+  it('spans the branch’s whole opening hours — stretched for any block outside them', () => {
+    const lessons = [{ startMinute: 510, durationMinutes: 60 }, { startMinute: 810, durationMinutes: 30 }]; // 8:30 … 2 PM
+    expect(hourSpan(lessons, [{ openMinute: 450, closeMinute: 1080 }])).toEqual({ from: 420, to: 1080 }); // open 7:30 AM–6 PM
+    expect(hourSpan(lessons, [{ openMinute: 540, closeMinute: 780 }])).toEqual({ from: 480, to: 840 }); // a block before opening still shows
+    expect(hourSpan(lessons, [{ openMinute: null, closeMinute: null }])).toEqual({ from: 480, to: 840 });
+    // A branch with no hours set shows the Working-day defaults, 7 AM–7 PM
+    expect(hourSpan(lessons, [schoolHours({ openMinute: null, closeMinute: null })])).toEqual({ from: 420, to: 1140 });
+    expect(schoolHours({ openMinute: 450, closeMinute: 1080 })).toEqual({ openMinute: 450, closeMinute: 1080 });
+  });
+
+  it('greys the time outside someone’s working hours — all day when they don’t work that day', () => {
+    const span = { from: 420, to: 1140 }; // 7 AM–7 PM
+    const work = { startMinute: 480, endMinute: 1020, days: [0, 1, 2, 3] }; // 8 AM–5 PM, Mon–Thu
+    expect(offHours(0, work, span)).toEqual([{ from: 420, to: 480 }, { from: 1020, to: 1140 }]);
+    expect(offHours(4, work, span)).toEqual([span]); // Friday: not a working day
+    expect(offHours(0, { ...work, days: [] }, span)).toEqual([{ from: 420, to: 480 }, { from: 1020, to: 1140 }]); // no days set = every day
+    expect(offHours(0, { startMinute: null, endMinute: null, days: [] }, span)).toEqual([]); // hours not set → nothing greyed
+    expect(offHours(0, { ...work, startMinute: 420, endMinute: 1140 }, span)).toEqual([]); // works the whole span
+  });
+
+  it('puts overlapping blocks side by side, and the rest full width', () => {
+    const blocks = [
+      { startMinute: 540, durationMinutes: 60 }, // 9–10, overlaps the next
+      { startMinute: 570, durationMinutes: 60 }, // 9:30–10:30
+      { startMinute: 630, durationMinutes: 30 }, // 10:30–11 — touches, doesn't overlap
+      { startMinute: 600, durationMinutes: 15 }, // 10–10:15 — reuses the first column
+    ];
+    expect(sideBySide(blocks)).toEqual([{ lane: 0, lanes: 2 }, { lane: 1, lanes: 2 }, { lane: 0, lanes: 1 }, { lane: 0, lanes: 2 }]);
+  });
+
+  it('gives three blocks at the same time three columns — and a chain of overlaps shares one set of columns', () => {
+    const same = { startMinute: 540, durationMinutes: 60 };
+    expect(sideBySide([same, same, same])).toEqual([{ lane: 0, lanes: 3 }, { lane: 1, lanes: 3 }, { lane: 2, lanes: 3 }]);
+    // 9–10 overlaps 9:30–10:30, which overlaps 10–11 (9–10 and 10–11 only touch): two columns for all three, listed in any order
+    const chain = [{ startMinute: 600, durationMinutes: 60 }, { startMinute: 540, durationMinutes: 60 }, { startMinute: 570, durationMinutes: 60 }];
+    expect(sideBySide(chain)).toEqual([{ lane: 0, lanes: 2 }, { lane: 0, lanes: 2 }, { lane: 1, lanes: 2 }]);
+  });
+
+  it('a branch open 7:30 AM–6 PM and a teacher working 8 AM–5 PM Mon–Thu: the grid runs 7 AM–6 PM, 7–8 and 5–6 grey; Friday all grey', () => {
+    const span = hourSpan([{ startMinute: 540, durationMinutes: 60 }], [schoolHours({ openMinute: 450, closeMinute: 1080 })]);
+    expect(span).toEqual({ from: 420, to: 1080 });
+    const work = { startMinute: 480, endMinute: 1020, days: [0, 1, 2, 3] };
+    expect(offHours(0, work, span)).toEqual([{ from: 420, to: 480 }, { from: 1020, to: 1080 }]);
+    expect(offHours(4, work, span)).toEqual([span]);
+  });
+
+  it('greys only the hours the grid shows — working hours running past it are cut to it', () => {
+    const span = { from: 420, to: 1140 }; // 7 AM–7 PM
+    expect(offHours(0, { startMinute: 360, endMinute: 1020, days: [] }, span)).toEqual([{ from: 1020, to: 1140 }]); // starts at 6 AM: no grey in the morning
+    expect(offHours(0, { startMinute: 480, endMinute: 1260, days: [] }, span)).toEqual([{ from: 420, to: 480 }]); // works till 9 PM: no grey in the evening
+  });
+
+  describe('Home → Next up', () => {
+    // A week: Monday 9–10 Math, 10:30–11:30 English; Wednesday 8:30–9 Circle time.
+    const week = [
+      { dayOfWeek: 0, startMinute: 630, durationMinutes: 60, title: 'English' },
+      { dayOfWeek: 0, startMinute: 540, durationMinutes: 60, title: 'Math' },
+      { dayOfWeek: 2, startMinute: 510, durationMinutes: 30, title: 'Circle time' },
+    ];
+    const at = (iso: string) => new Date(iso);
+    const title = (d: Date) => { const n = nextUp(week, d); return n && [n.block.title, n.when, n.then?.title ?? null, nextUpHeading(n, d)]; };
+
+    it('shows what’s on now, until when, and what follows', () => {
+      expect(title(at('2026-11-30T09:15:00'))).toEqual(['Math', 'now', 'English', 'Now · until 10 AM']); // a Monday
+    });
+
+    it('between blocks, shows the next one today', () => {
+      expect(title(at('2026-11-30T10:05:00'))).toEqual(['English', 'today', null, 'Next · 10:30 AM']);
+    });
+
+    it('after the last block, or at the weekend, shows the next school day’s first block', () => {
+      expect(title(at('2026-11-30T12:00:00'))).toEqual(['Circle time', 'later', null, 'Wednesday · 8:30 AM']); // Monday afternoon → Wednesday
+      expect(title(at('2026-12-01T18:00:00'))).toEqual(['Circle time', 'later', null, 'Tomorrow · 8:30 AM']); // Tuesday evening
+      expect(title(at('2026-12-05T10:00:00'))).toEqual(['Math', 'later', null, 'Monday · 9 AM']); // Saturday
+      expect(nextUp([], at('2026-11-30T09:00:00'))).toBeNull();
+    });
+
+    it('on Tuesday at 9:15 with blocks 9–10 and 10:30–11: “Now · until 10 AM” then the 10:30 one; at 10:10 “Next · 10:30 AM”', () => {
+      const tuesday = [{ dayOfWeek: 1, startMinute: 540, durationMinutes: 60, title: 'Math' }, { dayOfWeek: 1, startMinute: 630, durationMinutes: 30, title: 'Art' }];
+      const now = nextUp(tuesday, at('2026-12-01T09:15:00'))!;
+      expect([nextUpHeading(now, at('2026-12-01T09:15:00')), now.then?.title, now.then?.startMinute]).toEqual(['Now · until 10 AM', 'Art', 630]);
+      expect(nextUpHeading(nextUp(tuesday, at('2026-12-01T10:10:00'))!, at('2026-12-01T10:10:00'))).toBe('Next · 10:30 AM');
+    });
+
+    it('“Then” is the next block still to start — an overlapping one already under way is skipped', () => {
+      const overlap = [
+        { dayOfWeek: 0, startMinute: 540, durationMinutes: 120, title: 'Math' }, // 9–11
+        { dayOfWeek: 0, startMinute: 570, durationMinutes: 30, title: 'Circle time' }, // 9:30–10, already on at 9:45
+        { dayOfWeek: 0, startMinute: 660, durationMinutes: 30, title: 'Art' }, // 11–11:30
+      ];
+      const n = nextUp(overlap, at('2026-11-30T09:45:00'))!;
+      expect([n.block.title, n.when, n.then?.title]).toEqual(['Math', 'now', 'Art']);
+    });
+
+    it('a block is “now” from its first minute until it ends — the last one of the day has nothing after it', () => {
+      expect(title(at('2026-11-30T09:00:00'))).toEqual(['Math', 'now', 'English', 'Now · until 10 AM']); // the minute it starts
+      expect(title(at('2026-11-30T10:00:00'))).toEqual(['English', 'today', null, 'Next · 10:30 AM']); // the minute it ends: on to the next
+      expect(title(at('2026-11-30T11:00:00'))).toEqual(['English', 'now', null, 'Now · until 11:30 AM']); // the day’s last block
+      expect(title(at('2026-11-30T11:30:00'))).toEqual(['Circle time', 'later', null, 'Wednesday · 8:30 AM']);
+    });
+
+    it('on a day with nothing, on Friday evening, or on Sunday, finds the next school day — Sunday calls Monday “tomorrow”', () => {
+      expect(title(at('2026-12-01T08:00:00'))).toEqual(['Circle time', 'later', null, 'Tomorrow · 8:30 AM']); // Tuesday has nothing
+      expect(title(at('2026-12-04T18:00:00'))).toEqual(['Math', 'later', null, 'Monday · 9 AM']); // Friday evening → next week
+      expect(title(at('2026-12-06T10:00:00'))).toEqual(['Math', 'later', null, 'Tomorrow · 9 AM']); // Sunday
+    });
   });
 
   it('never leaves a class lesson’s teacher blank — an unnamed one says so', () => {

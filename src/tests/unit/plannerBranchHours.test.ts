@@ -1,3 +1,4 @@
+import { dayFilterLabel } from '../../pages/planner/DayFilter';
 import { describe, it, expect } from 'vitest';
 import { branchHoursProblem } from '../../pages/branches/branchHours';
 import { branchTimeProblem } from '../../pages/planner/plannerRules';
@@ -34,5 +35,13 @@ describe('Planner — branch opening hours', () => {
     expect(dayShown([], 3)).toBe(true);
     expect(dayShown([0, 1], 1)).toBe(true);
     expect(dayShown([0, 1], 2)).toBe(false);
+  });
+
+  it('labels the day filter plainly: All days, the days picked, or how many', () => {
+    expect(dayFilterLabel([])).toBe('All days');
+    expect(dayFilterLabel([0, 1])).toBe('Mon, Tue');
+    expect(dayFilterLabel([0, 2, 4])).toBe('3 days');
+    expect(dayFilterLabel([2])).toBe('Wed');
+    expect(dayFilterLabel([0, 1, 2, 3, 4])).toBe('All days'); // every day ticked = no filter
   });
 });

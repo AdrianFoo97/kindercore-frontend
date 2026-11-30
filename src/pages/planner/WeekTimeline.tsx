@@ -6,6 +6,7 @@ import { busyTimes, clashesIn, laneProblem, missingIn, teachersOn, type Interval
 import type { BranchHours } from '../branches/branchHours.js';
 import { hasBranchHours } from '../branches/branchHours.js';
 import { DAYS, DAY_END, DAY_START, NONE_LANE, branchOpenOn, dayShown, mergeSpans, visibleRange, clock, hourMarks, laneLabelWidth, lanesOfBlock, minuteAt, pctOf, stackRows, type Lane, type ViewMode } from './timeline.js';
+import DayFilter from './DayFilter.js';
 import { DRAG_MIME, type DragItem } from './ResourceBar.js';
 import { TEACHER_BLOCK_MINUTES, dropAction } from './dropAction.js';
 import { hoursText, timeLeftByDay } from './teacherTime.js';
@@ -80,6 +81,8 @@ interface Props {
   branchId: string | null;
   /** Day filter: only these days are shown (none = every day). */
   days?: number[];
+  /** Turn a day on / off in the filter (null = every day) — the filter sits in the corner above the day column. */
+  onDay?: (day: number | null) => void;
   /** The branch's opening days / hours (Settings → Working day) — closed time is grey on every row and can't be planned. */
   branch?: (BranchHours & { name: string }) | null;
   teachers: Teacher[];
@@ -277,7 +280,8 @@ function WeekTimeline(p: Props) {
       <div style={{ width: contentWidth }}>
       {/* Time across the top */}
       <div style={{ display: 'flex', position: 'sticky', top: 0, zIndex: 20, background: C.card, boxShadow: '0 1px 0 #e2e8f0', borderBottom: `1px solid ${C.border}` }}>
-        <div style={{ width: LABEL_WIDTH, flexShrink: 0, position: 'sticky', left: 0, zIndex: 21, background: C.card }}>
+        <div style={{ width: LABEL_WIDTH, flexShrink: 0, position: 'sticky', left: 0, zIndex: 21, background: C.card, display: 'flex', alignItems: 'center', padding: '0 4px', boxSizing: 'border-box' }}>
+          {p.onDay && <DayFilter days={p.days ?? []} onDay={p.onDay} />}
           {/* Drag to resize the name column; double-click to fit the names again. */}
           <span role="separator" aria-orientation="vertical" aria-label="Resize the name column" title="Drag to resize — double-click to fit"
             onPointerDown={startResize}

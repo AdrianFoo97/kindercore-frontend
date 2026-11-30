@@ -232,17 +232,24 @@ export interface SavedTimetable {
   blockCount: number;
   createdAt: string;
   updatedAt: string;
+  /** The working copy is exactly this timetable right now (from the server — the copy is shared). Only when asked with the week. */
+  matchesWorkingCopy?: boolean;
 }
 
-/** This branch's saved timetables. */
-export function fetchSavedTimetables(branchId?: string | null) {
-  return apiFetch<SavedTimetable[]>(`/api/planner/timetables${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`);
+/** This branch's saved timetables — with `weekDate` (the working week), each says whether the working copy is exactly it. */
+export function fetchSavedTimetables(branchId?: string | null, weekDate?: string) {
+  const q = new URLSearchParams();
+  if (branchId) q.set('branchId', branchId);
+  if (weekDate) q.set('weekDate', weekDate);
+  const qs = q.toString();
+  return apiFetch<SavedTimetable[]>(`/api/planner/timetables${qs ? `?${qs}` : ''}`);
 }
 
 /** Save the branch's week — over `id` when given, else as a new draft. */
 export function saveTimetable(data: { name: string; weekDate: string; branchId?: string | null; id?: string }) {
   return apiFetch<{ id: string; name: string; status: TimetableStatus; blockCount: number }>('/api/planner/timetables', {
-    method: 'POST', body: JSON.stringify(data),
+    // keepalive: the body is tiny (the server copies the week itself), and the save made as the page closes must not be cancelled.
+    method: 'POST', body: JSON.stringify(data), keepalive: true,
   });
 }
 

@@ -8,6 +8,7 @@ import { fetchAllowanceTypes } from '../../api/allowance.js';
 import { useToast } from '../../components/common/Toast.js';
 import { C } from './theme.js';
 import { ISM } from './modalStyles.js';
+import { TIME_CHOICES } from '../../utils/timeChoices.js';
 
 // "Confirm & hire" / "Approve & add to staff": collects position, salary,
 // statutory contributions, allowances and schedule, then hands them to
@@ -31,7 +32,7 @@ const EMP_TOGGLE_OFF = { ...EMP_TOGGLE_ON, background: '#f1f5f9', color: '#64748
 // tab (workStartMinute/workEndMinute/workDays), duplicated here rather
 // than shared since the two pages don't otherwise import from each other.
 const HIRE_WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-const HIRE_TIME_SLOTS = (() => { const s: number[] = []; for (let m = 420; m <= 1080; m += 30) s.push(m); return s; })();
+const HIRE_TIME_SLOTS = TIME_CHOICES;
 function hireMinutesToTime(m: number): string {
   const h = Math.floor(m / 60), mm = m % 60, p = h >= 12 ? 'PM' : 'AM';
   return `${h === 0 ? 12 : h > 12 ? h - 12 : h}:${String(mm).padStart(2, '0')} ${p}`;

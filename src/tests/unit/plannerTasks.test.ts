@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { daysToSave, howOftenText, taskForm, taskFormProblem, taskProblem, tasksLeft, weeklyTarget } from '../../pages/planner/taskRules';
+import { daysToSave, howOftenText, taskForm, taskFormIssue, taskFormProblem, taskProblem, tasksLeft, weeklyTarget } from '../../pages/planner/taskRules';
 import type { PlannerTask, ScheduleBlock, Teacher } from '../../types/index';
 
 // Planner → tasks: how often, which days, every teacher's own or the branch's.
@@ -53,6 +53,12 @@ describe('Planner — task rules', () => {
     expect(taskFormProblem({ ...f, name: 'Duty', days: [] }, '1')).toBe('Pick at least one day.');
     expect(taskFormProblem({ ...f, name: 'Duty', counted: true }, '2.5')).toBe('Times a day is a whole number, 1 or more.');
     expect(taskFormProblem({ ...f, name: 'Duty', counted: true, days: [0, 1], daysAWeek: 3 }, '1')).toBe('Days a week can’t be more than the 2 days ticked.');
+    // …and each problem names the field it’s about, so the reason shows under that field
+    expect(taskFormIssue({ ...f, name: '' }, '1')?.field).toBe('name');
+    expect(taskFormIssue({ ...f, name: 'Duty', days: [] }, '1')?.field).toBe('days');
+    expect(taskFormIssue({ ...f, name: 'Duty', timeWindows: [{ start: 600, end: 540 }] }, '1')?.field).toBe('windows');
+    expect(taskFormIssue({ ...f, name: 'Duty', counted: true }, '0')?.field).toBe('perDay');
+    expect(taskFormIssue({ ...f, name: 'Duty', counted: true, days: [0, 1], daysAWeek: 3 }, '1')?.field).toBe('daysAWeek');
     expect(daysToSave([0, 1, 2, 3, 4])).toBeNull();
     expect(daysToSave([0, 2])).toEqual([0, 2]);
   });

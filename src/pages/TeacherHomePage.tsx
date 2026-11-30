@@ -17,6 +17,7 @@ import { useTeamPoolSummary } from '../hooks/useTeamPoolSummary.js';
 import { MyOnboardingCard } from './teacherHome/MyOnboardingCard.js';
 import { MyAppraisalTasksCard } from './teacherHome/MyAppraisalTasksCard.js';
 import { SchoolNewsCard } from './teacherHome/SchoolNewsCard.js';
+import { NextUpCard } from './teacherHome/NextUpCard.js';
 import { QuickActions } from './teacherHome/QuickActions.js';
 import { SHOW_TEACHER_POOLS } from '../config/releaseFlags.js';
 import CurrentFocus from './teacherHome/CurrentFocus.js';
@@ -293,6 +294,9 @@ export default function TeacherHomePage() {
 
         {/* A new child joining — for everyone to celebrate (only shows when there's recent news) */}
         <SchoolNewsCard sectionLabelStyle={sectionLabel} />
+
+        {/* What's on now / next, from the published timetable (only shows when there is one) */}
+        {id && <NextUpCard teacherId={id} sectionLabelStyle={sectionLabel} />}
 
         {/* ── Current Focus ────────────────────────────────────── */}
         <div style={sectionLabel}>Current Focus</div>

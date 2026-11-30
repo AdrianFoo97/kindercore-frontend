@@ -19,6 +19,7 @@ import { useBranch } from '../branches/useBranch.js';
 import { allowedToSave, choiceOn, subjectChoices, toggleChoice } from './teacherPlanning.js';
 import { defaultLunch, lunchProblem } from '../../utils/lunchBreak.js';
 import { fetchSettings } from '../../api/settings.js';
+import { TIME_CHOICES } from '../../utils/timeChoices.js';
 
 const C = {
   primary: '#5a67d8', primaryLight: '#eef0fa', card: '#fff', text: '#1e293b',
@@ -243,7 +244,7 @@ export default function EditTeacherPage() {
     return sum + getAmt(at.id);
   }, 0);
 
-  const timeSlots = useMemo(() => { const slots: number[] = []; for (let m = 420; m <= 1080; m += 30) slots.push(m); return slots; }, []);
+  const timeSlots = TIME_CHOICES;
 
   const handleSaveAllowancesOnly = async () => {
     if (!id) return;

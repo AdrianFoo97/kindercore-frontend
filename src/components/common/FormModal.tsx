@@ -38,13 +38,18 @@ interface Props {
    * action. Phone: takes the top-leading spot (swipe down still dismisses).
    */
   secondary?: { label: string; onClick: () => void };
+  /** A destructive action (e.g. "Delete") — desktop: red text at the far left of the footer; phone: at the end of the sheet. Confirm it with DeleteDialog. */
+  destructive?: { label: string; onClick: () => void };
+  /** Desktop: replaces the visible title (e.g. a picker that IS the title). `title` still names the dialog for screen readers and the phone sheet. */
+  header?: React.ReactNode;
   width?: number;
 }
 
 const SWIPE_CLOSE_PX = 90;
 const INDIGO = '#5a67d8';
+const DANGER = '#b91c1c';
 
-export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, width = 520 }: Props) {
+export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520 }: Props) {
   const { isMobile } = useIsMobile();
   const [dragY, setDragY] = useState(0);
   const dragStart = useRef<number | null>(null);
@@ -111,6 +116,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
           <div style={{ padding: '16px 16px 24px', overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
             {subtitle && <div style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>{subtitle}</div>}
             {children}
+            {destructive && <button type="button" onClick={destructive.onClick} style={{ ...sheetTextBtn, display: 'block', margin: '24px auto 0', color: DANGER }}>{destructive.label}</button>}
           </div>
         </div>
       </>,
@@ -128,14 +134,15 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
         display: 'flex', flexDirection: 'column', boxShadow: '0 24px 60px rgba(15,23,42,0.25)', overflow: 'hidden',
       }}>
         <div style={{ padding: '16px 24px', borderBottom: '1px solid #f1f5f9' }}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>{title}</h2>
+          {header ?? <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>{title}</h2>}
           {subtitle && <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 4 }}>{subtitle}</div>}
         </div>
         <div style={{ padding: 24, overflowY: 'auto' }}>{children}</div>
         {/* macOS: Cancel leading, main action trailing (the Return-key default). */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '16px 24px', borderTop: '1px solid #e2e8f0', background: '#fafbfc' }}>
+          {destructive && <button type="button" onClick={destructive.onClick} style={{ ...modalBtn.cancel, border: 'none', background: 'none', color: DANGER, padding: '8px 8px', marginRight: 'auto' }}>{destructive.label}</button>}
           <button type="button" onClick={requestClose} style={modalBtn.cancel}>{cancelText}</button>
-          {secondary && <button type="button" onClick={secondary.onClick} style={{ ...modalBtn.cancel, marginLeft: 'auto' }}>{secondary.label}</button>}
+          {secondary && <button type="button" onClick={secondary.onClick} style={{ ...modalBtn.cancel, ...(destructive ? {} : { marginLeft: 'auto' }) }}>{secondary.label}</button>}
           {primaryButton}
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBookOpen, faChalkboardTeacher, faCheck, faListCheck, faPen, faPlus, faUserClock } from '@fortawesome/free-solid-svg-icons';
 import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
@@ -36,9 +36,14 @@ interface Progress {
   over?: boolean;
   /** Per day / per class / per teacher, on hover. */
   rows: Row[];
+  /** A total line under the rows (a teacher's whole week). */
+  total?: Row;
 }
 
-export default function ResourceBar({ teachers, subjects, classrooms, tasks, everyBlock, branchBlocks, onDragStart, onDragEnd, onEditTask, onNewTask, onEditPlaceholder, onNewPlaceholder, onOpenSettings }: {
+/** How long the pointer rests on a chip before its breakdown shows. */
+const TIP_DELAY_MS = 1000;
+
+export default function ResourceBar({ teachers, subjects, classrooms, tasks, everyBlock, branchBlocks, onDragStart, onDragEnd, onEditTask, onNewTask, onEditPlaceholder, onNewPlaceholder, onOpenSettings, onOpenStaffRecord }: {
   teachers: Teacher[]; subjects: PlannerSubject[]; classrooms: Classroom[]; tasks: PlannerTask[]; everyBlock: ScheduleBlock[];
   /** This branch's blocks (a task's times a week for the branch counts these). */
   branchBlocks: ScheduleBlock[];
@@ -48,6 +53,8 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
   /** Placeholder teachers (planning ahead): edit one, or add one on the spot. */
   onEditPlaceholder: (id: string) => void; onNewPlaceholder: () => void;
   onOpenSettings: (type: 'teachers' | 'subjects') => void;
+  /** Open a teacher's staff record (only for people with HR access — Edit teacher is HR's). */
+  onOpenStaffRecord?: (teacherId: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>('teachers');
   // A–Z, so a name is easy to find without searching — with what's done at the end.
@@ -61,6 +68,7 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
     const p: Progress = {
       left: hoursText(left), share: work ? 1 - Math.max(0, left) / work : 1, done: left <= 0, doneLabel: left < 0 ? 'Over' : 'Full', over: left < 0,
       rows: days.map(d => ({ key: String(d.day), label: DAYS[d.day], value: <><b>{hoursText(d.leftMinutes)}</b> of {hoursText(d.workMinutes)}</>, over: d.leftMinutes < 0 })),
+      total: { key: 'week', label: 'Whole week', value: <><b>{hoursText(left)}</b> of {hoursText(work)}</>, over: left < 0 },
     };
     return [t.id, p] as const;
   })), [teachers, everyBlock]);
@@ -112,7 +120,8 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
           <Chip key={t.id} item={{ type: 'teacher', id: t.id }} label={t.name} color={t.color} placeholder={!!t.isPlaceholder} {...drag}
             progress={teacherProgress.get(t.id) ?? null}
             missing={teacherProgress.get(t.id) ? undefined : 'Set working hours'}
-            missingHint="Working hours are required — set them on their Edit teacher page"
+            missingHint={onOpenStaffRecord ? 'No working hours yet — set them on their Edit teacher page' : 'No working hours yet — ask HR to set them'}
+            onMissing={!t.isPlaceholder && onOpenStaffRecord ? () => onOpenStaffRecord(t.id) : undefined}
             onEdit={t.isPlaceholder ? () => onEditPlaceholder(t.id) : undefined} />
         ))}
         {tab === 'teachers' && (
@@ -149,20 +158,30 @@ function AddButton({ label, title, onClick }: { label: string; title?: string; o
 }
 
 /** One resource: drag it onto the week — unless it's done (nothing left to plan). */
-function Chip({ item, label, color, icon, placeholder, progress, missing, missingHint, onEdit, onDragStart, onDragEnd }: {
+function Chip({ item, label, color, icon, placeholder, progress, missing, missingHint, onMissing, onEdit, onDragStart, onDragEnd }: {
   item: DragItem; label: string; color: string; icon?: typeof faPen; placeholder?: boolean;
   progress: Progress | null; missing?: string; missingHint?: string;
+  /** Where `missing` gets fixed (e.g. the staff record) — the text becomes a button. */
+  onMissing?: () => void;
   onEdit?: () => void; onDragStart: (item: DragItem) => void; onDragEnd: () => void;
 }) {
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
+  // The breakdown shows after resting on the chip for a second — not while the pointer just passes over (or drags).
+  const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hideTip = () => { if (tipTimer.current) clearTimeout(tipTimer.current); tipTimer.current = null; setTip(null); };
+  useEffect(() => hideTip, []);
   const done = !!progress?.done;
   const title = done ? `${label}: all planned — nothing left to plan this week` : progress ? undefined : `Drag ${label} onto the timetable`;
   return (
     <div draggable={!done} aria-disabled={done} title={title}
-      onDragStart={e => { if (done) { e.preventDefault(); return; } e.dataTransfer.setData(DRAG_MIME, JSON.stringify(item)); e.dataTransfer.effectAllowed = 'copyMove'; onDragStart(item); }}
+      onDragStart={e => { hideTip(); if (done) { e.preventDefault(); return; } e.dataTransfer.setData(DRAG_MIME, JSON.stringify(item)); e.dataTransfer.effectAllowed = 'copyMove'; onDragStart(item); }}
       onDragEnd={onDragEnd}
-      onMouseEnter={e => { if (progress?.rows.length) { const r = e.currentTarget.getBoundingClientRect(); setTip({ x: r.left, y: r.bottom + 6 }); } }}
-      onMouseLeave={() => setTip(null)}
+      onMouseEnter={e => {
+        if (!progress?.rows.length) return;
+        const el = e.currentTarget;
+        tipTimer.current = setTimeout(() => { const r = el.getBoundingClientRect(); setTip({ x: r.left, y: r.bottom + 6 }); }, TIP_DELAY_MS);
+      }}
+      onMouseLeave={hideTip}
       style={{
         position: 'relative', overflow: 'hidden', display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 10px', flexShrink: 0,
         borderRadius: 999, border: placeholder ? '1px dashed #94a3b8' : `1px solid ${C.border}`, background: done ? '#f8fafc' : placeholder ? '#f8fafc' : '#fff',
@@ -178,7 +197,11 @@ function Chip({ item, label, color, icon, placeholder, progress, missing, missin
             <FontAwesomeIcon icon={faCheck} style={{ fontSize: 10 }} /> {progress.doneLabel}
           </span>
         : <span style={{ fontSize: 11, color: progress.over ? OVER_BOOKED : C.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}><b style={{ fontWeight: 700 }}>{progress.left}</b> left</span>)}
-      {!progress && missing && <span title={missingHint} style={{ fontSize: 11, fontWeight: 600, color: '#b45309' }}>{missing}</span>}
+      {!progress && missing && (onMissing
+        ? <button type="button" draggable={false} title={missingHint} aria-label={`Set ${label}'s working hours`} onClick={e => { e.stopPropagation(); onMissing(); }}
+            onMouseEnter={e => { e.currentTarget.style.background = '#fffbeb'; }} onMouseLeave={e => { e.currentTarget.style.background = 'none'; }}
+            style={{ minHeight: 28, padding: '0 4px', border: 'none', borderRadius: 6, background: 'none', fontSize: 11, fontWeight: 600, color: '#b45309', cursor: 'pointer', fontFamily: 'inherit' }}>{missing}</button>
+        : <span title={missingHint} style={{ fontSize: 11, fontWeight: 600, color: '#b45309' }}>{missing}</span>)}
       {onEdit && (
         <button type="button" onClick={onEdit} aria-label={`Edit ${label}`} title={`Edit ${label}`}
           style={{ width: 22, height: 22, marginRight: -6, border: 'none', background: 'none', color: C.muted, cursor: 'pointer', borderRadius: 6, fontSize: 10 }}>
@@ -198,6 +221,11 @@ function Chip({ item, label, color, icon, placeholder, progress, missing, missin
             <span key={`n${r.key}`} style={{ color: C.muted }}>{r.label}</span>,
             <span key={`v${r.key}`} style={{ textAlign: 'right', color: r.over ? OVER_BOOKED : C.text }}>{r.value}</span>,
           ])}
+          {progress.total && [
+            <span key="tl" style={{ gridColumn: '1 / -1', height: 1, background: C.border, margin: '4px 0' }} />,
+            <span key="tn" style={{ color: C.text, fontWeight: 700 }}>{progress.total.label}</span>,
+            <span key="tv" style={{ textAlign: 'right', color: progress.total.over ? OVER_BOOKED : C.text }}>{progress.total.value}</span>,
+          ]}
         </span>
       )}
     </div>

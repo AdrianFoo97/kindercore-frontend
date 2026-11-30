@@ -1,11 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { ago, setupIssues, weekHealth } from '../../pages/planner/home/plannerHome';
+import { ago, weekHealth } from '../../pages/planner/home/plannerHome';
 import type { Classroom, PlannerSubject, ScheduleBlock, Teacher } from '../../types/index';
 
-// Planner home → what needs attention.
+// Planner home → the working copy and save times.
 
 const amy = { id: 'amy', name: 'Amy', isActive: true, workStartMinute: 480, workEndMinute: 1020, workDays: null } as unknown as Teacher;
-const ben = { ...amy, id: 'ben', name: 'Ben', workStartMinute: null, workEndMinute: null } as unknown as Teacher;
 const n1 = { id: 'n1', name: 'N1', startMinute: 480, endMinute: 720, daysOfWeek: null, isActive: true } as Classroom;
 const n2 = { id: 'n2', name: 'N2', startMinute: null, endMinute: null, daysOfWeek: null, isActive: true } as Classroom;
 const math = { id: 'math', name: 'Math', classLessons: { n1: 3 } } as unknown as PlannerSubject;
@@ -17,14 +16,6 @@ describe('Planner home — what needs attention', () => {
     expect(weekHealth(week, week, [amy], [n1, n2], [math])).toEqual({
       lessons: 3, incomplete: 2, clashes: 2, short: [{ className: 'N1', missing: 1 }],
     });
-  });
-
-  it('lists the setup that stops planning — with where to fix it — and nothing when all is set', () => {
-    const issues = setupIssues([amy, ben], [n1, n2], [math]);
-    expect(issues.map(i => [i.key, i.names])).toEqual([
-      ['teacher-hours', ['Ben']], ['class-hours', ['N2']], ['class-subjects', ['N2']],
-    ]);
-    expect(setupIssues([amy], [n1], [math])).toEqual([]);
   });
 
   it('says how long ago something was saved, in plain words', () => {

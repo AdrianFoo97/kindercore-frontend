@@ -13,6 +13,18 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#7c3aed" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- Link preview (WhatsApp, Facebook, Messenger…): read from this file without running the app, so it's static.
+         The school's card for every link (user's choice) — so no description: anything here would show on staff and
+         admin links too. The image needs a full address: VITE_SITE_URL per build. A new image needs a new file name
+         (previews are cached for a long time). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ten Toes Preschool" />
+    <meta property="og:title" content="Ten Toes Preschool" />
+    <meta property="og:image" content="%VITE_SITE_URL%/share-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Ten Toes Preschool logo" />
+    <meta name="twitter:card" content="summary_large_image" />
     <style>
       *, *::before, *::after { box-sizing: border-box; }
       html, body, #root {

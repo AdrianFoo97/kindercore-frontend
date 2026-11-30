@@ -1,7 +1,6 @@
 // Planner home → what needs attention, worked out from the branch's data:
 // the working copy's health (unfinished lessons, double-bookings, classes
-// short of their weekly lessons) and the setup that stops Auto-plan working
-// (teachers without hours, classes without hours or subjects). Pure, unit-tested.
+// short of their weekly lessons) and when things were saved. Pure, unit-tested.
 
 import type { Classroom, PlannerSubject, ScheduleBlock, Teacher } from '../../../types/index.js';
 import { clashesIn, missingIn } from '../plannerRules.js';
@@ -31,23 +30,6 @@ export function weekHealth(blocks: ScheduleBlock[], every: ScheduleBlock[], teac
     clashes: clashesIn(blocks, every, teachers).size,
     short: [...missingByClass].map(([className, missing]) => ({ className, missing })).sort((a, b) => b.missing - a.missing || a.className.localeCompare(b.className)),
   };
-}
-
-export interface SetupIssue { key: string; text: string; names: string[]; to: string; action: string }
-
-/** Setup that stops planning (and Auto-plan) from working — each with where to fix it. Empty when all is set. */
-export function setupIssues(teachers: Teacher[], classes: Classroom[], subjects: PlannerSubject[]): SetupIssue[] {
-  const out: SetupIssue[] = [];
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  const noHours = teachers.filter(t => t.workStartMinute == null || t.workEndMinute == null);
-  if (noHours.length) out.push({ key: 'teacher-hours', text: `${plural(noHours.length, 'teacher has', 'teachers have')} no working hours — they can’t be planned`, names: noHours.map(t => t.name), to: '/teachers', action: 'Open staff' });
-  const classNoHours = classes.filter(c => c.startMinute == null || c.endMinute == null);
-  if (classNoHours.length) out.push({ key: 'class-hours', text: `${plural(classNoHours.length, 'class has', 'classes have')} no hours set`, names: classNoHours.map(c => c.name), to: '/settings/timetable/classes', action: 'Set class hours' });
-  const taught = new Set(subjects.flatMap(s => Object.entries(s.classLessons ?? {}).filter(([, n]) => n > 0).map(([id]) => id)));
-  const noSubjects = classes.filter(c => !taught.has(c.id));
-  if (noSubjects.length) out.push({ key: 'class-subjects', text: `${plural(noSubjects.length, 'class has', 'classes have')} no subjects — Auto-plan has nothing to fill them with`, names: noSubjects.map(c => c.name), to: '/settings/timetable/subjects', action: 'Set lessons per week' });
-  if (!subjects.length) out.push({ key: 'subjects', text: 'No subjects at this branch yet', names: [], to: '/settings/timetable/subjects', action: 'Add subjects' });
-  return out;
 }
 
 /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", then the date. */

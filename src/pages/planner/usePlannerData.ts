@@ -41,7 +41,7 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
   const { data: allClassrooms = [] } = useQuery({ queryKey: ['planner-classrooms'], queryFn: fetchClassrooms });
   const { data: allSubjects = [] } = useQuery({ queryKey: ['planner-subjects'], queryFn: fetchSubjects });
   const { data: tasks = [] } = useQuery({ queryKey: ['planner-tasks'], queryFn: fetchTasks });
-  const { data: savedTimetables = [], isSuccess: savedLoaded } = useQuery({ queryKey: ['saved-timetables', branchId], queryFn: () => fetchSavedTimetables(branchId), enabled: !!branchId });
+  const { data: savedTimetables = [], isSuccess: savedLoaded, isFetching: savedFetching } = useQuery({ queryKey: ['saved-timetables', branchId], queryFn: () => fetchSavedTimetables(branchId, PLANNER_WEEK), enabled: !!branchId });
 
   const blocks = blocksQ.data ?? [];
   const everyBlock = everyQ.data ?? [];
@@ -109,10 +109,13 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
     await settle(ids);
   };
   /** Empty this branch's week in one step (a change of its own — Undo brings it all back). */
-  const clearWeek = async () => {
-    if (!branchId) return;
-    try { await replaceBlocks(PLANNER_WEEK, branchId, []); } catch (e) { fail(e); }
+  /** Empty the working copy; true when it worked. */
+  const clearWeek = async (): Promise<boolean> => {
+    if (!branchId) return false;
+    let ok = true;
+    try { await replaceBlocks(PLANNER_WEEK, branchId, []); } catch (e) { fail(e); ok = false; }
     await refresh();
+    return ok;
   };
 
   // ── Changes ──
@@ -144,7 +147,7 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
     onSuccess: () => qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] }),
     onError: fail,
   });
-  const load = useMutation({ mutationFn: (id: string) => loadSavedTimetable(id, PLANNER_WEEK), onSuccess: () => refresh(), onError: fail });
+  const load = useMutation({ mutationFn: (id: string) => loadSavedTimetable(id, PLANNER_WEEK), onSuccess: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] })]), onError: fail });
   const deleteSaved = useMutation({
     mutationFn: (id: string) => deleteSavedTimetable(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] }),
@@ -153,7 +156,13 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
 
   return {
     loading: blocksQ.isLoading, loadError: blocksQ.isError,
+    /** The working copy is being (re)fetched — a cached week isn't trusted as "what's there" until this is false. */
+    blocksFetching: blocksQ.isFetching,
+    /** The saved list (and its matchesWorkingCopy) is being refetched — not trusted until this is false. */
+    savedFetching,
     blocks, everyBlock, teachers, allTeachers, placeholders, classrooms, subjects, tasks, savedTimetables, savedLoaded,
+    /** For the Details pop-ups: staff as stored (lunch not filled in), and every branch's subjects and classes. */
+    rawTeachers, allSubjects, allClassrooms, lunchDefault,
     create: (d: Omit<CreateBlockPayload, 'weekDate'>) => create.mutate(d),
     update: (id: string, data: UpdateBlockPayload & { skipConflictCheck?: boolean }) => update.mutate({ id, data }),
     /** Several changes at once (a swap or merge) — then one refresh; a refusal puts everything back. */
@@ -173,14 +182,19 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
     autoPlan: () => new Promise<AutoPlanResult | null>(res => runAutoPlan.mutate(undefined, { onSuccess: r => res(r), onError: () => res(null) })),
     autoPlanning: runAutoPlan.isPending,
     /** Save the week: over `id` (the open timetable) when given, else as a new draft. */
-    save: (name: string, id?: string) => new Promise<{ id: string; name: string; status: TimetableStatus } | null>(res => save.mutate({ name, id }, { onSuccess: r => res(r), onError: () => res(null) })),
+    // mutateAsync, not mutate(…, { onSuccess }): React Query drops per-call callbacks once the page has gone, and the
+    // save made on leaving the editor must still resolve (so the Planner home learns the working copy is saved).
+    save: (name: string, id?: string): Promise<{ id: string; name: string; status: TimetableStatus } | null> => save.mutateAsync({ name, id }).catch(() => null),
     /** Publish now, or schedule for `at`. */
     publish: async (id: string, at?: Date | null) => {
       try { await publishTimetable(id, at); await qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] }); return true; }
       catch (e) { fail(e); return false; }
     },
     saving: save.isPending,
-    load: (id: string) => load.mutate(id),
+    /** Load a saved timetable into the working copy; resolves (true) once the new week is fetched. */
+    load: (id: string): Promise<boolean> => load.mutateAsync(id).then(() => true, () => false),
+    /** The working copy as fetched right now (after a load has resolved). */
+    currentBlocks: (): ScheduleBlock[] => qc.getQueryData<ScheduleBlock[]>(blocksKey) ?? [],
     deleteSaved: (id: string) => deleteSaved.mutate(id),
   };
 }

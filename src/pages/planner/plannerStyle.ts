@@ -8,8 +8,8 @@ export const C = {
   border: '#e2e8f0',
   text: '#0f172a',
   muted: '#64748b',
-  primary: '#4f46e5',
-  primaryLight: '#e0e7ff',
+  primary: '#5a67d8', // the admin indigo (same as FormModal / Navbar) — one accent per surface
+  primaryLight: '#eef2ff',
   danger: '#ef4444',
   warning: '#f59e0b',
   success: '#22c55e',

@@ -1,0 +1,119 @@
+import { describe, it, expect } from 'vitest';
+import {
+  classDetails, classPatch, classProblem, subjectDetails, subjectPatch, subjectProblem, teacherDetails, teacherIssue, teacherPatch, teacherProblem, timeChoices, weeklyTotal,
+} from '../../pages/planner/planningDetails';
+import type { Classroom, PlannerSubject, Teacher } from '../../types/index';
+
+// Planner → Details menu: a teacher's, subject's or class's planning details, edited in the Planner.
+
+const amy = { id: 'amy', name: 'Amy', branchIds: ['a', 'b'], workStartMinute: 480, workEndMinute: 1020, workDays: null, lunchBreakMinutes: null, allowedSubjectIds: [], allowedClassroomIds: ['n1'] } as unknown as Teacher;
+const subjects = [
+  { id: 'math-a', name: 'Math', color: '#f00', branchId: 'a' }, { id: 'math-b', name: 'Math', color: '#f00', branchId: 'b' },
+  { id: 'art-a', name: 'Art', color: '#0f0', branchId: 'a' }, { id: 'math-c', name: 'Math', color: '#f00', branchId: 'c' },
+];
+
+describe('Planner — Details: teacher', () => {
+  it('sends only the lunch, subjects and classes that changed — a subject is allowed at every branch they work at', () => {
+    const d = teacherDetails(amy);
+    expect(d).toEqual({ lunch: null, anySubject: true, anyClass: false, subjectIds: [], classIds: ['n1'] }); // no working days or hours here
+    expect(teacherPatch(amy, d, subjects)).toEqual({}); // nothing changed
+    expect(teacherPatch(amy, { ...d, anySubject: false, subjectIds: ['math-a'], lunch: '45' }, subjects))
+      .toEqual({ lunchBreakMinutes: 45, allowedSubjectIds: ['math-a', 'math-b'] }); // not math-c: not their branch
+    expect(teacherPatch(amy, { ...d, anyClass: true }, subjects)).toEqual({ allowedClassroomIds: null }); // “Any class” = none listed
+  });
+
+  it('waits with the reason — a bad lunch length, “Only these” with none ticked; a teacher without working hours is no problem here', () => {
+    const d = teacherDetails(amy);
+    expect(teacherProblem(d)).toBeNull();
+    expect(teacherProblem({ ...d, lunch: '9x' })).toMatch(/^Lunch break:/);
+    // “Only these” with nothing ticked waits — and the problem is shown under its own field
+    expect(teacherIssue({ ...d, anySubject: false, subjectIds: [] })).toEqual({ field: 'subjects', message: 'Tick at least one subject.' });
+    // Working days and hours are set on Edit Teacher, not here — none set doesn't hold up Save
+    const noHours = { ...amy, workStartMinute: null, workEndMinute: null, workDays: [] } as unknown as Teacher;
+    expect(teacherIssue(teacherDetails(noHours))).toBeNull();
+  });
+
+  it('saves the classes ticked and “Default” lunch as none — refusing a class list with none ticked or a lunch over 4 hours', () => {
+    const own = { ...amy, lunchBreakMinutes: 30 } as unknown as Teacher;
+    const d = teacherDetails(own);
+    expect(d.lunch).toBe('30');
+    expect(teacherPatch(own, { ...d, classIds: ['n1'] }, subjects)).toEqual({}); // the same class: nothing to save
+    expect(teacherPatch(own, { ...d, lunch: null }, subjects)).toEqual({ lunchBreakMinutes: null }); // back to the default for everyone
+    expect(teacherPatch(own, { ...d, classIds: ['n1', 'n2'] }, subjects)).toEqual({ allowedClassroomIds: ['n1', 'n2'] });
+    expect(teacherIssue({ ...d, anyClass: false, classIds: [] })).toEqual({ field: 'classes', message: 'Tick at least one class.' });
+    expect(teacherIssue({ ...d, lunch: '241' })).toEqual({ field: 'lunch', message: 'Lunch break: At most 240 minutes.' });
+    expect(teacherIssue({ ...d, lunch: '' })).toEqual({ field: 'lunch', message: 'Lunch break: Enter the lunch break in minutes.' }); // own lunch left blank
+  });
+
+  it('never sends working days or hours — whatever the teacher has set, and whatever else is passed in', () => {
+    const allowed = ['allowedClassroomIds', 'allowedSubjectIds', 'lunchBreakMinutes'];
+    const teachers = [
+      amy,
+      { ...amy, workStartMinute: null, workEndMinute: null, workDays: null, allowedSubjectIds: ['math-a'] },
+      { ...amy, workStartMinute: 420, workEndMinute: 1140, workDays: [0, 2], lunchBreakMinutes: 45, allowedClassroomIds: [] },
+    ] as unknown as Teacher[];
+    for (const t of teachers) {
+      const d = teacherDetails(t);
+      expect(Object.keys(d).sort()).toEqual(['anyClass', 'anySubject', 'classIds', 'lunch', 'subjectIds']);
+      const variants = [
+        d,
+        { ...d, lunch: '30', anySubject: !d.anySubject, subjectIds: ['art-a'], anyClass: !d.anyClass, classIds: ['n2'] },
+        // Old-style fields slipped in (e.g. a stale form) are never passed on
+        { ...d, workDays: [1], start: 300, end: 360, workStartMinute: 300, workEndMinute: 360 } as unknown as typeof d,
+      ];
+      for (const v of variants) {
+        const keys = Object.keys(teacherPatch(t, v, subjects));
+        expect(keys.filter(k => !allowed.includes(k)), JSON.stringify(v)).toEqual([]);
+      }
+    }
+  });
+});
+
+describe('Planner — Details: subject and class', () => {
+  const math = { id: 'math-a', name: 'Math', defaultDuration: 60, maxPerDay: 1, classLessons: { n1: 3 } } as unknown as PlannerSubject;
+  const n1 = { id: 'n1', name: 'N1' } as Classroom, n2 = { id: 'n2', name: 'N2' } as Classroom;
+
+  it('a subject: length, daily limit and lessons a week per class — kept as typed, refused with the class’s name, with the week’s total', () => {
+    const d = subjectDetails(math);
+    expect(subjectPatch(math, d)).toEqual({});
+    expect(subjectPatch(math, { ...d, perClass: { n1: '3', n2: '2' }, maxPerDay: 2 })).toEqual({ maxPerDay: 2, classLessons: { n1: 3, n2: 2 } });
+    expect(subjectPatch(math, { ...d, perClass: { n1: '0' } })).toEqual({ classLessons: null }); // none left
+    expect(subjectProblem({ ...d, perClass: { n2: '1.5' } }, [n1, n2])).toBe('N2: use a whole number of lessons.');
+    // The week's total under the list
+    expect(weeklyTotal({ ...d, perClass: { n1: '3', n2: '3' } }, [n1, n2])).toBe('6 lessons · 6 h a week');
+    expect(weeklyTotal({ ...d, length: null, perClass: { n1: '1' } }, [n1, n2])).toBe('1 lesson a week');
+  });
+
+  it('a class: its days and hours', () => {
+    const c = { id: 'n1', name: 'N1', startMinute: 480, endMinute: 720, daysOfWeek: null } as unknown as Classroom;
+    const d = classDetails(c);
+    expect(classPatch(c, { ...d, days: [0, 1, 2] })).toEqual({ daysOfWeek: [0, 1, 2] });
+    expect(classProblem({ ...d, end: 420 })).toBe('End time must be after the start time.');
+    expect(timeChoices(495)).toContain(495); // an off-grid time already set stays choosable
+  });
+
+  it('a subject: at most 20 lessons a week per class, never a negative number — a class left blank simply has none', () => {
+    const d = subjectDetails(math);
+    expect(subjectProblem({ ...d, perClass: { n1: '20' } }, [n1, n2])).toBeNull();
+    expect(subjectProblem({ ...d, perClass: { n1: '21' } }, [n1, n2])).toBe('N1: at most 20 lessons a week.');
+    expect(subjectProblem({ ...d, perClass: { n1: '-1' } }, [n1, n2])).toBe('N1: use a whole number of lessons.');
+    expect(subjectProblem({ ...d, perClass: { n1: '', n2: ' ' } }, [n1, n2])).toBeNull();
+    expect(subjectPatch(math, { ...d, perClass: { n1: '3', n2: '' } })).toEqual({}); // blank N2 = no lessons, nothing changed
+    expect(subjectPatch(math, { ...d, length: 45 })).toEqual({ defaultDuration: 45 });
+    expect(weeklyTotal({ ...d, length: 90, perClass: { n1: '1' } }, [n1, n2])).toBe('1 lesson · 1.5 h a week');
+  });
+
+  it('a class needs at least one day and both times; only what changed is saved, days in order', () => {
+    const c = { id: 'n1', name: 'N1', startMinute: 480, endMinute: 720, daysOfWeek: [0, 2] } as unknown as Classroom;
+    const d = classDetails(c);
+    expect(classPatch(c, d)).toEqual({});
+    expect(classPatch(c, { ...d, days: [4, 0, 2], start: 510 })).toEqual({ daysOfWeek: [0, 2, 4], startMinute: 510 });
+    expect(classProblem({ ...d, days: [] })).toBe('Pick at least one day.');
+    expect(classProblem({ ...d, start: null })).toBe('Set the class’s start and end time.');
+    expect(classProblem(d)).toBeNull();
+    // Times offered: 6 AM to 9 PM every half hour (the one list every hours picker uses); an off-grid time already set slots in, in order
+    const grid = timeChoices(null);
+    expect([grid.length, grid[0], grid[grid.length - 1]]).toEqual([31, 360, 1260]);
+    expect(timeChoices(495).slice(4, 7)).toEqual([480, 495, 510]);
+  });
+});

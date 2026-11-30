@@ -13,6 +13,7 @@ import { Teacher, Classroom, PlannerSubject, PlannerTask } from '../../types/ind
 import { inBranch, useBranch } from '../branches/useBranch.js';
 import BranchPicker from '../branches/BranchPicker.js';
 import CopyBranchDialog from '../branches/CopyBranchDialog.js';
+import { TIME_CHOICES } from '../../utils/timeChoices.js';
 
 const C = {
   primary: '#5a67d8', primaryLight: '#eef0fa', card: '#fff', text: '#1e293b',
@@ -182,7 +183,7 @@ export default function TimetableSettingsPage() {
     setDeleteConfirm(null);
   };
 
-  const timeSlots = useMemo(() => { const s: number[] = []; for (let m = 420; m <= 1080; m += 30) s.push(m); return s; }, []);
+  const timeSlots = TIME_CHOICES;
   const hasColor = resourceType !== 'classes';
 
   // Build teacher detail info

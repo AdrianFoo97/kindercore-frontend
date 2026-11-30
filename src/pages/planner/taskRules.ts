@@ -41,19 +41,22 @@ export function taskForm(t?: PlannerTask | null): TaskForm {
   };
 }
 
-/** What's wrong with the pop-up (kept as typed — never changed), or null when it can be saved. */
-export function taskFormProblem(f: TaskForm, perDayText: string): string | null {
-  if (!f.name.trim()) return 'Give the task a name.';
-  if (!f.days.length) return 'Pick at least one day.';
-  if (f.timeWindows.some(w => w.end <= w.start)) return 'Each time window must end after it starts.';
-  if (f.timeWindows.some(w => w.end - w.start < f.defaultDuration)) return 'A time window is shorter than the task itself.';
+export type TaskField = 'name' | 'days' | 'windows' | 'perDay' | 'daysAWeek';
+
+/** What's wrong with the pop-up and which field it's about (kept as typed — never changed), or null when it can be saved. */
+export function taskFormIssue(f: TaskForm, perDayText: string): { field: TaskField; message: string } | null {
+  if (!f.name.trim()) return { field: 'name', message: 'Give the task a name.' };
+  if (!f.days.length) return { field: 'days', message: 'Pick at least one day.' };
+  if (f.timeWindows.some(w => w.end <= w.start)) return { field: 'windows', message: 'Each time window must end after it starts.' };
+  if (f.timeWindows.some(w => w.end - w.start < f.defaultDuration)) return { field: 'windows', message: 'A time window is shorter than the task itself.' };
   if (!f.counted) return null;
   const n = Number(perDayText);
-  if (!perDayText.trim() || !Number.isInteger(n) || n < 1) return 'Times a day is a whole number, 1 or more.';
-  if (n > MAX_TASKS_PER_DAY) return `At most ${MAX_TASKS_PER_DAY} times a day.`;
-  if (f.daysAWeek && f.daysAWeek > f.days.length) return `Days a week can’t be more than the ${f.days.length} day${f.days.length === 1 ? '' : 's'} ticked.`;
+  if (!perDayText.trim() || !Number.isInteger(n) || n < 1) return { field: 'perDay', message: 'Times a day is a whole number, 1 or more.' };
+  if (n > MAX_TASKS_PER_DAY) return { field: 'perDay', message: `At most ${MAX_TASKS_PER_DAY} times a day.` };
+  if (f.daysAWeek && f.daysAWeek > f.days.length) return { field: 'daysAWeek', message: `Days a week can’t be more than the ${f.days.length} day${f.days.length === 1 ? '' : 's'} ticked.` };
   return null;
 }
+export const taskFormProblem = (f: TaskForm, perDayText: string) => taskFormIssue(f, perDayText)?.message ?? null;
 
 /** "2× a day on 5 days = 10 a week, for each teacher". */
 export const howOftenText = (perDay: number, daysAWeek: number, perTeacher: boolean) =>

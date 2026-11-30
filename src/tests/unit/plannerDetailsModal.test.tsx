@@ -1,0 +1,63 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
+
+// Planner → Details → Teachers: subjects, classes and lunch — working days and hours
+// stay on the staff record (Edit teacher), with a link for those who may open it.
+// The server call is faked (no server in frontend tests); the pop-up runs for real.
+
+const api = vi.hoisted(() => ({ updateTeacher: vi.fn(async (_id: string, _patch: unknown) => ({})) }));
+vi.mock('../../api/planner.js', async orig => ({ ...(await orig<typeof import('../../api/planner.js')>()), ...api }));
+vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: () => {} }) }));
+const { default: PlanningDetailsModal } = await import('../../pages/planner/PlanningDetailsModal.js');
+
+const amy = { id: 'amy', name: 'Amy', isActive: true, branchIds: ['a'], workStartMinute: 480, workEndMinute: 1020, workDays: [0, 1, 2, 3, 4], lunchBreakMinutes: null, allowedSubjectIds: [], allowedClassroomIds: [] } as unknown as Teacher;
+const math = { id: 'math-a', name: 'Math', color: '#ef4444', branchId: 'a' } as unknown as PlannerSubject;
+const n1 = { id: 'n1', name: 'N1', isActive: true, branchId: 'a' } as unknown as Classroom;
+const show = (canOpenStaffRecord: boolean) => render(
+  <QueryClientProvider client={new QueryClient()}>
+    <MemoryRouter>
+      <PlanningDetailsModal kind="teacher" teachers={[amy]} subjects={[math]} classes={[n1]} allSubjects={[math]} allClasses={[n1]} lunchDefault={60}
+        canOpenStaffRecord={canOpenStaffRecord} onClose={() => {}} />
+    </MemoryRouter>
+  </QueryClientProvider>,
+);
+
+beforeEach(() => api.updateTeacher.mockClear());
+
+describe('Planner — Details: the teacher pop-up', () => {
+  it('asks for subjects, then classes, then lunch — and never for working days or hours', () => {
+    const { container } = show(true);
+    const text = container.ownerDocument.body.textContent!;
+    const at = (s: string) => text.indexOf(s);
+    expect(at('Subjects they can teach')).toBeGreaterThanOrEqual(0);
+    expect(at('Subjects they can teach')).toBeLessThan(at('Classes they can teach'));
+    expect(at('Classes they can teach')).toBeLessThan(at('Lunch break'));
+    expect(at('Lunch break')).toBeLessThan(at('Working days and hours are on their staff record'));
+    expect(screen.queryByRole('group', { name: /days/i })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: /start|end|from|until/i })).toBeNull();
+  });
+
+  it('links to Edit teacher only for someone who may open the staff record, and only while nothing is unsaved', () => {
+    show(true);
+    expect(screen.getByRole('link', { name: 'Edit teacher' }).getAttribute('href')).toBe('/teachers/amy');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Lunch break' }), { target: { value: 'own' } }); // an unsaved change
+    expect(screen.queryByRole('link', { name: 'Edit teacher' })).toBeNull(); // leaving now would lose it
+  });
+
+  it('without access to staff records it just says where working days and hours are — no link', () => {
+    show(false);
+    expect(screen.getByText(/Working days and hours are on their staff record/)).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('saves only the lunch change for that teacher — nothing about working hours', async () => {
+    show(true);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Lunch break' }), { target: { value: 'own' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Lunch minutes' }), { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.updateTeacher).toHaveBeenCalledWith('amy', { lunchBreakMinutes: 45 }));
+  });
+});

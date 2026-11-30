@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faChalkboardTeacher, faHouse, faListCheck, faRotateLeft, faRotateRight, faObjectGroup, faCloud,
-  faSchool, faTrash, faWandMagicSparkles, faBullhorn, faCircleCheck, faCloudArrowUp, faTriangleExclamation, faCheck, faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
+  faSchool, faTrash, faWandMagicSparkles, faBullhorn, faCircleCheck, faCloudArrowUp, faTriangleExclamation, faCheck, faCircleExclamation, faBookOpen } from '@fortawesome/free-solid-svg-icons';
 import type { SavedTimetable } from '../../api/planner.js';
 import BranchPicker from '../branches/BranchPicker.js';
 import type { BranchOption } from '../branches/useBranch.js';
@@ -11,16 +11,15 @@ import { C } from './plannerStyle.js';
 import FileMenu from './FileMenu.js';
 import { HeaderMenu, MenuDivider, MenuItem } from './HeaderMenu.js';
 import TimetableTitle from './TimetableTitle.js';
+import type { DetailsKind } from './planningDetails.js';
 import type { SaveState } from './useAutoSave.js';
 
 // Operations Planner → the top, laid out like a document editor:
 //  1. the timetable's NAME as the title (rename in place), its status and save
 //     state beside it, and a menu bar under it (File · Edit) for the rarer and
 //     destructive actions; only Publish and Auto-plan stay as buttons (top right);
-//  2. one toolbar for what's on screen: Undo / Redo · view · filters · days.
+//  2. one toolbar for what's on screen: Undo / Redo · view · filters (the day filter sits above the day column).
 
-/** The day filter's labels (Monday = 0). */
-const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const btn: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 12px', borderRadius: 8,
   border: `1px solid ${C.border}`, background: '#fff', color: C.text, fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
@@ -60,8 +59,6 @@ interface Props {
   view: ViewMode; onView: (v: ViewMode) => void;
   filters: { id: string; label: string }[]; /** Chips on (none = All). */ shown: string[]; onFilter: (id: string) => void;
   showUnassigned: boolean; onShowUnassigned: (on: boolean) => void; unassignedLabel: string;
-  /** Day filter: days picked (none = every day); null = every day. */
-  shownDays: number[]; onDay: (day: number | null) => void;
   canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void;
   autoPlanning: boolean; onAutoPlan: () => void;
   onNew: () => void; onClear: () => void; onSave: () => void; onSaveAs: () => void; saving: boolean;
@@ -70,6 +67,10 @@ interface Props {
   onRenameTo: (name: string) => void;
   /** Select every block shown (Ctrl+A). */
   onSelectAll: () => void;
+  /** Details menu: a teacher's, subject's or class's planning details. */
+  onDetails: (kind: DetailsKind) => void;
+  /** How many of each there are at this branch (0 = that Details item is disabled). */
+  detailCounts: Record<DetailsKind, number>;
   onPublish: () => void; canPublish: boolean; isPublished: boolean;
   saved: SavedTimetable[]; onLoad: (t: SavedTimetable) => void; onDeleteSaved: () => void; hasBlocks: boolean;
   onExport: () => void;
@@ -130,6 +131,17 @@ export default function PlannerHeader(p: Props) {
                 );
               }}
             </HeaderMenu>
+            <HeaderMenu label="Details">
+              {close => (
+                <>
+                  {/* Set-up order: a class's hours → its lessons → who teaches what. Disabled (with the reason) when there's nothing to edit. */}
+                  {([['class', faSchool, 'Classes…', 'classes'], ['subject', faBookOpen, 'Subjects…', 'subjects'], ['teacher', faChalkboardTeacher, 'Teachers…', 'teachers']] as const).map(([kind, icon, text, plural]) => {
+                    const none = p.detailCounts[kind] === 0;
+                    return <MenuItem key={kind} icon={icon} label={text} disabled={none} hint={none ? `No ${plural} at this branch yet — add them in Settings → Timetable` : undefined} onClick={() => { close(); p.onDetails(kind); }} />;
+                  })}
+                </>
+              )}
+            </HeaderMenu>
           </nav>
         </div>
         <button type="button" onClick={p.onPublish} disabled={!p.canPublish}
@@ -166,20 +178,6 @@ export default function PlannerHeader(p: Props) {
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 28, padding: '0 12px', borderRadius: 999, border: `1px solid ${on ? C.primary : 'transparent'}`, background: on ? C.primaryLight : 'transparent', color: on ? C.primary : C.text, fontSize: 12, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap', fontFamily: 'inherit', flexShrink: 0 }}>
                 {on && f.id !== 'all' && <FontAwesomeIcon icon={faCheck} style={{ fontSize: 10 }} />}
                 {f.label}
-              </button>
-            );
-          })}
-        </div>
-        <Sep />
-        {/* Day filter — any view: e.g. just Monday and Tuesday. */}
-        <div role="group" aria-label="Show days" style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
-          {['All', ...DAY_SHORT].map((label, i) => {
-            const day = i - 1;
-            const on = day < 0 ? p.shownDays.length === 0 : p.shownDays.includes(day);
-            return (
-              <button key={label} type="button" aria-pressed={on} onClick={() => p.onDay(day < 0 ? null : day)}
-                title={day < 0 ? 'Show every day' : on ? `Hide ${label}` : `Show ${label}`} style={{ ...segment(on), color: on ? C.primary : C.muted }}>
-                {on && day >= 0 && <FontAwesomeIcon icon={faCheck} style={{ fontSize: 9 }} />}{label}
               </button>
             );
           })}
