@@ -1676,6 +1676,8 @@ export const TEST_SUITES: TestSuite[] = [
       { name: 'retries only for MySQL’s “Unknown column” error — never for anything else', explains: 'Only “Unknown column” (1054) triggers the retry; “column already exists”, a missing table or no error at all don’t.' },
       { name: 'adds a user’s photo before the display name that is placed after it (the production failure)', explains: 'The step adding a user’s photo comes before the display name that sits after it — the order that broke production.' },
       { name: 'every step placed after a column added only later can still run — the runner retries it without its position', explains: 'Six steps are still placed after a column a later step adds (e.g. a position’s “reports to” after its access role); each can be retried without its position, and the runner does that retry.' },
+      { name: 'adds `blocks`, copies whatever in `data` is valid, fills the rest with an empty list, then requires it — and makes `data` optional', explains: 'Production’s saved-timetables table kept its blocks in an old “data” column, so every timetable query failed. The repair adds the “blocks” column, copies the valid ones over, gives the rest an empty list, and stops requiring “data” (the app never fills it). Column names match in any case.' },
+      { name: 'once `blocks` is there, only keeps `data` optional; a table without `data` (ours) is left alone', explains: 'On later starts the repair only keeps “data” optional; a table made by this app (no “data” column) is never touched.' },
     ],
   },
   {
