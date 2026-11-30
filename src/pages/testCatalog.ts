@@ -1638,6 +1638,19 @@ export const TEST_SUITES: TestSuite[] = [
     ],
   },
   {
+    id: 'be-patch-of',
+    project: 'Backend',
+    kind: 'Unit',
+    category: 'Security',
+    file: 'src/tests/unit/patchOf.test.ts',
+    area: 'Edit requests never overwrite what wasn’t sent',
+    summary: 'Every edit (PATCH) request is checked with patchOf: fields the user didn’t send stay untouched. Since zod 4, the library’s own .partial() fills in default values — an edit that left out, say, an incident’s children would have wiped them.',
+    cases: [
+      { name: 'leaves out every field that wasn\'t sent — defaults are not filled in on an edit', explains: 'Editing only an incident’s title doesn’t touch its children or other fields — and the test also shows the zod 4 trap it avoids.' },
+      { name: 'still checks every field that is sent', explains: 'A field that is sent is still validated: an empty title or a wrong type is refused.' },
+    ],
+  },
+  {
     id: 'be-appraisal-analysis-logic',
     project: 'Backend',
     kind: 'Unit',
