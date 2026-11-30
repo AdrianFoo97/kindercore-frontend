@@ -1662,6 +1662,23 @@ export const TEST_SUITES: TestSuite[] = [
     ],
   },
   {
+    id: 'be-migration-sql',
+    project: 'Backend',
+    kind: 'Unit',
+    category: 'Admin',
+    file: 'src/tests/unit/migrationSql.test.ts',
+    area: 'Start-up migrations — columns placed after one not there yet',
+    summary: 'On an older database (production, 30 Nov 2026) a new column placed “after” a column that a later step adds stopped the server starting. The column is now added anyway, just at the end of the table.',
+    caveat: 'The retry inside server.ts is checked by reading its source, not by running the migrations: the step list isn’t exported. It was proven once by hand against a copy of the schema shaped like production (old code: “Unknown column photoImageId”; new code: every column added, server running).',
+    fix: 'Export the add-column list and runner from server.ts (e.g. src/db/migrations.ts) and add an integration test that runs it against a scratch database with those columns dropped.',
+    cases: [
+      { name: 'can take the position off a step, leaving the column itself unchanged', explains: '“ADD COLUMN `displayName` … AFTER `photoImageId`” becomes the same step without “AFTER …”; a step with no position (or “AFTER” only inside a default value) is left alone.' },
+      { name: 'retries only for MySQL’s “Unknown column” error — never for anything else', explains: 'Only “Unknown column” (1054) triggers the retry; “column already exists”, a missing table or no error at all don’t.' },
+      { name: 'adds a user’s photo before the display name that is placed after it (the production failure)', explains: 'The step adding a user’s photo comes before the display name that sits after it — the order that broke production.' },
+      { name: 'every step placed after a column added only later can still run — the runner retries it without its position', explains: 'Six steps are still placed after a column a later step adds (e.g. a position’s “reports to” after its access role); each can be retried without its position, and the runner does that retry.' },
+    ],
+  },
+  {
     id: 'be-working-copy-match',
     project: 'Backend',
     kind: 'Unit',
