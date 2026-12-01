@@ -76,7 +76,8 @@ export default function GuidePosterPage() {
   const sheets = (forPrint: boolean) => renderSheets(view, template, pages, qr, forPrint ? undefined : { zoom: scale, marginBottom: 24 * scale });
 
   return (
-    <div style={pagePad}>
+    // data-own-wash: no staff-app violet wash here — it would print as a band at the top.
+    <div style={pagePad} data-own-wash>
       <style>{PRINT_CSS}</style>
       <div style={{ maxWidth: SHEET_PX, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>

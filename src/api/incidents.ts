@@ -135,6 +135,4 @@ export function fmtIncidentTime(t: string): string {
 }
 
 /** Today in Malaysia as 'YYYY-MM-DD' — the latest date the form allows. */
-export function todayInMalaysia(): string {
-  return new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
+export { todayInMalaysia } from '../utils/malaysiaDate.js';

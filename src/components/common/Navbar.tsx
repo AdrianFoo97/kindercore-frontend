@@ -11,12 +11,15 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { MODULES } from '../../constants/authModules.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faXmark, faCalendarCheck, faCartShopping, faArrowUpRightFromSquare, faUsers, faGraduationCap, faBars, faClipboardList, faClipboardCheck, faUserPlus, faBullhorn, faChartLine, faCoins, faLink, faCopy, faCircleCheck, faMoneyBillTrendUp, faReceipt, faChartPie, faGift, faChalkboardUser, faSliders, faScrewdriverWrench, faChildren, faGears, faIdCard, faStar, faCalendarDays, faBookOpen, faBug, faLightbulb, faBell, faFileLines, faInbox, faRightFromBracket, faVial, faDatabase, faSitemap, faCode, faTriangleExclamation, faListCheck, faHouse } from '@fortawesome/free-solid-svg-icons';
+import { faXmark, faCalendarCheck, faCartShopping, faArrowUpRightFromSquare, faUsers, faGraduationCap, faBars, faClipboardList, faClipboardCheck, faUserPlus, faBullhorn, faChartLine, faCoins, faLink, faCopy, faCircleCheck, faMoneyBillTrendUp, faReceipt, faChartPie, faGift, faChalkboardUser, faSliders, faScrewdriverWrench, faChildren, faGears, faIdCard, faStar, faCalendarDays, faBookOpen, faBug, faLightbulb, faBell, faFileLines, faInbox, faRightFromBracket, faVial, faDatabase, faSitemap, faCode, faTriangleExclamation, faListCheck, faHouse, faThumbtack } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import MessageTemplatesModal from './MessageTemplatesModal.js';
 import FormLinksModal from './FormLinksModal.js';
 import NotificationBell from './NotificationBell.js';
 import { teacherNavMatch } from './TeacherMobileNav.js';
+import { fetchUnread, noticeUnreadKey } from '../../api/staffNotices.js';
+import { badgeText } from './notificationDisplay.js';
+import { SR_ONLY } from '../../utils/srOnly.js';
 import { useSettingsGroups } from '../../pages/settings/useSettingsAccess.js';
 import MyAvatar from './MyAvatar.js';
 
@@ -26,7 +29,8 @@ import { shownName, useSignedInUser } from '../../utils/signedInUser.js';
 const STAFF_LINKS = [
   { seg: 'home', label: 'Home', icon: faHouse },
   { seg: 'timetable', label: 'Timetable', icon: faCalendarDays },
-  { seg: 'my-career', label: 'My Career', icon: faStar },
+  // Notices replaced My Career (user, 2026-12-01); Career opens from Home's identity card.
+  { seg: 'notices', label: 'Notices', icon: faThumbtack },
   { seg: 'sop', label: 'Guides', icon: faBookOpen },
 ] as const;
 /** Small uppercase heading that groups items inside a nav dropdown (Tools, Operation). */
@@ -196,6 +200,10 @@ export default function Navbar() {
   // from the Operation menu) still lights Guides, as before.
   // Only on their OWN app — HR opening a colleague's /teachers/<other>/… lights none of these.
   const staffMatch = teacherNavMatch(pathname, search);
+  // The Notices link's unread count (the phone tab's badge, from the same query).
+  const notices = useQuery({ queryKey: noticeUnreadKey, queryFn: fetchUnread, enabled: !!user?.teacherId, refetchInterval: 60_000, staleTime: 30_000 });
+  const unreadNotices = notices.data?.unread ?? 0;
+  const noticesBadge = badgeText(unreadNotices);
   const staffSeg = (staffMatch && staffMatch.teacherId === user?.teacherId ? staffMatch.activeSeg : null) ?? (onGuidesRoute ? 'sop' : null);
   const onSettingsRoute = isSettingsArea(pathname) && !onDevRoute;
   const studentsMatch = useMatch('/students');
@@ -333,7 +341,10 @@ export default function Navbar() {
                 style={mobile
                   ? { ...mLink, ...(lit ? mLinkActive : {}) }
                   : { ...styles.link, ...(lit ? styles.activeLink : {}) }
-                }>{navIcon(l.icon)}{l.label}</Link>
+                }>{navIcon(l.icon)}{l.label}
+                {l.seg === 'notices' && noticesBadge && (
+                  <span style={{ marginLeft: 6, minWidth: 18, height: 18, padding: '0 6px', boxSizing: 'border-box', borderRadius: 999, background: '#dc2626', color: '#fff', fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontVariantNumeric: 'tabular-nums' }}><span aria-hidden>{noticesBadge}</span><span style={SR_ONLY}>, {unreadNotices} unread</span></span>
+                )}</Link>
             );
           })}
 
@@ -461,6 +472,16 @@ export default function Navbar() {
                   <FontAwesomeIcon icon={faClipboardCheck} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
                   Practice Observations
                 </NavLink>
+
+                {/* Employee relations — telling staff what's new; for whoever may post notices (an HR function). */}
+                {hasView('HR_NOTICES_POST') && (<>
+                <NavSectionDivider />
+                <NavSectionLabel label="Employee Relations" mobile={mobile} />
+                <NavLink to="/hr/staff-notices" onClick={closeAll} className={itemClass} style={linkStyle}>
+                  <FontAwesomeIcon icon={faThumbtack} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
+                  Staff Notices
+                </NavLink>
+                </>)}
               </div>
             );
           })()}

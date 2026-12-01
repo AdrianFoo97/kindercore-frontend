@@ -2,7 +2,7 @@ import { useParams, Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faChevronRight, faSackDollar,
-  faMedal, faReceipt, faArrowTrendUp, faStar, faClipboardCheck,
+  faMedal, faReceipt, faArrowTrendUp, faStar,
 } from '@fortawesome/free-solid-svg-icons';
 import { uploadUrl } from '../api/upload.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
@@ -15,6 +15,7 @@ import {
 } from './TeacherCompensationPage.js';
 import TierCard from './teacherPay/tier/TierCard.js';
 import { tierFor } from './teacherPay/tier/payTier.js';
+import { teacherPageBg } from '../components/common/teacherPageBg.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // NEW teacher-facing compensation experience — a gamified, mobile-first
@@ -72,7 +73,6 @@ const C = {
 
 // Sky-blue hero tint with the same soft fade we tuned on the Mission
 // Board — solid to 195px, eases to the page bg by 245px.
-const HERO_BG = '#dbeafe';
 
 export default function TeacherPayPage() {
   const { id } = useParams<{ id: string }>();
@@ -112,12 +112,7 @@ export default function TeacherPayPage() {
           : `Locked — reach ${benefitRules.minimumAppraisalForEligibility} appraisal`,
       to: `/teachers/${id}/my-compensation/benefits`,
     },
-    {
-      icon: faClipboardCheck,
-      title: 'My Appraisal',
-      summary: `${Math.round(score)}% current average`,
-      to: `/teachers/${id}/my-compensation/appraisal`,
-    },
+    // No "My Appraisal" row (user, 2026-12-01): it opens from Home's "My appraisal" tile — one way in, not two.
   ];
 
   const pageStyle: React.CSSProperties = {
@@ -132,18 +127,12 @@ export default function TeacherPayPage() {
     minHeight: '100vh',
     fontFamily: FONT,
     color: C.text,
-    // Ramps up gradually from 0, not a hard C.bg→HERO_BG step at the
-    // title's edge — two stops at the same position is an instant
-    // colour jump, which reads as a hard line under the title no
-    // matter how well the colours either side "match" at that single
-    // point (same fix as TeacherHomePage.tsx).
-    background: isMobile
-      ? `linear-gradient(to bottom, ${C.bg} 0, ${HERO_BG} 140px, ${HERO_BG} 195px, ${C.bg} 245px, ${C.bg} 100%)`
-      : C.bg,
+    // The staff app's violet wash (teacherPageBg — the one copy), reaching behind the pay hero on a phone.
+    background: teacherPageBg(isMobile, 'hero'),
   };
 
   return (
-    <div style={pageStyle}>
+    <div style={pageStyle} data-own-wash>
       <style>{`
         .tpay-back { -webkit-tap-highlight-color: transparent; }
         .tpay-row { transition: box-shadow 180ms ease, border-color 180ms ease; }

@@ -18,7 +18,7 @@
 
 | | **Admin desktop** | **Staff app (teacher mobile)** |
 |---|---|---|
-| Where | Navbar areas, Settings, HRMS, Operation, Analysis, Tools | `/teachers/:id/…` (Home, Timetable, Career, Pay, Rewards…) and any page at phone width |
+| Where | Navbar areas, Settings, HRMS, Operation, Analysis, Tools | `/teachers/:id/…` (Home, Timetable, Notices, Career, Pay, Rewards…) and any page at phone width |
 | Behaviour rules | macOS (pointer, keyboard, ≥ 28 px targets) | iOS (touch, ≥ 44 px targets, bottom sheets) |
 | Font | `system-ui, sans-serif` | `"Nunito", "Segoe UI", Roboto, Arial, sans-serif` |
 | Accent | indigo `#5a67d8` (soft `#eef2ff`) | violet `#7c3aed` (soft `#f5f3ff`) |
@@ -76,8 +76,9 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | An item's colour (subject, task category, teacher, placeholder) | swatch + "Change colour" (`item-colours.md`) | Set by the system, never a grid or a hex box. 24 px circle (`1px rgba(15,23,42,0.12)` ring) · "Change colour" text button (accent, 13 px 600). Shared with another item in its group → one quiet line after it, 12 px `#64748b`: "Malay has this colour too." (two names, then "and N more") — never a warning, Save stays on |
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
 | Search a list | `SearchBar`; pick from many → `SearchSelect` | |
-| Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Its second use (the notice form's audience, *designed*) moves it to `components/common/MultiSearchSelect.tsx` with an `accent` prop. Never chips |
-| A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`): the 32 px glass circle beside the back chevron; items icon + verb, the destructive one last in red. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row |
+| Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips |
+| An on / off setting in a form | `FormSwitch` (`components/common/FormRow.tsx`) | Title + one-line hint; `trailing` on a phone (switch at the right); `accent` = the surface's accent (violet in the staff app, indigo default) |
+| A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
 | Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
 | Photos on a form / record | `AttachmentPicker` / `PrivateAttachments` | Private files fetched with the login |
 | Staff-app page chrome | `TeacherTopBar` (title + back), `TeacherMobileNav` (tabs), `TeacherFab` (main "+") | New staff page → add to `TEACHER_SURFACE` (App.tsx), `TEACHER_PATH` (TeacherMobileNav) and a title in `teacherTopBar()` |
@@ -107,6 +108,10 @@ with a class, never your own override:
 - **Admin list page:** title (top-left) → primary action top-right (≤ 3 header actions, the rest in a ⋯ menu) →
   filters in one row → the list / table (rows tint on hover; drill-in shows a chevron or a link).
   Full-page data on desktop = a real table; on a phone the same data becomes a card list.
+  Views of the list by state (e.g. HRMS → Staff notices: Current · Drafts · Past · Withdrawn): a `SegmentedControl` on
+  desktop, counts only when above 0; on a phone, where the labels would be cut off, a native select pill ("Current (3) ▾").
+  A rarely opened audit view (Deleted notices) is not a segment — a quiet row after the list ("Deleted notices 2 ›"), with
+  "← All notices" to come back.
 - **Settings page:** inside `SettingsLayout`, listed in `settingsNav.ts`; title only (24 px, no breadcrumb, no subtitle).
 - **An ordered settings list saved item by item** (e.g. Settings → Operations → Task categories — *designed, not built yet*;
   the older How-to guide / Mission category pages adopt it when next touched): title → `SettingsNote` only if a caveat is
@@ -151,40 +156,103 @@ with a class, never your own override:
   time is a problem, not finished: a red `faTriangleExclamation` in place of "N left", normal chip look, sorted with the
   unfinished ones, not draggable ("Over their working time this week").
 - **Staff-app page:** `TEACHER_CONTENT_TOP` padding under the top bar, 16 px gutters, cards stacked in one column,
-  the main "add" is the floating `TeacherFab`; content clears the bottom nav.
+  the main "add" is the floating `TeacherFab`; content clears the bottom nav (`ProtectedLayout` adds `TEACHER_NAV_SPACE`).
+  The page scrolls inside `ProtectedLayout`'s scroll box, not the window — to bring something into view use
+  `element.scrollIntoView(…)` (with `scroll-margin-top: TEACHER_CONTENT_TOP` + 8 px so the top bar doesn't cover it), never
+  `window.scrollTo`.
+  Page title: 30 px 800 `#334155` on a phone, 24 px wider.
+  **Background on a phone: the violet wash** (user, 2026-12-01: "all the page should have this kind of color design … for
+  mobile view", pointing at Guides) — built: every page under the staff top bar at phone width (tabs, spokes,
+  forms, detail pages, Guides and appraisals opened with `?app=teacher`) gets it **from the layout, with no per-page code**:
+  `ProtectedLayout` (`App.tsx`) puts `.teacher-wash` on the page wrapper while the staff chrome shows, and paints
+  `teacherWash('title')` on the page's root element (so it scrolls with the page). A page with a taller hero marks its root
+  `data-own-wash` and sets `teacherPageBg(isMobile, 'hero')` itself (Home, My Pay, the Mission board). A new staff page must
+  render **one root element** (not a fragment whose first child is a `<style>`), or the wash lands on the wrong element.
+  One copy, `components/common/teacherPageBg.ts` (`PAGE_BG`, `TEACHER_WASH`, `teacherWash`, `teacherPageBg`): `#f8fafc` 0 → `#ede9fe` at
+  `calc(90px + env(safe-area-inset-top))`, held to 120 px, back to `#f8fafc` by 190 px (+ safe top) — ramped from 0, never two
+  stops at one point (that reads as a hard line). `depth: 'hero'` (Home, My Pay, the Mission board — a big card under the
+  title): 160 / 220 / 290 px. One colour, violet, on every page — My Pay and the Mission board lose their blue (gold stays
+  inside Pay's cards). Desktop width: flat `#f8fafc`, unchanged. The wash is fixed to the top of the page, never sized from the
+  title, so a page whose heading is its content (a notice) gets the same depth. Never inside a sheet, card or pop-up.
   Home order is the user's: Next up (`teacherHome/NextUpCard.tsx`) sits just above Current Focus, after the news cards.
   On the staff day grid (`timetable/TeacherTimetablePage.tsx` `DayGrid`), time outside someone's working hours or a class's
   hours is a plain grey band (`#f1f5f9`) with **no visible label** (user, 2026-12-01). The words go to screen-reader text
   only; a whole day off is still said in words above the grid ("You don’t work on Fridays.").
-- **A staff-app reading list in groups** (the Notices board — *designed 2026-12-01, not built*): groups in a fixed order, each
+  *Now* (built: `useFocusNow`, `focusMinute()`): the now-line (accent, 10 px dot in the gutter + 2 px line) is drawn **under the
+  blocks** — over a one-line block it read as strike-through — with only the dot above them; screen-reader text "Now, 3:07 PM".
+  **The grid opens at now** (user, 2026-12-01: "it should focus on the current time"): when the day shown is today and now is
+  inside the grid's hours, the page scrolls so **the now-line is centred** (`scrollIntoView({ block: 'center' })`); late in the
+  day it simply stops at the end of the timetable — no added space (user: "it just need to scroll to the end of the
+  timetable"). It runs **only when the page opens (also by Back) or the Timetable tab is tapped** (including re-tapping it
+  while on it, `state.focusNow`) — never on changing the day, view (Mine / By class / My team), class or person (user:
+  "changing the filter shouldn't"), a refetch or the minute tick. It runs one frame after mount, because `ProtectedLayout`
+  resets the scroll to the top on a new page. Opening = instant; a re-tap while on the page = smooth (instant under
+  `prefers-reduced-motion`). Before the first hour, after
+  the last, or a day off: no scroll.
+- **A staff-app reading list in groups** (the Notices board — built: `staffNotices/NoticeParts.tsx` `NoticeGroups`): groups in a fixed order, each
   under the Home eyebrow (11 px 800 uppercase `#64748b`) and in **one card with hairline rows** — never a card per item; a
   group with nothing is left out, and the last group's heading ("Latest") shows only when another group is above it. A row
   (≥ 56 px, whole row one link, `faChevronRight` 13 px `#94a3b8`): an 8 px accent **unread dot** in a 16 px left gutter *and*
   a heavier title (800 `#0f172a` unread, 600 `#334155` read) — never the dot alone; screen-reader text "Unread". Under the
-  title one line of the text (13 px `#64748b`, ellipsis), then the meta line (12 px `#64748b`: who · when). A row with nothing
+  title one line of the text (13 px `#64748b`, ellipsis), then the meta line (12 px `#64748b`: category · when — staff never
+  see who posted, user 2026-12-01: "no need to show who publish"; HRMS still does). A row with nothing
   more to open (school news) shows its whole text, no chevron. Lists kept elsewhere (Past notices, Drafts) are **disclosure
   rows after the last group**, in their own card (label + count + chevron), not tabs.
+  *Categories (designed 2026-12-01, not built — `staff-noticeboard.md` §14):* each row leads with its **category tile**
+  (below) right after the unread-dot gutter — the dot stays outside the tile — and the meta line starts with the category name.
+  The board's filter is a **pill beside the title** (as Timetable's whose-view): a hug-the-text native select, 44 px, radius
+  999 — "All categories" quiet (white, `1px #e2e8f0`, `#475569` 600); a chosen category active (`#f5f3ff`, `1px #7c3aed`,
+  `#7c3aed` 700, its tile at 20 px before the name, max 60 % of the row, ellipsis). Kept in the address (`?category=`, replace),
+  so Back from a notice keeps it and entering the tab (bare address) resets it. Hidden while the board is empty.
+- **A category's look** (notice categories; the shape to reuse for any item that has an icon *and* a colour) — *designed*:
+  a **tile**, never a dot or a pill: rounded square (radius ≈ 28 % of its size), background `color-mix(in srgb, C 14%, white)`,
+  icon `color-mix(in srgb, C 70%, #0f172a)` (≥ 3:1 on the tile for every palette hue — the raw 500-shade isn't). Sizes: 36 px /
+  icon 15 in a list row, 28 / 13 on a reading card, 24 / 12 in a table, form field or menu, 20 / 11 in a filter pill. Always
+  with the name beside it, in text colours (never the category colour) — the colour alone never says the category. It is
+  never shaped like a status pill, so a red "Health & safety" can't read as a problem.
+- **A staff-app reading view** (one notice, `staffNotices/NoticeDetailPage.tsx` — built; `StatusPill`,
+  `NoticeText`, `NoticeFiles` in `NoticeParts.tsx`): the
+  item is **one white card** (radius 16, `1px #eceef2`, padding 20 phone / 24 wider) on the page's violet wash, never text
+  straight on the grey. Inside, in order: the top row — the category (28 px tile + name 14 px 700 `#334155`, *designed*)
+  then the status pills (only those that apply: "To confirm" amber `#fffbeb` / `#b45309` +
+  `faCircleExclamation`; "Confirmed" green `#ecfdf5` / `#047857` + `faCircleCheck`; "Pinned" `#f1f5f9` / `#475569` +
+  `faThumbtack`; "Ended 31 Dec" neutral — 12 px 700, 24 px high, radius 999), wrapping → title 22 px 800 `#0f172a` → the
+  time line ("1 Dec, 3:27 PM · Edited 2 Dec", 13 px `#64748b`, 6 below the title; no poster — user, 2026-12-01)
+  → hairline → body 17 px / 1.55 `#334155` (15 px wider), paragraphs on blank lines 12 apart → photos → PDF rows
+  → hairline → the one action ("I've read this", full width, 48 px) **inline at the end**, after the reading — never a sticky
+  bar that invites confirming unread. Done = that footer becomes "You confirmed this on 1 Dec, 3:40 PM." (green, check).
+  Links stay inline but read as their address without "https://" or "www." (cut at ~32 characters with "…"), accent, 1 px
+  underline, `faArrowUpRightFromSquare` at 0.75 em after them; the full address is the `title`. A PDF is a row: 36 px
+  `#f1f5f9` tile with `faFilePdf` `#475569` (not red — red means a problem), name 15 px 600, "PDF · 1.2 MB" 12 px, the open
+  icon at the right. What only the manager sees (the "9 of 12 confirmed" summary) sits **above** the card as one tappable row. At desktop
+  width the ⋯ sits at the card's top right: in the top row (category and pills), or in the title row when that row is
+  empty — never in a row of its own.
+- **Pick an item that has an icon from a fixed set** (notice categories — *designed*): a grid of 40 px tiles (44 on a phone),
+  6–8 apart, in meaning groups, never a dropdown. Off: white, `1px #e2e8f0`, icon `#475569`; chosen: the item's tile tint +
+  `2px` border in the icon tone, `role="radiogroup"` / `aria-checked`; each has a `title` + `aria-label` naming it ("Fire
+  drill"). An icon another item has → one quiet line under the grid, 12 px `#64748b` ("Events has this icon too."), Save on.
 - **Back goes where the person came from** (phone): real history via `useGoBack(fallback)` (`src/hooks/useGoBack.ts`) or
   `GO_BACK` in `teacherTopBar()` — a fixed fallback only when the page was opened directly. Never `navigate('/fixed/path')` for
   Back / Cancel. Exception: in a multi-step form, Back on step 2 goes to step 1.
 - **The bottom-tab highlight follows where a screen is opened from** (e.g. a page opened from Home highlights Home) — set it in
   `TeacherMobileNav` (`activeSeg`) for every new staff-app route. A link to a tab's own page (Next up → Timetable) switches to
   that tab, as on iOS.
-- **Staff tab bar** (`TeacherMobileNav` `TABS`; decided 2026-12-01): today **Home · Timetable · Career · Guides**; final
-  **Home · Timetable · Notices · Guides** once the Staff noticeboard is built (`kindercore-backend/docs/requirements/staff-noticeboard.md`,
-  agreed, BR-NB-25: Notices takes Career's place, for every staff member). The daily things, in order of use; Guides only with
-  the Operation module. A tab page has no back chevron (`MAIN_PAGES` in `TeacherTopBar.tsx`, plus Home and Timetable there),
-  only the bell and ⋮; a spoke has only the back chevron. Tapping a tab opens its root (Timetable: Mine, today). Labels are
-  one word matching the page title. Nothing is both a tab and a Home tile. The desktop Navbar's staff links mirror the tabs
-  (`Navbar.tsx` `STAFF_LINKS`: Home · Timetable · My Career · Guides). Pay is a Home tile ("My pay"), not a tab: it's looked at monthly, not daily; the
-  Pay hub and its pages are spokes that highlight Home. **Career opens from Home's identity card** (`teacherHome/IdentityHero.tsx`,
-  `to` prop): the whole card is one link (user, 2026-12-01) with a chevron, like the other Home cards. When Notices takes the
-  tab, Career and its pages become spokes: back chevron, Home highlighted, and Career leaves the desktop staff links for Notices.
-  *Notices tab (designed 2026-12-01, not built):* seg `notices`, label "Notices", icon `faThumbtack` (not `faBullhorn` — that's
-  Marketing's, right beside it in the desktop Navbar); every `/teachers/:id/notices/…` page highlights it. Its **unread badge**
-  (unread notices + unread school news, BR-NB-12/39) is the bell's badge (`NotificationBell` `s.badge`, `badgeText` → "9+"),
-  on the icon's top-right with a 2 px white ring; hidden at 0; the tab's `aria-label` carries it ("Notices, 3 unread"). The
-  desktop staff link reads "Notices" with the same count as a pill after the label.
+- **Staff tab bar** (`TeacherMobileNav` `TABS`; built 2026-12-01): **Home · Timetable · Notices · Guides**
+  (`kindercore-backend/docs/requirements/staff-noticeboard.md` BR-NB-25: Notices took Career's place, for every staff member).
+  The daily things, in order of use; Guides only with the Operation module. A tab page has no back chevron (`MAIN_PAGES` in
+  `TeacherTopBar.tsx`, plus Home, Timetable and Notices there), only the bell and ⋮; a spoke has only the back chevron. Tapping
+  a tab opens its root (Timetable: Mine, today). Labels are one word matching the page title. Nothing is both a tab and a Home
+  tile. The desktop Navbar's staff links mirror the tabs (`Navbar.tsx` `STAFF_LINKS`: Home · Timetable · Notices · Guides).
+  Pay is a Home tile ("My pay"), not a tab: it's looked at monthly, not daily; the Pay hub and its pages are spokes that
+  highlight Home. One way in per place: My appraisal is a Home tile, so the Pay hub has no "My Appraisal" row (user,
+  2026-12-01). **Career opens from Home's identity card** (`teacherHome/IdentityHero.tsx`, `to` prop): the whole card is one
+  link (user, 2026-12-01) with a chevron, like the other Home cards; Career and its pages are spokes (back chevron, Home
+  highlighted).
+  *Notices tab:* seg `notices`, label "Notices", icon `faThumbtack` (not `faBullhorn` — that's Marketing's, right beside it in
+  the desktop Navbar); every `/teachers/:id/notices/…` page highlights it. Its **unread badge** (unread notices + unread school
+  news, BR-NB-12/39; `fetchUnread`, polled every 60 s) is the bell's badge (red `#dc2626`, `badgeText` → "9+"), on the icon's
+  top-right with a 2 px white ring; hidden at 0; the tab's `aria-label` carries it ("Notices, 3 unread"). The desktop staff
+  link reads "Notices" with the same count as a pill after the label.
 - **A Home card that opens a page** (Next up, the identity card, Appraisals): the whole card is one `Link`, with an
   `faChevronRight` (13 px, `#94a3b8`, `aria-hidden`) centred at the right; nothing tappable inside it. Pressed:
   `filter: brightness(0.97)` (no lift, no scale); keyboard focus: `2px solid #7c3aed`, offset 2. Its `aria-label` names the
@@ -232,8 +300,9 @@ with a class, never your own override:
 
 Order: **loading → error → empty → content.**
 - Loading: spinner in the area that's loading (never replace tabs / filters); delay ~200–300 ms for fast fetches.
-  A staff list opened every day (the Notices board, *designed*) may show a **skeleton** instead, after the same delay: 3 rows
-  of its real height in its real card, grey bars `#eef0f4` (title 60 %, meta 35 %), no shimmer.
+  A staff list opened every day (the Notices board and Past notices — built: `NoticeSkeleton` + `hooks/useDelayedFlag.ts`,
+  250 ms) may show a **skeleton** instead, after the same delay: 3 rows of its real height in its real card, grey bars
+  `#eef0f4` (title 60 %, meta 35 %), no shimmer.
 - Error: plain words + **Retry** ("Couldn't load the timetable. Retry").
 - Empty, nothing yet: short title ending in a period + the create action ("No requests yet." + "Request an item").
 - Empty, filtered to nothing: "No reports match these filters." + "Clear filters".
@@ -245,11 +314,11 @@ Order: **loading → error → empty → content.**
   and rename the button ("Save anyway"). No second dialog. If the check itself fails: "Couldn’t check the timetable. Retry",
   and the button still reads "Save anyway". When the Save is on the page, not in a pop-up (e.g. Company → Branches), the same
   notice sits just above that Save, one per Save, listing every consequence together *(new, BR-BRANCH-10/11)*.
-- **A save whose effect the person chooses** (edit a notice that asks for confirmation — *designed*): a 2-row radio group
+- **A save whose effect the person chooses** (edit a notice that asks for confirmation — built, `NoticeFormPage.tsx`): a 2-row radio group
   just above the Save ("Keep the 9 confirmations" / "Ask everyone to confirm again", each with a one-line caption), the safe
   one chosen by default; the button's label follows the choice ("Save" / "Save and ask again"). No second dialog.
-- **Someone else saved first** (a 409 with the latest version, ADR 0018 — *designed*, the noticeboard is the first): keep
-  everything typed. An amber notice (as above) at the top of the form, scrolled to: bold "Mr Tan changed this notice at
+- **Someone else saved first** (a 409 with the latest version, ADR 0018 — built in `NoticeFormPage.tsx`, the first): keep
+  everything typed. An amber notice (as above) at the top of the form, scrolled to (`scrollIntoView` — §5): bold "Mr Tan changed this notice at
   10:42 AM." + "They changed the text and Show until. Your changes aren't saved yet." (fields worked out by comparing the
   version the form started from with theirs) + a "Show their version" disclosure (read-only, inline). The primary becomes
   "Save anyway" (sends the new version), with a quiet "Use their version" (loads theirs into the form). Gone on the next
@@ -264,6 +333,9 @@ Order: **loading → error → empty → content.**
   while there is a problem (the full-height sheet doesn't move) — same icon,
   12 px `#b91c1c` like a field error, the reason word for word ("Pick at least one day.") — gone as soon as it's fixed.
   A fresh form stays quiet on its own pane: the empty Name shows no error until something's been typed there.
+  **Still missing vs wrong:** a reason that only says what's not filled in yet ("Add the text.", "Choose a branch or a
+  department.") is grey `#64748b` with `faCircleInfo`; red `#b91c1c` with `faCircleExclamation` is for what's wrong as it
+  stands (too long, a date in the past, "No staff match", a failed save).
 
 ## 7. Copy
 
@@ -299,17 +371,18 @@ Order: **loading → error → empty → content.**
   `settingsNav.ts` uses: HR Planning → Compensation & Benefits → Recruitment & Hiring → Training & Development →
   Performance Management → Employee Relations — in the HRMS menu and as Settings groups (only modules with something show).
   E.g. appraisals / schedule / observations → Performance Management; career missions → Training & Development; payroll,
-  points, rewards → Compensation & Benefits; **staff notices → Employee Relations** (*designed*: HRMS menu item "Staff
+  points, rewards → Compensation & Benefits; **staff notices → Employee Relations** (built: HRMS menu item "Staff
   Notices" at `/hr/staff-notices`, shown with `HR_NOTICES_POST`; Settings group "Employee Relations" → "Staff notices" at
-  `/settings/staff-notices`).
+  `/settings/staff-notices`; *designed:* "Notice categories" at `/settings/notice-categories`, its own page — the ordered
+  list pattern of Task categories, so the page keeps one filled button).
 - **Settings** (`/settings/*`) — config set once, rarely changed (thresholds, templates, catalogs, year rollover). Add the page
   to `pages/settings/settingsNav.ts` (group, description, keywords, `alsoAt`) and route it inside the `SettingsLayout` block in
   `App.tsx`. Earning rules and the reward catalog are templates → Settings; *granting* and *fulfilling* → HRMS.
   Team & access (users, roles, access log, year rollover) is a Settings group. A settings page embedded as a tab (e.g. under
   Payroll) drops its own inner max-width box when `embedded`.
-- **Staff app** pages live under `/teachers/:id/…` (bottom-nav tabs: `home`, `timetable`, `my-career` — `notices` once
-  built — and the Guides library; `rewards` and `leaderboard` are built but not tabs); anything else opens from Home (quick
-  actions) or from its tab with a back chevron. A tab's spokes stay under its path (*designed*: `/teachers/:id/notices/past`,
+- **Staff app** pages live under `/teachers/:id/…` (bottom-nav tabs: `home`, `timetable`, `notices` and the Guides library;
+  `my-career` opens from Home; `rewards` and `leaderboard` are built but not tabs); anything else opens from Home (quick
+  actions) or from its tab with a back chevron. A tab's spokes stay under its path (e.g. `/teachers/:id/notices/past`,
   `…/drafts`, `…/new`, `…/:noticeId`, `…/:noticeId/edit`, `…/read-list`, `…/history` — literal routes before `:noticeId`).
 - **Naming of paired pages:** `TeacherXyzPage` = the admin / legacy view (`/teachers/:id/career`); `TeacherMyXyzPage` /
   `TeacherPayPage` = the staff-app view (`/teachers/:id/my-career`, `/my-compensation`).

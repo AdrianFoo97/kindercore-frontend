@@ -26,6 +26,7 @@ import { resolveLibraryView, viewParam, type LibraryView } from './sopFavorites.
 import { useSopFavorites } from './useSopFavorites.js';
 import FavoriteStarButton from './FavoriteStarButton.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { teacherPageBg } from '../../components/common/teacherPageBg.js';
 
 // ── Design tokens ────────────────────────────────────────────────────────────
 const C = {
@@ -55,7 +56,6 @@ const TEACHER_FONT =
 // Same violet wash TeacherHomePage.tsx uses behind its identity hero —
 // holds solid behind the Learn/Follow/Improve strip, then fades to the
 // calm page base, instead of flat gray top to bottom.
-const TEACHER_HERO_BG = '#ede9fe';
 const RADIUS = 14;
 const SHADOW = '0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.06)';
 const PAGE_SIZE = 10;
@@ -280,22 +280,8 @@ export default function SopLibraryPage() {
         paddingBottom: 14,
         paddingLeft: 14,
         fontFamily: themeIsTeacher ? TEACHER_FONT : 'system-ui, -apple-system, "Segoe UI", sans-serif',
-        // Same violet-wash-fading-to-base treatment as Home, instead of
-        // flat gray — holds solid behind the Learn/Follow/Improve strip
-        // then fades out before the guide list starts. Ramps up
-        // gradually from 0, not a hard C.bg→TEACHER_HERO_BG step at the
-        // title's edge — two stops at the same position is an instant
-        // colour jump, which reads as a hard line under the title no
-        // matter how well the colours either side "match" at that
-        // single point (same fix as TeacherHomePage.tsx).
-        background: themeIsTeacher
-          ? `linear-gradient(to bottom,
-               ${C.bg}             0,
-               ${TEACHER_HERO_BG} calc(90px + env(safe-area-inset-top)),
-               ${TEACHER_HERO_BG} calc(120px + env(safe-area-inset-top)),
-               ${C.bg}             calc(190px + env(safe-area-inset-top)),
-               ${C.bg}             100%)`
-          : C.bg,
+        // The staff app's violet wash behind the title on a phone (teacherPageBg — the one copy); flat otherwise.
+        background: teacherPageBg(themeIsTeacher),
         minHeight: '100vh', color: C.text,
         ...sopAccentVars,
       }

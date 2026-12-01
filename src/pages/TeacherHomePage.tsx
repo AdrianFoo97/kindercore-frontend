@@ -29,6 +29,7 @@ import { fetchTeacherAppraisals } from '../api/teacher-appraisals.js';
 import { latestScore } from './appraisals/scoreBands.js';
 import { useIsHighPerformer } from './teacherHome/useHighPerformer.js';
 import { useSignedInUser } from '../utils/signedInUser.js';
+import { teacherPageBg } from '../components/common/teacherPageBg.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher Home — a warm, motivating landing. Answers three things at a
@@ -57,7 +58,6 @@ const C = {
   pDeep: '#5b21b6',
 };
 
-const HERO_BG = '#ede9fe';
 
 // Avatar palette — kept in sync with the Leaderboard page so the teacher
 // sees the same colour wherever their initial appears in the app.
@@ -212,23 +212,8 @@ export default function TeacherHomePage() {
     minHeight: '100vh',
     fontFamily: FONT,
     color: C.text,
-    // Violet wash holds solid behind the identity hero + stats strip,
-    // then fades to the calm page base. env(safe-area-inset-top) keeps
-    // the fade aligned with the actual content position on iOS. Ramps
-    // up gradually from 0 (not a hard C.bg→HERO_BG step at the title's
-    // edge — two stops at the same position is an instant color jump,
-    // which reads as a hard line under the title no matter how well
-    // the colours either side "match" at that single point) so the
-    // title sits in the barely-tinted start of one continuous fade,
-    // not behind a discrete boundary.
-    background: isMobile
-      ? `linear-gradient(to bottom,
-           ${C.bg}   0,
-           ${HERO_BG} calc(160px + env(safe-area-inset-top)),
-           ${HERO_BG} calc(220px + env(safe-area-inset-top)),
-           ${C.bg}   calc(290px + env(safe-area-inset-top)),
-           ${C.bg}   100%)`
-      : C.bg,
+    // The staff app's violet wash (teacherPageBg — the one copy), reaching behind the identity hero on a phone.
+    background: teacherPageBg(isMobile, 'hero'),
   };
 
   const goMissionBoard = () => navigate(`/teachers/${id}/career/missions`);
@@ -249,7 +234,7 @@ export default function TeacherHomePage() {
   };
 
   return (
-    <div style={pageStyle}>
+    <div style={pageStyle} data-own-wash>
       {/* 640 was really only ever a "don't stretch too wide" safety cap
           for a mobile-first page — real phone viewports never come
           close to it, so it went untested at any width that actually
@@ -294,7 +279,7 @@ export default function TeacherHomePage() {
         {id && <MyAppraisalTasksCard teacherId={id} sectionLabelStyle={sectionLabel} />}
 
         {/* A new child joining — for everyone to celebrate (only shows when there's recent news) */}
-        <SchoolNewsCard sectionLabelStyle={sectionLabel} />
+        <SchoolNewsCard sectionLabelStyle={sectionLabel} noticesHref={id ? `/teachers/${id}/notices` : undefined} />
 
         {/* What's on now / next, from the published timetable (only shows when there is one) */}
         {id && <NextUpCard teacherId={id} sectionLabelStyle={sectionLabel} />}

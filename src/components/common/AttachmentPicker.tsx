@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCamera, faPlay, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCamera, faFilePdf, faPlay, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { fileKind, fileSizeLabel } from '../../pages/facilities/facilityDisplay.js';
 
 // A form's "Photos" field: pick from the camera or gallery, see a preview of
@@ -83,12 +83,20 @@ function PickedFileTile({ file, onRemove, disabled }: { file: File; onRemove: ()
     return () => URL.revokeObjectURL(u);
   }, [file]);
   const video = fileKind(file.type) === 'video';
+  // A PDF (staff notices) has no picture to show — its icon, name and size instead.
+  const pdf = file.type === 'application/pdf';
 
   return (
     <div title={`${file.name} · ${fileSizeLabel(file.size)}`} style={{
       position: 'relative', width: TILE, height: TILE, borderRadius: 12, overflow: 'hidden', background: '#0f172a', flexShrink: 0,
     }}>
-      {url && (video
+      {pdf ? (
+        <span style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, padding: 6, background: '#f1f5f9', color: '#334155', textAlign: 'center' }}>
+          <FontAwesomeIcon icon={faFilePdf} style={{ fontSize: 18, color: '#b91c1c' }} />
+          <span style={{ fontSize: 10, fontWeight: 700, lineHeight: 1.2, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>{file.name}</span>
+          <span style={{ fontSize: 10, color: '#64748b' }}>{fileSizeLabel(file.size)}</span>
+        </span>
+      ) : url && (video
         ? <video src={url} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         : <img src={url} alt={file.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />)}
       {video && (

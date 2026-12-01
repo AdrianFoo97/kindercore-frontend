@@ -15,12 +15,12 @@ describe('Settings navigation', () => {
     }
     // HR settings follow the HR modules, in order — the same sections as the HRMS menu.
     expect(SETTINGS_GROUPS.map(g => g.label)).toEqual(expect.arrayContaining(['Recruitment & Hiring', 'Training & Development', 'Performance Management', 'Compensation & Benefits']));
-    const order = ['hr-planning', 'compensation', 'recruitment', 'training', 'performance'].map(k => SETTINGS_GROUPS.findIndex(g => g.key === k));
+    const order = ['hr-planning', 'compensation', 'recruitment', 'training', 'performance', 'employee-relations'].map(k => SETTINGS_GROUPS.findIndex(g => g.key === k));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // …and sit together under one HRMS heading, easy to read by module.
     const hrms = groupSections(SETTINGS_GROUPS).filter(s => s.section === HRMS);
     expect(hrms).toHaveLength(1);
-    expect(hrms[0].groups.map(g => g.key)).toEqual(['hr-planning', 'compensation', 'recruitment', 'training', 'performance']);
+    expect(hrms[0].groups.map(g => g.key)).toEqual(['hr-planning', 'compensation', 'recruitment', 'training', 'performance', 'employee-relations']);
     expect(searchSettings('hrms').map(r => r.item.key)).toEqual(expect.arrayContaining(['recruitment', 'career-missions', 'appraisal-forms', 'payroll']));
     // The former Admin menu is a group of its own.
     expect(SETTINGS_GROUPS.find(g => g.key === 'team-access')?.items.map(i => i.to)).toEqual(
@@ -98,6 +98,18 @@ describe('Settings navigation', () => {
     for (const k of ['company', 'integrations', 'ai', 'users', 'roles']) expect(SETTINGS_ACCESS[k], k).toBeUndefined();
     expect(visibleGroups(false).flatMap(g => g.items).length).toBe(SETTINGS_GROUPS.flatMap(g => g.items.filter(i => !i.testServerOnly)).length);
   });
+  it('puts Staff notices under HRMS → Employee Relations, shown only to those who may post notices (AC-NB-28)', () => {
+    const viewer = (modules: string[], views: string[] = []) => ({ isAdmin: false, hasAnyModule: modules.length > 0, hasModule: (m: string) => modules.includes(m), hasView: (v: string) => views.includes(v) });
+    const keys = (v: ReturnType<typeof viewer>) => visibleGroups(false, SETTINGS_GROUPS, v).flatMap(g => g.items.map(i => i.key));
+    const group = SETTINGS_GROUPS.find(g => g.key === 'employee-relations');
+    expect(group).toMatchObject({ label: 'Employee Relations', section: HRMS });
+    expect(group?.items.map(i => [i.key, i.to])).toEqual([['staff-notices', '/settings/staff-notices']]);
+    expect(keys(viewer(['HR'], ['HR_NOTICES_POST']))).toEqual(['staff-notices']);
+    expect(keys(viewer(['HR']))).not.toContain('staff-notices'); // a Team Lead: HR without the function
+    expect(keys(viewer(['OPERATION'], ['HR_NOTICES_POST']))).not.toContain('staff-notices'); // the function needs HR
+    expect(searchSettings('notice').map(r => r.item.key)).toContain('staff-notices');
+  });
+
   it('has a Task categories page (for Tools access) and no Tasks page — searching “tasks” finds it, and the old Tasks address opens it', () => {
     const items = SETTINGS_GROUPS.flatMap(g => g.items);
     expect(items.some(i => i.key === 'tasks' || i.label === 'Tasks')).toBe(false);

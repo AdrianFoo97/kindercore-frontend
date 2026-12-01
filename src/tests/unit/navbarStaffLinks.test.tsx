@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // The top bar on a computer, for a staff member signed in to their own app: the same four places as the phone's tab
-// bar — Home, Timetable, My Career, Guides (Guides only with the Operation module) — and no My Pay, which opens from
-// Home's "My pay" tile. Exactly one of them is lit, the same one the phone's tab bar lights (teacherNavMatch), and only
+// bar — Home, Timetable, Notices, Guides (Guides only with the Operation module) — and no My Pay or My Career, which open
+// from Home (the "My pay" tile, the identity card). Notices carries a red pill with the unread count. Exactly one of them is lit, the same one the phone's tab bar lights (teacherNavMatch), and only
 // on their OWN pages: HR opening a colleague's pages lights none. The Navbar renders for real; what it asks the server
 // for (permissions, settings, the bell) is faked, and jsdom draws nothing, so the bar is given room to show in full.
 
@@ -28,6 +28,11 @@ vi.mock('../../api/candidates.js', async importOriginal => ({
   fetchCandidateFormOptions: async () => ({ referralSources: [] }),
 }));
 vi.mock('../../components/common/NotificationBell.js', () => ({ default: () => null }));
+const notices = vi.hoisted(() => ({ unread: 0, asked: 0 }));
+vi.mock('../../api/staffNotices.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../api/staffNotices.js')>()),
+  fetchUnread: async () => { notices.asked += 1; return { unread: notices.unread, waiting: 0 }; },
+}));
 vi.mock('../../components/common/MyAvatar.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../components/common/MyAvatar.js')>()),
   default: () => null,
@@ -35,7 +40,7 @@ vi.mock('../../components/common/MyAvatar.js', async importOriginal => ({
 const { default: Navbar } = await import('../../components/common/Navbar.js');
 
 const ME = 't-me';
-const STAFF = ['Home', 'Timetable', 'My Career', 'Guides', 'My Pay'];
+const STAFF = ['Home', 'Timetable', 'Notices', 'Guides', 'My Career', 'My Pay'];
 
 // The bar measures whether its row fits; jsdom has no sizes, so give the bar a wide screen.
 let savedWidth: PropertyDescriptor | undefined;
@@ -49,6 +54,8 @@ afterAll(() => {
 });
 beforeEach(() => {
   perms.modules = new Set(['OPERATION']);
+  notices.unread = 0;
+  notices.asked = 0;
   localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'mei@example.test', name: 'Mei', role: 'TEACHER', teacherId: ME }));
 });
 afterEach(() => localStorage.removeItem('user'));
@@ -58,27 +65,47 @@ const openAt = (address: string) => render(
     <MemoryRouter initialEntries={[address]}><Navbar /></MemoryRouter>
   </QueryClientProvider>,
 );
+/** A link's own label — its text, without the unread pill. */
+const labelOf = (el: Element) => [...el.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
 /** The staff links, in the order shown. */
-const staffLinks = () => screen.getAllByRole('link').filter(a => STAFF.includes(a.textContent ?? ''));
+const staffLinks = () => screen.getAllByRole('link').filter(a => STAFF.includes(labelOf(a)));
 /** Every lit link in the bar, by name. */
-const lit = () => [...document.querySelectorAll('[aria-current="page"]')].map(el => el.textContent);
+const lit = () => [...document.querySelectorAll('[aria-current="page"]')].map(labelOf);
 
 describe('Top bar — a staff member’s own links', () => {
-  it('shows Home, Timetable, My Career and Guides in that order — and no My Pay', () => {
+  it('shows Home, Timetable, Notices and Guides in that order — and no My Career or My Pay', () => {
     openAt(`/teachers/${ME}/home`);
-    expect(staffLinks().map(a => [a.textContent, a.getAttribute('href')])).toEqual([
+    expect(staffLinks().map(a => [labelOf(a), a.getAttribute('href')])).toEqual([
       ['Home', `/teachers/${ME}/home`],
       ['Timetable', `/teachers/${ME}/timetable`],
-      ['My Career', `/teachers/${ME}/my-career`],
+      ['Notices', `/teachers/${ME}/notices`],
       ['Guides', '/operations/sops?app=teacher'],
     ]);
     expect(screen.queryByRole('link', { name: 'My Pay' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'My Career' })).toBeNull();
+  });
+
+  it('shows a red pill with the unread count on Notices, read out as “Notices, 4 unread” — and none when all is read', async () => {
+    notices.unread = 4;
+    const { unmount } = openAt(`/teachers/${ME}/home`);
+    // The pill is its own box, so the name comes out as “Notices , 4 unread” — the same words aloud.
+    const link = await screen.findByRole('link', { name: /^Notices\s*, 4 unread$/ });
+    expect(link.getAttribute('href')).toBe(`/teachers/${ME}/notices`);
+    expect(link.querySelector('span[aria-hidden="true"]')?.textContent).toBe('4'); // what's seen: just the number
+    unmount();
+
+    notices.unread = 0;
+    openAt(`/teachers/${ME}/home`);
+    await waitFor(() => expect(notices.asked).toBe(2));
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); }); // the answer drawn
+    const plain = staffLinks().find(a => labelOf(a) === 'Notices')!;
+    expect(plain.textContent).toBe('Notices');
   });
 
   it('leaves out Guides for someone without the Operation module', () => {
     perms.modules = new Set();
     openAt(`/teachers/${ME}/home`);
-    expect(staffLinks().map(a => a.textContent)).toEqual(['Home', 'Timetable', 'My Career']);
+    expect(staffLinks().map(labelOf)).toEqual(['Home', 'Timetable', 'Notices']);
   });
 
   it('lights exactly one link — the one the phone’s tab bar lights for the page they are on', () => {
@@ -86,8 +113,11 @@ describe('Top bar — a staff member’s own links', () => {
       [`/teachers/${ME}/home`, 'Home'],
       [`/teachers/${ME}/timetable`, 'Timetable'],
       [`/teachers/${ME}/timetable?view=class&day=3`, 'Timetable'],
-      [`/teachers/${ME}/my-career`, 'My Career'],
-      [`/teachers/${ME}/career/missions`, 'My Career'],
+      [`/teachers/${ME}/my-career`, 'Home'], // My Career opens from Home's identity card
+      [`/teachers/${ME}/career/missions`, 'Home'],
+      [`/teachers/${ME}/notices`, 'Notices'],
+      [`/teachers/${ME}/notices/n-1`, 'Notices'],
+      [`/teachers/${ME}/notices/past`, 'Notices'],
       [`/teachers/${ME}/my-compensation`, 'Home'], // My pay opens from a Home tile
       [`/teachers/${ME}/my-compensation/pools`, 'Home'],
       [`/teachers/${ME}/incidents`, 'Home'],
@@ -98,7 +128,7 @@ describe('Top bar — a staff member’s own links', () => {
       const { unmount } = openAt(address);
       expect(lit(), address).toEqual([expected]);
       // The lit one also looks lit: it alone differs from the others.
-      const on = staffLinks().find(a => a.textContent === expected)!;
+      const on = staffLinks().find(a => labelOf(a) === expected)!;
       const off = staffLinks().filter(a => a !== on);
       for (const o of off) expect(o.getAttribute('style'), address).not.toBe(on.getAttribute('style'));
       expect(new Set(off.map(o => o.getAttribute('style'))).size, address).toBe(1);
@@ -120,7 +150,7 @@ describe('Top bar — a staff member’s own links', () => {
   });
 
   it('lights none of their links on a colleague’s pages (HR opening someone else’s record)', () => {
-    for (const address of ['/teachers/t-other/career/missions', '/teachers/t-other/home', '/teachers/t-other/timetable', '/teachers/t-other/my-compensation']) {
+    for (const address of ['/teachers/t-other/career/missions', '/teachers/t-other/home', '/teachers/t-other/timetable', '/teachers/t-other/my-compensation', '/teachers/t-other/notices']) {
       const { unmount } = openAt(address);
       expect(lit(), address).toEqual([]);
       unmount();

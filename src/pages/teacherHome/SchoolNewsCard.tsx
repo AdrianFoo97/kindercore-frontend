@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChildren, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
@@ -7,10 +8,12 @@ import { usePermissions } from '../../hooks/usePermissions.js';
 import { MODULES } from '../../constants/authModules.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import { useToast } from '../../components/common/Toast.js';
+import { STAFF_NOTICES_KEY } from '../../api/staffNotices.js';
 
 // Home → "School news": a new child is joining — for everyone to celebrate.
 // Only the class and start date (never the child's name). Hidden when there's
-// nothing recent. Whoever runs enrolment (Students) can hide a post for everyone.
+// nothing recent. Whoever runs enrolment (Students) can hide a post for everyone. "See all" opens the Notices tab,
+// which shows every post still showing (and counts it seen there — not here, BR-NB-39).
 
 const C = { card: '#ffffff', border: '#ede9fe', text: '#334155', muted: '#64748b', accent: '#7c3aed', accentSoft: '#f5f3ff', divider: '#eef0f3' };
 
@@ -19,7 +22,7 @@ const ago = (iso: string): string => {
   return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago`;
 };
 
-export function SchoolNewsCard({ sectionLabelStyle }: { sectionLabelStyle: React.CSSProperties }) {
+export function SchoolNewsCard({ sectionLabelStyle, noticesHref }: { sectionLabelStyle: React.CSSProperties; noticesHref?: string }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
   const { hasModule } = usePermissions();
@@ -28,14 +31,19 @@ export function SchoolNewsCard({ sectionLabelStyle }: { sectionLabelStyle: React
   const [hiding, setHiding] = useState<SchoolNewsPost | null>(null);
   const hide = useMutation({
     mutationFn: (p: SchoolNewsPost) => hideSchoolNews(p.id),
-    onSuccess: () => { setHiding(null); qc.invalidateQueries({ queryKey: SCHOOL_NEWS_KEY }); showToast('Hidden for everyone'); },
+    onSuccess: () => { setHiding(null); void qc.invalidateQueries({ queryKey: SCHOOL_NEWS_KEY }); void qc.invalidateQueries({ queryKey: STAFF_NOTICES_KEY }); showToast('Hidden for everyone'); },
     onError: (e: Error) => showToast(e.message || 'Couldn’t hide it', 'error'),
   });
   if (posts.length === 0) return null;
 
   return (
     <>
-      <div style={sectionLabelStyle}>School news</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={sectionLabelStyle}>School news</div>
+        {noticesHref && (
+          <Link to={noticesHref} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 4px', marginTop: -14, fontSize: 13, fontWeight: 700, color: C.accent, textDecoration: 'none' }}>See all</Link>
+        )}
+      </div>
       <ul style={{ listStyle: 'none', margin: '0 0 26px', padding: 0, background: C.card, border: `1px solid ${C.border}`, borderRadius: 18, overflow: 'hidden', boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
         {posts.map((p, i) => (
           <li key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 8px 12px 16px', borderTop: i ? `1px solid ${C.divider}` : 'none' }}>
@@ -59,7 +67,7 @@ export function SchoolNewsCard({ sectionLabelStyle }: { sectionLabelStyle: React
         ))}
       </ul>
       {hiding && (
-        <ConfirmDialog title="Hide this news for everyone?" message="It comes off every staff member’s Home." confirmLabel="Hide" destructive
+        <ConfirmDialog title="Hide this news for everyone?" message="It comes off Home and Notices for every staff member." confirmLabel="Hide" destructive
           loading={hide.isPending} onConfirm={() => hide.mutate(hiding)} onCancel={() => setHiding(null)} />
       )}
     </>

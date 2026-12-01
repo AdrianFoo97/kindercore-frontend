@@ -1,6 +1,6 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
-  faBookOpen, faBoxesStacked, faBuilding, faChalkboard, faBook, faBullseye, faChalkboardUser, faGift, faTags, faCalendarDays, faClipboardCheck, faClockRotateLeft, faCoins,
+  faThumbtack, faBookOpen, faBoxesStacked, faBuilding, faChalkboard, faBook, faBullseye, faChalkboardUser, faGift, faTags, faCalendarDays, faClipboardCheck, faClockRotateLeft, faCoins,
   faFileImport, faBullhorn, faGears, faRobot, faGraduationCap, faIdBadge, faLayerGroup, faUserTie, faListCheck, faMessage, faMoneyBillTrendUp, faPlug, faReceipt, faTrash,
   faStarHalfStroke, faRankingStar, faSitemap, faUserCheck, faUserPlus, faUserShield, faUsers, faMugHot } from '@fortawesome/free-solid-svg-icons';
 
@@ -75,8 +75,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   // HR settings follow the classic HR modules, in their usual order — the same sections as the HRMS menu:
-  // HR Planning → Compensation & Benefits → Recruitment & Hiring → Training & Development → Performance Management.
-  // (Employee Relations has no settings yet.)
+  // HR Planning → Compensation & Benefits → Recruitment & Hiring → Training & Development → Performance Management →
+  // Employee Relations.
   {
     // HR Planning: how the organisation is shaped — departments, positions and who reports to whom.
     key: 'hr-planning', label: 'HR Planning', section: HRMS, items: [
@@ -126,6 +126,13 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         description: 'What appraisal scores are called and their colours — and the marks for High Performer and Performer.', keywords: ['appraisals', 'score', 'band', 'grade', 'outstanding', 'satisfactory', 'threshold', 'high performer', 'performer', 'tier', 'benefits', 'compensation'] },
       { key: 'practice-observations', label: 'Practice observations', to: '/settings/practice-observations', icon: faChalkboardUser,
         description: 'How observation steps are marked — pass / fail or levels — and what passes.', keywords: ['sop', 'observation', 'training', 'certify', 'pass', 'fail', 'level', 'rating', 'marking'] },
+    ],
+  },
+  {
+    // Employee relations: telling staff what's new (HRMS → Staff notices). For whoever may post notices.
+    key: 'employee-relations', label: 'Employee Relations', section: HRMS, items: [
+      { key: 'staff-notices', label: 'Staff notices', to: '/settings/staff-notices', icon: faThumbtack,
+        description: 'How long a new notice shows before it moves to Past notices.', keywords: ['notice', 'noticeboard', 'announcement', 'board', 'show until', 'days'] },
     ],
   },
   {
@@ -221,6 +228,8 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   finance: only('ANALYSIS'), 'operating-cost': only('FINANCE'),
   classes: only('TOOLS'), subjects: only('TOOLS'), 'task-categories': only('TOOLS'),
   'how-to-guides': only('OPERATION', 'OPERATION_SOP_APPROVE'),
+  // Whoever may post staff notices (an HR function, ADR 0019) sets how long new ones show.
+  'staff-notices': only('HR', 'HR_NOTICES_POST'),
 };
 
 /** What the person viewing Settings may do (usePermissions). */

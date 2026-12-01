@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { ApiError, apiFetch, fetchPrivateFile, withSession } from './client.js';
+import { ApiError, apiFetch, fetchPrivateFile, withSession, fileStem } from './client.js';
 
 // Purchase requests — mirrors kindercore-backend's purchase-requests.controller.ts.
 // Staff ask for things to be bought; shopping-list managers work through the
@@ -192,6 +192,6 @@ export async function fetchReceipt(id: string): Promise<Blob> {
 
 /** A photo on a request — private, so fetched with the login. Asked for without its extension (Hostinger's CDN answers .jpg/.png addresses itself). */
 export async function fetchPurchasePhoto(id: string, fileId: string): Promise<Blob> {
-  const stem = fileId.replace(/\.[a-z0-9]+$/i, '');
+  const stem = fileStem(fileId);
   return fetchPrivateFile(`${BASE_URL}/api/purchase-requests/${id}/photos/${encodeURIComponent(stem)}`, 'Couldn’t load this photo.');
 }

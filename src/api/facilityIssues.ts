@@ -1,4 +1,4 @@
-import { APP_REQUEST_HEADERS, ApiError, apiFetch, fetchPrivateFile, withSession } from './client.js';
+import { APP_REQUEST_HEADERS, ApiError, apiFetch, fetchPrivateFile, withSession, fileStem } from './client.js';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
@@ -90,7 +90,7 @@ export function reportFacilityIssue(
 export async function fetchFacilityAttachment(issueId: string, fileId: string): Promise<Blob> {
   // Asked for without its extension: Hostinger's CDN answers any address ending in
   // .jpg/.png itself (as a static file), which breaks this signed-in request.
-  const stem = fileId.replace(/\.[a-z0-9]+$/i, '');
+  const stem = fileStem(fileId);
   return fetchPrivateFile(`${BASE_URL}/api/facility-issues/${issueId}/attachments/${encodeURIComponent(stem)}`, 'Couldn’t load this file.');
 }
 

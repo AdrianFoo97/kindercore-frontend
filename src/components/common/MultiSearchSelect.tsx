@@ -2,16 +2,16 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faChevronDown, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
-import { matchesQuery, type SearchOption } from '../../components/common/SearchSelect.js';
+import { matchesQuery, type SearchOption } from './SearchSelect.js';
 
-// New appraisal → "Staff": pick one or several people. A dropdown you type
-// into (staff lists grow — never chips); each row toggles with a ✓, the list
-// stays open while picking, and "Select all shown" takes everyone listed.
-// Same look as SearchSelect.
+// Pick one or several from a list that can grow (staff, branches, departments) — a dropdown you type into (never
+// chips); each row toggles with a ✓, the list stays open while picking, and "Select all shown" takes everyone listed.
+// Same look as SearchSelect. Used by New appraisal → Staff and a staff notice's audience. `accent`: the surface's
+// colour (the admin indigo by default; the staff app's violet).
 
 const MAX_LIST_HEIGHT = 280;
 const LIST_GAP = 4;
-const COLORS = { text: '#0f172a', muted: '#64748b', border: '#cbd5e1', hover: '#eef2ff', accent: '#5a67d8' };
+const BASE = { text: '#0f172a', muted: '#64748b', border: '#cbd5e1', hover: '#eef2ff', accent: '#5a67d8' };
 
 interface Props {
   id?: string;
@@ -20,6 +20,8 @@ interface Props {
   onChange: (values: string[]) => void;
   placeholder: string;
   noMatches?: string;
+  /** The surface's accent (ticks, focus); hover is a light wash of it. */
+  accent?: string;
 }
 
 /** Closed: who's picked, in words — "Amelia", "Amelia and James", "Amelia and 4 others". */
@@ -28,7 +30,8 @@ export function pickedLabel(names: string[]): string {
   return `${names[0]} and ${names.length - 1} others`;
 }
 
-export default function StaffMultiSelect({ id, options, values, onChange, placeholder, noMatches = 'Nothing matches.' }: Props) {
+export default function MultiSearchSelect({ id, options, values, onChange, placeholder, noMatches = 'Nothing matches.', accent }: Props) {
+  const COLORS = accent ? { ...BASE, accent, hover: `color-mix(in srgb, ${accent} 10%, white)` } : BASE;
   const { isMobile } = useIsMobile();
   const auto = useId();
   const inputId = id ?? `ms-${auto}`;

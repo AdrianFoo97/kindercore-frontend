@@ -16,6 +16,7 @@ import { useMissionTargets } from '../hooks/useMissionTargets.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import MissionDetailPopup from './career/MissionDetailPopup.js';
+import { teacherWash } from '../components/common/teacherPageBg.js';
 
 const C = {
   bg: '#f8fafc',
@@ -198,7 +199,6 @@ export default function TeacherMissionBoardPage() {
   // summary card, so the boundary reads as a soft fade rather than a
   // hard line. Sky blue pairs cleanly with the purple primary in the
   // card without competing with it.
-  const HERO_BG = '#dbeafe';
   // Longhand paddingTop only — never mix the `padding` shorthand with a
   // paddingTop longhand override in the same style object (React can drop
   // the longhand on a later re-render, collapsing the top inset). In HR
@@ -212,7 +212,7 @@ export default function TeacherMissionBoardPage() {
     paddingBottom: SP.xxl,
     paddingLeft: SP.md,
     fontFamily: '"Segoe UI", Roboto, Arial, sans-serif',
-    background: `linear-gradient(to bottom, ${HERO_BG} 0, ${HERO_BG} 195px, ${C.bg} 245px, ${C.bg} 100%)`,
+    background: teacherWash('hero'),
     minHeight: '100vh', color: C.text,
   } : {
     paddingTop: isHrView ? 28 : TEACHER_CONTENT_TOP,
@@ -258,14 +258,14 @@ export default function TeacherMissionBoardPage() {
     }
   }, [filterKeys, filter]);
 
-  if (isLoading) return <div style={pageStyle}><p style={{ padding: 40, color: C.mutedSoft }}><LoadingSpinner /></p></div>;
-  if (isError || !data) return <div style={pageStyle}><p style={{ padding: 40, color: C.danger }}>Failed to load.</p></div>;
+  if (isLoading) return <div style={pageStyle} data-own-wash><p style={{ padding: 40, color: C.mutedSoft }}><LoadingSpinner /></p></div>;
+  if (isError || !data) return <div style={pageStyle} data-own-wash><p style={{ padding: 40, color: C.danger }}>Failed to load.</p></div>;
 
   const { teacher, currentPosition, readiness } = data;
   const isCurrentInLadder = readiness.isCurrentInLadder ?? true;
 
   return (
-    <div style={pageStyle}>
+    <div style={pageStyle} data-own-wash>
       <style>{`
         /* Hover only applies to non-pressed buttons so the active
            badge keeps its filled accent colour when the cursor lands

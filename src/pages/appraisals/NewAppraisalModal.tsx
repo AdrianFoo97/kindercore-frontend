@@ -9,7 +9,7 @@ import SearchSelect from '../../components/common/SearchSelect.js';
 import { useToast } from '../../components/common/Toast.js';
 import { MONTH_LABELS } from './appraisalDisplay.js';
 import { bulkSummary, formsForAll, runEach } from './appraisalBulk.js';
-import StaffMultiSelect from './StaffMultiSelect.js';
+import MultiSearchSelect from '../../components/common/MultiSearchSelect.js';
 import { ADMIN as p } from './runTheme.js';
 import { ApiError } from '../../api/client.js';
 
@@ -66,7 +66,7 @@ export default function NewAppraisalModal({ period, alreadyAppraised, onClose }:
         <>
           <label htmlFor="na-staff" style={lbl}>Staff</label>
           {/* Staff and forms can be many — type to find them. */}
-          <StaffMultiSelect id="na-staff" values={teacherIds} onChange={ids => { setTeacherIds(ids); setFamilyId(''); setFailures([]); }}
+          <MultiSearchSelect id="na-staff" values={teacherIds} onChange={ids => { setTeacherIds(ids); setFamilyId(''); setFailures([]); }}
             placeholder="Search staff… (pick one or several)"
             options={(staff.data ?? []).map(s => ({ value: s.id, label: s.name, hint: s.positionName ?? undefined }))} noMatches="No one matches." />
           {(staff.data ?? []).length === 0 && <p style={note}>Nobody reports to you, so there’s no one to appraise.</p>}

@@ -21,6 +21,8 @@ vi.mock('../../api/staffTimetable.js', async importOriginal => ({
   fetchTimetableClasses: async () => [],
 }));
 const { default: TeacherTimetablePage } = await import('../../pages/timetable/TeacherTimetablePage.js');
+// jsdom has no scrollIntoView (every browser does); today's grid opens at now with it (checked in staffTimetableFocus).
+Element.prototype.scrollIntoView = function () { /* nothing to scroll in jsdom */ };
 
 const block = (over: Partial<MyTimetableBlock>): MyTimetableBlock => ({
   dayOfWeek: 0, startMinute: 540, durationMinutes: 60, kind: 'lesson', title: 'Malay', color: '#22c55e', icon: null, className: 'N1', branchName: 'Bukit Indah', ...over,

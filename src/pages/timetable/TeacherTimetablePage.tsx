@@ -1,5 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
 import { useNow } from './useNow.js';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCalendarXmark, faChevronDown } from '@fortawesome/free-solid-svg-icons';
@@ -44,6 +45,19 @@ export default function TeacherTimetablePage() {
   };
   // The day is in the address too, so tapping the Timetable tab (its bare address) opens Mine, today.
   const day = dayFromParam(params.get('day'));
+  // Opens at now when the page opens or the Timetable tab is tapped (TeacherMobileNav sends focusNow) — never when the
+  // view, class, person or day changes (user, 2026-12-01). The page holds what's been focused, so a grid that mounts
+  // again for another view doesn't scroll.
+  const { state } = useLocation() as { state: { focusNow?: number } | null };
+  const focused = useRef<string | null>(null);
+  const scrolledOnce = useRef(false);
+  // Only the timetable shown when the tab was tapped opens at now: once the view, class, person or day changes, that
+  // tap is used up — even if this grid only now appears (e.g. after picking a class).
+  const focusKey = String(state?.focusNow ?? 'opened');
+  const shownNow = [day, view, params.get('class') ?? '', params.get('who') ?? ''].join('|');
+  const [arrival, setArrival] = useState({ key: focusKey, shown: shownNow });
+  if (arrival.key !== focusKey) setArrival({ key: focusKey, shown: shownNow }); // React's "state from a changed prop" pattern
+  const focus: FocusNow = { key: focusKey, done: focused, scrolledOnce, active: arrival.key !== focusKey || arrival.shown === shownNow };
 
   const views: { key: View; label: string }[] = [{ key: 'mine', label: 'Mine' }, { key: 'class', label: 'By class' }, ...(hasTeam ? [{ key: 'team' as View, label: 'My team' }] : [])];
   return (
@@ -62,16 +76,16 @@ export default function TeacherTimetablePage() {
             options={(team.data ?? []).map(p => ({ value: p.id, label: p.name }))} />
         )}
         <DayStrip value={day} onChange={d => set({ day: String(d) })} />
-        {view === 'mine' && <PersonDay teacherId={id} day={day} whose="your" />}
-        {view === 'team' && hasTeam && <PersonDay teacherId={params.get('who') ?? team.data![0].id} day={day} whose="their" />}
-        {view === 'class' && <ClassDay classId={params.get('class')} day={day} />}
+        {view === 'mine' && <PersonDay teacherId={id} day={day} whose="your" focus={focus} />}
+        {view === 'team' && hasTeam && <PersonDay teacherId={params.get('who') ?? team.data![0].id} day={day} whose="their" focus={focus} />}
+        {view === 'class' && <ClassDay classId={params.get('class')} day={day} focus={focus} />}
       </div>
     </div>
   );
 }
 
 /** One person's day (yours, or a team member's). */
-function PersonDay({ teacherId, day, whose }: { teacherId: string; day: number; whose: 'your' | 'their' }) {
+function PersonDay({ teacherId, day, whose, focus }: { teacherId: string; day: number; whose: 'your' | 'their'; focus: FocusNow }) {
   const q = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId), enabled: !!teacherId });
   if (q.isPending) return <LoadingSpinner />;
   if (q.isError) return <ErrorState onRetry={() => void q.refetch()} />;
@@ -81,11 +95,11 @@ function PersonDay({ teacherId, day, whose }: { teacherId: string; day: number; 
   const notice = offDay ? `${whose === 'your' ? 'You don’t' : 'They don’t'} work on ${WEEK_DAYS[day]}s.` : null;
   if (!blocks.length) return <Empty title={notice ?? `Nothing planned on ${WEEK_DAYS[day]}.`} />;
   const manyBranches = new Set(q.data.blocks.map(b => b.branchName)).size > 1;
-  return <DayGrid day={day} hours={q.data.branches} work={q.data.workHours} offLabel="Not working" notice={notice} items={blocks.map(b => myItem(b, manyBranches))} />;
+  return <DayGrid day={day} hours={q.data.branches} work={q.data.workHours} offLabel="Not working" notice={notice} focus={focus} items={blocks.map(b => myItem(b, manyBranches))} />;
 }
 
 /** One class's day. */
-function ClassDay({ classId, day }: { classId: string | null; day: number }) {
+function ClassDay({ classId, day, focus }: { classId: string | null; day: number; focus: FocusNow }) {
   const q = useQuery({ queryKey: classTimetableKey(classId ?? ''), queryFn: () => fetchClassTimetable(classId!), enabled: !!classId });
   if (!classId) return <Empty title="Pick a class." body="Its lessons and who teaches them show here." />;
   if (q.isPending) return <LoadingSpinner />;
@@ -94,7 +108,7 @@ function ClassDay({ classId, day }: { classId: string | null; day: number }) {
   const offDay = q.data.workHours.days.length > 0 && !q.data.workHours.days.includes(day);
   const notice = offDay ? `${q.data.className} doesn’t run on ${WEEK_DAYS[day]}s.` : null;
   if (!blocks.length) return <Empty title={notice ?? `No lessons on ${WEEK_DAYS[day]}.`} />;
-  return <DayGrid day={day} hours={[q.data]} work={q.data.workHours} offLabel="Outside class hours" notice={notice} items={blocks.map(classItem)} />;
+  return <DayGrid day={day} hours={[q.data]} work={q.data.workHours} offLabel="Outside class hours" notice={notice} focus={focus} items={blocks.map(classItem)} />;
 }
 
 function ClassPicker({ value, onChange }: { value: string | null; onChange: (id: string) => void }) {
@@ -124,8 +138,10 @@ const HOUR_PX = 64;
 const GUTTER = 56;
 
 /** One day as a time grid: hour lines down the side, each block at its time and as tall as it lasts. */
-function DayGrid({ items, day, hours, work, offLabel, notice }: {
+function DayGrid({ items, day, hours, work, offLabel, notice, focus }: {
   items: GridItem[]; day: number; hours: OpenHours[]; work: WorkHours;
+  /** When to open at now — see useFocusNow. */
+  focus: FocusNow;
   /** Names the grey time ("Not working") for screen readers only — the band itself has no visible label. */
   offLabel: string;
   /** Said above the grid when the whole day is off. */
@@ -140,6 +156,7 @@ function DayGrid({ items, day, hours, work, offLabel, notice }: {
   const hourMarks: number[] = [];
   for (let m = from; m <= to; m += 60) hourMarks.push(m);
   const showNow = now.day === day && now.minute >= from && now.minute <= to;
+  const anchor = useFocusNow(focus, showNow ? y(now.minute) : null);
   return (
     <div style={{ padding: '16px 12px 16px 0', background: C.card, border: `1px solid ${C.border}`, borderRadius: 16 }}>
       {notice && <div role="note" style={{ margin: '0 0 12px 16px', fontSize: 13, fontWeight: 700, color: C.strong }}>{notice}</div>}
@@ -157,7 +174,9 @@ function DayGrid({ items, day, hours, work, offLabel, notice }: {
             <span style={{ flex: 1, height: 1, background: C.border }} />
           </div>
         ))}
-        <ol style={{ listStyle: 'none', margin: 0, padding: 0, position: 'absolute', top: 0, bottom: 0, left: GUTTER, right: 0 }}>
+        {showNow && <div aria-hidden style={{ position: 'absolute', top: y(now.minute) - 1, left: GUTTER, right: 0, height: 2, background: C.accent, pointerEvents: 'none' }} />}
+        {anchor}
+        <ol style={{ listStyle: 'none', margin: 0, padding: 0, position: 'absolute', top: 0, bottom: 0, left: GUTTER, right: 0, zIndex: 1 }}>
           {items.map((it, i) => {
             const { lane, lanes: of } = lanes[i];
             const short = it.durationMinutes < 45;
@@ -187,15 +206,55 @@ function DayGrid({ items, day, hours, work, offLabel, notice }: {
           })}
         </ol>
         {showNow && (
-          <div aria-label="Now" style={{ position: 'absolute', top: y(now.minute), left: GUTTER - 5, right: 0, display: 'flex', alignItems: 'center', transform: 'translateY(-50%)', pointerEvents: 'none' }}>
-            <span style={{ width: 10, height: 10, borderRadius: '50%', background: C.accent }} />
-            <span style={{ flex: 1, height: 2, background: C.accent }} />
+          <div style={{ position: 'absolute', top: y(now.minute) - 5, left: GUTTER - 5, width: 10, height: 10, borderRadius: '50%', background: C.accent, zIndex: 2, pointerEvents: 'none' }}>
+            <span style={SR_ONLY}>Now, {clockTime(now.minute)}</span>
           </div>
         )}
       </div>
     </div>
   );
 }
+
+/**
+ * `key`: this opening / tab tap; `done`: the key already used; `scrolledOnce`: the page has scrolled before (later ones are
+ * smooth) — both held by the page, so a grid rebuilt for another view doesn't forget; `active`: still showing what was
+ * tapped into.
+ */
+type FocusNow = { key: string; done: React.MutableRefObject<string | null>; scrolledOnce: React.MutableRefObject<boolean>; active: boolean };
+
+/**
+ * Opens today's grid with the now line in the middle of the screen (user, 2026-12-01: "it should be at the center") —
+ * or, late in the day with little timetable left below it, scrolled to the end of the timetable (user: no empty space):
+ * once per opening of the page or tap of the tab (`focus.key`; `focus.done` is held by the page, so changing the view,
+ * class, person or day never scrolls), and only when now is inside the grid's hours (`top` = the now line, else null). Runs after the layout has reset the scroll for a new page (a frame
+ * later), so it isn't undone. Instant on first opening, smooth after (instant under reduced motion). Returns the
+ * invisible anchor to put in the grid — scrollIntoView finds the layout's scroll box; never window.scrollTo.
+ */
+function useFocusNow({ key, done, scrolledOnce, active }: FocusNow, top: number | null) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (done.current === key) return;
+    if (!active) { done.current = key; return; } // the view, class, person or day changed since the tap — never scroll
+    // Now outside the grid's hours: nothing to show — and this opening is used up, so it never scrolls later on its own.
+    if (top === null) { done.current = key; return; }
+    // The tap counts as used only once the scroll has happened — a re-run in between (e.g. the minute ticks) tries again.
+    const frame = requestAnimationFrame(() => {
+      if (done.current === key || !ref.current) return;
+      done.current = key;
+      const smooth = scrolledOnce.current && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      scrolledOnce.current = true;
+      ref.current.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [key, top, done, scrolledOnce, active]);
+  return top === null ? null : <div ref={ref} aria-hidden style={{ position: 'absolute', top, height: 0 }} />;
+}
+
+/** "3:07 PM". */
+const clockTime = (minute: number) => {
+  const h = Math.floor(minute / 60);
+  return `${h % 12 || 12}:${String(minute % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
 
 /** Whose timetable — a small pill dropdown beside the title. */
 function WhoseSelect({ options, value, onChange }: { options: { key: View; label: string }[]; value: View; onChange: (v: View) => void }) {

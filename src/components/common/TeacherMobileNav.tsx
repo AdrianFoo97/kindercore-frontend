@@ -1,11 +1,14 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faHouse, faCalendarDays, faStar, faBookOpen,
+  faHouse, faCalendarDays, faThumbtack, faBookOpen,
 } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { MODULES } from '../../constants/authModules.js';
+import { useQuery } from '@tanstack/react-query';
+import { fetchUnread, noticeUnreadKey } from '../../api/staffNotices.js';
+import { badgeText } from './notificationDisplay.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher mobile bottom nav — the app tab bar for the gamified
@@ -40,8 +43,8 @@ export const TEACHER_NAV_BOTTOM = 12;
 export const TEACHER_NAV_SPACE = `calc(${TEACHER_NAV_HEIGHT}px + 24px + env(safe-area-inset-bottom))`;
 
 // Any teacher gamified surface: /teachers/:id/<section>[/...spoke].
-// `my-career` also covers its nested `journey`/`skill-badges` spokes.
-const TEACHER_PATH = /^\/teachers\/([^/]+)\/(home|my-career|my-compensation|my-training|rewards|leaderboard|career\/missions|incidents|facilities|purchases|timetable)(?:\/|$)/;
+// `my-career` also covers its nested `journey`/`skill-badges` spokes; `notices` its read list, history, form…
+const TEACHER_PATH = /^\/teachers\/([^/]+)\/(home|my-career|my-compensation|my-training|rewards|leaderboard|career\/missions|incidents|facilities|purchases|timetable|notices)(?:\/|$)/;
 
 // Guides (How-To Guide library) — a shared admin/HR page outside
 // /teachers/:id, so it carries no teacherId in its URL. Only counts as
@@ -59,7 +62,7 @@ const STICKY_CTA = /^\/teachers\/[^/]+\/rewards\/(catalog\/[^/]+|my\/[^/]+)\/?$/
 
 // Guides has no teacherId in its own URL — read the logged-in
 // teacher's id from the same place LoginPage stashes it at sign-in, so
-// the bar's other tabs (Home/Timetable/Career) still know where to go.
+// the bar's other tabs (Home/Timetable/Notices) still know where to go.
 function currentTeacherId(): string | null {
   try {
     const raw = localStorage.getItem('user');
@@ -99,10 +102,10 @@ export function teacherNavMatch(
     // Opened from Home's quick actions and cards: Incidents, Facilities, Requests, Training, and My pay (the Pay hub
     // and its spokes — My appraisal, the pools and the annual bonus open from Home too).
     : (section === 'home' || section === 'incidents' || section === 'facilities' || section === 'purchases' || section === 'my-training' || section === 'my-compensation') ? 'home'
+    : section === 'notices' ? 'notices'
     : section === 'rewards' ? 'rewards'
-    // my-career (+ its nested journey/skill-badges spokes) and
-    // career/missions all belong to Career.
-    : 'my-career';
+    // My Career (+ its journey / skill-badges spokes) and its missions open from Home's identity card.
+    : 'home';
   return { teacherId, activeSeg };
 }
 
@@ -121,7 +124,8 @@ const TABS = [
   { seg: 'home',            label: 'Home',   icon: faHouse },
   // The timetable is what staff open every day; Pay is looked at monthly, so it's a Home tile ("My pay").
   { seg: 'timetable',       label: 'Timetable', icon: faCalendarDays },
-  { seg: 'my-career',       label: 'Career',    icon: faStar },
+  // Notices replaced Career (user, 2026-12-01) — Career opens from Home's identity card. Its badge counts what's unread.
+  { seg: 'notices',         label: 'Notices',   icon: faThumbtack },
   // Guides need the Operation module (like the page itself) — no role, no tab.
   { seg: 'sop',             label: 'Guides', icon: faBookOpen, href: '/operations/sops?app=teacher', module: MODULES.OPERATION },
 ] as const;
@@ -133,6 +137,9 @@ export default function TeacherMobileNav() {
   const navigate = useNavigate();
 
   const match = teacherNavMatch(pathname, search);
+  // The Notices badge: unread notices and school news (BR-NB-12). Polled like the bell, and on coming back to the app.
+  const unread = useQuery({ queryKey: noticeUnreadKey, queryFn: fetchUnread, enabled: isMobile && !!match, refetchInterval: 60_000, staleTime: 30_000, refetchOnWindowFocus: 'always' });
+  const noticesBadge = badgeText(unread.data?.unread ?? 0);
   if (!isMobile || !match) return null;
 
   const { teacherId, activeSeg } = match;
@@ -193,7 +200,9 @@ export default function TeacherMobileNav() {
             key={t.seg}
             type="button"
             aria-current={active ? 'page' : undefined}
-            onClick={() => navigate('href' in t ? t.href : `/teachers/${teacherId}/${t.seg}`)}
+            aria-label={t.seg === 'notices' && noticesBadge ? `Notices, ${unread.data?.unread} unread` : undefined}
+            // Tapping the tab you're on again goes back to its home position (iOS): Timetable opens at now again.
+            onClick={() => navigate('href' in t ? t.href : `/teachers/${teacherId}/${t.seg}`, active ? { state: { focusNow: Date.now() } } : undefined)}
             className={`tnav-tab${active ? ' tnav-tab--active' : ''}`}
             style={{
               flex: 1,
@@ -214,8 +223,15 @@ export default function TeacherMobileNav() {
               fontFamily: 'inherit',
             }}
           >
-            <span className="tnav-ico">
+            <span className="tnav-ico" style={{ position: 'relative' }}>
               <FontAwesomeIcon icon={t.icon} style={{ fontSize: 18 }} />
+              {t.seg === 'notices' && noticesBadge && (
+                <span aria-hidden style={{
+                  position: 'absolute', top: -7, right: -11, minWidth: 18, height: 18, padding: '0 5px', boxSizing: 'border-box', borderRadius: 999,
+                  background: '#dc2626', color: '#fff', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  border: '2px solid #fff', fontVariantNumeric: 'tabular-nums',
+                }}>{noticesBadge}</span>
+              )}
             </span>
             {/* Constant weight — an active 700→800 bump widens long
                 labels and resizes the tabs. Active is already carried

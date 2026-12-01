@@ -161,6 +161,13 @@ import TitledSettingsPage from './pages/settings/TitledSettingsPage.js';
 import ScoreBandsPage from './pages/settings/ScoreBandsPage.js';
 import SchoolNewsSettingsPage from './pages/settings/SchoolNewsSettingsPage.js';
 import WorkingDaySettingsPage from './pages/settings/WorkingDaySettingsPage.js';
+import StaffNoticesSettingsPage from './pages/settings/StaffNoticesSettingsPage.js';
+import TeacherNoticesPage from './pages/staffNotices/TeacherNoticesPage.js';
+import NoticeDetailPage from './pages/staffNotices/NoticeDetailPage.js';
+import NoticeFormPage from './pages/staffNotices/NoticeFormPage.js';
+import { NoticeDraftsPage, NoticeHistoryPage, NoticeReadListPage, PastNoticesPage } from './pages/staffNotices/TeacherNoticeSubPages.js';
+import StaffNoticesAdminPage from './pages/staffNotices/StaffNoticesAdminPage.js';
+import StaffNoticeAdminDetailPage from './pages/staffNotices/StaffNoticeAdminDetailPage.js';
 import PracticeObservationSettingsPage from './pages/settings/PracticeObservationSettingsPage.js';
 import OrgChartPage from './pages/settings/OrgChartPage.js';
 import PositionsPage from './pages/settings/PositionsPage.js';
@@ -174,6 +181,7 @@ import ImportCandidatesPage from './pages/candidates/ImportCandidatesPage.js';
 import RecruitmentSettingsPage from './pages/settings/RecruitmentSettingsPage.js';
 import { APP_VERSION, LAST_UPDATED } from './version.js';
 import MissionImportPage from './pages/settings/missionImport/MissionImportPage.js';
+import { teacherWash } from './components/common/teacherPageBg.js';
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null };
@@ -200,7 +208,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 // they read as a focused phone-first app, not a back-office screen.
 // Single source of truth so navbar + footer suppression never drift
 // apart from what TeacherMobileNav itself treats as a teacher route.
-const TEACHER_SURFACE = /\/teachers\/[^/]+\/(home|my-career|my-compensation|my-training|rewards|leaderboard|career\/missions|settings|incidents|facilities|purchases|timetable)/;
+const TEACHER_SURFACE = /\/teachers\/[^/]+\/(home|my-career|my-compensation|my-training|rewards|leaderboard|career\/missions|settings|incidents|facilities|purchases|timetable|notices)/;
 // Mission Board is shared: the gamified teacher app links here with the
 // phone chrome, but the HR Career Path page (TeacherCareerPage.tsx) also
 // links into this exact same route to let a supervisor browse a teacher's
@@ -281,7 +289,10 @@ function ProtectedLayout() {
         }}
       >
         {showTeacherChrome && <TeacherTopBar />}
-        <div style={{ flex: 1, background: '#f8fafc' }}>
+        {/* Every staff-app page on a phone gets the violet wash behind its title (teacherPageBg — the one copy); a page
+            with its own taller hero marks its root data-own-wash. Painted on the page's root, so it scrolls with it. */}
+        {showTeacherChrome && <style>{`.teacher-wash > :first-child:not([data-own-wash]) { background-image: ${teacherWash('title')} !important; }`}</style>}
+        <div className={showTeacherChrome ? 'teacher-wash' : undefined} style={{ flex: 1, background: '#f8fafc' }}>
           <Outlet />
         </div>
         <AppFooter />
@@ -362,6 +373,7 @@ export default function App() {
             <Route path="/settings/onboarding" element={<ErrorBoundary><OnboardingSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/school-news" element={<ErrorBoundary><SchoolNewsSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/working-day" element={<ErrorBoundary><WorkingDaySettingsPage /></ErrorBoundary>} />
+            <Route path="/settings/staff-notices" element={<ErrorBoundary><StaffNoticesSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/staff-onboarding" element={<ErrorBoundary><OnboardingSettingsPage title="Staff Onboarding" sections={STAFF_ONBOARDING_SECTIONS} /></ErrorBoundary>} />
             <Route path="/settings/calendar" element={<ErrorBoundary><GoogleCalendarSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/attendance-reader" element={<ErrorBoundary><AttendanceReaderSettingsPage /></ErrorBoundary>} />
@@ -461,6 +473,11 @@ export default function App() {
               RequireView narrows it to roles actually granted
               OPERATION_SOP_APPROVE (real enforcement is server-side; see
               listRevisions' scoping in sop-revisions.controller.ts). */}
+          {/* HRMS → Employee Relations → Staff notices — whoever may post notices (an HR function, ADR 0019). */}
+          <Route path="/hr/staff-notices" element={<RequireModule module={MODULES.HR}><RequireView view="HR_NOTICES_POST"><ErrorBoundary><StaffNoticesAdminPage /></ErrorBoundary></RequireView></RequireModule>} />
+          <Route path="/hr/staff-notices/new" element={<RequireModule module={MODULES.HR}><RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeFormPage admin /></ErrorBoundary></RequireView></RequireModule>} />
+          <Route path="/hr/staff-notices/:noticeId" element={<RequireModule module={MODULES.HR}><RequireView view="HR_NOTICES_POST"><ErrorBoundary><StaffNoticeAdminDetailPage /></ErrorBoundary></RequireView></RequireModule>} />
+          <Route path="/hr/staff-notices/:noticeId/edit" element={<RequireModule module={MODULES.HR}><RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeFormPage admin /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/sop-revisions" element={<RequireModule module={MODULES.OPERATION}><RequireView view="OPERATION_SOP_APPROVE"><ErrorBoundary><HrSopRevisionsPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/sop-revisions/:id" element={<RequireModule module={MODULES.OPERATION}><RequireView view="OPERATION_SOP_APPROVE"><ErrorBoundary><HrSopRevisionReviewPage /></ErrorBoundary></RequireView></RequireModule>} />
           {/* A supervisor's own unpublished work — deliberately separate
@@ -492,6 +509,15 @@ export default function App() {
           <Route path="/teachers/:id/incidents/new" element={<ErrorBoundary><TeacherReportIncidentPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/facilities" element={<ErrorBoundary><TeacherFacilitiesPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/timetable" element={<ErrorBoundary><TeacherTimetablePage /></ErrorBoundary>} />
+          {/* Notices (a tab): every staff member reads; writing, drafts, read lists and history are for whoever may post. */}
+          <Route path="/teachers/:id/notices" element={<ErrorBoundary><TeacherNoticesPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/notices/past" element={<ErrorBoundary><PastNoticesPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/notices/drafts" element={<RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeDraftsPage /></ErrorBoundary></RequireView>} />
+          <Route path="/teachers/:id/notices/new" element={<RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeFormPage /></ErrorBoundary></RequireView>} />
+          <Route path="/teachers/:id/notices/:noticeId" element={<ErrorBoundary><NoticeDetailPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/notices/:noticeId/edit" element={<RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeFormPage /></ErrorBoundary></RequireView>} />
+          <Route path="/teachers/:id/notices/:noticeId/read-list" element={<RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeReadListPage /></ErrorBoundary></RequireView>} />
+          <Route path="/teachers/:id/notices/:noticeId/history" element={<RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeHistoryPage /></ErrorBoundary></RequireView>} />
           <Route path="/teachers/:id/facilities/new" element={<ErrorBoundary><TeacherReportFacilityPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/purchases" element={<ErrorBoundary><TeacherPurchasesPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/purchases/new" element={<ErrorBoundary><TeacherRequestItemPage /></ErrorBoundary>} />

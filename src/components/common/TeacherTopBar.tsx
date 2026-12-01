@@ -78,9 +78,10 @@ const TITLES: Record<string, string> = {
   'settings/notifications': 'Notifications',
 };
 
-// Tails that ARE a bottom-nav tab destination → no back chevron. My Pay isn't one any more — it opens from Home's
-// "My pay" tile, so it's a spoke with a back chevron (UI-CONVENTIONS §5 "Staff tab bar"). Timetable is a tab (below).
-const MAIN_PAGES = new Set(['my-career', 'rewards', 'leaderboard']);
+// Tails that ARE a bottom-nav tab destination → no back chevron. My Pay and My Career aren't any more — they open from
+// Home (the "My pay" tile, the identity card), so they're spokes with a back chevron (UI-CONVENTIONS §5 "Staff tab
+// bar"). Timetable and Notices are tabs (below).
+const MAIN_PAGES = new Set(['rewards', 'leaderboard']);
 
 // Sentinel backTo value meaning "real browser-history back" rather than
 // a deterministic route — for spokes reachable from more than one hub,
@@ -226,6 +227,16 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
   if (tail === 'timetable') {
     // A tab of its own — no back chevron, like Home.
     return { title: 'Timetable', showBack: false, backTo: `/teachers/${teacherId}/timetable` };
+  }
+  if (tail === 'notices') {
+    // A tab of its own — no back chevron.
+    return { title: 'Notices', showBack: false, backTo: `/teachers/${teacherId}/notices` };
+  }
+  if (tail.startsWith('notices/')) {
+    // Its spokes — real history back (a notice is also opened from the bell).
+    const title = tail === 'notices/past' ? 'Past notices' : tail === 'notices/drafts' ? 'Drafts' : tail === 'notices/new' ? 'New notice'
+      : tail.endsWith('/edit') ? 'Edit notice' : tail.endsWith('/read-list') ? 'Read list' : tail.endsWith('/history') ? 'History' : 'Notice';
+    return { title, showBack: true, backTo: GO_BACK };
   }
   if (tail === 'my-training') {
     // Opened from Home's quick actions — real history back.

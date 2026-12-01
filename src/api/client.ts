@@ -82,6 +82,12 @@ export async function apiFetch<T>(
   return res.json() as Promise<T>;
 }
 
+/**
+ * A stored file name without its extension ('abc.jpg' → 'abc'). Private files are always asked for without it: a CDN
+ * (Hostinger hcdn) answers addresses ending in .jpg/.png/.pdf itself, as static files, breaking the signed-in request.
+ */
+export const fileStem = (fileId: string) => fileId.replace(/\.[a-z0-9]+$/i, '');
+
 /** A private file (photo, receipt…) as a Blob. On failure the error carries the server's reason (e.g. the file is no longer on the server). */
 export async function fetchPrivateFile(url: string, fallback: string): Promise<Blob> {
   const res = await fetch(url, withSession());

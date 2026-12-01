@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { bulkSummary, formsForAll, runEach } from '../../pages/appraisals/appraisalBulk';
-import { pickedLabel } from '../../pages/appraisals/StaffMultiSelect';
+import { pickedLabel } from '../../components/common/MultiSearchSelect';
 
 // Appraisals for several people at once — starting and cancelling.
 

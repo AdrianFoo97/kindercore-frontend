@@ -22,14 +22,14 @@ export function FormRow({ label: text, htmlFor, isMobile, children }: { label: s
 }
 
 /** An on / off setting with its explanation — a switch, not a checkbox. `trailing` (phone): title left, switch right (iOS). */
-export function FormSwitch({ on, onChange, title, hint, trailing }: { on: boolean; onChange: (v: boolean) => void; title: string; hint?: string; trailing?: boolean }) {
+export function FormSwitch({ on, onChange, title, hint, trailing, accent = ACCENT }: { on: boolean; onChange: (v: boolean) => void; title: string; hint?: string; trailing?: boolean; /** The surface's accent (staff app: violet). */ accent?: string }) {
   const [focused, setFocused] = useState(false);
   return (
     <label style={{ position: 'relative', display: 'flex', gap: 12, alignItems: 'flex-start', cursor: 'pointer', ...(trailing ? { flexDirection: 'row-reverse', justifyContent: 'space-between', minHeight: 44 } : {}) }}>
       <input type="checkbox" role="switch" checked={on} onChange={e => onChange(e.target.checked)} onFocus={e => setFocused(e.currentTarget.matches(':focus-visible'))} onBlur={() => setFocused(false)}
         style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }} />
       {/* The real checkbox is invisible, so keyboard focus is drawn on the track. */}
-      <span aria-hidden style={{ position: 'relative', width: 36, height: 20, borderRadius: 999, flexShrink: 0, marginTop: 1, background: on ? ACCENT : '#cbd5e1', transition: 'background 0.15s', boxShadow: focused ? `0 0 0 2px #fff, 0 0 0 4px ${ACCENT}` : 'none' }}>
+      <span aria-hidden style={{ position: 'relative', width: 36, height: 20, borderRadius: 999, flexShrink: 0, marginTop: 1, background: on ? accent : '#cbd5e1', transition: 'background 0.15s', boxShadow: focused ? `0 0 0 2px #fff, 0 0 0 4px ${accent}` : 'none' }}>
         <span style={{ position: 'absolute', top: 2, left: on ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 2px rgba(15,23,42,0.2)', transition: 'left 0.15s' }} />
       </span>
       <span>

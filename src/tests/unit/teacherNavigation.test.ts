@@ -3,8 +3,9 @@ import { teacherNavMatch } from '../../components/common/TeacherMobileNav';
 import { teacherTopBar } from '../../components/common/TeacherTopBar';
 import { hasInAppHistory } from '../../hooks/useGoBack';
 
-// The teacher app on a phone: the bottom bar highlights the tab a screen
-// belongs to, and the top-left back arrow returns to where you came from.
+// The teacher app on a phone: the bottom bar (Home · Timetable · Notices · Guides) highlights the tab a screen
+// belongs to, and the top-left back arrow returns to where you came from. Notices took Career's tab (staff-noticeboard.md
+// BR-NB-25); Career opens from Home's identity card, so its pages light Home and have a back arrow.
 
 const TEACHER_ID = 't-1';
 const GO_BACK = '__history_back__';
@@ -41,6 +42,18 @@ describe('Teacher app — which bottom tab is highlighted', () => {
       expect(teacherNavMatch(`/teachers/t/${tail}`)).toEqual({ teacherId: 't', activeSeg: 'home' });
     }
   });
+
+  it('keeps My Career and its missions under Home, as Career now opens from Home’s identity card (AC-NB-24)', () => {
+    for (const tail of ['my-career', 'my-career/', 'my-career/journey', 'my-career/skill-badges', 'career/missions']) {
+      expect(teacherNavMatch(`/teachers/t/${tail}`), tail).toEqual({ teacherId: 't', activeSeg: 'home' });
+    }
+  });
+
+  it('highlights the Notices tab on the board and every page opened from it', () => {
+    for (const tail of ['notices', 'notices/', 'notices/past', 'notices/drafts', 'notices/new', 'notices/n-1', 'notices/n-1/edit', 'notices/n-1/read-list', 'notices/n-1/history']) {
+      expect(teacherNavMatch(`/teachers/t/${tail}`), tail).toEqual({ teacherId: 't', activeSeg: 'notices' });
+    }
+  });
 });
 
 describe('Teacher app — the back arrow', () => {
@@ -55,11 +68,25 @@ describe('Teacher app — the back arrow', () => {
     expect(teacherTopBar('/operations/sops/g-1/propose', '?app=teacher&step=2')?.backTo).toContain('step=1');
   });
 
-  it('shows no back arrow on the Timetable tab, like Home and Career', () => {
+  it('shows no back arrow on the Timetable and Notices tabs, like Home', () => {
     expect(teacherTopBar('/teachers/t/timetable')).toMatchObject({ title: 'Timetable', showBack: false });
     expect(teacherTopBar('/teachers/t/timetable', '?view=class&day=3')?.showBack).toBe(false);
+    expect(teacherTopBar('/teachers/t/notices')).toMatchObject({ title: 'Notices', showBack: false });
     expect(teacherTopBar('/teachers/t/home')?.showBack).toBe(false);
-    expect(teacherTopBar('/teachers/t/my-career')?.showBack).toBe(false);
+  });
+
+  it('gives My Career a back arrow that returns to wherever it was opened from, as it is no longer a tab', () => {
+    expect(teacherTopBar('/teachers/t/my-career')).toEqual({ title: 'My Career', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/my-career/journey')).toEqual({ title: 'Career Journey', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/career/missions')).toEqual({ title: 'Mission Board', showBack: true, backTo: GO_BACK });
+  });
+
+  it('gives each page under Notices its own title and a back arrow to wherever it was opened from (a notice also opens from the bell)', () => {
+    const cases: [string, string][] = [
+      ['notices/past', 'Past notices'], ['notices/drafts', 'Drafts'], ['notices/new', 'New notice'], ['notices/n-1', 'Notice'],
+      ['notices/n-1/edit', 'Edit notice'], ['notices/n-1/read-list', 'Read list'], ['notices/n-1/history', 'History'],
+    ];
+    for (const [tail, title] of cases) expect(teacherTopBar(`/teachers/t/${tail}`), tail).toEqual({ title, showBack: true, backTo: GO_BACK });
   });
 
   it('gives My pay a back arrow that returns to wherever it was opened from, as it is no longer a tab', () => {
