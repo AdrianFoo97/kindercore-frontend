@@ -13,12 +13,12 @@ const api = vi.hoisted(() => ({
   loadSavedTimetable: vi.fn(async (_id: string, _week: string): Promise<unknown> => ({})),
   fetchSavedTimetables: vi.fn(async (_branch?: string | null, _week?: string): Promise<unknown[]> => []),
   replaceBlocks: vi.fn(async (_week: string, _branch: string, _blocks: unknown[]): Promise<unknown> => ({})),
+  fetchTasks: vi.fn(async (): Promise<unknown[]> => []),
 }));
 vi.mock('../../api/planner.js', async orig => ({
   ...(await orig<typeof import('../../api/planner.js')>()),
   ...api,
   fetchTeachers: async () => [], fetchPlaceholders: async () => [], fetchClassrooms: async () => [], fetchSubjects: async () => [],
-  fetchTasks: async () => [],
 }));
 vi.mock('../../api/settings.js', async orig => ({ ...(await orig<typeof import('../../api/settings.js')>()), fetchSettings: async () => ({}) }));
 const { usePlannerData } = await import('../../pages/planner/usePlannerData.js');
@@ -56,13 +56,14 @@ describe('Planner — saving and loading the week', () => {
     expect(onError).toHaveBeenCalledWith('Name already used');
   });
 
-  it('loading a timetable resolves once its week is fetched — the editor then reads exactly that week', async () => {
+  it('loading a timetable resolves once its week is fetched — with nothing left out — and the editor then reads exactly that week', async () => {
     const h = mount();
     await waitFor(() => expect(h.result.current.currentBlocks().map(b => b.id)).toEqual(['b1']));
     api.fetchBlocks.mockImplementation(async () => [block('t1'), block('t2')]); // the server now holds the loaded timetable
-    let ok: boolean | undefined;
-    await act(async () => { ok = await h.result.current.load('d2'); });
-    expect(ok).toBe(true);
+    api.loadSavedTimetable.mockResolvedValueOnce({ message: 'Timetable loaded', blockCount: 2, leftOut: [] });
+    let leftOut: unknown = 'pending';
+    await act(async () => { leftOut = await h.result.current.load('d2'); });
+    expect(leftOut).toEqual([]);
     expect(api.loadSavedTimetable).toHaveBeenCalledWith('d2', expect.anything());
     expect(h.result.current.currentBlocks().map(b => b.id)).toEqual(['t1', 't2']); // already fetched when load resolves
     // The saved timetables are asked for this week (so each says whether it matches the working copy) — and asked again after the load
@@ -70,13 +71,23 @@ describe('Planner — saving and loading the week', () => {
     expect(api.fetchSavedTimetables.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('a failed load resolves false and says why', async () => {
+  it('loading a timetable that held a deleted task resolves to what was left out, by name and count (BR-PLAN-35)', async () => {
+    const h = mount();
+    await waitFor(() => expect(h.result.current.loading).toBe(false));
+    api.loadSavedTimetable.mockResolvedValueOnce({ message: 'Timetable loaded', blockCount: 3, leftOut: [{ name: 'Lunch duty', count: 2 }] });
+    let leftOut: unknown = 'pending';
+    await act(async () => { leftOut = await h.result.current.load('past-1'); });
+    expect(leftOut).toEqual([{ name: 'Lunch duty', count: 2 }]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('a failed load resolves to nothing (not an empty list) and says why', async () => {
     api.loadSavedTimetable.mockRejectedValueOnce(new Error('That timetable is gone'));
     const h = mount();
     await waitFor(() => expect(h.result.current.loading).toBe(false));
-    let ok: boolean | undefined;
-    await act(async () => { ok = await h.result.current.load('nope'); });
-    expect(ok).toBe(false);
+    let leftOut: unknown = 'pending';
+    await act(async () => { leftOut = await h.result.current.load('nope'); });
+    expect(leftOut).toBeNull();
     expect(onError).toHaveBeenCalledWith('That timetable is gone');
     expect(h.result.current.currentBlocks().map(b => b.id)).toEqual(['b1']);
   });
@@ -117,5 +128,25 @@ describe('Planner — waiting for the saved timetables', () => {
     await act(async () => { arrive([{ id: 'd1', name: 'Term 1', status: 'draft', matchesWorkingCopy: true }]); });
     await waitFor(() => expect(h.result.current.savedFetching).toBe(false));
     expect(h.result.current.savedTimetables.map(t => [t.id, t.matchesWorkingCopy])).toEqual([['d1', true]]);
+  });
+});
+
+describe('Planner — waiting for the task list', () => {
+  it('says the task list is in only once it has arrived — never when it failed to load', async () => {
+    let arrive: (rows: unknown[]) => void = () => {};
+    api.fetchTasks.mockImplementationOnce(() => new Promise(res => { arrive = res; }));
+    const h = mount();
+    await waitFor(() => expect(h.result.current.loading).toBe(false));
+    expect(h.result.current.tasksLoaded).toBe(false);
+    await act(async () => { arrive([{ id: 'lunch', name: 'Lunch duty' }]); });
+    await waitFor(() => expect(h.result.current.tasksLoaded).toBe(true));
+    h.unmount();
+
+    api.fetchTasks.mockRejectedValueOnce(new Error('offline'));
+    const failed = mount();
+    await waitFor(() => expect(failed.result.current.loading).toBe(false));
+    await waitFor(() => expect(api.fetchTasks).toHaveBeenCalledTimes(2));
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); }); // the refusal has settled
+    expect(failed.result.current.tasksLoaded).toBe(false);
   });
 });

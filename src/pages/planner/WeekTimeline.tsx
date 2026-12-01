@@ -16,6 +16,10 @@ import { taskIcon } from './taskIcons.js';
 import { dropProblem } from './dropCheck.js';
 import { hideBlockHover, moveBlockHover, showBlockHover } from './BlockHoverCard.js';
 import { C, hexToRgba } from './plannerStyle.js';
+import { blockFill } from '../../utils/blockFill.js';
+
+/** Secondary text on a block's fill — darker than the usual muted grey, so it stays readable on any colour's stripes. */
+const ON_FILL = '#475569';
 
 // Operations Planner → the week: a band per day, a lane per class (or
 // teacher / task), time running left to right — the whole week on one screen.
@@ -91,6 +95,8 @@ interface Props {
   teachers: Teacher[];
   subjects: PlannerSubject[];
   tasks: PlannerTask[];
+  /** The task list has arrived — until then an empty list isn't "every task was deleted" (the drop check skips task rules). */
+  tasksLoaded?: boolean;
   classrooms: Classroom[];
   dragging: DragItem | null;
   selectedIds: string[];
@@ -257,7 +263,7 @@ function WeekTimeline(p: Props) {
     // Task view: its rows are tasks — only a teacher (or a block moved along) can go in.
     if (p.view === 'task' && (d.type === 'subject' || d.type === 'task')) return 'In the Task view, drag a teacher onto a task.';
     const plan = dropAction(d, target, { view: p.view, blocks: p.blocks, subjects: p.subjects, tasks: p.tasks });
-    return dropProblem(plan, { every: p.everyBlock, teachers: p.teachers, classes: p.classrooms, subjects: p.subjects, tasks: p.tasks, branchId: p.branchId, branch: p.branch, dayStart: range.start, dayEnd: range.end });
+    return dropProblem(plan, { every: p.everyBlock, teachers: p.teachers, classes: p.classrooms, subjects: p.subjects, tasks: p.tasksLoaded === false ? undefined : p.tasks, branchId: p.branchId, branch: p.branch, dayStart: range.start, dayEnd: range.end });
   };
   const reasonFor = (d: DragItem | null, day: number, lane: Lane, minute: number) => problemOf(d, { day, laneId: lane.id, minute });
   const reasonAt = (day: number, lane: Lane, minute: number) => reasonFor(p.dragging, day, lane, minute);
@@ -469,12 +475,13 @@ function WeekTimeline(p: Props) {
                             position: 'absolute', left: `${left}%`, width: `${width}%`, top: (rowOf.get(b.id) ?? 0) * rowH + 2, height: rowH - 4, zIndex: 3,
                             boxSizing: 'border-box', padding: '0 6px', borderRadius: 6, cursor: 'default', overflow: 'hidden', whiteSpace: 'nowrap',
                             display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, lineHeight: 1,
-                            background: b.taskId && p.view !== 'task' ? `repeating-linear-gradient(135deg, ${hexToRgba(color, 0.14)} 0 6px, ${hexToRgba(color, 0.26)} 6px 12px)` : hexToRgba(color, 0.18),
+                            // One look everywhere (utils/blockFill): a task striped, a lesson a light wash; the Task view stays plain (the row is the task).
+                            background: blockFill(color, !!b.taskId && p.view !== 'task'),
                             // Something wrong must catch the eye: red for a double-booking, amber dashed for a missing subject / teacher.
                             outline: selected ? `2px solid ${C.primary}` : clash ? '2px solid #dc2626' : missing ? `2px dashed ${MISSING}` : 'none', outlineOffset: -2, // drawn inside the block, so neighbouring selected blocks never overlap
                           }}>
                           {clash && <FontAwesomeIcon icon={faTriangleExclamation} aria-label={clash} style={{ color: '#dc2626', fontSize: 11, flexShrink: 0 }} />}
-                          {b.taskId && p.view !== 'task' && <FontAwesomeIcon icon={taskIcon(p.tasks.find(k => k.id === b.taskId)?.icon ?? b.task?.icon)} aria-label="Task" style={{ color, fontSize: 10, flexShrink: 0 }} />}
+                          {b.taskId && p.view !== 'task' && <FontAwesomeIcon icon={taskIcon(p.tasks.find(k => k.id === b.taskId)?.icon ?? b.task?.icon)} aria-label="Task" style={{ color: C.text, fontSize: 10, flexShrink: 0 }} />}
                           {b.isLocked && <FontAwesomeIcon icon={faLock} aria-label="Locked — Auto-plan keeps it" style={{ color: C.muted, fontSize: 9, flexShrink: 0 }} />}
                           {!clash && missing && <FontAwesomeIcon icon={faCircleExclamation} aria-label={missing} style={{ color: MISSING, fontSize: 11, flexShrink: 0 }} />}
                           {/* Task view: the row is the task — so the block shows WHO (the teacher), not the task name again. */}
@@ -484,12 +491,12 @@ function WeekTimeline(p: Props) {
                             <>
                             <span style={{ fontWeight: 700, color: !b.subjectId && !b.taskId ? MISSING : C.text, flexShrink: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{!b.subjectId && !b.taskId ? 'Needs a subject' : title}</span>
                             {/* Teacher view: the row already is the teacher — don't repeat the name. */}
-                            {people.length > 0 && p.view !== 'teacher' && <span style={{ color: C.muted, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>· {people.join(', ')}</span>}
+                            {people.length > 0 && p.view !== 'teacher' && <span style={{ color: ON_FILL, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>· {people.join(', ')}</span>}
                             {people.length === 0 && p.view !== 'teacher' && <span style={{ color: MISSING, fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>· Needs a teacher</span>}
                             </>
                           )}
                           {/* Teacher view (and the no-teacher row): the subject shows which class it's for. */}
-                          {(lane.id === NONE_LANE || p.view === 'teacher') && b.classroom && <span style={{ color: C.muted, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>· {b.classroom.name}</span>}
+                          {(lane.id === NONE_LANE || p.view === 'teacher') && b.classroom && <span style={{ color: ON_FILL, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>· {b.classroom.name}</span>}
                         </div>
                       );
                     })}

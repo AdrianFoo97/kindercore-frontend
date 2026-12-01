@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { dropAction } from '../../pages/planner/dropAction';
 import { dropProblem, type CheckCtx } from '../../pages/planner/dropCheck';
-import type { Classroom, PlannerSubject, ScheduleBlock, Teacher } from '../../types/index';
+import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index';
 
 // Planner → the same check decides the "can't drop" cursor and whether a drop happens.
 
@@ -49,5 +49,15 @@ describe('Planner — checking a drop before it happens', () => {
     const week = [block('x', { teacherId: 'amy' }), block('y', { teacherId: 'amy', dayOfWeek: 1 })]; // Math 2× for N1 — all planned
     expect(check(week, { type: 'subject', id: 'math' }, { day: 2, laneId: 'n1', minute: 480 })).toBe('N1 has Math 2× a week — that’s all planned.');
     expect(check(week, { type: 'subject', id: 'math' }, { day: 2, laneId: 'n2', minute: 480 })).toBeNull(); // N2 has no number set
+  });
+
+  it('refuses moving a block of a task that has been deleted — “That task no longer exists.”, as the server says — but not a live task', () => {
+    const gate = { id: 'gate', name: 'Gate duty', defaultDuration: 30, usesWorkTime: true } as unknown as PlannerTask;
+    const week = [block('t', { taskId: 'gone', subjectId: null, classroomId: null, durationMinutes: 30 }), block('g', { taskId: 'gate', subjectId: null, classroomId: null, durationMinutes: 30, dayOfWeek: 1 })];
+    const ctx: CheckCtx = { every: week, teachers: [amy, ben], classes: [n1, n2], subjects: [math], tasks: [gate], branchId: A, dayStart: 420, dayEnd: 1080 };
+    expect(dropProblem({ kind: 'update', id: 't', data: { startMinute: 600 } }, ctx)).toBe('That task no longer exists.');
+    expect(dropProblem({ kind: 'update', id: 'g', data: { startMinute: 600 } }, ctx)).toBeNull();
+    // Without the task list there's nothing to judge by — not called deleted.
+    expect(dropProblem({ kind: 'update', id: 't', data: { startMinute: 600 } }, { ...ctx, tasks: undefined })).toBeNull();
   });
 });

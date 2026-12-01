@@ -79,6 +79,8 @@ export function dropProblem(plan: DropPlan, ctx: CheckCtx): string | null {
       return `${cls?.name ?? 'This class'} already has something then.`;
     }
     const task = b.taskId ? ctx.tasks?.find(k => k.id === b.taskId) : undefined;
+    // A deleted task can't come back (BR-PLAN-35) — the server refuses it the same way.
+    if (b.taskId && ctx.tasks && !task) return 'That task no longer exists.';
     const taskIssue = taskProblem(task, b, others, ctx.teachers);
     if (taskIssue) return taskIssue;
     for (const id of teachersOn(b)) {

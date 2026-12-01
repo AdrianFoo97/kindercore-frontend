@@ -16,6 +16,7 @@ import SettingsNote from './SettingsNote.js';
 import TaskCategoryModal, { type TaskCategoryDraft } from './TaskCategoryModal.js';
 import { dropped, moved, taskCountText } from './taskCategories.js';
 import { useCanEditThisSetting } from './useSettingsAccess.js';
+import { SR_ONLY } from '../../utils/srOnly.js';
 
 // Settings → Operations → Task categories (FB-16, task-categories.md; UI-CONVENTIONS §5 "An ordered settings list
 // saved item by item"). The school's own list: name, colour (set by the system) and whether new tasks in it count as
@@ -77,7 +78,7 @@ export default function TaskCategoriesPage() {
     if (!others.length) {
       void confirm({
         entityType: 'Category', entityName: c.name, title: `Can’t delete “${c.name}”`,
-        dependencies: [{ label: 'category', count: 1 }],
+        blocked: true,
         blockedHint: 'It’s the only category, and every task needs one. Add another category first.',
         onConfirm: () => {},
       });
@@ -176,7 +177,7 @@ export default function TaskCategoriesPage() {
             </ul>
           )}
           <style>{`.tc-row:hover { background: ${C.hover}; }`}</style>
-          <div aria-live="polite" style={srOnly}>{announce}</div>
+          <div aria-live="polite" style={SR_ONLY}>{announce}</div>
         </>
       )}
 
@@ -231,4 +232,3 @@ function ArrowBtn({ icon, label, disabled, onClick }: { icon: typeof faArrowUp; 
 
 const card: React.CSSProperties = { background: '#fff', border: `1px solid ${C.border}`, borderRadius: 12, overflow: 'hidden' };
 const linkBtn = (mobile: boolean): React.CSSProperties => ({ minHeight: mobile ? 44 : 28, padding: '0 8px', border: 'none', borderRadius: 6, background: 'none', color: C.accent, fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' });
-const srOnly: React.CSSProperties = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' };

@@ -4,7 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { TASK_CATEGORIES_KEY, fetchTaskCategories, invalidateTaskData } from '../../api/taskCategories.js';
 import { useCanOpenSettingsPath } from '../settings/useSettingsAccess.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { createPlaceholder, deletePlaceholder, replacePlaceholder, updatePlaceholder, createTask, deleteTask, updateBlock, deleteBlock, updateTask, swapBlocks, type SavedTimetable } from '../../api/planner.js';
+import { createPlaceholder, deletePlaceholder, replacePlaceholder, updatePlaceholder, createTask, deleteTask, updateBlock, deleteBlock, updateTask, swapBlocks, fetchTaskPlannedWhere, type PlannedPlace, type SavedTimetable } from '../../api/planner.js';
+import { ApiError } from '../../api/client.js';
+import { deleteHint, deletePlaces, leftOutNotice } from './plannedWhere.js';
 import type { PlannerTask, ScheduleBlock } from '../../types/index.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
@@ -170,6 +172,45 @@ export default function PlannerPage() {
   const openTasks = () => { if (data.tasks[0]) openTask(data.tasks[0]); };
   const { confirm: confirmDelete } = useDeleteDialog();
 
+  // Delete a task (BR-PLAN-34): the server says where it's planned first — the editor waits ("Checking…"), then closes
+  // and the dialog opens refused (with where) or as a normal confirm. One pop-up at a time.
+  const [deleteChecking, setDeleteChecking] = useState(false);
+  const refuseTaskDelete = (t: PlannerTask, places: PlannedPlace[]) => void confirmDelete({
+    entityType: 'Task', entityName: t.name, title: `Can’t delete “${t.name}”`, intro: 'It’s planned on these timetables:',
+    places: deletePlaces(places, branchId), blockedHint: deleteHint(places),
+    // The one jump: this branch's working copy — its blocks shown By task, this task only, every day.
+    blockedAction: places.some(p => p.kind === 'working' && p.branchId === branchId)
+      ? { label: 'Show in this week', onClick: () => { setView('task'); setShown([t.id]); setShownDays([]); } } : undefined,
+    onConfirm: () => {},
+  });
+  const askDeleteTask = async (t: PlannerTask) => {
+    setDeleteChecking(true);
+    let places: PlannedPlace[], usedInPast = false;
+    try { ({ places, usedInPast } = await fetchTaskPlannedWhere(t.id)); }
+    catch (e) {
+      // Deleted meanwhile (e.g. in another tab): close and refresh rather than "couldn't check".
+      if (e instanceof ApiError && e.status === 404) { setEditTask(null); void invalidateTaskData(qc); showToast('That task was already deleted.'); return; }
+      showToast('Couldn’t check the timetables.', 'error'); return;
+    }
+    finally { setDeleteChecking(false); }
+    setEditTask(null);
+    if (places.length) { refuseTaskDelete(t, places); return; }
+    void confirmDelete({
+      entityType: 'Task', entityName: t.name, title: `Delete “${t.name}”?`,
+      consequence: usedInPast ? 'It’s deleted for good. Past timetables keep its name.' : 'It’s deleted for good.',
+      onConfirm: async () => {
+        try { await deleteTask(t.id); await invalidateTaskData(qc); showToast('Task deleted'); }
+        catch (e) {
+          // Someone planned it meanwhile: say where, instead of a generic error.
+          const where = e instanceof ApiError && e.status === 409 ? (e.body?.places as PlannedPlace[] | undefined) : undefined;
+          if (where?.length) refuseTaskDelete(t, where); else showToast('Couldn’t delete that task.', 'error');
+          // Rethrow: DeleteDialog keeps the dialog open when onConfirm throws — the blocked options above replace it in place.
+          throw e;
+        }
+      },
+    });
+  };
+
   /** Every block shown in this view (its rows and days, with the filters applied) — Ctrl+A / Edit → Select all shown. */
   const selectAllShown = () => { const shownRows = new Set(lanes.map(l => l.id)); setSelectedIds(data.blocks.filter(b => dayShown(shownDays, b.dayOfWeek) && lanesOfBlock(b, view).some(l => shownRows.has(l))).map(b => b.id)); };
   // ── Keyboard: undo / redo, delete the selected block ──
@@ -217,7 +258,10 @@ export default function PlannerPage() {
   };
   const loadSaved = async (t: SavedTimetable) => {
     if (!(await autoSave.saveNow())) return;
-    if (!(await data.load(t.id))) return;
+    const leftOut = await data.load(t.id);
+    if (!leftOut) return;
+    const notice = leftOutNotice(leftOut);
+    if (notice) showToast(notice);
     // Start from exactly the loaded week — the working copy is now that timetable.
     writeSynced(branchId, { id: t.id, key: autoSave.startFrom(data.currentBlocks()) });
     setTimetable({ id: t.id, name: t.name });
@@ -292,7 +336,7 @@ export default function PlannerPage() {
       ) : (
         <WeekTimeline
           view={view} lanes={lanes} blocks={data.blocks} everyBlock={data.everyBlock} branchId={branchId} branch={branch} days={shownDays} onDay={toggleDay} empty={empty}
-          teachers={data.allTeachers} subjects={data.subjects} tasks={data.tasks} classrooms={data.classrooms}
+          teachers={data.allTeachers} subjects={data.subjects} tasks={data.tasks} tasksLoaded={data.tasksLoaded} classrooms={data.classrooms}
           dragging={dragging} selectedIds={selectedIds}
           onDrop={onDrop} onRefused={reason => { setDragging(null); showToast(reason, 'error'); }} onBlockDragStart={setDragging} onDragEnd={() => setDragging(null)}
           onSelectBlock={selectBlock}
@@ -406,20 +450,8 @@ export default function PlannerPage() {
               ? createTask(body).then(done).catch(() => showToast('Couldn’t add that task.', 'error'))
               : updateTask(editTask.id, body).then(done).catch(() => showToast('Couldn’t save that task.', 'error'));
           }}
-          onDelete={editTask === 'new' ? undefined : () => {
-            // One pop-up at a time: close the editor, then confirm.
-            const t = editTask;
-            const planned = data.everyBlock.filter(b => b.taskId === t.id).length;
-            setEditTask(null);
-            void confirmDelete({
-              entityType: 'Task', entityName: t.name,
-              consequence: planned ? `It’s planned ${planned} time${planned === 1 ? '' : 's'} this week — those blocks stay on the timetable. The task is deleted for good.` : 'The task is deleted for good.',
-              onConfirm: async () => {
-                try { await deleteTask(t.id); await qc.invalidateQueries({ queryKey: ['planner-tasks'] }); }
-                catch (e) { showToast('Couldn’t delete that task.', 'error'); throw e; }
-              },
-            });
-          }}
+          deleteBusy={deleteChecking}
+          onDelete={editTask === 'new' ? undefined : () => void askDeleteTask(editTask)}
         />
       )}
       <BlockHoverCard />

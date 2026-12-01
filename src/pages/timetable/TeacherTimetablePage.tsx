@@ -12,6 +12,8 @@ import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { taskIcon } from '../planner/taskIcons.js';
+import { blockFill } from '../../utils/blockFill.js';
+import { SR_ONLY } from '../../utils/srOnly.js';
 import { clock } from '../planner/timeline.js';
 import { WEEK_DAYS, blocksOn, hourSpan, offHours, schoolHours, openingDay, sideBySide, teacherLine, timeRange } from './timetableView.js';
 
@@ -105,12 +107,13 @@ function ClassPicker({ value, onChange }: { value: string | null; onChange: (id:
     options={q.data.map(c => ({ value: c.id, label: branches ? `${c.name} · ${c.branchName}` : c.name }))} />;
 }
 
-type GridItem = { startMinute: number; durationMinutes: number; color: string; title: React.ReactNode; sub: string | null; subMuted?: boolean };
+type GridItem = { startMinute: number; durationMinutes: number; color: string; title: React.ReactNode; sub: string | null; subMuted?: boolean; isTask?: boolean };
 
 const myItem = (b: MyTimetableBlock, showBranch: boolean): GridItem => ({
-  startMinute: b.startMinute, durationMinutes: b.durationMinutes, color: b.color,
-  title: <>{b.kind === 'task' && <FontAwesomeIcon icon={taskIcon(b.icon)} style={{ fontSize: 12, color: b.color, marginRight: 6 }} />}{b.title}</>,
-  sub: [b.className, showBranch ? b.branchName : null].filter(Boolean).join(' · ') || (b.kind === 'task' ? 'Task' : null),
+  startMinute: b.startMinute, durationMinutes: b.durationMinutes, color: b.color, isTask: b.kind === 'task',
+  // A task: striped block (blockFill) + its icon in the text colour; "Task" is said to screen readers, not shown.
+  title: <>{b.kind === 'task' && <><FontAwesomeIcon icon={taskIcon(b.icon)} aria-hidden style={{ fontSize: 12, color: 'inherit', marginRight: 6 }} /><span style={SR_ONLY}>Task, </span></>}{b.title}</>,
+  sub: [b.className, showBranch ? b.branchName : null].filter(Boolean).join(' · ') || null,
 });
 
 const classItem = (b: ClassTimetableBlock): GridItem => ({
@@ -119,8 +122,6 @@ const classItem = (b: ClassTimetableBlock): GridItem => ({
 
 const HOUR_PX = 64;
 const GUTTER = 56;
-/** A light, solid wash of the block's colour (Google Calendar style) — solid so the hour lines don't show through; the full colour stays on the left edge. */
-const wash = (color: string) => (/^#[0-9a-f]{6}$/i.test(color) ? `color-mix(in srgb, ${color} 14%, white)` : C.accentSoft);
 
 /** One day as a time grid: hour lines down the side, each block at its time and as tall as it lasts. */
 function DayGrid({ items, day, hours, work, offLabel, notice }: {
@@ -166,7 +167,7 @@ function DayGrid({ items, day, hours, work, offLabel, notice }: {
                 position: 'absolute', top: y(it.startMinute) + 1, height: Math.max(y(it.startMinute + it.durationMinutes) - y(it.startMinute) - 2, 12),
                 left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)`,
                 boxSizing: 'border-box', padding: tiny ? '0 8px' : short ? '2px 8px' : '6px 8px', overflow: 'hidden',
-                background: wash(it.color), borderLeft: `4px solid ${it.color}`, borderRadius: 8, color: C.strong,
+                background: blockFill(it.color, !!it.isTask), borderLeft: `4px solid ${it.color}`, borderRadius: 8, color: C.strong,
               }}>
                 {short ? (
                   <div style={{ fontSize: tiny ? 12 : 13, lineHeight: tiny ? '14px' : '20px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

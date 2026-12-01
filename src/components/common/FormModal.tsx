@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { SR_ONLY } from '../../utils/srOnly.js';
 
 // A small form pop-up, laid out per the design guide:
 //  - Phone (iOS): a bottom sheet — grabber, Cancel top-leading, the main
@@ -42,7 +43,7 @@ interface Props {
    */
   secondary?: { label: string; onClick: () => void };
   /** A destructive action (e.g. "Delete") — desktop: red text at the far left of the footer; phone: at the end of the sheet. Confirm it with DeleteDialog. */
-  destructive?: { label: string; onClick: () => void };
+  destructive?: { label: string; onClick: () => void; /** e.g. while "Checking…" where it's used. */ disabled?: boolean };
   /** Desktop: replaces the visible title (e.g. a picker that IS the title). `title` still names the dialog for screen readers and the phone sheet. Phone: a row under the title bar. */
   header?: React.ReactNode;
   width?: number;
@@ -158,7 +159,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
           <div style={{ padding: '16px 16px 24px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', flex: tabs ? 1 : undefined }}>
             {subtitle && <div style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>{subtitle}</div>}
             {body}
-            {destructive && <button type="button" onClick={destructive.onClick} style={{ ...sheetTextBtn, display: 'block', margin: '24px auto 0', color: DANGER }}>{destructive.label}</button>}
+            {destructive && <button type="button" onClick={destructive.onClick} disabled={destructive.disabled} style={{ ...sheetTextBtn, display: 'block', margin: '24px auto 0', color: DANGER, ...(destructive.disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}>{destructive.label}</button>}
           </div>
         </div>
       </>,
@@ -196,7 +197,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
         )}
         {/* macOS: Cancel leading, main action trailing (the Return-key default). */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '16px 24px', borderTop: '1px solid #e2e8f0', background: '#fafbfc' }}>
-          {destructive && <button type="button" onClick={destructive.onClick} style={{ ...modalBtn.cancel, border: 'none', background: 'none', color: DANGER, padding: '8px 8px', marginRight: 'auto' }}>{destructive.label}</button>}
+          {destructive && <button type="button" onClick={destructive.onClick} disabled={destructive.disabled} style={{ ...modalBtn.cancel, border: 'none', background: 'none', color: DANGER, padding: '8px 8px', marginRight: 'auto', ...(destructive.disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}>{destructive.label}</button>}
           <button type="button" onClick={requestClose} style={modalBtn.cancel}>{cancelText}</button>
           {secondary && <button type="button" onClick={secondary.onClick} style={{ ...modalBtn.cancel, ...(destructive ? {} : { marginLeft: 'auto' }) }}>{secondary.label}</button>}
           {primaryButton}
@@ -239,7 +240,7 @@ function TabBar({ items, value, onChange, equal, label }: { items: FormModalTab[
               fontSize: 13, fontWeight: on ? 700 : 500, color: on ? INDIGO : '#475569', fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
             }}>
             {t.label}
-            {t.problem && <><FontAwesomeIcon icon={faCircleExclamation} aria-hidden style={{ fontSize: 11, color: DANGER }} /><span style={srOnly}>(needs attention)</span></>}
+            {t.problem && <><FontAwesomeIcon icon={faCircleExclamation} aria-hidden style={{ fontSize: 11, color: DANGER }} /><span style={SR_ONLY}>(needs attention)</span></>}
           </button>
         );
       })}
@@ -252,7 +253,6 @@ const tabId = (key: string) => `form-tab-${key}`;
 const panelId = (key: string) => `form-tabpanel-${key}`;
 export const formTabPanelProps = (key: string) => ({ role: 'tabpanel', id: panelId(key), 'aria-labelledby': tabId(key) });
 
-const srOnly: React.CSSProperties = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' };
 
 const sheetTextBtn: React.CSSProperties = {
   minHeight: 44, minWidth: 44, padding: '0 8px', border: 'none', background: 'none', color: INDIGO,

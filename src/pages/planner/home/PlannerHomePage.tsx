@@ -7,6 +7,7 @@ import {
   faArrowLeft, faBullhorn, faCalendarCheck, faChevronDown, faChevronRight, faCircleCheck, faCircleExclamation, faFolderOpen, faPenToSquare, faPlus, faTrashCan, faTriangleExclamation,
 } from '@fortawesome/free-solid-svg-icons';
 import { loadSavedTimetable, replaceBlocks, unpublishTimetable, type SavedTimetable } from '../../../api/planner.js';
+import { leftOutNotice } from '../plannedWhere.js';
 import ConfirmDialog from '../../../components/common/ConfirmDialog.js';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import { useToast } from '../../../components/common/Toast.js';
@@ -91,13 +92,18 @@ export default function PlannerHomePage() {
     : replacing(`Open “${t.name}”?`, 'Open', async () => {
       setBusy(true);
       try {
-        await loadSavedTimetable(t.id, PLANNER_WEEK);
+        const loaded = await loadSavedTimetable(t.id, PLANNER_WEEK);
+        const notice = leftOutNotice(loaded.leftOut);
+        if (notice) showToast(notice);
         markLoaded(branchId, t.id);
         writeOpenTimetable(branchId, { id: t.id, name: t.name });
         // The editor starts from the loaded week (and knows it's that timetable), not a cached one.
         await Promise.all([qc.invalidateQueries({ queryKey: ['planner-blocks'] }), qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] })]);
         navigate(`${EDITOR}?t=${t.id}`);
-      } catch { showToast('Couldn’t open that timetable.', 'error'); } finally { setBusy(false); }
+      } catch (e) {
+        // The server's reason when it gives one (e.g. "This timetable can’t be read — nothing was changed.").
+        showToast(e instanceof Error && e.message ? e.message : 'Couldn’t open that timetable.', 'error');
+      } finally { setBusy(false); }
     }));
   const startNew = () => replacing('Start a new timetable?', 'Start new', async () => {
     if (!branchId) return;

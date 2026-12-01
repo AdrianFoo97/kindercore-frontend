@@ -26,7 +26,7 @@ const MAX_WINDOWS = 5;
 const TABS: { key: TaskTab; label: string }[] = [{ key: 'basics', label: 'Basics' }, { key: 'when', label: 'When' }, { key: 'often', label: 'Planning' }];
 const errorStyle: React.CSSProperties = { marginTop: 6, fontSize: 12, color: '#b91c1c' };
 
-export default function EditTaskModal({ task, categories, canManageCategories, onClose, onSave, onDelete, picker, tab: initialTab = 'basics', onTabChange }: {
+export default function EditTaskModal({ task, categories, canManageCategories, onClose, onSave, onDelete, deleteBusy, picker, tab: initialTab = 'basics', onTabChange }: {
   /** No id → a new task. */
   task: { id?: string } & TaskForm;
   onClose: () => void;
@@ -39,6 +39,8 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
   onSave: (body: TaskBody) => Promise<unknown>;
   /** Delete — the caller confirms it (DeleteDialog). */
   onDelete?: () => void;
+  /** While the delete checks where the task is planned: the button says "Checking…" and waits. */
+  deleteBusy?: boolean;
   /** Details → Tasks (editing): the task picker is the title. Switching waits until this one is saved or cancelled. */
   picker?: { tasks: { id: string; name: string }[]; onPick: (id: string) => void };
   /** The tab to open on — the caller keeps it, so switching task stays on the same tab (e.g. to compare two tasks' When). */
@@ -92,7 +94,8 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
   const weekly = perDay * (f.daysAWeek || f.days.length);
 
   // Edit: the task picker is the title (TitlePicker). New task: a plain title — creating is its own pop-up (Details → New task…).
-  const header = picker && !isNew ? <TitlePicker noun="task" value={task.id!} options={picker.tasks} onPick={picker.onPick} locked={dirty} /> : undefined;
+  // Locked while unsaved — and while a delete is checking, so the dialog can't open for a task no longer shown.
+  const header = picker && !isNew ? <TitlePicker noun="task" value={task.id!} options={picker.tasks} onPick={picker.onPick} locked={dirty || !!deleteBusy} /> : undefined;
 
   // Label-left rows on desktop (UI-CONVENTIONS §5 "a settings pop-up made of one-control rows"); labels above on a phone.
   const selectW: React.CSSProperties = isMobile ? { width: '100%' } : { width: 'auto', minWidth: 120 };
@@ -256,7 +259,7 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
       problemText={problemText} problemTone={nameNotYet ? 'info' : 'error'}
       // An existing task with nothing changed can't be "saved" (as in the other Details pop-ups) — so a stray Return can't either.
       primary={{ label: busy ? 'Saving…' : isNew ? 'Add task' : 'Save', busy, onClick: () => void save(), disabled: !!problem || (!isNew && !dirty), hint: problem ?? (!isNew && !dirty ? 'Nothing changed yet' : undefined) }}
-      destructive={onDelete ? { label: 'Delete task', onClick: onDelete } : undefined} />
+      destructive={onDelete ? { label: deleteBusy ? 'Checking…' : 'Delete task', onClick: onDelete, disabled: deleteBusy } : undefined} />
   );
 }
 

@@ -220,6 +220,20 @@ export function checkConflicts(data: {
 
 /** draft → (scheduled →) published → past. One published per branch. */
 export type TimetableStatus = 'draft' | 'scheduled' | 'published' | 'past';
+/** Where a task is planned (not counting the past) — the delete dialog's list (BR-PLAN-34). */
+export interface PlannedPlace {
+  branchId: string | null; branchName: string;
+  kind: 'working' | 'published' | 'scheduled' | 'draft';
+  timetableId: string | null; timetableName: string | null;
+  /** When a scheduled one goes live (ISO). */
+  publishAt: string | null;
+  /** When it was last saved (ISO) — drafts list newest first. */
+  savedAt: string | null;
+  count: number;
+}
+
+export const fetchTaskPlannedWhere = (id: string) => apiFetch<{ taskName: string; places: PlannedPlace[]; usedInPast: boolean }>(`/api/planner/tasks/${id}/planned-where`);
+
 export interface SavedTimetable {
   id: string;
   name: string;
@@ -253,8 +267,12 @@ export function saveTimetable(data: { name: string; weekDate: string; branchId?:
   });
 }
 
+/** What Load left out: tasks deleted since the timetable was saved (they can't come back — BR-PLAN-35). */
+export interface LeftOut { name: string; count: number }
+export interface LoadResult { message: string; blockCount: number; leftOut: LeftOut[] }
+
 export function loadSavedTimetable(id: string, weekDate: string) {
-  return apiFetch<{ message: string; blockCount: number }>(`/api/planner/timetables/${id}/load?weekDate=${weekDate}`, {
+  return apiFetch<LoadResult>(`/api/planner/timetables/${id}/load?weekDate=${weekDate}`, {
     method: 'POST',
   });
 }

@@ -4,6 +4,7 @@ import React, {
 import { createPortal } from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faTriangleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 // ─── Public types ────────────────────────────────────────────────────────────
 
@@ -47,7 +48,21 @@ export interface DeleteDialogOptions {
   /** When true, the user must type the entity name (case-insensitive) before Delete enables.
    *  Use for high-risk destructive actions like deleting tenants or accounts. */
   requireTypedConfirmation?: boolean;
+  /** Blocked with no list of dependencies (e.g. "the only category") — the reason is `blockedHint`. */
+  blocked?: boolean;
+  /** Blocked: the line above the list, instead of "This … is currently used by:". */
+  intro?: ReactNode;
+  /** Blocked: WHERE it's used, grouped (e.g. by branch) and already in order — the first 5, then "Show all N". */
+  places?: DeletePlace[];
+  /** Blocked: one way to go and fix it (e.g. "Show in this week") — the filled button, beside a quiet Close. */
+  blockedAction?: { label: string; onClick: () => void };
 }
+
+/** One place a thing is used, for the blocked list: its group (e.g. a branch), what it is, and how many times. */
+export interface DeletePlace { group: string; label: ReactNode; count: number }
+
+/** How many places show before "Show all N". */
+const PLACES_SHOWN = 5;
 
 /**
  * Props for the controlled component. Use this when you want to manage open
@@ -94,11 +109,21 @@ export default function DeleteDialog({
   actionLabel = 'Delete',
   extra,
   requireTypedConfirmation = false,
+  blocked = false,
+  intro,
+  places = [],
+  blockedAction,
   onConfirm,
   onCancel,
 }: DeleteDialogProps) {
+  const { isMobile } = useIsMobile();
   const blockingDeps = dependencies.filter(d => d.count > 0);
-  const isBlocked = blockingDeps.length > 0;
+  const isBlocked = blocked || blockingDeps.length > 0 || places.length > 0;
+  const [showAll, setShowAll] = useState(false);
+  const shownPlaces = showAll ? places : places.slice(0, PLACES_SHOWN);
+  const groups = new Set(places.map(p => p.group));
+  // Phone: 44 px to tap; the card's own padding is smaller.
+  const tap: React.CSSProperties = isMobile ? { minHeight: 44 } : {};
 
   const [confirmText, setConfirmText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -162,25 +187,60 @@ export default function DeleteDialog({
                 </>
               )}
             </h3>
-            <p style={s.body}>
-              This {entityType.toLowerCase()} is currently used by:
-            </p>
-            <ul style={s.depList}>
-              {blockingDeps.map(d => (
-                <li key={d.label} style={s.depItem}>
-                  <span style={s.depCount}>{d.count}</span>
-                  <span style={s.depLabel}>{pluralise(d.label, d.count)}</span>
-                </li>
-              ))}
-            </ul>
-            <p style={s.hint}>
-              {blockedHint ?? `Please remove these dependencies before you can delete this ${entityType.toLowerCase()}.`}
-            </p>
+            {(intro || blockingDeps.length > 0) && (
+              <p style={s.body}>{intro ?? <>This {entityType.toLowerCase()} is currently used by:</>}</p>
+            )}
+            {blockingDeps.length > 0 && (
+              <ul style={s.depList}>
+                {blockingDeps.map(d => (
+                  <li key={d.label} style={s.depItem}>
+                    <span style={s.depCount}>{d.count}</span>
+                    <span style={s.depLabel}>{pluralise(d.label, d.count)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {places.length > 0 && (
+              <div style={{ ...s.depList, padding: '8px 12px' }}>
+                {shownPlaces.map((p, i) => (
+                  <div key={i}>
+                    {/* A group heading (e.g. the branch) when there's more than one group, above its first row. */}
+                    {groups.size > 1 && (i === 0 || shownPlaces[i - 1].group !== p.group) && (
+                      <div style={{ fontSize: 12, fontWeight: 600, color: '#64748b', margin: i === 0 ? '0 0 4px' : '12px 0 4px' }}>{p.group}</div>
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, padding: '4px 0', fontSize: 13 }}>
+                      <span style={{ flex: 1, minWidth: 0, color: '#0f172a' }}>{p.label}</span>
+                      <span style={{ color: '#475569', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{p.count} {p.count === 1 ? 'time' : 'times'}</span>
+                    </div>
+                  </div>
+                ))}
+                {!showAll && places.length > PLACES_SHOWN && (
+                  <button type="button" onClick={() => setShowAll(true)}
+                    style={{ minHeight: isMobile ? 44 : 28, padding: 0, marginTop: 4, border: 'none', background: 'none', color: '#5a67d8', fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}>
+                    Show all {places.length}
+                  </button>
+                )}
+              </div>
+            )}
+            {(blockedHint || blockingDeps.length > 0) && (
+              <p style={s.hint}>
+                {blockedHint ?? `Please remove these dependencies before you can delete this ${entityType.toLowerCase()}.`}
+              </p>
+            )}
             {extra && <div style={{ marginBottom: 14 }}>{extra}</div>}
             <div style={s.footer}>
-              <button type="button" onClick={onCancel} style={s.btnPrimary} autoFocus>
-                Close
-              </button>
+              {blockedAction ? (
+                <>
+                  <button type="button" onClick={onCancel} style={{ ...s.btnGhost, ...tap }}>Close</button>
+                  <button type="button" onClick={() => { blockedAction.onClick(); onCancel(); }} style={{ ...s.btnPrimary, ...tap }} autoFocus>
+                    {blockedAction.label}
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={onCancel} style={{ ...s.btnPrimary, ...tap }} autoFocus>
+                  Close
+                </button>
+              )}
             </div>
           </>
         ) : (
@@ -229,7 +289,7 @@ export default function DeleteDialog({
                 type="button"
                 onClick={onCancel}
                 disabled={loading}
-                style={s.btnGhost}
+                style={{ ...s.btnGhost, ...tap }}
                 autoFocus={!requireTypedConfirmation}
               >
                 Cancel
@@ -238,7 +298,7 @@ export default function DeleteDialog({
                 type="button"
                 onClick={handleConfirm}
                 disabled={!canDelete}
-                style={{ ...s.btnDanger, ...(canDelete ? {} : s.btnDisabled) }}
+                style={{ ...s.btnDanger, ...tap, ...(canDelete ? {} : s.btnDisabled) }}
               >
                 {loading ? '…' : actionLabel}
               </button>

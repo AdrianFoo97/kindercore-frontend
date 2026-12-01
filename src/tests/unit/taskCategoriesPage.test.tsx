@@ -221,6 +221,9 @@ describe('Settings → Task categories — the page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete category' }));
     expect(screen.getByText('Can’t delete “Only one”')).toBeTruthy();
     expect(screen.getByText('It’s the only category, and every task needs one. Add another category first.')).toBeTruthy();
+    // Just the reason — not a made-up "used by: 1 category" list.
+    expect(screen.queryByText(/currently used by/)).toBeNull();
+    expect(document.querySelector('[aria-labelledby="delete-dialog-title"] ul')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
     expect(api.deleteTaskCategory).not.toHaveBeenCalled();
   });

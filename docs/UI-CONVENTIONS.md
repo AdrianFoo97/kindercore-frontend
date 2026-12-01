@@ -18,7 +18,7 @@
 
 | | **Admin desktop** | **Staff app (teacher mobile)** |
 |---|---|---|
-| Where | Navbar areas, Settings, HRMS, Operation, Analysis, Tools | `/teachers/:id/…` (Home, Career, Pay, Rewards, Timetable…) and any page at phone width |
+| Where | Navbar areas, Settings, HRMS, Operation, Analysis, Tools | `/teachers/:id/…` (Home, Timetable, Career, Pay, Rewards…) and any page at phone width |
 | Behaviour rules | macOS (pointer, keyboard, ≥ 28 px targets) | iOS (touch, ≥ 44 px targets, bottom sheets) |
 | Font | `system-ui, sans-serif` | `"Nunito", "Segoe UI", Roboto, Arial, sans-serif` |
 | Accent | indigo `#5a67d8` (soft `#eef2ff`) | violet `#7c3aed` (soft `#f5f3ff`) |
@@ -36,6 +36,15 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
   green `#047857` / `#ecfdf5` done · amber `#b45309` / `#fffbeb` waiting / needs attention · red `#b91c1c` / `#fef2f2` problem.
   Status is never colour alone — always with a word or an icon.
   "Now" (a calendar's now-line, a "Now" label) uses the accent, not red. Red means a problem.
+- **A task block never looks like a lesson** (BR-TCAT-18): a subject
+  and a task category may share a colour, so the difference is the **pattern and the icon**, in every view where both show
+  (Planner Class / Teacher views, the staff day grid — Mine, My team — and Home's Next up). One helper,
+  `src/utils/blockFill.ts`: `blockFill(color, isTask)` — lesson = a solid wash `color-mix(in srgb, C 16%, white)`; task =
+  `repeating-linear-gradient(135deg, mix 10% 0 6px, mix 24% 6px 12px)` (solid, so hour lines never show through) — and
+  `blockEdge(color, isTask)` for a 4 px colour bar (task: `135deg, C 0 4px, mix 35% 4px 8px`). The task's icon leads its title
+  and takes the **title's text colour** (never the block colour — a 500-shade on a wash is ~2:1). Secondary text on any block
+  fill is `#475569`, never `#64748b` (it drops under 4.5:1 on the darker stripe). The word "Task" is screen-reader text, not
+  shown. The Planner's Task view is the exception: its rows are tasks, so blocks are plain in the teacher's colour.
 - Per-feature palettes in code (e.g. the appraisal `runTheme.ts` `ADMIN` / `TEACHER`) must use these values. Don't
   invent a new `const C = {…}` with different shades (known debt: per-file palettes — reuse an existing one).
 
@@ -54,7 +63,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Need | Use | Notes |
 |---|---|---|
 | Confirm a hard-to-undo action | `ConfirmDialog` | Verb button ("Withdraw"), exactly "Cancel" — never `window.confirm()` |
-| Delete something | `DeleteDialog` / `useDeleteDialog()` | Shows dependencies; destructive red, not the default. Any dependency → the *blocked* state (no Delete, only Close). Dependencies that are *places* (e.g. "Setia Alam · Term 1 · Published — 3 times") use `place` *(BR-PLAN-34 — not in the code yet)*. Look up dependencies before opening it; the button that opens it says "Checking…" meanwhile |
+| Delete something | `DeleteDialog` / `useDeleteDialog()` | Destructive red, not the default. Title `Delete “Name”?` + one line of consequence, button "Delete". Any dependency → the *blocked* state: title `Can’t delete “Name”`, no Delete. Look up dependencies before opening it; the button that opens it reads "Checking…" (disabled) meanwhile, and the pop-up it sits in closes only once the answer is in. A refusal with no list (e.g. the last category) passes `blocked: true` + `blockedHint` — never a made-up "1 category" row. **Blocked because it's on timetables** (`places` + `intro` + `blockedAction`; rows from `pages/planner/plannedWhere.ts` `deletePlaces` / `deleteHint` — BR-PLAN-34; BR-LIST-22/26 reuse it): intro "It’s planned on these timetables:", rows `Published “Term 2”` · `Scheduled “Term 3” · 1 Jan` · `Working copy` · `Draft “Term 2 v2”` with the count right-aligned ("12 times", tabular), in that order, grouped under branch names (headings only when more than one branch; the branch on screen first); the first 5 rows, then "Show all 14". The hint says how to clear them. When one place can be fixed from where you are (the editor's own week), `blockedAction` makes that jump the filled button ("Show in this week") with "Close" beside it; otherwise "Close" alone |
 | A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog *(BR-PLAN-36 — not in the code yet)*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6 |
 | "Saved" / "Request withdrawn" | `useToast().showToast(…)` | Under 4 words; anything needing action is a banner, not a toast |
 | Loading | `LoadingSpinner` | Page / section / `inline` |
@@ -140,11 +149,27 @@ with a class, never your own override:
 - **Staff-app page:** `TEACHER_CONTENT_TOP` padding under the top bar, 16 px gutters, cards stacked in one column,
   the main "add" is the floating `TeacherFab`; content clears the bottom nav.
   Home order is the user's: Next up (`teacherHome/NextUpCard.tsx`) sits just above Current Focus, after the news cards.
+  On the staff day grid (`timetable/TeacherTimetablePage.tsx` `DayGrid`), time outside someone's working hours or a class's
+  hours is a plain grey band (`#f1f5f9`) with **no visible label** (user, 2026-12-01). The words go to screen-reader text
+  only; a whole day off is still said in words above the grid ("You don’t work on Fridays.").
 - **Back goes where the person came from** (phone): real history via `useGoBack(fallback)` (`src/hooks/useGoBack.ts`) or
   `GO_BACK` in `teacherTopBar()` — a fixed fallback only when the page was opened directly. Never `navigate('/fixed/path')` for
   Back / Cancel. Exception: in a multi-step form, Back on step 2 goes to step 1.
 - **The bottom-tab highlight follows where a screen is opened from** (e.g. a page opened from Home highlights Home) — set it in
-  `TeacherMobileNav` (`activeSeg`) for every new staff-app route.
+  `TeacherMobileNav` (`activeSeg`) for every new staff-app route. A link to a tab's own page (Next up → Timetable) switches to
+  that tab, as on iOS.
+- **Staff tab bar** (`TeacherMobileNav` `TABS`; *decided 2026-12-01, not built yet*): **Home · Timetable · Career · Guides**
+  — the daily things, in order of use; Guides only with the Operation module. A tab page has no back chevron (`MAIN_PAGES`
+  in `TeacherTopBar.tsx`), only the bell and ⋮; tapping a tab opens its root (Timetable: Mine, today). Labels are one word
+  matching the page title. Nothing is both a tab and a Home tile. The desktop Navbar's staff links mirror the tabs.
+  Pay is a Home tile ("My pay"), not a tab: it's looked at monthly, not daily. **Career opens from Home's identity card**
+  (`teacherHome/IdentityHero.tsx`): the whole card is one link (user, 2026-12-01) with a chevron, like the other Home cards.
+  When the Staff noticeboard takes Career's tab (requirement pending), Career and its pages become spokes: back chevron, Home
+  highlighted.
+- **A Home card that opens a page** (Next up, the identity card, Appraisals): the whole card is one `Link`, with an
+  `faChevronRight` (13 px, `#94a3b8`, `aria-hidden`) centred at the right; nothing tappable inside it. Pressed:
+  `filter: brightness(0.97)` (no lift, no scale); keyboard focus: `2px solid #7c3aed`, offset 2. Its `aria-label` names the
+  destination first ("My career: Leonie, Supervisor, 0% to Shadow Principal").
 - **Editor-style tool (e.g. Operations Planner):** the thing's name as the title (rename in place), save status beside
   it, a text menu bar (File · Edit · Details) for rare / destructive actions, only the 1–2 main actions as buttons top-right,
   one tinted toolbar for what's on screen.
@@ -250,8 +275,9 @@ Order: **loading → error → empty → content.**
   `App.tsx`. Earning rules and the reward catalog are templates → Settings; *granting* and *fulfilling* → HRMS.
   Team & access (users, roles, access log, year rollover) is a Settings group. A settings page embedded as a tab (e.g. under
   Payroll) drops its own inner max-width box when `embedded`.
-- **Staff app** pages live under `/teachers/:id/…` (bottom-nav tabs: `home`, `my-career`, `my-compensation`, `rewards`,
-  `leaderboard`); anything else opens from Home (quick actions) with a back chevron.
+- **Staff app** pages live under `/teachers/:id/…` (bottom-nav tabs: `home`, `my-career` and the Guides
+  library today, with `my-compensation` until the tab change above is built; `rewards` and `leaderboard` are built but not tabs);
+  anything else opens from Home (quick actions) with a back chevron.
 - **Naming of paired pages:** `TeacherXyzPage` = the admin / legacy view (`/teachers/:id/career`); `TeacherMyXyzPage` /
   `TeacherPayPage` = the staff-app view (`/teachers/:id/my-career`, `/my-compensation`).
 

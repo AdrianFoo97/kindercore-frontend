@@ -13,8 +13,9 @@ import { snapshotKey, snapshotOf } from '../../pages/planner/undoHistory.js';
 // The branch's data and the server calls are faked (no server in frontend tests);
 // the page and its rule run for real.
 
-const api = vi.hoisted(() => ({ loadSavedTimetable: vi.fn(async () => {}), replaceBlocks: vi.fn(async () => {}), unpublishTimetable: vi.fn(async () => {}) }));
-const fake = vi.hoisted(() => ({ blocks: [] as unknown[], saved: [] as unknown[], deleteSaved: (_id: string) => {}, branches: [{ id: 'a', name: 'Bukit Indah' }] as { id: string; name: string }[], branchesLoaded: true, isAdmin: true }));
+// Like the server: Load says what it loaded, and which deleted tasks it left out (none here unless a test says so).
+const api = vi.hoisted(() => ({ loadSavedTimetable: vi.fn(async (): Promise<unknown> => ({ message: 'Timetable loaded', blockCount: 3, leftOut: [] })), replaceBlocks: vi.fn(async () => {}), unpublishTimetable: vi.fn(async () => {}) }));
+const fake = vi.hoisted(() => ({ showToast: (..._a: unknown[]) => {}, blocks: [] as unknown[], saved: [] as unknown[], deleteSaved: (_id: string) => {}, branches: [{ id: 'a', name: 'Bukit Indah' }] as { id: string; name: string }[], branchesLoaded: true, isAdmin: true }));
 vi.mock('../../api/planner.js', async orig => ({ ...(await orig<typeof import('../../api/planner.js')>()), ...api }));
 vi.mock('../../pages/planner/usePlannerData.js', async orig => ({
   ...(await orig<typeof import('../../pages/planner/usePlannerData.js')>()),
@@ -23,7 +24,7 @@ vi.mock('../../pages/planner/usePlannerData.js', async orig => ({
 vi.mock('../../pages/branches/useBranch.js', () => ({ useBranch: () => ({ branches: fake.branches, branchId: fake.branches[0]?.id ?? null, branchName: fake.branches[0]?.name ?? null, pick: () => {}, loaded: fake.branchesLoaded }) }));
 vi.mock('../../hooks/usePermissions.js', () => ({ usePermissions: () => ({ isAdmin: fake.isAdmin }) }));
 vi.mock('../../pages/branches/BranchPicker.js', () => ({ default: () => null }));
-vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: () => {} }) }));
+vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: (...a: unknown[]) => fake.showToast(...a) }) }));
 vi.mock('../../utils/landingPath.js', () => ({ resolveLandingPath: async () => '/tools/operations-planner', storedTeacherId: () => null }));
 const { default: PlannerHomePage } = await import('../../pages/planner/home/PlannerHomePage.js');
 const { peekLoaded, readOpenTimetable, readSynced, writeOpenTimetable, writeSynced } = await import('../../pages/planner/openTimetable.js');
@@ -59,6 +60,53 @@ beforeEach(() => {
   fake.branches = [{ id: 'a', name: 'Bukit Indah' }];
   fake.branchesLoaded = true;
   fake.isAdmin = true;
+  fake.showToast = () => {};
+});
+
+describe('Planner home — opening a timetable that held a deleted task', () => {
+  it('opens it and says what was left out — “Left out: Lunch duty (2), deleted.” (AC-PLAN-39)', async () => {
+    term1SavedAs(fake.blocks);
+    const toasts: unknown[][] = [];
+    fake.showToast = (...a) => { toasts.push(a); };
+    api.loadSavedTimetable.mockResolvedValueOnce({ message: 'Timetable loaded', blockCount: 1, leftOut: [{ name: 'Lunch duty', count: 2 }] });
+    show();
+    fireEvent.click(openOn('Term 2'));
+    expect(await screen.findByText('Editor ?t=d2')).toBeTruthy();
+    expect(toasts).toEqual([['Left out: Lunch duty (2), deleted.']]);
+  });
+
+  it('says nothing extra when nothing was left out', async () => {
+    term1SavedAs(fake.blocks);
+    const toasts: unknown[][] = [];
+    fake.showToast = (...a) => { toasts.push(a); };
+    show();
+    fireEvent.click(openOn('Term 2'));
+    expect(await screen.findByText('Editor ?t=d2')).toBeTruthy();
+    expect(toasts).toEqual([]);
+  });
+
+  it('a timetable the server can’t read isn’t opened — it gives the server’s reason and stays on the Planner home', async () => {
+    term1SavedAs(fake.blocks);
+    const toasts: unknown[][] = [];
+    fake.showToast = (...a) => { toasts.push(a); };
+    api.loadSavedTimetable.mockRejectedValueOnce(new Error('This timetable can’t be read — nothing was changed.'));
+    show();
+    fireEvent.click(openOn('Term 2'));
+    await waitFor(() => expect(toasts).toEqual([['This timetable can’t be read — nothing was changed.', 'error']]));
+    expect(screen.queryByText(/^Editor/)).toBeNull();
+    expect(readOpenTimetable('a')).toEqual({ id: 'd1', name: 'Term 1' });
+  });
+
+  it('without a reason from the server, says “Couldn’t open that timetable.”', async () => {
+    term1SavedAs(fake.blocks);
+    const toasts: unknown[][] = [];
+    fake.showToast = (...a) => { toasts.push(a); };
+    api.loadSavedTimetable.mockRejectedValueOnce(new Error(''));
+    show();
+    fireEvent.click(openOn('Term 2'));
+    await waitFor(() => expect(toasts).toEqual([['Couldn’t open that timetable.', 'error']]));
+    expect(screen.queryByText(/^Editor/)).toBeNull();
+  });
 });
 
 describe('Planner home — opening a timetable over the working copy', () => {

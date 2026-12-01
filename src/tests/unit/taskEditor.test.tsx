@@ -139,6 +139,20 @@ describe('Planner — Tasks… (editing a task)', () => {
     expect(screen.getByText('Save or cancel to switch task')).toBeTruthy();
   });
 
+  it('while Delete checks where the task is planned, the button says “Checking…” and can’t be pressed again, and the task picker waits', () => {
+    const { props, view } = editExisting(gate, { deleteBusy: true });
+    const del = button('Checking…');
+    expect(del.disabled).toBe(true);
+    fireEvent.click(del);
+    expect(props.onDelete).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Delete task' })).toBeNull();
+    expect((screen.getByRole('combobox', { name: 'Task' }) as HTMLSelectElement).disabled).toBe(true);
+    // Done checking: Delete task is back, and the picker works again.
+    view.rerender(<EditTaskModal {...props} deleteBusy={false} />);
+    expect(button('Delete task').disabled).toBe(false);
+    expect((screen.getByRole('combobox', { name: 'Task' }) as HTMLSelectElement).disabled).toBe(false);
+  });
+
   it('moving an existing task to another category changes its category only — its own “counts as working time” stays', async () => {
     const { props } = editExisting(gate);
     fireEvent.change(category(), { target: { value: 'break' } });

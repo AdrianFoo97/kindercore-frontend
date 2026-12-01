@@ -40,7 +40,7 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
   ], [rawTeachers, placeholders, lunchDefault]);
   const { data: allClassrooms = [] } = useQuery({ queryKey: ['planner-classrooms'], queryFn: fetchClassrooms });
   const { data: allSubjects = [] } = useQuery({ queryKey: ['planner-subjects'], queryFn: fetchSubjects });
-  const { data: tasks = [] } = useQuery({ queryKey: ['planner-tasks'], queryFn: fetchTasks });
+  const { data: tasks = [], isSuccess: tasksLoaded } = useQuery({ queryKey: ['planner-tasks'], queryFn: fetchTasks });
   const { data: savedTimetables = [], isSuccess: savedLoaded, isFetching: savedFetching } = useQuery({ queryKey: ['saved-timetables', branchId], queryFn: () => fetchSavedTimetables(branchId, PLANNER_WEEK), enabled: !!branchId });
 
   const blocks = blocksQ.data ?? [];
@@ -160,7 +160,7 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
     blocksFetching: blocksQ.isFetching,
     /** The saved list (and its matchesWorkingCopy) is being refetched — not trusted until this is false. */
     savedFetching,
-    blocks, everyBlock, teachers, allTeachers, placeholders, classrooms, subjects, tasks, savedTimetables, savedLoaded,
+    blocks, everyBlock, teachers, allTeachers, placeholders, classrooms, subjects, tasks, tasksLoaded, savedTimetables, savedLoaded,
     /** For the Details pop-ups: staff as stored (lunch not filled in), and every branch's subjects and classes. */
     rawTeachers, allSubjects, allClassrooms, lunchDefault,
     create: (d: Omit<CreateBlockPayload, 'weekDate'>) => create.mutate(d),
@@ -192,7 +192,8 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
     },
     saving: save.isPending,
     /** Load a saved timetable into the working copy; resolves (true) once the new week is fetched. */
-    load: (id: string): Promise<boolean> => load.mutateAsync(id).then(() => true, () => false),
+    /** Loads a saved timetable into the working copy — what it left out (deleted tasks), or null when it failed. */
+    load: (id: string) => load.mutateAsync(id).then(r => r.leftOut ?? [], () => null),
     /** The working copy as fetched right now (after a load has resolved). */
     currentBlocks: (): ScheduleBlock[] => qc.getQueryData<ScheduleBlock[]>(blocksKey) ?? [],
     deleteSaved: (id: string) => deleteSaved.mutate(id),
