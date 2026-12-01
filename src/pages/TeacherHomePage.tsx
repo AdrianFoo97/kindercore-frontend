@@ -281,7 +281,8 @@ export default function TeacherHomePage() {
             pct,
             label: isFinalStage ? 'Top role reached' : mDone >= mTotal ? 'Ready for what’s next' : `${pct}% to ${nextRole ?? 'your next role'}`,
           } : null}
-          topPerformer={latestAppraisal != null && isHighPerformer(latestAppraisal)} />
+          topPerformer={latestAppraisal != null && isHighPerformer(latestAppraisal)}
+          to={id ? `/teachers/${id}/my-career` : undefined} />
 
         {/* ── Quick actions ─────────────────────────────────── */}
         {id && <QuickActions teacherId={id} />}

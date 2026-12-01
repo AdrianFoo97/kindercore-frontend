@@ -28,6 +28,19 @@ describe('Teacher app — which bottom tab is highlighted', () => {
       expect(teacherNavMatch(path, '?app=teacher')?.activeSeg).toBe('sop');
     }
   });
+
+  it('highlights the Timetable tab on the timetable, whichever view or day is open', () => {
+    expect(teacherNavMatch('/teachers/t/timetable')).toEqual({ teacherId: 't', activeSeg: 'timetable' });
+    expect(teacherNavMatch('/teachers/t/timetable', '?view=class&day=3')).toEqual({ teacherId: 't', activeSeg: 'timetable' });
+    expect(teacherNavMatch('/teachers/t/timetable/')?.activeSeg).toBe('timetable');
+  });
+
+  it('keeps My pay and every page opened from it under Home, as My pay is a Home tile, not a tab', () => {
+    for (const tail of ['my-compensation', 'my-compensation/', 'my-compensation/appraisal', 'my-compensation/pools', 'my-compensation/annual-bonus',
+      'my-compensation/breakdown', 'my-compensation/benefits', 'my-compensation/earn-more']) {
+      expect(teacherNavMatch(`/teachers/t/${tail}`)).toEqual({ teacherId: 't', activeSeg: 'home' });
+    }
+  });
 });
 
 describe('Teacher app — the back arrow', () => {
@@ -40,6 +53,19 @@ describe('Teacher app — the back arrow', () => {
   it('goes from step 2 of a suggestion form back to step 1, not out of the form', () => {
     expect(teacherTopBar('/operations/sops/propose', '?app=teacher&step=2')?.backTo).toContain('/operations/sops/propose');
     expect(teacherTopBar('/operations/sops/g-1/propose', '?app=teacher&step=2')?.backTo).toContain('step=1');
+  });
+
+  it('shows no back arrow on the Timetable tab, like Home and Career', () => {
+    expect(teacherTopBar('/teachers/t/timetable')).toMatchObject({ title: 'Timetable', showBack: false });
+    expect(teacherTopBar('/teachers/t/timetable', '?view=class&day=3')?.showBack).toBe(false);
+    expect(teacherTopBar('/teachers/t/home')?.showBack).toBe(false);
+    expect(teacherTopBar('/teachers/t/my-career')?.showBack).toBe(false);
+  });
+
+  it('gives My pay a back arrow that returns to wherever it was opened from, as it is no longer a tab', () => {
+    expect(teacherTopBar('/teachers/t/my-compensation')).toEqual({ title: 'My Pay', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/my-compensation/')).toEqual({ title: 'My Pay', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/my-compensation/appraisal')).toEqual({ title: 'My Appraisal', showBack: true, backTo: GO_BACK });
   });
 
   it('only uses the fallback screen when the page was opened directly, with nothing to go back to', () => {

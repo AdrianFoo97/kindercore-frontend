@@ -12,6 +12,11 @@ export function openingDay(today: Date = new Date()): number {
   return day < WEEK_DAYS.length ? day : 0;
 }
 
+/** The day in the address (`?day=0`–`4`, Monday first); anything else — missing, empty, out of range — is today. */
+export function dayFromParam(raw: string | null, today: Date = new Date()): number {
+  return raw !== null && /^\d$/.test(raw) && Number(raw) < WEEK_DAYS.length ? Number(raw) : openingDay(today);
+}
+
 /** One day's blocks, earliest first. */
 export function blocksOn<T extends { dayOfWeek: number; startMinute: number }>(blocks: T[], day: number): T[] {
   return blocks.filter(b => b.dayOfWeek === day).sort((a, b) => a.startMinute - b.startMinute);

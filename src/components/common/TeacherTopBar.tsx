@@ -18,11 +18,10 @@ import StaffMoreMenu from './StaffMoreMenu.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher top bar — the single app header for the whole gamified
 // teacher experience. Fixed to the top, centered title. The back
-// chevron is hidden on Home plus the four "main" pages that map to a
-// bottom-nav tab (My Career / My Pay / Rewards / Leaderboard) since
-// you switch those via the tab bar. Every spoke shows the chevron and
-// it goes deterministically to that section's hub (no history-stack
-// guessing).
+// chevron is hidden on the tab roots (Home / Timetable / My Career, plus
+// the held-back Rewards / Leaderboard) since you switch those via the tab
+// bar. Every spoke — My Pay included, as it opens from a Home tile —
+// shows the chevron, mostly as real history back (GO_BACK).
 //
 // Mounted once in ProtectedLayout; the layout reserves an equal strip
 // of top padding so page content never sits under the bar. Pages no
@@ -79,8 +78,9 @@ const TITLES: Record<string, string> = {
   'settings/notifications': 'Notifications',
 };
 
-// Tails that ARE a bottom-nav tab destination → no back chevron.
-const MAIN_PAGES = new Set(['my-career', 'my-compensation', 'rewards', 'leaderboard']);
+// Tails that ARE a bottom-nav tab destination → no back chevron. My Pay isn't one any more — it opens from Home's
+// "My pay" tile, so it's a spoke with a back chevron (UI-CONVENTIONS §5 "Staff tab bar"). Timetable is a tab (below).
+const MAIN_PAGES = new Set(['my-career', 'rewards', 'leaderboard']);
 
 // Sentinel backTo value meaning "real browser-history back" rather than
 // a deterministic route — for spokes reachable from more than one hub,
@@ -201,9 +201,9 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
   const tail = rawTail.replace(/\/$/, '');
 
   if (tail === 'settings') {
-    // Reachable from the "⋯" on any of the 4 main tabs (Home/Career/
-    // Pay/Guides), not just Home — a fixed backTo would be wrong for at
-    // least 3 of those 4. Real browser-history back instead, same as
+    // Reachable from the "⋯" on any of the main tabs (Home/Timetable/
+    // Career/Guides), not just Home — a fixed backTo would be wrong for
+    // most of them. Real browser-history back instead, same as
     // every other "opened from wherever you were" surface.
     return { title: 'My Profile', showBack: true, backTo: GO_BACK };
   }
@@ -224,8 +224,8 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
     };
   }
   if (tail === 'timetable') {
-    // Opened from Home's quick actions (or a new-timetable notification) — real history back.
-    return { title: 'Timetable', showBack: true, backTo: GO_BACK };
+    // A tab of its own — no back chevron, like Home.
+    return { title: 'Timetable', showBack: false, backTo: `/teachers/${teacherId}/timetable` };
   }
   if (tail === 'my-training') {
     // Opened from Home's quick actions — real history back.
@@ -598,8 +598,8 @@ export default function TeacherTopBar() {
                   textAlign: 'left' as const,
                   width: '100%',
                   // Clears the back chevron on spokes; matches the page's
-                  // own left inset on tab roots (Home/Pay/Guides have no
-                  // back button to clear).
+                  // own left inset on tab roots (Home/Timetable/Career/Guides
+                  // have no back button to clear).
                   paddingLeft: bar?.showBack ? 52 : 18,
                   paddingRight: 52,
                   maxWidth: '100%',

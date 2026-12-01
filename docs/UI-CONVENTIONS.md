@@ -35,7 +35,9 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 - **One accent per surface** (indigo admin, violet staff app). Other colours mean status only:
   green `#047857` / `#ecfdf5` done · amber `#b45309` / `#fffbeb` waiting / needs attention · red `#b91c1c` / `#fef2f2` problem.
   Status is never colour alone — always with a word or an icon.
-  "Now" (a calendar's now-line, a "Now" label) uses the accent, not red. Red means a problem.
+  "Now" (a calendar's now-line, a "Now" label) uses the accent, not red. Red means a problem — except **count badges**
+  (the bell, the Notices tab): iOS's badge, red `#dc2626`, white 11 px 700, 18 px high, radius 999 (`NotificationBell`
+  `s.badge`, text from `badgeText`, "9+" past 9). Only ever on an unread count.
 - **A task block never looks like a lesson** (BR-TCAT-18): a subject
   and a task category may share a colour, so the difference is the **pattern and the icon**, in every view where both show
   (Planner Class / Teacher views, the staff day grid — Mine, My team — and Home's Next up). One helper,
@@ -74,6 +76,8 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | An item's colour (subject, task category, teacher, placeholder) | swatch + "Change colour" (`item-colours.md`) | Set by the system, never a grid or a hex box. 24 px circle (`1px rgba(15,23,42,0.12)` ring) · "Change colour" text button (accent, 13 px 600). Shared with another item in its group → one quiet line after it, 12 px `#64748b`: "Malay has this colour too." (two names, then "and N more") — never a warning, Save stays on |
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
 | Search a list | `SearchBar`; pick from many → `SearchSelect` | |
+| Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Its second use (the notice form's audience, *designed*) moves it to `components/common/MultiSearchSelect.tsx` with an `accent` prop. Never chips |
+| A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`): the 32 px glass circle beside the back chevron; items icon + verb, the destructive one last in red. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row |
 | Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
 | Photos on a form / record | `AttachmentPicker` / `PrivateAttachments` | Private files fetched with the login |
 | Staff-app page chrome | `TeacherTopBar` (title + back), `TeacherMobileNav` (tabs), `TeacherFab` (main "+") | New staff page → add to `TEACHER_SURFACE` (App.tsx), `TEACHER_PATH` (TeacherMobileNav) and a title in `teacherTopBar()` |
@@ -152,20 +156,35 @@ with a class, never your own override:
   On the staff day grid (`timetable/TeacherTimetablePage.tsx` `DayGrid`), time outside someone's working hours or a class's
   hours is a plain grey band (`#f1f5f9`) with **no visible label** (user, 2026-12-01). The words go to screen-reader text
   only; a whole day off is still said in words above the grid ("You don’t work on Fridays.").
+- **A staff-app reading list in groups** (the Notices board — *designed 2026-12-01, not built*): groups in a fixed order, each
+  under the Home eyebrow (11 px 800 uppercase `#64748b`) and in **one card with hairline rows** — never a card per item; a
+  group with nothing is left out, and the last group's heading ("Latest") shows only when another group is above it. A row
+  (≥ 56 px, whole row one link, `faChevronRight` 13 px `#94a3b8`): an 8 px accent **unread dot** in a 16 px left gutter *and*
+  a heavier title (800 `#0f172a` unread, 600 `#334155` read) — never the dot alone; screen-reader text "Unread". Under the
+  title one line of the text (13 px `#64748b`, ellipsis), then the meta line (12 px `#64748b`: who · when). A row with nothing
+  more to open (school news) shows its whole text, no chevron. Lists kept elsewhere (Past notices, Drafts) are **disclosure
+  rows after the last group**, in their own card (label + count + chevron), not tabs.
 - **Back goes where the person came from** (phone): real history via `useGoBack(fallback)` (`src/hooks/useGoBack.ts`) or
   `GO_BACK` in `teacherTopBar()` — a fixed fallback only when the page was opened directly. Never `navigate('/fixed/path')` for
   Back / Cancel. Exception: in a multi-step form, Back on step 2 goes to step 1.
 - **The bottom-tab highlight follows where a screen is opened from** (e.g. a page opened from Home highlights Home) — set it in
   `TeacherMobileNav` (`activeSeg`) for every new staff-app route. A link to a tab's own page (Next up → Timetable) switches to
   that tab, as on iOS.
-- **Staff tab bar** (`TeacherMobileNav` `TABS`; *decided 2026-12-01, not built yet*): **Home · Timetable · Career · Guides**
-  — the daily things, in order of use; Guides only with the Operation module. A tab page has no back chevron (`MAIN_PAGES`
-  in `TeacherTopBar.tsx`), only the bell and ⋮; tapping a tab opens its root (Timetable: Mine, today). Labels are one word
-  matching the page title. Nothing is both a tab and a Home tile. The desktop Navbar's staff links mirror the tabs.
-  Pay is a Home tile ("My pay"), not a tab: it's looked at monthly, not daily. **Career opens from Home's identity card**
-  (`teacherHome/IdentityHero.tsx`): the whole card is one link (user, 2026-12-01) with a chevron, like the other Home cards.
-  When the Staff noticeboard takes Career's tab (requirement pending), Career and its pages become spokes: back chevron, Home
-  highlighted.
+- **Staff tab bar** (`TeacherMobileNav` `TABS`; decided 2026-12-01): today **Home · Timetable · Career · Guides**; final
+  **Home · Timetable · Notices · Guides** once the Staff noticeboard is built (`kindercore-backend/docs/requirements/staff-noticeboard.md`,
+  agreed, BR-NB-25: Notices takes Career's place, for every staff member). The daily things, in order of use; Guides only with
+  the Operation module. A tab page has no back chevron (`MAIN_PAGES` in `TeacherTopBar.tsx`, plus Home and Timetable there),
+  only the bell and ⋮; a spoke has only the back chevron. Tapping a tab opens its root (Timetable: Mine, today). Labels are
+  one word matching the page title. Nothing is both a tab and a Home tile. The desktop Navbar's staff links mirror the tabs
+  (`Navbar.tsx` `STAFF_LINKS`: Home · Timetable · My Career · Guides). Pay is a Home tile ("My pay"), not a tab: it's looked at monthly, not daily; the
+  Pay hub and its pages are spokes that highlight Home. **Career opens from Home's identity card** (`teacherHome/IdentityHero.tsx`,
+  `to` prop): the whole card is one link (user, 2026-12-01) with a chevron, like the other Home cards. When Notices takes the
+  tab, Career and its pages become spokes: back chevron, Home highlighted, and Career leaves the desktop staff links for Notices.
+  *Notices tab (designed 2026-12-01, not built):* seg `notices`, label "Notices", icon `faThumbtack` (not `faBullhorn` — that's
+  Marketing's, right beside it in the desktop Navbar); every `/teachers/:id/notices/…` page highlights it. Its **unread badge**
+  (unread notices + unread school news, BR-NB-12/39) is the bell's badge (`NotificationBell` `s.badge`, `badgeText` → "9+"),
+  on the icon's top-right with a 2 px white ring; hidden at 0; the tab's `aria-label` carries it ("Notices, 3 unread"). The
+  desktop staff link reads "Notices" with the same count as a pill after the label.
 - **A Home card that opens a page** (Next up, the identity card, Appraisals): the whole card is one `Link`, with an
   `faChevronRight` (13 px, `#94a3b8`, `aria-hidden`) centred at the right; nothing tappable inside it. Pressed:
   `filter: brightness(0.97)` (no lift, no scale); keyboard focus: `2px solid #7c3aed`, offset 2. Its `aria-label` names the
@@ -213,6 +232,8 @@ with a class, never your own override:
 
 Order: **loading → error → empty → content.**
 - Loading: spinner in the area that's loading (never replace tabs / filters); delay ~200–300 ms for fast fetches.
+  A staff list opened every day (the Notices board, *designed*) may show a **skeleton** instead, after the same delay: 3 rows
+  of its real height in its real card, grey bars `#eef0f4` (title 60 %, meta 35 %), no shimmer.
 - Error: plain words + **Retry** ("Couldn't load the timetable. Retry").
 - Empty, nothing yet: short title ending in a period + the create action ("No requests yet." + "Request an item").
 - Empty, filtered to nothing: "No reports match these filters." + "Clear filters".
@@ -224,6 +245,15 @@ Order: **loading → error → empty → content.**
   and rename the button ("Save anyway"). No second dialog. If the check itself fails: "Couldn’t check the timetable. Retry",
   and the button still reads "Save anyway". When the Save is on the page, not in a pop-up (e.g. Company → Branches), the same
   notice sits just above that Save, one per Save, listing every consequence together *(new, BR-BRANCH-10/11)*.
+- **A save whose effect the person chooses** (edit a notice that asks for confirmation — *designed*): a 2-row radio group
+  just above the Save ("Keep the 9 confirmations" / "Ask everyone to confirm again", each with a one-line caption), the safe
+  one chosen by default; the button's label follows the choice ("Save" / "Save and ask again"). No second dialog.
+- **Someone else saved first** (a 409 with the latest version, ADR 0018 — *designed*, the noticeboard is the first): keep
+  everything typed. An amber notice (as above) at the top of the form, scrolled to: bold "Mr Tan changed this notice at
+  10:42 AM." + "They changed the text and Show until. Your changes aren't saved yet." (fields worked out by comparing the
+  version the form started from with theirs) + a "Show their version" disclosure (read-only, inline). The primary becomes
+  "Save anyway" (sends the new version), with a quiet "Use their version" (loads theirs into the form). Gone on the next
+  successful save. Deleted meanwhile (404): a red notice "This notice was deleted while you were editing." and Save off.
 - **Disabled controls:** `cursor: default` (never `not-allowed`), opacity ~0.35–0.5, with a tooltip saying why.
 - **Forms:** a visible label per field; Save / Add / Next stay disabled until the form is valid; never silently change
   what the user typed — keep it, flag it, block saving with the reason.
@@ -265,19 +295,22 @@ Order: **loading → error → empty → content.**
 ## 9. Where a page goes (information architecture)
 
 - **HRMS** (`/teachers`, `/hr/*`) — people-ops *workflows*: anything with a queue / a "today I do this" feel (staff records,
-  recruitment, appraisals, the redemptions workbench, approval queues). Grouped by the classic HR modules, in order:
-  HR Planning → Recruitment & Hiring → Training & Development → Performance Management → Compensation & Benefits →
-  Employee Relations — in the HRMS menu and as Settings groups (only modules with something show). E.g. appraisals /
-  schedule / observations → Performance Management; career missions → Training & Development; payroll, points, rewards →
-  Compensation & Benefits.
+  recruitment, appraisals, the redemptions workbench, approval queues). Grouped by the classic HR modules, in the order
+  `settingsNav.ts` uses: HR Planning → Compensation & Benefits → Recruitment & Hiring → Training & Development →
+  Performance Management → Employee Relations — in the HRMS menu and as Settings groups (only modules with something show).
+  E.g. appraisals / schedule / observations → Performance Management; career missions → Training & Development; payroll,
+  points, rewards → Compensation & Benefits; **staff notices → Employee Relations** (*designed*: HRMS menu item "Staff
+  Notices" at `/hr/staff-notices`, shown with `HR_NOTICES_POST`; Settings group "Employee Relations" → "Staff notices" at
+  `/settings/staff-notices`).
 - **Settings** (`/settings/*`) — config set once, rarely changed (thresholds, templates, catalogs, year rollover). Add the page
   to `pages/settings/settingsNav.ts` (group, description, keywords, `alsoAt`) and route it inside the `SettingsLayout` block in
   `App.tsx`. Earning rules and the reward catalog are templates → Settings; *granting* and *fulfilling* → HRMS.
   Team & access (users, roles, access log, year rollover) is a Settings group. A settings page embedded as a tab (e.g. under
   Payroll) drops its own inner max-width box when `embedded`.
-- **Staff app** pages live under `/teachers/:id/…` (bottom-nav tabs: `home`, `my-career` and the Guides
-  library today, with `my-compensation` until the tab change above is built; `rewards` and `leaderboard` are built but not tabs);
-  anything else opens from Home (quick actions) with a back chevron.
+- **Staff app** pages live under `/teachers/:id/…` (bottom-nav tabs: `home`, `timetable`, `my-career` — `notices` once
+  built — and the Guides library; `rewards` and `leaderboard` are built but not tabs); anything else opens from Home (quick
+  actions) or from its tab with a back chevron. A tab's spokes stay under its path (*designed*: `/teachers/:id/notices/past`,
+  `…/drafts`, `…/new`, `…/:noticeId`, `…/:noticeId/edit`, `…/read-list`, `…/history` — literal routes before `:noticeId`).
 - **Naming of paired pages:** `TeacherXyzPage` = the admin / legacy view (`/teachers/:id/career`); `TeacherMyXyzPage` /
   `TeacherPayPage` = the staff-app view (`/teachers/:id/my-career`, `/my-compensation`).
 

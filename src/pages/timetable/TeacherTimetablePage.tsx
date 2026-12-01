@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useNow } from './useNow.js';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -15,14 +14,14 @@ import { taskIcon } from '../planner/taskIcons.js';
 import { blockFill } from '../../utils/blockFill.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { clock } from '../planner/timeline.js';
-import { WEEK_DAYS, blocksOn, hourSpan, offHours, schoolHours, openingDay, sideBySide, teacherLine, timeRange } from './timetableView.js';
+import { WEEK_DAYS, blocksOn, dayFromParam, hourSpan, offHours, schoolHours, sideBySide, teacherLine, timeRange } from './timetableView.js';
 
-// Staff app → Timetable (from Home): the branch's PUBLISHED timetable, read-only.
+// Staff app → Timetable (a tab): the branch's PUBLISHED timetable, read-only.
 //  • Mine — only your own lessons and tasks (every branch you work at).
 //  • By class — pick a class: its lessons and who teaches them.
 //  • My team — shown only to someone with people below them in the reporting
 //    line: pick a team member to see theirs.
-// The view, class and person are in the address, so Back returns to them.
+// The view, class, person and day are in the address, so Back returns to them.
 
 const C = {
   bg: '#f8fafc', card: '#ffffff', border: '#eceef2', strong: '#334155', text: '#475569', muted: '#64748b',
@@ -34,7 +33,6 @@ export default function TeacherTimetablePage() {
   const { id = '' } = useParams<{ id: string }>();
   const { isMobile } = useIsMobile();
   const [params, setParams] = useSearchParams();
-  const [day, setDay] = useState(() => openingDay());
   const team = useQuery({ queryKey: timetableTeamKey(id), queryFn: () => fetchTimetableTeam(id), enabled: !!id });
   const hasTeam = (team.data?.length ?? 0) > 0;
   const asked = params.get('view') as View | null;
@@ -44,6 +42,8 @@ export default function TeacherTimetablePage() {
     for (const [k, v] of Object.entries(patch)) { if (v) next.set(k, v); else next.delete(k); }
     setParams(next, { replace: true });
   };
+  // The day is in the address too, so tapping the Timetable tab (its bare address) opens Mine, today.
+  const day = dayFromParam(params.get('day'));
 
   const views: { key: View; label: string }[] = [{ key: 'mine', label: 'Mine' }, { key: 'class', label: 'By class' }, ...(hasTeam ? [{ key: 'team' as View, label: 'My team' }] : [])];
   return (
@@ -61,7 +61,7 @@ export default function TeacherTimetablePage() {
           <Picker label="Team member" value={params.get('who') ?? team.data?.[0]?.id ?? ''} onChange={w => set({ who: w })}
             options={(team.data ?? []).map(p => ({ value: p.id, label: p.name }))} />
         )}
-        <DayStrip value={day} onChange={setDay} />
+        <DayStrip value={day} onChange={d => set({ day: String(d) })} />
         {view === 'mine' && <PersonDay teacherId={id} day={day} whose="your" />}
         {view === 'team' && hasTeam && <PersonDay teacherId={params.get('who') ?? team.data![0].id} day={day} whose="their" />}
         {view === 'class' && <ClassDay classId={params.get('class')} day={day} />}
@@ -126,7 +126,7 @@ const GUTTER = 56;
 /** One day as a time grid: hour lines down the side, each block at its time and as tall as it lasts. */
 function DayGrid({ items, day, hours, work, offLabel, notice }: {
   items: GridItem[]; day: number; hours: OpenHours[]; work: WorkHours;
-  /** Names the grey time ("Not working") — never colour alone. */
+  /** Names the grey time ("Not working") for screen readers only — the band itself has no visible label. */
   offLabel: string;
   /** Said above the grid when the whole day is off. */
   notice: string | null;
@@ -144,10 +144,11 @@ function DayGrid({ items, day, hours, work, offLabel, notice }: {
     <div style={{ padding: '16px 12px 16px 0', background: C.card, border: `1px solid ${C.border}`, borderRadius: 16 }}>
       {notice && <div role="note" style={{ margin: '0 0 12px 16px', fontSize: 13, fontWeight: 700, color: C.strong }}>{notice}</div>}
       <div style={{ position: 'relative', height: y(to) }}>
-        {/* Outside working hours — light grey, behind the hour lines and blocks, named when there's room */}
+        {/* Outside working hours — a plain light-grey band behind the hour lines and blocks, no visible label (user,
+            2026-12-01); screen readers hear what it is and when */}
         {off.map(s => (
           <div key={s.from} style={{ position: 'absolute', top: y(s.from), height: y(s.to) - y(s.from), left: GUTTER, right: 0, background: '#f1f5f9' }}>
-            {y(s.to) - y(s.from) >= 32 && <span style={{ display: 'block', padding: '4px 8px', fontSize: 12, color: C.text }}>{offLabel}</span>}
+            <span style={SR_ONLY}>{offLabel}, {timeRange(s.from, s.to - s.from)}</span>
           </div>
         ))}
         {hourMarks.map(m => (

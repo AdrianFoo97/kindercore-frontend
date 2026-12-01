@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faHouse, faStar, faSackDollar, faBookOpen,
+  faHouse, faCalendarDays, faStar, faBookOpen,
 } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
@@ -59,7 +59,7 @@ const STICKY_CTA = /^\/teachers\/[^/]+\/rewards\/(catalog\/[^/]+|my\/[^/]+)\/?$/
 
 // Guides has no teacherId in its own URL — read the logged-in
 // teacher's id from the same place LoginPage stashes it at sign-in, so
-// the bar's other three tabs (Home/Career/Pay) still know where to go.
+// the bar's other tabs (Home/Timetable/Career) still know where to go.
 function currentTeacherId(): string | null {
   try {
     const raw = localStorage.getItem('user');
@@ -95,9 +95,10 @@ export function teacherNavMatch(
   const [, teacherId, section] = m;
   const activeSeg =
     section === 'leaderboard' ? 'leaderboard'
-    // Incidents and Facilities are opened from Home's quick actions.
-    : (section === 'home' || section === 'incidents' || section === 'facilities' || section === 'purchases' || section === 'my-training' || section === 'timetable') ? 'home'
-    : section === 'my-compensation' ? 'my-compensation'
+    : section === 'timetable' ? 'timetable'
+    // Opened from Home's quick actions and cards: Incidents, Facilities, Requests, Training, and My pay (the Pay hub
+    // and its spokes — My appraisal, the pools and the annual bonus open from Home too).
+    : (section === 'home' || section === 'incidents' || section === 'facilities' || section === 'purchases' || section === 'my-training' || section === 'my-compensation') ? 'home'
     : section === 'rewards' ? 'rewards'
     // my-career (+ its nested journey/skill-badges spokes) and
     // career/missions all belong to Career.
@@ -110,7 +111,7 @@ export function teacherNavMatch(
 // tab bar for now — deferred to a future rollout. Their routes and every
 // existing deep link into them (e.g. the points chip on the Pay hero,
 // Home's preview cards) stay fully functional; they're just not one of
-// the four tabs a teacher lands on by default.
+// the tabs a teacher lands on by default.
 //
 // Guides links into the shared admin SOP Library (/operations/sops),
 // tagged ?app=teacher so that page keeps showing this same floating
@@ -118,8 +119,9 @@ export function teacherNavMatch(
 // TeacherTopBar.tsx's teacherSopTopBar and App.tsx's isTeacherSurface.
 const TABS = [
   { seg: 'home',            label: 'Home',   icon: faHouse },
-  { seg: 'my-career',       label: 'Career', icon: faStar },
-  { seg: 'my-compensation', label: 'Pay',    icon: faSackDollar },
+  // The timetable is what staff open every day; Pay is looked at monthly, so it's a Home tile ("My pay").
+  { seg: 'timetable',       label: 'Timetable', icon: faCalendarDays },
+  { seg: 'my-career',       label: 'Career',    icon: faStar },
   // Guides need the Operation module (like the page itself) — no role, no tab.
   { seg: 'sop',             label: 'Guides', icon: faBookOpen, href: '/operations/sops?app=teacher', module: MODULES.OPERATION },
 ] as const;

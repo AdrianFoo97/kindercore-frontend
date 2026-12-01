@@ -476,8 +476,8 @@ export default function App() {
           <Route path="/teachers/:id/career" element={<RequireModule module={MODULES.HR}><ErrorBoundary><TeacherCareerPage /></ErrorBoundary></RequireModule>} />
           <Route path="/teachers/:id/appraisal" element={<RequireModule module={MODULES.HR}><ErrorBoundary><TeacherAppraisalPage /></ErrorBoundary></RequireModule>} />
           <Route path="/teachers/:id/compensation" element={<RequireModule module={MODULES.HR}><RequireView view="HR_SEE_PAY"><ErrorBoundary><TeacherCompensationPage /></ErrorBoundary></RequireView></RequireModule>} />
-          {/* Teacher-facing mobile app (bottom-nav tabs Home / Career / Pay /
-              Rewards / Leaderboard) — a teacher's own self-service access to
+          {/* Teacher-facing mobile app (bottom-nav tabs Home / Timetable /
+              Career / Guides; Pay opens from a Home tile) — a teacher's own self-service access to
               their own record, orthogonal to the admin nav Module system.
               Deliberately NOT gated by RequireModule here; ownership
               enforcement (a teacher only ever reaching their own :id) is a

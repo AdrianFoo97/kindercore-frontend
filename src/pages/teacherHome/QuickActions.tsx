@@ -4,11 +4,11 @@ import { fetchMyTraining, trainingKey } from '../../api/sop-observations.js';
 import { trainingToGive } from './myTraining.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faBookMedical, faCalendarDays, faCartShopping, faChalkboardUser, faClipboardCheck, faLightbulb, faWrench } from '@fortawesome/free-solid-svg-icons';
+import { faBookMedical, faCartShopping, faChalkboardUser, faClipboardCheck, faLightbulb, faSackDollar, faWrench } from '@fortawesome/free-solid-svg-icons';
 
 // Teacher Home → quick actions: one-tap shortcuts to the things a teacher
-// does that aren't already on the bottom nav (Career / Pay / Rewards /
-// Leaderboard / Guides). At most three per row, so each tile has room for
+// does that aren't already on the bottom nav (Timetable / Career / Guides) —
+// nothing is both a tab and a tile. At most three per row, so each tile has room for
 // its label on a phone; more shortcuts wrap onto a new row.
 
 const PER_ROW = 3;
@@ -17,13 +17,13 @@ interface QuickAction { label: string; icon: IconDefinition; to: string; color: 
 
 function actionsFor(teacherId: string, toTrain: number): QuickAction[] {
   return [
-    // The published timetable: their own lessons and tasks, a class's, and (supervisors) their team's.
-    { label: 'Timetable', icon: faCalendarDays, to: `/teachers/${teacherId}/timetable`, color: '#4f46e5', bg: '#eef2ff' },
     // One entry for incidents — the log lists your reports and has the "Report an Incident" button (same shape as Facilities).
     { label: 'Incident Log', icon: faBookMedical, to: `/teachers/${teacherId}/incidents`, color: '#dc2626', bg: '#fef2f2' },
     // Named after the place it opens — "Report a problem" read as anything at all.
     { label: 'Facilities', icon: faWrench, to: `/teachers/${teacherId}/facilities`, color: '#0369a1', bg: '#f0f9ff' },
     { label: 'Request an item', icon: faCartShopping, to: `/teachers/${teacherId}/purchases`, color: '#047857', bg: '#ecfdf5' },
+    // Pay is looked at monthly, so it's a tile here rather than a tab.
+    { label: 'My pay', icon: faSackDollar, to: `/teachers/${teacherId}/my-compensation`, color: '#a16207', bg: '#fefce8' },
     { label: 'My appraisal', icon: faClipboardCheck, to: `/teachers/${teacherId}/my-compensation/appraisal`, color: '#7c3aed', bg: '#f5f3ff' },
     // Their How-To Guide suggestions (new guides + improvements) and where each stands.
     { label: 'My guide ideas', icon: faLightbulb, to: '/operations/sops/my-suggestions?app=teacher', color: '#b45309', bg: '#fffbeb' },

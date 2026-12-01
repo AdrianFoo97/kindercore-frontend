@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { blocksOn, hourSpan, offHours, schoolHours, nextUp, nextUpHeading, openingDay, sideBySide, teacherLine, timeRange } from '../../pages/timetable/timetableView';
+import { blocksOn, dayFromParam, hourSpan, offHours, schoolHours, nextUp, nextUpHeading, openingDay, sideBySide, teacherLine, timeRange } from '../../pages/timetable/timetableView';
 
 // Staff app → Timetable: the day it opens on and what each row says.
 
@@ -8,6 +8,19 @@ describe('Staff timetable — the day view', () => {
     expect(openingDay(new Date('2026-11-25T09:00:00'))).toBe(2); // a Wednesday
     expect(openingDay(new Date('2026-11-28T09:00:00'))).toBe(0); // Saturday → Monday
     expect(openingDay(new Date('2026-11-29T09:00:00'))).toBe(0); // Sunday → Monday
+  });
+
+  it('opens the day named in the address (?day=0 to 4, Monday first) — anything else opens today', () => {
+    // Today is a Friday (4): no wrong reading of the bad values below (NaN, 0, 1, 2.5, 3, 5, -1) can come out as 4 by chance.
+    const friday = new Date('2026-12-04T09:00:00');
+    expect(dayFromParam('0', friday)).toBe(0);
+    expect(dayFromParam('3', friday)).toBe(3);
+    expect(dayFromParam('4', friday)).toBe(4);
+    for (const raw of [null, '', 'abc', '5', '-1', '2.5', '1e0', ' 3', '3 ', '03', '9']) {
+      expect(dayFromParam(raw, friday), `?day=${raw}`).toBe(4);
+    }
+    // No day in the address at the weekend: Monday, as when the page first opens.
+    expect(dayFromParam(null, new Date('2026-12-05T09:00:00'))).toBe(0); // a Saturday
   });
 
   it('lists one day’s blocks earliest first, with their times', () => {

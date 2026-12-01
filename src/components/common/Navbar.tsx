@@ -11,15 +11,24 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { MODULES } from '../../constants/authModules.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faXmark, faCalendarCheck, faCartShopping, faArrowUpRightFromSquare, faUsers, faGraduationCap, faBars, faClipboardList, faClipboardCheck, faUserPlus, faBullhorn, faChartLine, faCoins, faLink, faCopy, faCircleCheck, faMoneyBillTrendUp, faReceipt, faChartPie, faGift, faChalkboardUser, faSliders, faScrewdriverWrench, faChildren, faGears, faIdCard, faStar, faSackDollar, faBookOpen, faBug, faLightbulb, faBell, faFileLines, faInbox, faRightFromBracket, faVial, faDatabase, faSitemap, faCode, faTriangleExclamation, faListCheck, faHouse } from '@fortawesome/free-solid-svg-icons';
+import { faXmark, faCalendarCheck, faCartShopping, faArrowUpRightFromSquare, faUsers, faGraduationCap, faBars, faClipboardList, faClipboardCheck, faUserPlus, faBullhorn, faChartLine, faCoins, faLink, faCopy, faCircleCheck, faMoneyBillTrendUp, faReceipt, faChartPie, faGift, faChalkboardUser, faSliders, faScrewdriverWrench, faChildren, faGears, faIdCard, faStar, faCalendarDays, faBookOpen, faBug, faLightbulb, faBell, faFileLines, faInbox, faRightFromBracket, faVial, faDatabase, faSitemap, faCode, faTriangleExclamation, faListCheck, faHouse } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import MessageTemplatesModal from './MessageTemplatesModal.js';
 import FormLinksModal from './FormLinksModal.js';
 import NotificationBell from './NotificationBell.js';
+import { teacherNavMatch } from './TeacherMobileNav.js';
 import { useSettingsGroups } from '../../pages/settings/useSettingsAccess.js';
 import MyAvatar from './MyAvatar.js';
 
 import { shownName, useSignedInUser } from '../../utils/signedInUser.js';
+
+/** A staff member's own app, in the phone tabs' order (TeacherMobileNav TABS); Guides needs the Operation module. */
+const STAFF_LINKS = [
+  { seg: 'home', label: 'Home', icon: faHouse },
+  { seg: 'timetable', label: 'Timetable', icon: faCalendarDays },
+  { seg: 'my-career', label: 'My Career', icon: faStar },
+  { seg: 'sop', label: 'Guides', icon: faBookOpen },
+] as const;
 /** Small uppercase heading that groups items inside a nav dropdown (Tools, Operation). */
 function NavSectionLabel({ label, first, mobile }: { label: string; first?: boolean; mobile: boolean }) {
   const top = first ? 8 : 10;
@@ -181,7 +190,13 @@ export default function Navbar() {
   const onDevRoute = !!useMatch('/settings/test/*');
   const onAnalysisRoute = !!useMatch('/analysis/*');
   // Settings is lit anywhere in the Settings area — including Team & access pages under /admin/*.
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  // Which staff link is lit — the phone tabs' one copy (teacherNavMatch): Home on everything opened from Home (My Pay
+  // and its pages, Incidents, My guide ideas…), Career on its missions too. A guide opened without ?app=teacher (e.g.
+  // from the Operation menu) still lights Guides, as before.
+  // Only on their OWN app — HR opening a colleague's /teachers/<other>/… lights none of these.
+  const staffMatch = teacherNavMatch(pathname, search);
+  const staffSeg = (staffMatch && staffMatch.teacherId === user?.teacherId ? staffMatch.activeSeg : null) ?? (onGuidesRoute ? 'sop' : null);
   const onSettingsRoute = isSettingsArea(pathname) && !onDevRoute;
   const studentsMatch = useMatch('/students');
   const onboardingMatch = useMatch('/onboarding');
@@ -296,50 +311,31 @@ export default function Navbar() {
     return (
       <>
         {/* Home — a teacher-linked account's own self-service app
-            (Career / Pay / Rewards), separate from the admin-facing
+            (Home / Timetable / Career / Guides), separate from the admin-facing
             Module system: shown whenever the account is linked to a
             Teacher, regardless of what (if any) AuthRole/modules it also
             has. Always first — for a Teacher-tier account this is often
             the only thing they have. */}
-        {user?.teacherId && (
-          <NavLink to={`/teachers/${user.teacherId}/home`} onClick={closeAll}
-            className={mobile ? '' : 'nav-link'}
-            style={({ isActive }) => mobile
-              ? { ...mLink, ...(isActive ? mLinkActive : {}) }
-              : { ...styles.link, ...(isActive ? styles.activeLink : {}) }
-            }>{navIcon(faHouse)}Home</NavLink>
-        )}
-        {/* Career / Pay / Guides — same three destinations as the other
+        {/* Then Timetable / Career / Guides — the same destinations as the
             tabs on the floating bottom nav (TeacherMobileNav.tsx), which
-            only renders on mobile. Without these, a teacher signed in on
-            desktop had "My Profile" (Home) and nothing else pointing at
-            their own app — everything past that page required knowing a
-            URL. Same icons as their mobile-tab counterparts, same
-            teacherId gate as Home above. */}
-        {user?.teacherId && (
-          <NavLink to={`/teachers/${user.teacherId}/my-career`} onClick={closeAll}
-            className={mobile ? '' : 'nav-link'}
-            style={({ isActive }) => mobile
-              ? { ...mLink, ...(isActive ? mLinkActive : {}) }
-              : { ...styles.link, ...(isActive ? styles.activeLink : {}) }
-            }>{navIcon(faStar)}My Career</NavLink>
-        )}
-        {user?.teacherId && (
-          <NavLink to={`/teachers/${user.teacherId}/my-compensation`} onClick={closeAll}
-            className={mobile ? '' : 'nav-link'}
-            style={({ isActive }) => mobile
-              ? { ...mLink, ...(isActive ? mLinkActive : {}) }
-              : { ...styles.link, ...(isActive ? styles.activeLink : {}) }
-            }>{navIcon(faSackDollar)}My Pay</NavLink>
-        )}
-        {user?.teacherId && allowModule(MODULES.OPERATION) && (
-          <NavLink to="/operations/sops?app=teacher" onClick={closeAll}
-            className={mobile ? '' : 'nav-link'}
-            style={mobile
-              ? { ...mLink, ...(onGuidesRoute ? mLinkActive : {}) }
-              : { ...styles.link, ...(onGuidesRoute ? styles.activeLink : {}) }
-            }>{navIcon(faBookOpen)}Guides</NavLink>
-        )}
+            only renders on mobile, so desktop staff have the same way
+            round their own app. Same icons as the mobile tabs. My Pay
+            isn't here, as it isn't a tab: it opens from Home's "My pay"
+            tile (UI-CONVENTIONS §5). Which one is lit comes from the
+            tabs' one copy (staffSeg), so exactly one link is lit. */}
+        {user?.teacherId && STAFF_LINKS
+          .filter(l => l.seg !== 'sop' || allowModule(MODULES.OPERATION))
+          .map(l => {
+            const lit = staffSeg === l.seg;
+            return (
+              <Link key={l.seg} to={l.seg === 'sop' ? '/operations/sops?app=teacher' : `/teachers/${user.teacherId}/${l.seg}`} onClick={closeAll}
+                className={mobile ? '' : 'nav-link'} aria-current={lit ? 'page' : undefined}
+                style={mobile
+                  ? { ...mLink, ...(lit ? mLinkActive : {}) }
+                  : { ...styles.link, ...(lit ? styles.activeLink : {}) }
+                }>{navIcon(l.icon)}{l.label}</Link>
+            );
+          })}
 
         {/* Marketing dropdown — Leads (the pipeline) + Campaigns (promo
             codes tied to a marketing push), grouped the same way Students
