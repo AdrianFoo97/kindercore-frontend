@@ -12,6 +12,7 @@ import { inBranch } from '../branches/useBranch.js';
 import { C, DURATION_OPTIONS, selectStyle, inputStyle } from './plannerStyle.js';
 import { clock } from './timeline.js';
 import Segmented, { DaysPicker } from './Segmented.js';
+import TitlePicker from './TitlePicker.js';
 import {
   MAX_LESSONS_A_WEEK, MAX_PER_DAY, classDetails, classIssue, classPatch, subjectDetails, subjectIssue, subjectPatch, teacherDetails, teacherIssue, teacherPatch, timeChoices, weeklyTotal,
   type ClassDetails, type DetailsKind, type SubjectDetails, type TeacherDetails,
@@ -28,7 +29,6 @@ const H = 36; // control height (desktop)
 const NOUN: Record<DetailsKind, string> = { teacher: 'teacher', subject: 'subject', class: 'class' };
 const TITLE: Record<DetailsKind, string> = { teacher: 'Teacher details', subject: 'Subject details', class: 'Class details' };
 const KEY: Record<DetailsKind, string> = { teacher: 'planner-teachers', subject: 'planner-subjects', class: 'planner-classrooms' };
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default function PlanningDetailsModal({ kind, teachers, subjects, classes, allSubjects, allClasses, lunchDefault, canOpenStaffRecord, onClose }: {
   kind: DetailsKind;
@@ -82,17 +82,8 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   });
 
   const noun = NOUN[kind];
-  // The picker is the title: a small caption, then the name as a borderless dropdown.
-  const header = (
-    <div>
-      <div style={{ fontSize: 12, color: C.muted }}>{dirty ? `Save or cancel to switch ${noun}` : cap(noun)}</div>
-      <select aria-label={cap(noun)} value={id} disabled={dirty} onChange={e => pick(e.target.value)}
-        onMouseEnter={e => { if (!dirty) e.currentTarget.style.background = '#f1f5f9'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
-        style={{ height: 32, margin: '0 0 0 -8px', padding: '0 8px', border: 'none', borderRadius: 6, background: 'transparent', fontSize: 16, fontWeight: 700, color: '#0f172a', fontFamily: 'inherit', cursor: dirty ? 'default' : 'pointer', opacity: 1 }}>
-        {list.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-      </select>
-    </div>
-  );
+  // The picker is the title (TitlePicker — the one copy for the Planner's edit pop-ups).
+  const header = <TitlePicker noun={noun} value={id} options={list} onPick={pick} locked={dirty} />;
 
   return (
     <FormModal title={TITLE[kind]} header={list.length ? header : undefined} onClose={onClose} width={480}
@@ -137,11 +128,14 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
                 </div>
                 {errorFor('lunch')}
               </div>
-              {/* Working days and hours aren't edited in the Planner (HR's, on the staff record) — say where they are. */}
-              <p style={{ margin: 0, fontSize: 12, color: C.muted }}>
-                Working days and hours are on their staff record{canOpenStaffRecord && !dirty
-                  ? <>. <Link to={`/teachers/${id}`} style={{ fontWeight: 600, color: C.primary }}>Edit teacher</Link></> : '.'}
-              </p>
+              {/* Working days and hours aren't edited in the Planner (HR's, on the staff record) — say where they are, only to
+                  people who can edit the staff record (user, 2026-11-30). */}
+              {canOpenStaffRecord && (
+                <p style={{ margin: 0, fontSize: 12, color: C.muted }}>
+                  Working days and hours are on their staff record{!dirty
+                    ? <>. <Link to={`/teachers/${id}`} style={{ fontWeight: 600, color: C.primary }}>Edit teacher</Link></> : '.'}
+                </p>
+              )}
             </>
           )}
 

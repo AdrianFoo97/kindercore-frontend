@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faChalkboardTeacher, faHouse, faListCheck, faRotateLeft, faRotateRight, faObjectGroup, faCloud,
+  faChalkboardTeacher, faHouse, faListCheck, faPlus, faRotateLeft, faRotateRight, faObjectGroup, faCloud,
   faSchool, faTrash, faWandMagicSparkles, faBullhorn, faCircleCheck, faCloudArrowUp, faTriangleExclamation, faCheck, faCircleExclamation, faBookOpen } from '@fortawesome/free-solid-svg-icons';
 import type { SavedTimetable } from '../../api/planner.js';
 import BranchPicker from '../branches/BranchPicker.js';
@@ -11,6 +11,7 @@ import { C } from './plannerStyle.js';
 import FileMenu from './FileMenu.js';
 import { HeaderMenu, MenuDivider, MenuItem } from './HeaderMenu.js';
 import TimetableTitle from './TimetableTitle.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
 import type { DetailsKind } from './planningDetails.js';
 import type { SaveState } from './useAutoSave.js';
 
@@ -26,7 +27,7 @@ const btn: React.CSSProperties = {
 };
 /** How each timetable status looks (never colour alone — the word is there too). */
 const STATUS_LOOK = {
-  draft: { label: 'Draft', bg: '#f1f5f9', fg: '#64748b' },
+  draft: { label: 'Draft', bg: '#f1f5f9', fg: '#475569' },
   scheduled: { label: 'Scheduled', bg: '#e0e7ff', fg: '#4338ca' },
   published: { label: 'Published', bg: '#dcfce7', fg: '#15803d' },
   past: { label: 'Past', bg: '#f1f5f9', fg: '#475569' },
@@ -69,6 +70,11 @@ interface Props {
   onSelectAll: () => void;
   /** Details menu: a teacher's, subject's or class's planning details. */
   onDetails: (kind: DetailsKind) => void;
+  /** Details → Tasks… edits the tasks (off, with the reason, while there are none); Details → New task… adds one —
+   * create and edit are separate items (user, 2026-11-30; BR-PLAN-45). */
+  onTasks: () => void;
+  onNewTask: () => void;
+  taskCount: number;
   /** How many of each there are at this branch (0 = that Details item is disabled). */
   detailCounts: Record<DetailsKind, number>;
   onPublish: () => void; canPublish: boolean; isPublished: boolean;
@@ -77,27 +83,33 @@ interface Props {
 }
 
 export default function PlannerHeader(p: Props) {
-  const views: { key: ViewMode; label: string; icon: typeof faSchool }[] = [
-    { key: 'classroom', label: 'Class', icon: faSchool },
-    { key: 'teacher', label: 'Teacher', icon: faChalkboardTeacher },
-    { key: 'task', label: 'Task', icon: faListCheck },
+  const { isMobile } = useIsMobile();
+  // "By …": how the week's rows are arranged — so it isn't read as one more filter next to the chips that list the
+  // classes / tasks themselves (and it's the staff app's word, "By class"). Text only (a segment is text or an icon).
+  const views: { key: ViewMode; label: string }[] = [
+    { key: 'classroom', label: 'By class' },
+    { key: 'teacher', label: 'By teacher' },
+    { key: 'task', label: 'By task' },
   ];
   return (
     <header style={{ background: C.card, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
       {/* Title row: the timetable (name, status, save state, menus) on the left; the two main actions on the right. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 16px 4px', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: isMobile ? 'flex-start' : 'center', gap: 12, padding: '8px 16px 4px', flexWrap: 'wrap' }}>
         <Link to="/tools/operations-planner" aria-label="Planner home" title="Planner home — drafts and the published timetable"
           style={{ ...iconBtn, width: 40, height: 40, border: 'none', borderRadius: 10, background: C.primaryLight, color: C.primary, textDecoration: 'none' }}>
           <FontAwesomeIcon icon={faHouse} style={{ fontSize: 15 }} />
         </Link>
-        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+        {/* Phone: the title fills the row beside the home button (the actions wrap below) instead of shrinking to "Dr…". */}
+        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: isMobile ? '1 1 calc(100% - 52px)' : 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
             <TimetableTitle name={p.timetableName} onRename={p.onRenameTo} />
             {p.timetableStatus && (
               <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700, background: STATUS_LOOK[p.timetableStatus].bg, color: STATUS_LOOK[p.timetableStatus].fg, flexShrink: 0 }}>{STATUS_LOOK[p.timetableStatus].label}</span>
             )}
+            {/* Like a Google Docs title row: name · status · where it lives (quiet, no box) · save state last, so the
+                branch doesn't slide sideways each time "Saving…" comes and goes. */}
+            <BranchPicker branches={p.branches} value={p.branchId} onChange={p.onBranch} quiet />
             <SaveStatus state={p.saveState} onRetry={p.onRetrySave} />
-            <BranchPicker branches={p.branches} value={p.branchId} onChange={p.onBranch} />
             {p.branchUnpublished && (
               <button type="button" onClick={p.canPublish ? p.onPublish : undefined} aria-disabled={!p.canPublish}
                 title={p.canPublish ? 'Staff have no timetable to follow yet — publish this one' : 'Plan the week first, then publish it'}
@@ -139,6 +151,9 @@ export default function PlannerHeader(p: Props) {
                     const none = p.detailCounts[kind] === 0;
                     return <MenuItem key={kind} icon={icon} label={text} disabled={none} hint={none ? `No ${plural} at this branch yet — add them in Settings → Timetable` : undefined} onClick={() => { close(); p.onDetails(kind); }} />;
                   })}
+                  <MenuDivider />
+                  <MenuItem icon={faListCheck} label="Tasks…" disabled={!p.taskCount} hint={p.taskCount ? undefined : 'No tasks yet — add one with New task…'} onClick={() => { close(); p.onTasks(); }} />
+                  <MenuItem icon={faPlus} label="New task…" onClick={() => { close(); p.onNewTask(); }} />
                 </>
               )}
             </HeaderMenu>
@@ -146,12 +161,12 @@ export default function PlannerHeader(p: Props) {
         </div>
         <button type="button" onClick={p.onPublish} disabled={!p.canPublish}
           title={p.isPublished ? 'This is the branch’s published timetable' : 'Make this the branch’s timetable — only one is published at a time'}
-          style={{ ...pill, color: p.canPublish ? '#15803d' : '#94a3b8', borderColor: p.canPublish ? '#86efac' : C.border, cursor: p.canPublish ? 'pointer' : 'default' }}>
+          style={{ ...pill, ...(isMobile ? { minHeight: 44 } : {}), color: p.canPublish ? '#15803d' : '#94a3b8', borderColor: p.canPublish ? '#86efac' : C.border, cursor: p.canPublish ? 'pointer' : 'default' }}>
           <FontAwesomeIcon icon={p.isPublished ? faCircleCheck : faBullhorn} /> {p.isPublished ? 'Published' : 'Publish'}
         </button>
         <button type="button" onClick={p.onAutoPlan} disabled={p.autoPlanning || !p.branchId}
           title="Plan the week again around locked blocks: each class’s lessons per week, with teachers who may teach them and are free. Locked blocks and by-hand tasks stay as they are."
-          style={{ ...pill, background: C.primary, borderColor: C.primary, color: '#fff', opacity: p.autoPlanning ? 0.6 : 1, cursor: p.autoPlanning ? 'default' : 'pointer' }}>
+          style={{ ...pill, ...(isMobile ? { minHeight: 44 } : {}), background: C.primary, borderColor: C.primary, color: '#fff', opacity: p.autoPlanning ? 0.6 : 1, cursor: p.autoPlanning ? 'default' : 'pointer' }}>
           <FontAwesomeIcon icon={faWandMagicSparkles} /> {p.autoPlanning ? 'Planning…' : 'Auto-plan'}
         </button>
       </div>
@@ -161,10 +176,10 @@ export default function PlannerHeader(p: Props) {
         <button type="button" onClick={p.onUndo} disabled={!p.canUndo} aria-label="Undo" title="Undo (Ctrl+Z)" style={{ ...toolBtn, opacity: p.canUndo ? 1 : 0.35, cursor: p.canUndo ? 'pointer' : 'default' }}><FontAwesomeIcon icon={faRotateLeft} /></button>
         <button type="button" onClick={p.onRedo} disabled={!p.canRedo} aria-label="Redo" title="Redo (Ctrl+Y)" style={{ ...toolBtn, opacity: p.canRedo ? 1 : 0.35, cursor: p.canRedo ? 'pointer' : 'default' }}><FontAwesomeIcon icon={faRotateRight} /></button>
         <Sep />
-        <div role="tablist" aria-label="View" style={{ display: 'flex', gap: 2 }}>
+        <div role="radiogroup" aria-label="View" style={{ display: 'flex', gap: 2 }}>
           {views.map(v => (
-            <button key={v.key} type="button" role="tab" aria-selected={p.view === v.key} onClick={() => p.onView(v.key)} style={segment(p.view === v.key)}>
-              <FontAwesomeIcon icon={v.icon} style={{ fontSize: 11 }} /> {v.label}
+            <button key={v.key} type="button" role="radio" aria-checked={p.view === v.key} onClick={() => p.onView(v.key)} style={segment(p.view === v.key)}>
+              {v.label}
             </button>
           ))}
         </div>

@@ -89,6 +89,37 @@ globalStyle.textContent = `
     border-color: #93c5fd !important;
     box-shadow: 0 0 0 3px rgba(59,130,246,0.1) !important;
   }
+  /* A field that reads as plain text until clicked, like a Google Docs title (the Planner's timetable name):
+     no box at rest or on hover — the box above appears only while typing. */
+  :is(input, select).bare-input:not(:focus) {
+    border-color: transparent !important;
+  }
+  /* A bare select keeps focus after a mouse pick — show its box for keyboard focus only. */
+  select.bare-input:focus:not(:focus-visible) {
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  /* A control inside a frame that draws the border itself (e.g. the branch picker pill): never a box of its own —
+     the frame shows hover and focus instead, so there's never a box inside a box. */
+  /* .in-frame.in-frame: doubled so it outranks input:hover / input:focus by specificity, not just by coming later. */
+  :is(input, select, textarea).in-frame.in-frame {
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  .frame:hover { border-color: #cbd5e1 !important; }
+  /* A quiet frame (e.g. the branch in the Planner's title row): no border — a tint on hover, like the menu buttons. */
+  .frame.frame-quiet:hover:not(:focus-within) { border-color: transparent !important; background: #eef1f6 !important; }
+  .frame:not(.frame-quiet):focus-within {
+    border-color: #93c5fd !important;
+    box-shadow: 0 0 0 3px rgba(59,130,246,0.1) !important;
+  }
+  /* Its own rule: a browser without :has() drops a whole selector list that contains it. */
+  .frame.frame-quiet:has(:focus-visible) {
+    border-color: #93c5fd !important;
+    box-shadow: 0 0 0 3px rgba(59,130,246,0.1) !important;
+  }
+  /* A quiet frame shows the focus box only for keyboard focus — after a mouse pick it goes back to plain text. */
+  .frame.frame-quiet:focus-within:not(:has(:focus-visible)) { border-color: transparent !important; }
   input:focus::placeholder, textarea:focus::placeholder {
     color: transparent !important;
   }

@@ -2,14 +2,13 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPlus, faPen, faTrash, faChevronLeft, faXmark, faEllipsisVertical, faChalkboard, faBookOpen, faListCheck } from '@fortawesome/free-solid-svg-icons';
+import { faPlus, faPen, faTrash, faChevronLeft, faXmark, faEllipsisVertical, faChalkboard, faBookOpen } from '@fortawesome/free-solid-svg-icons';
 import {
   fetchTeachers, createTeacher, updateTeacher, deleteTeacher,
   fetchClassrooms, createClassroom, updateClassroom, deleteClassroom,
   fetchSubjects, createSubject, updateSubject, deleteSubject,
-  fetchTasks, createTask, updateTask, deleteTask,
 } from '../../api/planner.js';
-import { Teacher, Classroom, PlannerSubject, PlannerTask } from '../../types/index.js';
+import { Teacher, Classroom, PlannerSubject } from '../../types/index.js';
 import { inBranch, useBranch } from '../branches/useBranch.js';
 import BranchPicker from '../branches/BranchPicker.js';
 import CopyBranchDialog from '../branches/CopyBranchDialog.js';
@@ -20,10 +19,6 @@ const C = {
   muted: '#94a3b8', border: '#e2e8f0', danger: '#ef4444', success: '#22c55e',
 };
 const PRESET_COLORS = ['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899','#6b7280','#0ea5e9','#14b8a6','#a855f7'];
-const TASK_CATEGORIES = [
-  { value: 'TEACHING', label: 'Teaching' }, { value: 'ADMIN', label: 'Admin' },
-  { value: 'DUTY', label: 'Duty' }, { value: 'BREAK', label: 'Break' }, { value: 'OTHER', label: 'Other' },
-];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 function minutesToTime(m: number): string {
   const h = Math.floor(m / 60), mm = m % 60, p = h >= 12 ? 'PM' : 'AM';
@@ -41,10 +36,12 @@ const dayBtn = (active: boolean): React.CSSProperties => ({
   background: active ? C.primary : '#f1f5f9', color: active ? '#fff' : C.muted,
 });
 
-type ResourceType = 'teachers' | 'classes' | 'subjects' | 'tasks';
+// Tasks are no longer here: they're set up in the Planner (Details → Tasks…), their categories in Settings → Task
+// categories — /settings/timetable/tasks redirects there (App.tsx).
+type ResourceType = 'teachers' | 'classes' | 'subjects';
 
 
-// Settings → Operations → Classes / Subjects / Tasks — one list per page (/settings/timetable/:type).
+// Settings → Operations → Classes / Subjects — one list per page (/settings/timetable/:type).
 export default function TimetableSettingsPage() {
   const { type } = useParams<{ type: string }>();
   const navigate = useNavigate();
@@ -54,8 +51,7 @@ export default function TimetableSettingsPage() {
   const { data: teachers = [] } = useQuery({ queryKey: ['planner-teachers'], queryFn: fetchTeachers });
   const { data: classrooms = [] } = useQuery({ queryKey: ['planner-classrooms'], queryFn: fetchClassrooms });
   const { data: subjects = [] } = useQuery({ queryKey: ['planner-subjects'], queryFn: fetchSubjects });
-  const { data: tasks = [] } = useQuery({ queryKey: ['planner-tasks'], queryFn: fetchTasks });
-  // Classes and subjects belong to a branch (tasks and teachers are shared).
+  // Classes and subjects belong to a branch (teachers are shared).
   const { branches, branchId, branchName, pick, labelOf } = useBranch();
   const perBranch = resourceType === 'classes' || resourceType === 'subjects';
   /** "Copy to branch…" — picking what to copy happens in the dialog, so the list stays clean. */
@@ -68,7 +64,6 @@ export default function TimetableSettingsPage() {
   const [name, setName] = useState('');
   const [color, setColor] = useState(PRESET_COLORS[0]);
   const [capacity, setCapacity] = useState('');
-  const [category, setCategory] = useState('TEACHING');
   const [defaultDuration, setDefaultDuration] = useState('60');
   /** Most lessons of the subject a class has in one day (1 = no repeats in a day). */
   const [maxPerDay, setMaxPerDay] = useState('1');
@@ -83,7 +78,7 @@ export default function TimetableSettingsPage() {
   const [classDays, setClassDays] = useState<number[]>([0, 1, 2, 3, 4]);
 
   const reset = () => {
-    setName(''); setColor(PRESET_COLORS[0]); setCapacity(''); setCategory('TEACHING');
+    setName(''); setColor(PRESET_COLORS[0]); setCapacity('');
     setDefaultDuration('60'); setClassLessonsMap({}); setMaxPerDay('1');
     setEditingId(null); setAllowedSubjectIds([]); setAllowedClassroomIds([]);
     setClassStartMinute(''); setClassEndMinute(''); setClassDays([0, 1, 2, 3, 4]);
@@ -99,7 +94,6 @@ export default function TimetableSettingsPage() {
     setEditingId(item.id); setName(item.name);
     if (item.color) setColor(item.color);
     if (item.capacity != null) setCapacity(String(item.capacity));
-    if (item.category) setCategory(item.category);
     setDefaultDuration(item.defaultDuration != null ? String(item.defaultDuration) : '60');
     setMaxPerDay(String((item as { maxPerDay?: number | null }).maxPerDay ?? 1));
     if (item.classLessons) {
@@ -127,20 +121,16 @@ export default function TimetableSettingsPage() {
   const createSubjectMut = useMutation({ mutationFn: createSubject, onSuccess: inv('planner-subjects') });
   const updateSubjectMut = useMutation({ mutationFn: ({ id, data }: { id: string; data: any }) => updateSubject(id, data), onSuccess: inv('planner-subjects') });
   const deleteSubjectMut = useMutation({ mutationFn: deleteSubject, onSuccess: () => qc.invalidateQueries({ queryKey: ['planner-subjects'] }) });
-  const createTaskMut = useMutation({ mutationFn: createTask, onSuccess: inv('planner-tasks') });
-  const updateTaskMut = useMutation({ mutationFn: ({ id, data }: { id: string; data: any }) => updateTask(id, data), onSuccess: inv('planner-tasks') });
-  const deleteTaskMut = useMutation({ mutationFn: deleteTask, onSuccess: () => qc.invalidateQueries({ queryKey: ['planner-tasks'] }) });
 
   const items = useMemo(() => {
     if (resourceType === 'teachers') return teachers;
     if (resourceType === 'classes') return classrooms.filter((c: any) => c.isActive && inBranch(c, branchId));
-    if (resourceType === 'subjects') return subjects.filter(s => inBranch(s, branchId));
-    return tasks;
-  }, [resourceType, teachers, classrooms, subjects, tasks, branchId]);
+    return subjects.filter(s => inBranch(s, branchId));
+  }, [resourceType, teachers, classrooms, subjects, branchId]);
 
-  const title = resourceType === 'teachers' ? 'Teachers' : resourceType === 'classes' ? 'Classes' : resourceType === 'subjects' ? 'Subjects' : 'Tasks';
+  const title = resourceType === 'teachers' ? 'Teachers' : resourceType === 'classes' ? 'Classes' : 'Subjects';
   // Not title.slice(0, -1) — that made "Classe".
-  const singular = { Teachers: 'Teacher', Classes: 'Class', Subjects: 'Subject', Tasks: 'Task' }[title];
+  const singular = { Teachers: 'Teacher', Classes: 'Class', Subjects: 'Subject' }[title];
   const activeClasses = classrooms.filter((c: any) => c.isActive);
   /** A subject's "weekly lessons per class" lists only its own branch's classes. */
   const branchClasses = activeClasses.filter((c: any) => inBranch(c, branchId));
@@ -153,15 +143,13 @@ export default function TimetableSettingsPage() {
     } else if (resourceType === 'classes') {
       const d = { name: name.trim(), capacity: capacity ? Number(capacity) : undefined, startMinute: classStartMinute !== '' ? classStartMinute : undefined, endMinute: classEndMinute !== '' ? classEndMinute : undefined, daysOfWeek: classDays.length > 0 ? classDays : undefined };
       editingId ? updateClassroomMut.mutate({ id: editingId, data: d }) : createClassroomMut.mutate({ ...d, branchId });
-    } else if (resourceType === 'subjects') {
+    } else {
       const dd = defaultDuration ? Number(defaultDuration) : undefined;
       const cl: Record<string, number> = {};
       for (const [k, v] of Object.entries(classLessonsMap)) { if (v && Number(v) > 0) cl[k] = Number(v); }
       const clData = Object.keys(cl).length > 0 ? cl : null;
       const mpd = Number(maxPerDay) || 1;
       editingId ? updateSubjectMut.mutate({ id: editingId, data: { name: name.trim(), color, defaultDuration: dd ?? null, classLessons: clData, maxPerDay: mpd } }) : createSubjectMut.mutate({ name: name.trim(), color, defaultDuration: dd, classLessons: clData ?? undefined, maxPerDay: mpd, branchId });
-    } else {
-      editingId ? updateTaskMut.mutate({ id: editingId, data: { name: name.trim(), category, color } }) : createTaskMut.mutate({ name: name.trim(), category, color });
     }
   };
 
@@ -178,8 +166,7 @@ export default function TimetableSettingsPage() {
     const { id } = deleteConfirm;
     if (resourceType === 'teachers') deleteTeacherMut.mutate(id);
     else if (resourceType === 'classes') deleteClassroomMut.mutate(id);
-    else if (resourceType === 'subjects') deleteSubjectMut.mutate(id);
-    else deleteTaskMut.mutate(id);
+    else deleteSubjectMut.mutate(id);
     setDeleteConfirm(null);
   };
 
@@ -387,15 +374,6 @@ export default function TimetableSettingsPage() {
             </>
           )}
 
-          {/* Task fields */}
-          {resourceType === 'tasks' && (
-            <div style={{ width: 180 }}>
-              <label style={lbl}>Category</label>
-              <select style={{ ...inp, padding: '10px 12px' }} value={category} onChange={e => setCategory(e.target.value)}>
-                {TASK_CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-              </select>
-            </div>
-          )}
 
           </div>
           {/* Actions */}
@@ -475,10 +453,6 @@ export default function TimetableSettingsPage() {
                       return c ? <span key={cid} style={{ fontSize: 10, padding: '1px 6px', borderRadius: 4, background: C.primaryLight, color: C.primary, fontWeight: 600 }}>{c.name}: {count}/wk</span> : null;
                     })}
                   </>
-                )}
-                {/* Task details */}
-                {resourceType === 'tasks' && (
-                  <span style={{ fontSize: 10, color: C.muted, background: '#f1f5f9', padding: '1px 6px', borderRadius: 4 }}>{item.category}</span>
                 )}
               </div>
             </div>

@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
 
 // Planner → Details → Teachers: subjects, classes and lunch — working days and hours
-// stay on the staff record (Edit teacher), with a link for those who may open it.
+// stay on the staff record (Edit teacher); only those who may open it are told so, with a link.
 // The server call is faked (no server in frontend tests); the pop-up runs for real.
 
 const api = vi.hoisted(() => ({ updateTeacher: vi.fn(async (_id: string, _patch: unknown) => ({})) }));
@@ -47,10 +47,11 @@ describe('Planner — Details: the teacher pop-up', () => {
     expect(screen.queryByRole('link', { name: 'Edit teacher' })).toBeNull(); // leaving now would lose it
   });
 
-  it('without access to staff records it just says where working days and hours are — no link', () => {
+  it('without access to staff records it says nothing about the staff record — no note they can’t act on, no link', () => {
     show(false);
-    expect(screen.getByText(/Working days and hours are on their staff record/)).toBeTruthy();
+    expect(screen.queryByText(/staff record/)).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Lunch break' })).toBeTruthy(); // the rest of the pop-up is there
   });
 
   it('saves only the lunch change for that teacher — nothing about working hours', async () => {

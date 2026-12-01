@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBookOpen, faChalkboardTeacher, faCheck, faListCheck, faPen, faPlus, faUserClock } from '@fortawesome/free-solid-svg-icons';
+import { faBookOpen, faChalkboardTeacher, faCheck, faListCheck, faPen, faPlus, faTriangleExclamation, faUserClock } from '@fortawesome/free-solid-svg-icons';
 import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
 import { DAYS } from './timeline.js';
 import { hoursText, timeLeftByDay } from './teacherTime.js';
@@ -31,8 +31,8 @@ interface Progress {
   /** 0–1 planned so far (for the line under the chip). */
   share: number;
   done: boolean;
-  /** "Done" (subjects, tasks) or "Full" (a teacher with no time left). */
-  doneLabel: string;
+  /** What the ✓ means — the first line of the chip's hover breakdown (the chip shows only the ✓ — user, 2026-11-30). */
+  doneHint: string;
   over?: boolean;
   /** Per day / per class / per teacher, on hover. */
   rows: Row[];
@@ -43,12 +43,12 @@ interface Progress {
 /** How long the pointer rests on a chip before its breakdown shows. */
 const TIP_DELAY_MS = 1000;
 
-export default function ResourceBar({ teachers, subjects, classrooms, tasks, everyBlock, branchBlocks, onDragStart, onDragEnd, onEditTask, onNewTask, onEditPlaceholder, onNewPlaceholder, onOpenSettings, onOpenStaffRecord }: {
+export default function ResourceBar({ teachers, subjects, classrooms, tasks, everyBlock, branchBlocks, onDragStart, onDragEnd, onNewTask, onEditPlaceholder, onNewPlaceholder, onOpenSettings, onOpenStaffRecord }: {
   teachers: Teacher[]; subjects: PlannerSubject[]; classrooms: Classroom[]; tasks: PlannerTask[]; everyBlock: ScheduleBlock[];
   /** This branch's blocks (a task's times a week for the branch counts these). */
   branchBlocks: ScheduleBlock[];
   onDragStart: (item: DragItem) => void; onDragEnd: () => void;
-  onEditTask: (task: PlannerTask) => void;
+  /** Tasks are set up in Details → Tasks (BR-PLAN-45) — the tray only lists them to drag; with none, it offers "Add a task". */
   onNewTask: () => void;
   /** Placeholder teachers (planning ahead): edit one, or add one on the spot. */
   onEditPlaceholder: (id: string) => void; onNewPlaceholder: () => void;
@@ -66,7 +66,7 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
     const work = days.reduce((s, d) => s + d.workMinutes, 0);
     const left = days.reduce((s, d) => s + d.leftMinutes, 0);
     const p: Progress = {
-      left: hoursText(left), share: work ? 1 - Math.max(0, left) / work : 1, done: left <= 0, doneLabel: left < 0 ? 'Over' : 'Full', over: left < 0,
+      left: hoursText(left), share: work ? 1 - Math.max(0, left) / work : 1, done: left === 0, doneHint: left < 0 ? 'Over their working time this week' : 'No working time left this week', over: left < 0,
       rows: days.map(d => ({ key: String(d.day), label: DAYS[d.day], value: <><b>{hoursText(d.leftMinutes)}</b> of {hoursText(d.workMinutes)}</>, over: d.leftMinutes < 0 })),
       total: { key: 'week', label: 'Whole week', value: <><b>{hoursText(left)}</b> of {hoursText(work)}</>, over: left < 0 },
     };
@@ -79,7 +79,7 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
     const wanted = rows.reduce((n, r) => n + r.wanted, 0);
     const left = lessonsLeft(rows);
     const p: Progress = {
-      left: String(left), share: wanted ? 1 - left / wanted : 1, done: left === 0, doneLabel: 'Done',
+      left: String(left), share: wanted ? 1 - left / wanted : 1, done: left === 0, doneHint: 'All lessons planned this week',
       rows: rows.map(r => ({ key: r.classId, label: r.className, value: <><b>{r.planned}</b> of {r.wanted} planned</> })),
     };
     return [s.id, p] as const;
@@ -90,7 +90,7 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
     if (!left) return [t.id, null] as const;
     const target = (weeklyTarget(t) ?? 0) * (t.requiredForAll ? teachers.length : 1);
     const p: Progress = {
-      left: String(left.total), share: target ? 1 - left.total / target : 1, done: left.total === 0, doneLabel: 'Done',
+      left: String(left.total), share: target ? 1 - left.total / target : 1, done: left.total === 0, doneHint: 'All planned this week',
       rows: left.byTeacher.length ? left.byTeacher.map(r => ({ key: r.name, label: r.name, value: <><b>{r.left}</b> left</> })) : [{ key: 'b', label: 'This branch', value: <><b>{left.total}</b> left of {target}</> }],
     };
     return [t.id, p] as const;
@@ -138,15 +138,28 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
         )}
         {tab === 'tasks' && order(tasks, isDone(taskProgress)).map(t => (
           <Chip key={t.id} item={{ type: 'task', id: t.id }} label={t.name} color={t.color} icon={taskIcon(t.icon)} {...drag}
-            progress={taskProgress.get(t.id) ?? null} onEdit={() => onEditTask(t)} />
+            progress={taskProgress.get(t.id) ?? null} />
         ))}
-        {tab === 'tasks' && <AddButton label="New task" onClick={onNewTask} />}
+        {/* Tasks are set up in Details → Tasks… (no link here — user, 2026-11-30); only the empty state offers a way in. */}
+        {tab === 'tasks' && !tasks.length && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 0, fontSize: 13, color: C.muted }}>No tasks yet.<TextLink onClick={onNewTask}>Add a task</TextLink></span>
+        )}
       </div>
     </div>
   );
 }
 
 // ── Parts (module scope — no remounting on every render) ──
+
+/** A quiet text action in the tray (e.g. "Add a task" in the empty Tasks tab). */
+function TextLink({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick}
+      style={{ minHeight: 32, padding: '0 8px', border: 'none', borderRadius: 6, background: 'none', color: C.primary, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0, whiteSpace: 'nowrap' }}>
+      {children}
+    </button>
+  );
+}
 
 function AddButton({ label, title, onClick }: { label: string; title?: string; onClick: () => void }) {
   return (
@@ -171,10 +184,14 @@ function Chip({ item, label, color, icon, placeholder, progress, missing, missin
   const hideTip = () => { if (tipTimer.current) clearTimeout(tipTimer.current); tipTimer.current = null; setTip(null); };
   useEffect(() => hideTip, []);
   const done = !!progress?.done;
-  const title = done ? `${label}: all planned — nothing left to plan this week` : progress ? undefined : `Drag ${label} onto the timetable`;
+  // Nothing more can be planned: finished (✓), or a teacher already over their working time (⚠ — a problem, not finished).
+  const over = !!progress?.over;
+  const blocked = done || over;
+  // Done: the ✓ itself explains on hover (its own tooltip), so the chip adds none.
+  const title = progress ? undefined : `Drag ${label} onto the timetable`;
   return (
-    <div draggable={!done} aria-disabled={done} title={title}
-      onDragStart={e => { hideTip(); if (done) { e.preventDefault(); return; } e.dataTransfer.setData(DRAG_MIME, JSON.stringify(item)); e.dataTransfer.effectAllowed = 'copyMove'; onDragStart(item); }}
+    <div draggable={!blocked} aria-disabled={blocked} title={title}
+      onDragStart={e => { hideTip(); if (blocked) { e.preventDefault(); return; } e.dataTransfer.setData(DRAG_MIME, JSON.stringify(item)); e.dataTransfer.effectAllowed = 'copyMove'; onDragStart(item); }}
       onDragEnd={onDragEnd}
       onMouseEnter={e => {
         if (!progress?.rows.length) return;
@@ -193,10 +210,13 @@ function Chip({ item, label, color, icon, placeholder, progress, missing, missin
         : <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: color, opacity: done ? 0.5 : 1 }} />}
       {label}
       {progress && (done
-        ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700, color: progress.over ? OVER_BOOKED : DONE }}>
-            <FontAwesomeIcon icon={faCheck} style={{ fontSize: 10 }} /> {progress.doneLabel}
+        // No tooltip of its own — the chip's breakdown (on hover) says what the ✓ means, as its first line: one tooltip, not two.
+        ? <span role="img" aria-label={progress.doneHint} style={{ display: 'inline-flex', alignItems: 'center', fontSize: 11, color: DONE }}>
+            <FontAwesomeIcon icon={faCheck} aria-hidden style={{ fontSize: 11 }} />
           </span>
-        : <span style={{ fontSize: 11, color: progress.over ? OVER_BOOKED : C.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}><b style={{ fontWeight: 700 }}>{progress.left}</b> left</span>)}
+        : over
+          ? <span role="img" aria-label={progress.doneHint} style={{ display: 'inline-flex', alignItems: 'center', fontSize: 11, color: OVER_BOOKED }}><FontAwesomeIcon icon={faTriangleExclamation} aria-hidden style={{ fontSize: 11 }} /></span>
+          : <span style={{ fontSize: 11, color: C.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}><b style={{ fontWeight: 700 }}>{progress.left}</b> left</span>)}
       {!progress && missing && (onMissing
         ? <button type="button" draggable={false} title={missingHint} aria-label={`Set ${label}'s working hours`} onClick={e => { e.stopPropagation(); onMissing(); }}
             onMouseEnter={e => { e.currentTarget.style.background = '#fffbeb'; }} onMouseLeave={e => { e.currentTarget.style.background = 'none'; }}
@@ -217,6 +237,7 @@ function Chip({ item, label, color, icon, placeholder, progress, missing, missin
       {tip && progress && (
         // Fixed, so the scrolling chip row doesn't clip it.
         <span role="tooltip" style={{ position: 'fixed', left: tip.x, top: tip.y, zIndex: 50, display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 12, rowGap: 2, padding: '8px 10px', background: '#fff', border: `1px solid ${C.border}`, borderRadius: 8, boxShadow: '0 4px 14px rgba(15,23,42,0.12)', fontSize: 12, color: C.text, pointerEvents: 'none' }}>
+          {blocked && <span style={{ gridColumn: '1 / -1', fontWeight: 700, color: over ? OVER_BOOKED : DONE, marginBottom: 2 }}>{progress.doneHint}</span>}
           {progress.rows.map(r => [
             <span key={`n${r.key}`} style={{ color: C.muted }}>{r.label}</span>,
             <span key={`v${r.key}`} style={{ textAlign: 'right', color: r.over ? OVER_BOOKED : C.text }}>{r.value}</span>,

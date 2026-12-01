@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import DayFilter from '../../pages/planner/DayFilter.js';
-import { MenuItem } from '../../pages/planner/HeaderMenu.js';
+import { MemoryRouter } from 'react-router-dom';
+import { HeaderMenu, MenuItem } from '../../pages/planner/HeaderMenu.js';
+import PlannerHeader from '../../pages/planner/PlannerHeader.js';
+import BranchPicker from '../../pages/branches/BranchPicker.js';
+import type { BranchOption } from '../../pages/branches/useBranch.js';
 import FormModal from '../../components/common/FormModal.js';
 import EditTaskModal from '../../pages/planner/EditTaskModal.js';
 import TimetableTitle from '../../pages/planner/TimetableTitle.js';
@@ -12,7 +16,7 @@ import type { ScheduleBlock, Teacher } from '../../types/index.js';
 
 // Operations Planner → the controls on screen: the day filter, menu items,
 // the pop-up frame (FormModal) with its Delete and custom header, the task
-// editor's Delete, and the timetable's name.
+// editor's Delete, the timetable's name, and the header's menus, branch picker and views.
 
 const desktopWidth = window.innerWidth;
 afterEach(() => { window.innerWidth = desktopWidth; vi.useRealTimers(); });
@@ -53,6 +57,126 @@ describe('Planner — the day filter and menus', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Term 1' }).getAttribute('aria-checked')).toBe('true');
   });
 });
+
+describe('Planner — a click in a header menu stays in the menu', () => {
+  // The Planner page's own click clears the block selection, so a menu click that reached it undid Edit → Select all shown at once.
+  it('opening a menu, picking an item and clicking away never reach the page behind — so the item’s effect isn’t undone', () => {
+    const pageClick = vi.fn(), selectAll = vi.fn();
+    render(<div onClick={pageClick}>
+      <HeaderMenu label="Edit">{close => <MenuItem label="Select all shown" onClick={() => { close(); selectAll(); }} />}</HeaderMenu>
+    </div>);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Select all shown' }));
+    expect(selectAll).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).toBeNull(); // the item closed the menu
+    // Open it again and click away (the see-through layer behind the menu): it closes, still without reaching the page
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const layer = screen.getByRole('menu', { name: 'Edit' }).previousElementSibling as HTMLElement;
+    fireEvent.click(layer);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(pageClick).not.toHaveBeenCalled();
+  });
+
+  it('in the real header, Edit → Select all shown selects every block and the page doesn’t clear the selection straight after', () => {
+    const clearSelection = vi.fn(), selectAll = vi.fn();
+    plannerHeader({ onSelectAll: selectAll }, clearSelection);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Select all shown/ }));
+    expect(selectAll).toHaveBeenCalledTimes(1);
+    expect(clearSelection).not.toHaveBeenCalled();
+  });
+});
+
+describe('Planner — the branch picker', () => {
+  const branches = [
+    { id: 'a', name: 'Skudai' }, { id: 'b', name: 'Taman Universiti Jaya' },
+  ] as BranchOption[];
+
+  it('shows the chosen branch’s name — not the longest one — and picking another hands over its id', () => {
+    const onChange = vi.fn();
+    const { container } = render(<BranchPicker branches={branches} value="a" onChange={onChange} />);
+    const label = container.querySelector('label')!;
+    const select = screen.getByRole('combobox', { name: 'Branch' }) as HTMLSelectElement;
+    // What's shown is the name text beside the (invisible) select — not the select's own options
+    expect(label.textContent!.replace(select.textContent!, '')).toBe('Skudai');
+    expect(select.value).toBe('a');
+    expect([...select.options].map(o => o.textContent)).toEqual(['Skudai', 'Taman Universiti Jaya']);
+    fireEvent.change(select, { target: { value: 'b' } });
+    expect(onChange).toHaveBeenCalledWith('b');
+  });
+
+  it('with no branch chosen yet shows the first one’s name', () => {
+    const { container } = render(<BranchPicker branches={branches} value={null} onChange={() => {}} />);
+    const shown = [...container.querySelectorAll('label > span')].map(s => s.textContent);
+    expect(shown).toEqual(['Skudai']);
+  });
+
+  it('shows nothing when there is only one branch (nothing to choose)', () => {
+    const { container } = render(<BranchPicker branches={[branches[0]]} value="a" onChange={() => {}} />);
+    expect(container.innerHTML).toBe('');
+    expect(screen.queryByRole('combobox', { name: 'Branch' })).toBeNull();
+  });
+
+  it('is a framed pill normally and a quiet one (no border until hover) in a title row — the select never draws a box of its own', () => {
+    const { container, unmount } = render(<BranchPicker branches={branches} value="a" onChange={() => {}} />);
+    expect(container.querySelector('label')!.className).toBe('frame');
+    expect(screen.getByRole('combobox', { name: 'Branch' }).className).toBe('in-frame');
+    unmount();
+    const quiet = render(<BranchPicker branches={branches} value="a" onChange={() => {}} quiet />);
+    expect(quiet.container.querySelector('label')!.className).toBe('frame frame-quiet');
+  });
+});
+
+describe('Planner — the header’s title row and views', () => {
+  it('names the views “By class”, “By teacher” and “By task” (words only) as one-of choices, marks the one showing, and switches on a tap', () => {
+    const onView = vi.fn();
+    plannerHeader({ view: 'teacher', onView });
+    const group = screen.getByRole('radiogroup', { name: 'View' });
+    const views = within(group).getAllByRole('radio');
+    expect(views.map(t => t.textContent)).toEqual(['By class', 'By teacher', 'By task']);
+    expect(views.map(t => t.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+    expect(views.every(t => t.querySelector('svg') === null)).toBe(true);
+    expect(screen.queryByRole('tab')).toBeNull(); // not tabs: the week stays the same page, only its rows change
+    fireEvent.click(screen.getByRole('radio', { name: 'By task' }));
+    expect(onView).toHaveBeenCalledWith('task');
+  });
+
+  it('puts the branch (quiet) after the status and before the save state, so “Saving…” never pushes the branch along', () => {
+    plannerHeader({ saveState: 'saving', branches: [{ id: 'a', name: 'Skudai' }, { id: 'b', name: 'Kulai' }] as BranchOption[], branchId: 'b' });
+    const branch = screen.getByRole('combobox', { name: 'Branch' }).closest('label')!;
+    expect(branch.className).toBe('frame frame-quiet');
+    expect([...branch.querySelectorAll(':scope > span')].map(s => s.textContent)).toEqual(['Kulai']);
+    const draft = screen.getByText('Draft');
+    const saving = screen.getByRole('status');
+    expect(saving.textContent).toContain('Saving…');
+    expect(draft.compareDocumentPosition(branch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(branch.compareDocumentPosition(saving) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows the timetable’s name as plain text until clicked (no box at rest)', () => {
+    plannerHeader({ timetableName: 'Term 1' });
+    const box = screen.getByRole('textbox', { name: 'Timetable name' }) as HTMLInputElement;
+    expect(box.value).toBe('Term 1');
+    expect(box.classList.contains('bare-input')).toBe(true);
+  });
+});
+
+/** The Planner's header with harmless defaults, inside a page whose own click (clearing the selection) is `pageClick`. */
+function plannerHeader(over: Partial<React.ComponentProps<typeof PlannerHeader>> = {}, pageClick: () => void = () => {}) {
+  const noop = () => {};
+  const props: React.ComponentProps<typeof PlannerHeader> = {
+    branches: [], branchId: null, onBranch: noop, timetableName: 'Term 1', timetableStatus: 'draft', draftLimit: null,
+    saveState: 'idle', onRetrySave: noop, branchUnpublished: false, incomplete: 0, onNextIncomplete: noop,
+    view: 'classroom', onView: noop, filters: [], shown: [], onFilter: noop,
+    showUnassigned: false, onShowUnassigned: noop, unassignedLabel: 'Show blocks without a teacher',
+    canUndo: false, canRedo: false, onUndo: noop, onRedo: noop, autoPlanning: false, onAutoPlan: noop,
+    onNew: noop, onClear: noop, onSave: noop, onSaveAs: noop, saving: false, onRename: noop, onRenameTo: noop,
+    onSelectAll: noop, onDetails: noop, onTasks: noop, onNewTask: noop, taskCount: 1, detailCounts: { class: 1, subject: 1, teacher: 1 },
+    onPublish: noop, canPublish: false, isPublished: false, saved: [], onLoad: noop, onDeleteSaved: noop, hasBlocks: true, onExport: noop,
+    ...over,
+  };
+  return render(<MemoryRouter><div onClick={pageClick}><PlannerHeader {...props} /></div></MemoryRouter>);
+}
 
 describe('Pop-up frame — Delete and a custom header', () => {
   it('on a computer: a custom header replaces the title (the dialog keeps its name), and Delete runs its own action, not Cancel', () => {
@@ -98,15 +222,16 @@ describe('Pop-up frame — Delete and a custom header', () => {
 });
 
 describe('Planner — the task editor and the timetable’s name', () => {
+  const DUTY = { id: 'duty', name: 'Duty', color: '#f97316', newTasksUseWorkTime: true, sortOrder: 0, taskCount: 0 };
   it('offers Delete only on a saved task, and hands it to the planner to confirm — nothing is deleted by the editor itself', () => {
     const onDelete = vi.fn(), onSave = vi.fn(async () => {});
-    const { unmount } = render(<EditTaskModal task={{ id: 't1', ...taskForm(), name: 'Lunch' }} onClose={() => {}} onSave={onSave} onDelete={onDelete} />);
+    const { unmount } = render(<EditTaskModal task={{ id: 't1', ...taskForm(null, DUTY), name: 'Lunch' }} categories={[DUTY]} canManageCategories={false} onClose={() => {}} onSave={onSave} onDelete={onDelete} />);
     expect(screen.getByRole('dialog', { name: 'Edit task' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
     unmount();
-    render(<EditTaskModal task={taskForm()} onClose={() => {}} onSave={onSave} />);
+    render(<EditTaskModal task={taskForm(null, DUTY)} categories={[DUTY]} canManageCategories={false} onClose={() => {}} onSave={onSave} />);
     expect(screen.getByRole('dialog', { name: 'New task' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Delete task' })).toBeNull();
   });
@@ -148,7 +273,7 @@ describe('Planner — a teacher’s time left', () => {
   const amy = { id: 'amy', name: 'Amy', color: '#7c3aed', isActive: true, workStartMinute: 480, workEndMinute: 1020, lunchBreakMinutes: 60, workDays: [0, 1] } as unknown as Teacher; // 8h a day, Mon + Tue
   const lesson = { id: 'b1', dayOfWeek: 0, startMinute: 540, durationMinutes: 120, teacherId: 'amy', subjectId: 'math', classroomId: 'n1', taskId: null } as unknown as ScheduleBlock; // 2h on Monday
   const bar = () => render(<ResourceBar teachers={[amy]} subjects={[]} classrooms={[]} tasks={[]} everyBlock={[lesson]} branchBlocks={[lesson]}
-    onDragStart={() => {}} onDragEnd={() => {}} onEditTask={() => {}} onNewTask={() => {}} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}} />);
+    onDragStart={() => {}} onDragEnd={() => {}} onNewTask={() => {}} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}} />);
 
   it('shows each working day and a “Whole week” total after resting on the teacher for a second', () => {
     vi.useFakeTimers();
@@ -181,7 +306,7 @@ describe('Planner — a teacher without working hours', () => {
   const ben = { id: 'ben', name: 'Ben', color: '#0ea5e9', isActive: true, workStartMinute: null, workEndMinute: null, workDays: null } as unknown as Teacher;
   const stand = { id: 'ph1', name: 'Stand-in', color: '#94a3b8', isActive: true, isPlaceholder: true, workStartMinute: null, workEndMinute: null } as unknown as Teacher;
   const bar = (onOpenStaffRecord?: (id: string) => void) => render(<ResourceBar teachers={[ben, stand]} subjects={[]} classrooms={[]} tasks={[]} everyBlock={[]} branchBlocks={[]}
-    onDragStart={() => {}} onDragEnd={() => {}} onEditTask={() => {}} onNewTask={() => {}} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}}
+    onDragStart={() => {}} onDragEnd={() => {}} onNewTask={() => {}} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}}
     onOpenStaffRecord={onOpenStaffRecord} />);
 
   it('“Set working hours” opens that teacher’s staff record for someone who may open it — never on a placeholder', () => {

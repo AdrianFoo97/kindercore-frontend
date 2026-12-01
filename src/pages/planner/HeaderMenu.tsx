@@ -22,7 +22,10 @@ export function HeaderMenu({ label, children }: { label: string; children: (clos
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
   return (
-    <div style={{ position: 'relative' }}>
+    // A click in a menu (opening it, an item, or clicking away to close it) never reaches the page, whose click
+    // clears the block selection — otherwise Edit → Select all shown was undone at once, and opening a menu
+    // dropped the selection its items act on.
+    <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
       <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
         onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
         style={{ minHeight: 28, padding: '0 8px', border: 'none', borderRadius: 6, background: open || hover ? '#eef1f6' : 'transparent', color: C.text, fontSize: 13, fontFamily: 'inherit', cursor: 'pointer' }}>

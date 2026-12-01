@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCircleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 // A small form pop-up, laid out per the design guide:
@@ -28,7 +30,8 @@ interface Props {
   title: string;
   subtitle?: string;
   onClose: () => void;
-  children: React.ReactNode;
+  /** The form (not used with `tabs` — each tab brings its own pane). */
+  children?: React.ReactNode;
   /** The main action. Omit for a read-only sheet (then only "Close"). */
   primary?: FormModalPrimary;
   /** Defaults to "Cancel" (or "Close" when there's no main action). */
@@ -40,16 +43,29 @@ interface Props {
   secondary?: { label: string; onClick: () => void };
   /** A destructive action (e.g. "Delete") — desktop: red text at the far left of the footer; phone: at the end of the sheet. Confirm it with DeleteDialog. */
   destructive?: { label: string; onClick: () => void };
-  /** Desktop: replaces the visible title (e.g. a picker that IS the title). `title` still names the dialog for screen readers and the phone sheet. */
+  /** Desktop: replaces the visible title (e.g. a picker that IS the title). `title` still names the dialog for screen readers and the phone sheet. Phone: a row under the title bar. */
   header?: React.ReactNode;
   width?: number;
+  /**
+   * A pop-up too long for one view: underline tabs under the title, outside the scroll — one Save for all of them.
+   * A tab whose fields hold the problem gets a red mark. Each tab brings its pane (`content`); the panes are stacked in
+   * one cell (only the chosen one shown), so the pop-up is as tall as its tallest pane and never changes height — it
+   * stays centred without jumping. `children` is not used with tabs.
+   */
+  tabs?: { items: FormModalTab[]; value: string; onChange: (key: string) => void };
+  /** Why the main action is off, in words (a phone has no tooltip): desktop just above the footer, phone under the tabs. Pass it only when the problem isn't already shown beside its field. */
+  problemText?: string | null;
+  /** 'info': the next step, not a mistake (e.g. a brand-new form's empty name) — grey with an info icon, not announced. */
+  problemTone?: 'error' | 'info';
 }
+
+export interface FormModalTab { key: string; label: string; problem?: boolean; content: React.ReactNode }
 
 const SWIPE_CLOSE_PX = 90;
 const INDIGO = '#5a67d8';
 const DANGER = '#b91c1c';
 
-export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520 }: Props) {
+export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error' }: Props) {
   const { isMobile } = useIsMobile();
   const [dragY, setDragY] = useState(0);
   const dragStart = useRef<number | null>(null);
@@ -60,7 +76,8 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); requestClose(); }
+      // Escape closes the innermost thing: a popover inside the form that handled it (preventDefault) keeps the form open.
+      if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); requestClose(); }
       // Return = the main action, except inside a multi-line field, on a focused button,
       // or in a field that already used Return itself (e.g. "add the next point").
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -77,6 +94,24 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
       {primary.label}
     </button>
   );
+  const tabBar = tabs && <TabBar {...tabs} label={title} equal={isMobile} />;
+  const info = problemTone === 'info';
+  const problemContent = problemText && <><FontAwesomeIcon icon={info ? faCircleInfo : faCircleExclamation} style={{ fontSize: 11 }} />{problemText}</>;
+  const problemColor = info ? '#64748b' : DANGER;
+  const problemRole = info ? undefined : 'alert';
+  // Phone, and pop-ups without tabs: a strip under the header (outside the scroll), only while there's a problem.
+  const problemLine = problemText ? (
+    <div role={problemRole} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: isMobile ? '12px 16px 0' : '8px 24px 0', fontSize: 12, color: problemColor }}>{problemContent}</div>
+  ) : null;
+  // With tabs: every pane in one grid cell, only the chosen one visible — the body is as tall as the tallest pane.
+  const body = tabs ? (
+    <div style={{ display: 'grid' }}>
+      {tabs.items.map(t => (
+        <div key={t.key} {...formTabPanelProps(t.key)} style={{ gridArea: '1 / 1', minWidth: 0, visibility: t.key === tabs.value ? 'visible' : 'hidden' }}>{t.content}</div>
+      ))}
+    </div>
+  ) : children;
+  const hairline = tabs ? '1px solid #e2e8f0' : '1px solid #f1f5f9';
 
   if (isMobile) {
     // Swipe down on the grabber / header to dismiss.
@@ -95,7 +130,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
         <div role="presentation" style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.4)', zIndex: 1000, animation: 'kcFade 180ms ease-out' }} />
         <div role="dialog" aria-modal="true" aria-label={title} style={{
           position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1001, background: '#fff',
-          borderRadius: '16px 16px 0 0', maxHeight: 'calc(100dvh - 40px)', display: 'flex', flexDirection: 'column',
+          borderRadius: '16px 16px 0 0', maxHeight: 'calc(100dvh - 40px)', ...(tabs ? { height: 'calc(100dvh - 40px)' } : {}), display: 'flex', flexDirection: 'column',
           boxShadow: '0 -8px 30px rgba(15,23,42,0.18)', paddingBottom: 'env(safe-area-inset-bottom)',
           transform: `translateY(${dragY}px)`, transition: dragY ? 'none' : 'transform 200ms ease-out',
           animation: 'kcSheetUp 240ms cubic-bezier(0.2,0.8,0.2,1)',
@@ -113,9 +148,16 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{primaryButton}</div>
             </div>
           </div>
-          <div style={{ padding: '16px 16px 24px', overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
+          {(header || tabBar) && (
+            <div style={{ padding: '8px 16px 0', borderBottom: tabBar ? hairline : undefined }}>
+              {header && <div style={{ marginBottom: tabBar ? 8 : 0 }}>{header}</div>}
+              {tabBar}
+            </div>
+          )}
+          {problemLine}
+          <div style={{ padding: '16px 16px 24px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', flex: tabs ? 1 : undefined }}>
             {subtitle && <div style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>{subtitle}</div>}
-            {children}
+            {body}
             {destructive && <button type="button" onClick={destructive.onClick} style={{ ...sheetTextBtn, display: 'block', margin: '24px auto 0', color: DANGER }}>{destructive.label}</button>}
           </div>
         </div>
@@ -127,17 +169,31 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
   return (
     <div role="presentation" style={{
       position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000,
+      // Always centred (user, 2026-11-30). With tabs the pop-up keeps one height (stacked panes; the problem line takes
+      // no room), so switching tabs never moves it under the pointer.
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
     }}>
       <div role="dialog" aria-modal="true" aria-label={title} style={{
         background: '#fff', borderRadius: 14, width: `min(${width}px, 100%)`, maxHeight: 'calc(100vh - 32px)',
         display: 'flex', flexDirection: 'column', boxShadow: '0 24px 60px rgba(15,23,42,0.25)', overflow: 'hidden',
       }}>
-        <div style={{ padding: '16px 24px', borderBottom: '1px solid #f1f5f9' }}>
+        <div style={{ padding: tabBar ? '16px 24px 0' : '16px 24px', borderBottom: hairline }}>
           {header ?? <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>{title}</h2>}
           {subtitle && <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 4 }}>{subtitle}</div>}
+          {tabBar && <div style={{ marginTop: 12 }}>{tabBar}</div>}
         </div>
-        <div style={{ padding: 24, overflowY: 'auto' }}>{children}</div>
+        {!tabs && problemLine}
+        {tabs ? (
+          // The problem line sits in the body's bottom padding, right above the Save it explains — it takes no room.
+          <div style={{ position: 'relative', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '24px 24px 40px', overflowY: 'auto', maxHeight: 'min(400px, calc(100vh - 240px))', boxSizing: 'border-box' }}>{body}</div>
+            {problemText && (
+              <div role={problemRole} style={{ position: 'absolute', left: 24, right: 24, bottom: 12, display: 'flex', alignItems: 'center', gap: 6, background: '#fff', fontSize: 12, color: problemColor }}>{problemContent}</div>
+            )}
+          </div>
+        ) : (
+          <div style={{ padding: 24, overflowY: 'auto' }}>{children}</div>
+        )}
         {/* macOS: Cancel leading, main action trailing (the Return-key default). */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '16px 24px', borderTop: '1px solid #e2e8f0', background: '#fafbfc' }}>
           {destructive && <button type="button" onClick={destructive.onClick} style={{ ...modalBtn.cancel, border: 'none', background: 'none', color: DANGER, padding: '8px 8px', marginRight: 'auto' }}>{destructive.label}</button>}
@@ -149,6 +205,54 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
     </div>
   );
 }
+
+/**
+ * Underline tabs (not a segmented control — the panes hold segmented controls of their own). Left / Right move between
+ * tabs; a tab whose fields hold the problem shows a red mark (and says so to screen readers). `equal`: phone — equal
+ * widths, 44 px tall.
+ */
+function TabBar({ items, value, onChange, equal, label }: { items: FormModalTab[]; value: string; onChange: (key: string) => void; equal: boolean; label: string }) {
+  const go = (e: React.KeyboardEvent, index: number) => {
+    e.preventDefault();
+    const next = items[(index + items.length) % items.length];
+    onChange(next.key);
+    const buttons = (e.currentTarget.parentElement?.querySelectorAll('[role="tab"]') ?? []) as NodeListOf<HTMLButtonElement>;
+    buttons[items.indexOf(next)]?.focus();
+  };
+  const at = items.findIndex(t => t.key === value);
+  return (
+    <div role="tablist" aria-label={label} style={{ display: 'flex', gap: equal ? 0 : 16 }}>
+      {items.map(t => {
+        const on = t.key === value;
+        return (
+          <button key={t.key} id={tabId(t.key)} type="button" role="tab" aria-selected={on} aria-controls={panelId(t.key)} tabIndex={on ? 0 : -1} onClick={() => onChange(t.key)}
+            onKeyDown={e => {
+              if (e.key === 'ArrowRight') go(e, at + 1);
+              if (e.key === 'ArrowLeft') go(e, at - 1);
+              if (e.key === 'Home') go(e, 0);
+              if (e.key === 'End') go(e, items.length - 1);
+            }}
+            style={{
+              flex: equal ? 1 : undefined, minHeight: equal ? 44 : 36, padding: equal ? '0 4px' : '0 2px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+              border: 'none', borderBottom: `2px solid ${on ? INDIGO : 'transparent'}`, marginBottom: -1, background: 'none',
+              // Accent text for the chosen tab (like the app's other underline tabs) — dark bold is how a segmented control marks its choice.
+              fontSize: 13, fontWeight: on ? 700 : 500, color: on ? INDIGO : '#475569', fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
+            }}>
+            {t.label}
+            {t.problem && <><FontAwesomeIcon icon={faCircleExclamation} aria-hidden style={{ fontSize: 11, color: DANGER }} /><span style={srOnly}>(needs attention)</span></>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Ids that tie a tab to its panel (one tabbed pop-up is open at a time). The pane uses `formTabPanelProps(key)`. */
+const tabId = (key: string) => `form-tab-${key}`;
+const panelId = (key: string) => `form-tabpanel-${key}`;
+export const formTabPanelProps = (key: string) => ({ role: 'tabpanel', id: panelId(key), 'aria-labelledby': tabId(key) });
+
+const srOnly: React.CSSProperties = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' };
 
 const sheetTextBtn: React.CSSProperties = {
   minHeight: 44, minWidth: 44, padding: '0 8px', border: 'none', background: 'none', color: INDIGO,

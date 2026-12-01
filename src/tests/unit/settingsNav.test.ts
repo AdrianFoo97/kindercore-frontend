@@ -98,4 +98,19 @@ describe('Settings navigation', () => {
     for (const k of ['company', 'integrations', 'ai', 'users', 'roles']) expect(SETTINGS_ACCESS[k], k).toBeUndefined();
     expect(visibleGroups(false).flatMap(g => g.items).length).toBe(SETTINGS_GROUPS.flatMap(g => g.items.filter(i => !i.testServerOnly)).length);
   });
+  it('has a Task categories page (for Tools access) and no Tasks page — searching “tasks” finds it, and the old Tasks address opens it', () => {
+    const items = SETTINGS_GROUPS.flatMap(g => g.items);
+    expect(items.some(i => i.key === 'tasks' || i.label === 'Tasks')).toBe(false);
+    const categories = items.find(i => i.key === 'task-categories')!;
+    expect(categories).toMatchObject({ label: 'Task categories', to: '/settings/task-categories' });
+    // Beside Classes and Subjects (the other timetable lists)
+    expect(SETTINGS_GROUPS.find(g => g.items.includes(categories))!.items.map(i => i.key)).toEqual(expect.arrayContaining(['classes', 'subjects', 'task-categories']));
+    expect(searchSettings('tasks').map(r => r.item.key)).toContain('task-categories');
+    expect(itemForPath('/settings/timetable/tasks')?.key).toBe('task-categories');
+    expect(itemForPath('/settings/task-categories')?.key).toBe('task-categories');
+    const viewer = (modules: string[]) => ({ isAdmin: false, hasAnyModule: modules.length > 0, hasModule: (m: string) => modules.includes(m), hasView: () => false });
+    const keys = (modules: string[]) => visibleGroups(false, SETTINGS_GROUPS, viewer(modules)).flatMap(g => g.items.map(i => i.key));
+    expect(keys(['TOOLS'])).toContain('task-categories');
+    expect(keys(['OPERATION', 'HR', 'FINANCE'])).not.toContain('task-categories');
+  });
 });

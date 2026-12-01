@@ -165,8 +165,10 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         description: 'Classes, their hours and capacity.', keywords: ['timetable', 'planner', 'classroom', 'capacity'] },
       { key: 'subjects', label: 'Subjects', to: '/settings/timetable/subjects', icon: faBookOpen,
         description: 'Subjects taught, for the timetable.', keywords: ['timetable', 'planner', 'lessons'] },
-      { key: 'tasks', label: 'Tasks', to: '/settings/timetable/tasks', icon: faListCheck,
-        description: 'Non-teaching blocks for the timetable, like lunch break.', keywords: ['timetable', 'planner', 'duties', 'break'] },
+      // Tasks themselves are set up in the Planner (Details → Tasks…); here: their categories (FB-16).
+      { key: 'task-categories', label: 'Task categories', to: '/settings/task-categories', icon: faTags,
+        alsoAt: ['/settings/timetable/tasks'],
+        description: 'Categories and colours for timetable tasks.', keywords: ['tasks', 'timetable', 'planner', 'duties', 'break', 'category', 'colour', 'working time'] },
       { key: 'working-day', label: 'Working day', to: '/settings/working-day', icon: faMugHot,
         description: 'The default lunch break.', keywords: ['lunch', 'break', 'planner', 'timetable', 'working hours'] },
       { key: 'how-to-guides', label: 'How-to guides', to: '/settings/how-to-guides', icon: faBook,
@@ -217,7 +219,7 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   positions: HR_PAY, payroll: HR_PAY,
   // Finance targets drive the Profit Sharing / Annual Bonus reports (Analysis).
   finance: only('ANALYSIS'), 'operating-cost': only('FINANCE'),
-  classes: only('TOOLS'), subjects: only('TOOLS'), tasks: only('TOOLS'),
+  classes: only('TOOLS'), subjects: only('TOOLS'), 'task-categories': only('TOOLS'),
   'how-to-guides': only('OPERATION', 'OPERATION_SOP_APPROVE'),
 };
 

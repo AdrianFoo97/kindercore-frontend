@@ -3,16 +3,21 @@
 // break twice a day on 5 days is 10 a week — per teacher when every teacher
 // needs it, else for the branch; only on its ticked days. Pure, unit-tested.
 
-import type { PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
+import type { PlannerTask, ScheduleBlock, TaskCategory, Teacher } from '../../types/index.js';
 import { teachersOn } from './plannerRules.js';
 import { clock } from './timeline.js';
 
 export const MAX_TASKS_PER_DAY = 10;
+/** The longest task name the server keeps. */
+export const MAX_TASK_NAME = 191;
 const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const ALL_DAYS = [0, 1, 2, 3, 4];
 
 export interface TaskForm {
-  name: string; category: string; defaultDuration: number;
+  name: string;
+  /** Its category (TaskCategory.id) — its colour comes from there. */
+  categoryId: string;
+  defaultDuration: number;
   /** The days it may be on. */
   days: number[];
   /** A set number (else any number). */
@@ -30,22 +35,32 @@ export interface TaskForm {
   maxAtOnce: number | null;
 }
 
-/** The pop-up's fields for a task (a new one: any day, any number, counts as work, Auto-plan plans it). */
-export function taskForm(t?: PlannerTask | null): TaskForm {
+/**
+ * The pop-up's fields for a task. A new one: the first category (BR-TCAT-6), any day, any number, Auto-plan plans
+ * it, and counts as working time as its category says (`newTasksUseWorkTime`, BR-TCAT-10).
+ */
+export function taskForm(t?: PlannerTask | null, firstCategory?: Pick<TaskCategory, 'id' | 'newTasksUseWorkTime'>): TaskForm {
   const days = t?.daysOfWeek?.length ? [...t.daysOfWeek] : [...ALL_DAYS];
   const counted = !!(t?.timesPerDay || t?.timesPerWeek);
   return {
-    name: t?.name ?? '', category: t?.category ?? 'ADMIN', defaultDuration: t?.defaultDuration ?? 30, days, counted,
+    name: t?.name ?? '', categoryId: t?.categoryId ?? firstCategory?.id ?? '', defaultDuration: t?.defaultDuration ?? 30, days, counted,
     timesPerDay: counted ? t?.timesPerDay ?? 1 : 1, daysAWeek: counted && t?.timesPerWeek ? t.timesPerWeek : 0,
-    icon: t?.icon ?? null, timeWindows: t?.timeWindows ?? [], maxAtOnce: t?.maxAtOnce ?? null, requiredForAll: !!t?.requiredForAll, usesWorkTime: t ? t.usesWorkTime !== false : true, autoPlanned: t ? t.autoPlanned !== false : true,
+    icon: t?.icon ?? null, timeWindows: t?.timeWindows ?? [], maxAtOnce: t?.maxAtOnce ?? null, requiredForAll: !!t?.requiredForAll, usesWorkTime: t ? t.usesWorkTime !== false : firstCategory?.newTasksUseWorkTime !== false, autoPlanned: t ? t.autoPlanned !== false : true,
   };
 }
 
-export type TaskField = 'name' | 'days' | 'windows' | 'perDay' | 'daysAWeek';
+export type TaskField = 'name' | 'category' | 'days' | 'windows' | 'perDay' | 'daysAWeek';
+/** The task editor's tabs (Basics · When · Planning — the last holds "How often" and Auto-plan). */
+export type TaskTab = 'basics' | 'when' | 'often';
+
+/** Which tab of the task editor a field is on — so a problem there is marked on its tab and said in words elsewhere. */
+export const taskTabOf = (field: TaskField): TaskTab => (field === 'name' || field === 'category' ? 'basics' : field === 'days' || field === 'windows' ? 'when' : 'often');
 
 /** What's wrong with the pop-up and which field it's about (kept as typed — never changed), or null when it can be saved. */
 export function taskFormIssue(f: TaskForm, perDayText: string): { field: TaskField; message: string } | null {
   if (!f.name.trim()) return { field: 'name', message: 'Give the task a name.' };
+  if (f.name.trim().length > MAX_TASK_NAME) return { field: 'name', message: `Keep the name to ${MAX_TASK_NAME} characters.` };
+  if (!f.categoryId) return { field: 'category', message: 'Pick a category.' };
   if (!f.days.length) return { field: 'days', message: 'Pick at least one day.' };
   if (f.timeWindows.some(w => w.end <= w.start)) return { field: 'windows', message: 'Each time window must end after it starts.' };
   if (f.timeWindows.some(w => w.end - w.start < f.defaultDuration)) return { field: 'windows', message: 'A time window is shorter than the task itself.' };
@@ -58,9 +73,19 @@ export function taskFormIssue(f: TaskForm, perDayText: string): { field: TaskFie
 }
 export const taskFormProblem = (f: TaskForm, perDayText: string) => taskFormIssue(f, perDayText)?.message ?? null;
 
-/** "2× a day on 5 days = 10 a week, for each teacher". */
-export const howOftenText = (perDay: number, daysAWeek: number, perTeacher: boolean) =>
-  `${perDay * daysAWeek} a week${perTeacher ? ', for each teacher' : ' for the branch'}`;
+/**
+ * What a save sends: named fields only — never the form object itself (it carries extra keys such as `id`, which the
+ * server's strict schema refuses). How often: a set number → times a day and days a week; any number → neither.
+ */
+export function taskBody(f: TaskForm, perDay: number) {
+  return {
+    name: f.name.trim(), categoryId: f.categoryId, defaultDuration: f.defaultDuration, icon: f.icon,
+    daysOfWeek: daysToSave(f.days), timeWindows: f.timeWindows.length ? f.timeWindows : null, maxAtOnce: f.maxAtOnce,
+    timesPerDay: f.counted ? perDay : null, timesPerWeek: f.counted && f.daysAWeek ? f.daysAWeek : null,
+    requiredForAll: f.requiredForAll, usesWorkTime: f.usesWorkTime, autoPlanned: f.autoPlanned,
+  };
+}
+export type TaskBody = ReturnType<typeof taskBody>;
 
 /** Days saved for the task: all five = "any day" (stored as none). */
 export const daysToSave = (days: number[]) => (days.length === ALL_DAYS.length ? null : days);

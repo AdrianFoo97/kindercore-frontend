@@ -438,10 +438,24 @@ export interface PlannerSubject {
   createdAt: string;
 }
 
+/** A task category — the school's own list (Settings → Task categories; FB-16). */
+export interface TaskCategory {
+  id: string;
+  name: string;
+  color: string;
+  /** Whether a NEW task in it starts as counting as working time (off for e.g. Break) — only a starting value. */
+  newTasksUseWorkTime: boolean;
+  sortOrder: number;
+  /** How many tasks use it. */
+  taskCount: number;
+}
+
 export interface PlannerTask {
   id: string;
   name: string;
-  category: 'TEACHING' | 'ADMIN' | 'DUTY' | 'BREAK' | 'OTHER';
+  /** Its category (TaskCategory.id). */
+  categoryId: string;
+  /** Its category's colour — sent by the server, read-only (a task has no colour of its own). */
   color: string;
   defaultDuration: number;
   /** Times a week — per teacher when requiredForAll, else for the branch; null = no set number. */
@@ -483,7 +497,8 @@ export interface ScheduleBlock {
   teacher: { id: string; name: string; color: string } | null;
   subject: { id: string; name: string; color: string } | null;
   /** usesWorkTime false = e.g. a lunch break: doesn’t use up the teacher’s hours. */
-  task: { id: string; name: string; category: string; color: string; usesWorkTime?: boolean; icon?: string | null } | null;
+  /** color = its category's (from the server). */
+  task: { id: string; name: string; color: string; usesWorkTime?: boolean; icon?: string | null } | null;
   classroom: { id: string; name: string } | null;
   conflicts?: Array<{ type: string; description: string }>;
 }

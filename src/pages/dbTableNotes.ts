@@ -120,7 +120,8 @@ export const TABLE_NOTES: Record<string, { domain: Domain; about: string }> = {
   OperatingCostImportRule: { domain: 'Finance', about: 'Remembered P&L import choices by line name — record into a category, or always skip (payroll lines start as skip).' },
 
   // Planner & timetable
-  PlannerTask: { domain: 'Planner & timetable', about: 'A task in the operations planner.' },
+  PlannerTask: { domain: 'Planner & timetable', about: 'A task in the operations planner (its colour is its category’s).' },
+  PlannerTaskCategory: { domain: 'Planner & timetable', about: 'A task category — the school’s own list (Settings → Task categories): name, colour, whether new tasks count as working time.' },
   PlaceholderTeacher: { domain: 'Planner & timetable', about: 'A stand-in teacher for planning ahead (not hired yet) — planner only; replaced by a real teacher later. Never in HR or payroll.' },
   ScheduleBlock: { domain: 'Planner & timetable', about: 'A block on the timetable — who teaches what, where, when — at one branch (branchId). The server refuses one that breaks a teacher’s rules or double-books a teacher (across branches) or class.' },
   Classroom: { domain: 'Planner & timetable', about: 'A class timetable blocks can be placed in — at one branch (branchId → Settings → Company → Branches).' },

@@ -1,9 +1,8 @@
 // "Copy to branch…" — what can be copied and what's ticked. Pure, so it's unit-tested.
 
-export interface CopyItem { id: string; name: string; branchId?: string | null }
+import { nameKey } from '../../utils/nameKey.js';
 
-/** Names compared the way people read them — the same rule as the server's copy. */
-const nameKey = (n: string) => n.trim().replace(/\s+/g, ' ').toLowerCase();
+export interface CopyItem { id: string; name: string; branchId?: string | null }
 
 /**
  * For copying `items` (this branch's) to branch `to`: which ones the other

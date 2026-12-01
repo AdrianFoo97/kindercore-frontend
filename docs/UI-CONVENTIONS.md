@@ -54,14 +54,18 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Need | Use | Notes |
 |---|---|---|
 | Confirm a hard-to-undo action | `ConfirmDialog` | Verb button ("Withdraw"), exactly "Cancel" — never `window.confirm()` |
-| Delete something | `DeleteDialog` / `useDeleteDialog()` | Shows dependencies; destructive red, not the default. Any dependency → the *blocked* state (no Delete, only Close). Dependencies that are *places* (e.g. "Setia Alam · Term 1 · Published — 3 times") use `place` *(new, BR-PLAN-34 build)*. Look up dependencies before opening it; the button that opens it says "Checking…" meanwhile |
-| A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title (e.g. Planner → Details); `notice` = what pressing the primary will cause, shown beside it, never a second dialog *(new, BR-PLAN-36 build)* |
+| Delete something | `DeleteDialog` / `useDeleteDialog()` | Shows dependencies; destructive red, not the default. Any dependency → the *blocked* state (no Delete, only Close). Dependencies that are *places* (e.g. "Setia Alam · Term 1 · Published — 3 times") use `place` *(BR-PLAN-34 — not in the code yet)*. Look up dependencies before opening it; the button that opens it says "Checking…" meanwhile |
+| A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog *(BR-PLAN-36 — not in the code yet)*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6 |
 | "Saved" / "Request withdrawn" | `useToast().showToast(…)` | Under 4 words; anything needing action is a banner, not a toast |
 | Loading | `LoadingSpinner` | Page / section / `inline` |
 | One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title |
-| Choices inside a Planner pop-up (category, days, "Any / Only these") | `pages/planner/Segmented.tsx` (`Segmented`, `DaysPicker`) | Chosen = raised white + bold; a ✓ when several can be on |
+| One choice inside a Planner pop-up ("Any / Only these", "Any number / A set number") | `pages/planner/Segmented.tsx` `Segmented` | Chosen = raised white + bold. Fixed, short sets only. In a label-left row (§5) it hugs its options (`fit`); full width on a phone |
+| Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart |
+| Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it. E.g. the task pop-up's Category (from Settings → Task categories, in list order — *designed, not built yet*). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
+| An item's colour (subject, task category, teacher, placeholder) | swatch + "Change colour" (`item-colours.md`) | Set by the system, never a grid or a hex box. 24 px circle (`1px rgba(15,23,42,0.12)` ring) · "Change colour" text button (accent, 13 px 600). Shared with another item in its group → one quiet line after it, 12 px `#64748b`: "Malay has this colour too." (two names, then "and N more") — never a warning, Save stays on |
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
 | Search a list | `SearchBar`; pick from many → `SearchSelect` | |
+| Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
 | Photos on a form / record | `AttachmentPicker` / `PrivateAttachments` | Private files fetched with the login |
 | Staff-app page chrome | `TeacherTopBar` (title + back), `TeacherMobileNav` (tabs), `TeacherFab` (main "+") | New staff page → add to `TEACHER_SURFACE` (App.tsx), `TEACHER_PATH` (TeacherMobileNav) and a title in `teacherTopBar()` |
 | A note before acting (Settings) | `SettingsNote` | Only caveats — never a "what this page is" subtitle |
@@ -70,16 +74,69 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 A new shared component goes in `components/common/` only after 2–3 real uses with the same shape (see CLAUDE.md
 "Component sharing"). Until then it lives next to its page.
 
+**Field borders** (`main.tsx`): every `input` / `select` / `textarea` gets the app-wide box — `1px #e2e8f0`, `#cbd5e1` on
+hover, `#93c5fd` + a 3 px soft-blue ring on focus — with `!important`, so an inline `border: 'none'` does nothing. Opt out
+with a class, never your own override:
+- `className="bare-input"` (input / select) — reads as plain text until clicked: no box at rest or on hover, the standard
+  focus box while typing. A hover cue, if any, is a background tint. E.g. the Planner title, the Details pop-up's title picker.
+- `className="frame"` on the wrapper that draws the box (it sets its own border, normally `1px solid #e2e8f0`, radius 8) + `className="in-frame"`
+  on the control inside — one box, never a box inside a box; the frame takes the hover border and the focus ring
+  (`:focus-within`). For a field with an icon, label, chevron or clear button inside its border. E.g. `BranchPicker`.
+  Add `frame-quiet` for a frame with no border at rest (`1px solid transparent`): a `#eef1f6` tint on hover, like the
+  Planner's menu-bar words.
+- **A select that must hug the chosen text** (a native select is as wide as its *longest* option, leaving a gap): show the
+  chosen name as text + an FA `faChevronDown` right after it, and lay the real `<select className="in-frame">` over the whole
+  frame, invisible (`position: absolute; inset: 0; opacity: 0; font-size: 16px` — no iOS zoom). Clicks, the system list
+  and the keyboard still work. E.g. `BranchPicker`.
+
 ## 5. Page patterns
 
 - **Admin list page:** title (top-left) → primary action top-right (≤ 3 header actions, the rest in a ⋯ menu) →
   filters in one row → the list / table (rows tint on hover; drill-in shows a chevron or a link).
   Full-page data on desktop = a real table; on a phone the same data becomes a card list.
 - **Settings page:** inside `SettingsLayout`, listed in `settingsNav.ts`; title only (24 px, no breadcrumb, no subtitle).
+- **An ordered settings list saved item by item** (e.g. Settings → Operations → Task categories — *designed, not built yet*;
+  the older How-to guide / Mission category pages adopt it when next touched): title → `SettingsNote` only if a caveat is
+  needed → a row with the count ("5 categories", `#64748b`) left and the one filled button ("Add category") right → **one card,
+  rows split by hairlines** (never a bordered box per row). Row (52 px): drag handle (`faGripVertical`, desktop only) · 10 px
+  colour dot · name (14 px 500) with an optional 12 px `#64748b` second line · right: the use count ("2 tasks" / "No tasks",
+  tabular) · pencil. The whole row opens the edit pop-up (hover tint `#f8fafc`). **Delete lives in the edit pop-up's footer**,
+  not a red trash on every row. Reorder: desktop drag, and the focused handle moves with ↑ / ↓ (announced "Break moved to 1 of
+  5"); phone: a "Reorder" text button beside Add turns on reorder mode — each row shows 44 px ↑ / ↓ buttons instead of the
+  pencil, rows don't open, the button reads "Done". Each move saves at once; on failure the order goes back with the toast
+  "Couldn't save the order." No "drag to reorder" caption — the handle's tooltip says it ("Drag to reorder").
 - **A settings list whose items have more than a name** (e.g. Company → Branches: name, address, opening hours) *(new, BR-BRANCH build)*:
   rows are read-only summaries with a pencil; "Add branch" (card header) and the pencil open a `FormModal` ("New branch" ·
   "Add" / "Edit branch" · "Done"). The pop-up only changes the list on screen; the list still saves as one with the card's
   Cancel / Save. No inline multi-field row edits (they can't hold days and times, and leave a half edit open when Save is pressed).
+- **A settings pop-up made of one-control rows** (the Planner's task pop-up; the Details pop-ups adopt it when next touched):
+  **label-left on desktop** — a 120 px label column (13 px, 500, `#475569`, left-aligned, centred on the first 36 px control
+  line), 16 px to the control; rows 16 apart, 24 before a switch. Text inputs fill the control column; selects take their
+  natural width (`width: auto`, min 120). A switch sits in the control column with its own title + caption, no left label. A
+  sentence of fields ("[2] times a day, on [all its days ▾] / for [each teacher ▾] — that's 10 a week.") sits in the control
+  column on deliberate lines, never left to wrap. An icon that belongs to a name goes inside the name's field (`.frame`: icon
+  button · hairline · input), not beside it. Pop-up width 560. Phone: labels above (6 px), every field full width, 44 px / 16 px.
+- **A pop-up too long for one view** (more than ~2 groups of fields, e.g. the Planner's task pop-up `planner/EditTaskModal.tsx`:
+  Basics · When · Planning): split it into **2–4 panes with underline tabs** in `FormModal`'s `tabs` slot — under the title,
+  outside the scrolling body, so they never scroll away. Tabs: sentence-case nouns, selected = accent text + `2px` accent underline,
+  others `#475569`; desktop left-aligned, ≥ 32 px high; phone equal-width, 44 px, and the sheet opens full height. Left / Right /
+  Home / End move between tabs. **Desktop stays centred (user's choice) and never changes height on a tab switch**: the panes
+  are stacked in one grid cell (inactive ones `visibility: hidden`), so the body is as tall as the tallest pane — no magic
+  height, no empty reserved strip. Not `SegmentedControl` — a pop-up's panes
+  often hold segmented choices, and the two must not look alike. One form, one Save for every pane (Return saves from any pane);
+  values persist across panes; it opens on the first pane, whose fields alone make a valid new item (smart defaults for the rest).
+  A setting that does nothing in the current state is hidden, not shown dead — one caption says what happens instead.
+  **A setting that depends on another lives right under it, on the same pane** — never on another tab, where it would sit
+  dead or change unseen (e.g. "Include in Auto-plan" sits under "A set number" on Planning, not in Basics — decided
+  2026-11-30). Name the pane for everything on it, so the setting's home is obvious from the tab.
+- **Planner resource tray** (`planner/ResourceBar.tsx`): only
+  "what's left to plan — drag it from here". Chips drag; they carry no pencil and there's no "+ New" chip. Setting things up
+  lives in the menu bar's **Details** pop-ups (tasks: Details → Tasks… / New task…). An empty tab shows the empty state with its
+  action ("No tasks yet." + "Add a task", which opens New task); a non-empty tab has no setup link (user's choice). A chip with
+  nothing left to plan shows only a green `faCheck` (no "Done" word, user's choice) — its meaning is the accessible name and the
+  first line of the chip's breakdown card ("All planned this week"), never a second native tooltip. A teacher over their working
+  time is a problem, not finished: a red `faTriangleExclamation` in place of "N left", normal chip look, sorted with the
+  unfinished ones, not draggable ("Over their working time this week").
 - **Staff-app page:** `TEACHER_CONTENT_TOP` padding under the top bar, 16 px gutters, cards stacked in one column,
   the main "add" is the floating `TeacherFab`; content clears the bottom nav.
   Home order is the user's: Next up (`teacherHome/NextUpCard.tsx`) sits just above Current Focus, after the news cards.
@@ -91,12 +148,24 @@ A new shared component goes in `components/common/` only after 2–3 real uses w
 - **Editor-style tool (e.g. Operations Planner):** the thing's name as the title (rename in place), save status beside
   it, a text menu bar (File · Edit · Details) for rare / destructive actions, only the 1–2 main actions as buttons top-right,
   one tinted toolbar for what's on screen.
-  - *Rename in place* (`planner/TimetableTitle.tsx`): 18 px bold plain text — no box at rest or on hover (user's choice);
-    a field with the accent border only on focus; Return or clicking away saves, Escape puts the old name back, a blank name is never saved.
+  - *Title row order* (`planner/PlannerHeader.tsx`): name · status chip · where it lives (the quiet `BranchPicker`) · save
+    status last — so nothing slides sideways when "Saving…" comes and goes. The alert chips follow.
+  - *View switch* (toolbar): **By class · By teacher · By task** — text only. "By …" because it arranges the rows, and the
+    chips beside it list the classes / teachers / tasks themselves; it's also the staff app's word ("By class").
+    A **segmented control in the toolbar, not tabs** (decided 2026-11-30): it rearranges the same week, like Calendar's
+    Day / Week / Month; tabs are for different content. It stays next to the filters, which change with it. Semantics: a
+    radio group (`role="radiogroup"` / `role="radio"` + `aria-checked`), not `tablist` — there are no tab panels.
+  - *Rename in place* (`planner/TimetableTitle.tsx`): 18 px bold plain text — no box at rest or on hover (user's choice,
+    `.bare-input`, §4); while typing, the standard input focus box. Exactly as wide as the name (a hidden copy of the text
+    sizes it, up to 420 px — never a width from a character count). Return or clicking away saves, Escape puts the old name
+    back, a blank name is never saved.
   - *Menu bar* (`planner/HeaderMenu.tsx` `HeaderMenu` / `MenuItem` / `MenuDivider` / `MenuHeading`): sentence case like the
     rest of the page (Title Case is for the Navbar only); "…" on an item that opens a dialog; commands carry an icon (a ✓ takes
     the same slot in a pick-list such as File → Open); items that don't apply now stay visible, disabled, with the reason as the tooltip; separators group
     them; a destructive item goes last, in red, ending in "…".
+    **Create and edit are separate items** (user, 2026-11-30): "Tasks…" edits existing ones (the picker is the title, no
+    "+ New" inside it; disabled with "No tasks yet — add one with New task…" when there are none) and "New task…" opens a clean
+    "New task" pop-up (no picker, primary "Add task"). Details: Classes… · Subjects… · Teachers… | Tasks… · New task….
   - *Problems on the plan* — exactly two levels, never colour alone:
     | | Incomplete (amber) | Breaks a rule (red) |
     |---|---|---|
@@ -133,6 +202,13 @@ Order: **loading → error → empty → content.**
 - **Disabled controls:** `cursor: default` (never `not-allowed`), opacity ~0.35–0.5, with a tooltip saying why.
 - **Forms:** a visible label per field; Save / Add / Next stay disabled until the form is valid; never silently change
   what the user typed — keep it, flag it, block saving with the reason.
+  The reason must be **visible**, not only a tooltip (a phone has none): under its field when the field is on screen. In a
+  tabbed pop-up, when the problem is on another pane: that tab gets a `faCircleExclamation` `#b91c1c` after its label
+  (plus screen-reader text "needs attention"), and `FormModal`'s `problemText` line shows it — desktop: in the body's bottom
+  padding, just above the footer and the Save it explains (it takes no room, so nothing moves); phone: under the tabs, only
+  while there is a problem (the full-height sheet doesn't move) — same icon,
+  12 px `#b91c1c` like a field error, the reason word for word ("Pick at least one day.") — gone as soon as it's fixed.
+  A fresh form stays quiet on its own pane: the empty Name shows no error until something's been typed there.
 
 ## 7. Copy
 
@@ -140,6 +216,8 @@ Order: **loading → error → empty → content.**
 - Buttons are verbs ("Publish", "Mark as bought") — not "OK" / "Submit".
 - The user's words: names, classes, months — never ids, enum values or "record".
 - Errors say what happened and what to do ("That photo is over 10 MB.").
+- Naming a menu item in running text: drop its "…" and join levels with → ("set up in the Planner: Details → Tasks.") —
+  the ellipsis belongs on the menu, not in a sentence (Apple style).
 - **Link previews** (WhatsApp etc.): the tags in `index.html` (`og:*`, `twitter:card`) give the default card,
   `public/share-card.png` (logo, title "Ten Toes Preschool", absolute URL via `VITE_SITE_URL`), for every link — parent,
   staff and admin — so its copy must be true on any link (no promises like "Book a visit", no branch name).

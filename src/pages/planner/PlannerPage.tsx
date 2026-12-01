@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { TASK_CATEGORIES_KEY, fetchTaskCategories, invalidateTaskData } from '../../api/taskCategories.js';
+import { useCanOpenSettingsPath } from '../settings/useSettingsAccess.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { createPlaceholder, deletePlaceholder, replacePlaceholder, updatePlaceholder, createTask, deleteTask, updateBlock, deleteBlock, updateTask, swapBlocks, type SavedTimetable } from '../../api/planner.js';
 import type { PlannerTask, ScheduleBlock } from '../../types/index.js';
@@ -24,7 +26,7 @@ import { MODULES } from '../../constants/authModules.js';
 import PlanningDetailsModal from './PlanningDetailsModal.js';
 import type { DetailsKind } from './planningDetails.js';
 import PlaceholderModal from './PlaceholderModal.js';
-import { daysToSave, taskForm } from './taskRules.js';
+import { taskForm, type TaskTab } from './taskRules.js';
 import BlockHoverCard from './BlockHoverCard.js';
 import { exportTimetable } from './exportTimetable.js';
 import { C, TASK_COLORS_GLOBAL } from './plannerStyle.js';
@@ -45,6 +47,9 @@ type Confirm = { title: string; message: React.ReactNode; label: string; destruc
 export default function PlannerPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  // Task categories (Settings → Task categories): the task editor's Category list, in order.
+  const { data: taskCategories = [] } = useQuery({ queryKey: TASK_CATEGORIES_KEY, queryFn: fetchTaskCategories });
+  const canManageCategories = useCanOpenSettingsPath('/settings/task-categories').allowed;
   const { showToast } = useToast();
   const { branches, branchId, branchName, branch, pick } = useBranch();
   const data = usePlannerData(branchId, msg => showToast(msg, 'error'));
@@ -66,6 +71,9 @@ export default function PlannerPage() {
   const [params, setParams] = useSearchParams();
   /** The task pop-up: an existing task to edit, or 'new'. */
   const [editTask, setEditTask] = useState<PlannerTask | 'new' | null>(null);
+  /** The task pop-up's tab — kept while switching task (e.g. to compare two tasks' When); Basics each time it opens. */
+  const [taskTab, setTaskTab] = useState<TaskTab>('basics');
+  const openTask = (t: PlannerTask | 'new') => { setTaskTab('basics'); setEditTask(t); };
   /** The placeholder-teacher pop-up: one to edit (by id), or 'new'. */
   const [editPlaceholder, setEditPlaceholder] = useState<string | 'new' | null>(null);
 
@@ -136,7 +144,7 @@ export default function PlannerPage() {
         ? { title: 'No teachers at this branch yet.', body: 'Tick this branch on a staff record, or plan with a placeholder.',
             action: <>{actionBtn('Add a placeholder', () => setEditPlaceholder('new'))}{canOpenStaffRecord && actionLink('/teachers', 'Open staff records')}</> }
         : view === 'task' && !data.tasks.length
-          ? { title: 'No tasks yet.', action: actionBtn('New task', () => setEditTask('new')) }
+          ? { title: 'No tasks yet.', action: actionBtn('Add a task', () => openTask('new')) }
           : { title: 'Nothing to show yet.' };
   const filters = useMemo(() => [{ id: 'all', label: 'All' }, ...[...(view === 'teacher' ? data.teachers : view === 'task' ? data.tasks : data.classrooms)].sort((a, b) => a.name.localeCompare(b.name)).map(x => ({ id: x.id, label: x.name }))],
     [view, data.teachers, data.tasks, data.classrooms]);
@@ -158,6 +166,8 @@ export default function PlannerPage() {
   const [lengthOf, setLengthOf] = useState<{ blocks: ScheduleBlock[]; minutes: number } | null>(null);
   /** Details menu → which pop-up is open. */
   const [details, setDetails] = useState<DetailsKind | null>(null);
+  /** Details → Tasks…: edit the tasks, starting on the first (the menu item is off while there are none). */
+  const openTasks = () => { if (data.tasks[0]) openTask(data.tasks[0]); };
   const { confirm: confirmDelete } = useDeleteDialog();
 
   /** Every block shown in this view (its rows and days, with the filters applied) — Ctrl+A / Edit → Select all shown. */
@@ -259,6 +269,7 @@ export default function PlannerPage() {
         })()}
         onSelectAll={selectAllShown}
         onDetails={setDetails}
+        onTasks={openTasks} onNewTask={() => openTask('new')} taskCount={data.tasks.length}
         detailCounts={{ class: data.classrooms.length, subject: data.subjects.length, teacher: data.teachers.filter(t => !t.isPlaceholder).length }}
         onPublish={() => void publishNow()} canPublish={data.blocks.length > 0 && (openInfo?.status !== 'published' || autoSave.dirty)} isPublished={openInfo?.status === 'published' && !autoSave.dirty}
         draftLimit={draftLimitProblem(data.savedTimetables.filter(t => t.status === 'draft').length)}
@@ -269,8 +280,7 @@ export default function PlannerPage() {
       <ResourceBar
         teachers={data.teachers} subjects={data.subjects} classrooms={data.classrooms} tasks={data.tasks} everyBlock={data.everyBlock} branchBlocks={data.blocks}
         onDragStart={setDragging} onDragEnd={() => setDragging(null)}
-        onEditTask={setEditTask}
-        onNewTask={() => setEditTask('new')}
+        onNewTask={() => openTask('new')}
         onEditPlaceholder={id => setEditPlaceholder(id)} onNewPlaceholder={() => setEditPlaceholder('new')}
         onOpenSettings={type => navigate(`/settings/timetable/${type}`)}
         onOpenStaffRecord={canOpenStaffRecord ? id => navigate(`/teachers/${id}`) : undefined}
@@ -384,12 +394,14 @@ export default function PlannerPage() {
       )}
       {editTask && (
         <EditTaskModal
-          task={editTask === 'new' ? taskForm() : { id: editTask.id, ...taskForm(editTask) }}
+          key={editTask === 'new' ? 'new' : editTask.id}
+          task={editTask === 'new' ? taskForm(null, taskCategories[0]) : { id: editTask.id, ...taskForm(editTask) }}
+          categories={taskCategories} canManageCategories={canManageCategories}
+          picker={{ tasks: data.tasks, onPick: id => setEditTask(data.tasks.find(t => t.id === id) ?? null) }}
+          tab={taskTab} onTabChange={setTaskTab}
           onClose={() => setEditTask(null)}
-          onSave={d => {
-            const { days, counted: _counted, daysAWeek: _daysAWeek, ...rest } = d;
-            const body = { ...rest, daysOfWeek: daysToSave(days), timeWindows: rest.timeWindows.length ? rest.timeWindows : null };
-            const done = () => { qc.invalidateQueries({ queryKey: ['planner-tasks'] }); setEditTask(null); };
+          onSave={body => {
+            const done = () => { void invalidateTaskData(qc); showToast(editTask === 'new' ? 'Task added' : 'Saved'); setEditTask(null); };
             return editTask === 'new'
               ? createTask(body).then(done).catch(() => showToast('Couldn’t add that task.', 'error'))
               : updateTask(editTask.id, body).then(done).catch(() => showToast('Couldn’t save that task.', 'error'));

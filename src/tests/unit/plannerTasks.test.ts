@@ -1,13 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { daysToSave, howOftenText, taskForm, taskFormIssue, taskFormProblem, taskProblem, tasksLeft, weeklyTarget } from '../../pages/planner/taskRules';
+import { MAX_TASK_NAME, daysToSave, taskBody, taskForm, taskFormIssue, taskFormProblem, taskProblem, taskTabOf, tasksLeft, weeklyTarget } from '../../pages/planner/taskRules';
 import type { PlannerTask, ScheduleBlock, Teacher } from '../../types/index';
 
 // Planner → tasks: how often, which days, every teacher's own or the branch's.
 
 const amy = { id: 'amy', name: 'Amy' } as Teacher;
 const ben = { id: 'ben', name: 'Ben' } as Teacher;
-const lunch = { id: 'lunch', name: 'Lunch', category: 'BREAK', color: '#22c55e', defaultDuration: 60, timesPerWeek: 2, daysOfWeek: [0, 1, 2], requiredForAll: true, usesWorkTime: false, autoPlanned: true } as PlannerTask;
+const lunch = { id: 'lunch', name: 'Lunch', categoryId: 'break', color: '#22c55e', defaultDuration: 60, timesPerWeek: 2, daysOfWeek: [0, 1, 2], requiredForAll: true, usesWorkTime: false, autoPlanned: true } as PlannerTask;
 const duty = { ...lunch, id: 'duty', name: 'Gate duty', daysOfWeek: null, requiredForAll: false, timesPerWeek: 1 } as PlannerTask;
+/** The first category in the school's list (a new task starts on it). */
+const DUTY = { id: 'duty', newTasksUseWorkTime: true };
 const block = (id: string, over: Partial<ScheduleBlock>): ScheduleBlock => ({ id, weekDate: '2000-01-03', dayOfWeek: 0, startMinute: 720, durationMinutes: 60, teacherId: 'amy', subjectId: null, taskId: 'lunch', classroomId: null, assignedTeacherIds: null, notes: null, branchId: 'a', teacher: null, subject: null, task: null, classroom: null, ...over });
 
 describe('Planner — task rules', () => {
@@ -25,7 +27,7 @@ describe('Planner — task rules', () => {
     const timed = { ...lunch, timesPerWeek: null, timeWindows: [{ start: 660, end: 900 }] } as PlannerTask;
     expect(taskProblem(timed, block('x', { startMinute: 600, dayOfWeek: 0, teacherId: 'ben' }), [], [ben])).toBe('Lunch is only between 11 AM–3 PM.');
     expect(taskProblem(timed, block('x', { startMinute: 720, dayOfWeek: 0, teacherId: 'ben' }), [], [ben])).toBeNull();
-    expect(taskFormProblem({ ...taskForm(), name: 'Lunch', defaultDuration: 60, timeWindows: [{ start: 660, end: 690 }] }, '1')).toBe('A time window is shorter than the task itself.');
+    expect(taskFormProblem({ ...taskForm(null, DUTY), name: 'Lunch', defaultDuration: 60, timeWindows: [{ start: 660, end: 690 }] }, '1')).toBe('A time window is shorter than the task itself.');
   });
 
   it('lets only so many do a task at the same time', () => {
@@ -43,11 +45,10 @@ describe('Planner — task rules', () => {
   });
 
   it('works out times a day × days a week, and checks the task pop-up without changing what was typed', () => {
-    const f = taskForm();
-    expect(f).toMatchObject({ days: [0, 1, 2, 3, 4], counted: false, daysAWeek: 0, usesWorkTime: true, autoPlanned: true });
+    const f = taskForm(null, DUTY);
+    expect(f).toMatchObject({ categoryId: 'duty', days: [0, 1, 2, 3, 4], counted: false, daysAWeek: 0, usesWorkTime: true, autoPlanned: true });
     expect(weeklyTarget({ timesPerDay: 2, timesPerWeek: 5, daysOfWeek: null })).toBe(10);
     expect(weeklyTarget({ timesPerDay: 2, timesPerWeek: null, daysOfWeek: [0, 2] })).toBe(4); // every ticked day
-    expect(howOftenText(2, 5, true)).toBe('10 a week, for each teacher');
     expect(taskFormProblem({ ...f, name: 'Duty' }, '1')).toBeNull();
     expect(taskFormProblem({ ...f, name: '' }, '1')).toBe('Give the task a name.');
     expect(taskFormProblem({ ...f, name: 'Duty', days: [] }, '1')).toBe('Pick at least one day.');
@@ -61,5 +62,33 @@ describe('Planner — task rules', () => {
     expect(taskFormIssue({ ...f, name: 'Duty', counted: true, days: [0, 1], daysAWeek: 3 }, '1')?.field).toBe('daysAWeek');
     expect(daysToSave([0, 1, 2, 3, 4])).toBeNull();
     expect(daysToSave([0, 2])).toEqual([0, 2]);
+  });
+  it('starts a new task on the first category in the list, counting as working time only if that category says so', () => {
+    expect(taskForm(null, { id: 'break', newTasksUseWorkTime: false })).toMatchObject({ categoryId: 'break', usesWorkTime: false });
+    expect(taskForm(null, { id: 'duty', newTasksUseWorkTime: true })).toMatchObject({ categoryId: 'duty', usesWorkTime: true });
+    // Before the list has arrived: no category yet (the editor fills it in), and Save waits with the reason
+    expect(taskForm().categoryId).toBe('');
+    // An existing task keeps its own category and its own switch, whatever the list says
+    expect(taskForm({ ...lunch, usesWorkTime: false }, { id: 'duty', newTasksUseWorkTime: true })).toMatchObject({ categoryId: 'break', usesWorkTime: false });
+  });
+
+  it('needs a category, and a name of at most 191 characters — kept as typed — and says which tab each problem is on', () => {
+    const f = { ...taskForm(null, DUTY), name: 'Duty' };
+    expect(taskFormIssue({ ...f, categoryId: '' }, '1')).toEqual({ field: 'category', message: 'Pick a category.' });
+    expect(taskFormIssue({ ...f, name: 'x'.repeat(MAX_TASK_NAME + 1) }, '1')).toEqual({ field: 'name', message: 'Keep the name to 191 characters.' });
+    expect(taskFormIssue({ ...f, name: 'x'.repeat(MAX_TASK_NAME) }, '1')).toBeNull();
+    expect(taskFormIssue({ ...f, name: `  ${'x'.repeat(MAX_TASK_NAME)}  ` }, '1')).toBeNull(); // spaces at the ends don't count
+    // Basics · When · Planning
+    expect((['name', 'category', 'days', 'windows', 'perDay', 'daysAWeek'] as const).map(taskTabOf)).toEqual(['basics', 'basics', 'when', 'when', 'often', 'often']);
+  });
+
+  it('sends only the task’s own named fields when saved — never its id, a colour or a category code (the server refuses them)', () => {
+    const form = { id: 't1', color: '#000000', category: 'BREAK', ...taskForm(null, DUTY), name: '  Gate duty  ', days: [0, 2], timeWindows: [{ start: 420, end: 480 }], maxAtOnce: 2, icon: 'door' };
+    const body = taskBody(form, 1);
+    expect(Object.keys(body).sort()).toEqual(['autoPlanned', 'categoryId', 'daysOfWeek', 'defaultDuration', 'icon', 'maxAtOnce', 'name', 'requiredForAll', 'timeWindows', 'timesPerDay', 'timesPerWeek', 'usesWorkTime']);
+    expect(body).toMatchObject({ name: 'Gate duty', categoryId: 'duty', daysOfWeek: [0, 2], timeWindows: [{ start: 420, end: 480 }], maxAtOnce: 2, icon: 'door', timesPerDay: null, timesPerWeek: null });
+    // A set number: times a day, and days a week when picked; all five days = any day; no windows = any time
+    expect(taskBody({ ...form, counted: true, daysAWeek: 3, days: [0, 1, 2, 3, 4], timeWindows: [] }, 2)).toMatchObject({ timesPerDay: 2, timesPerWeek: 3, daysOfWeek: null, timeWindows: null });
+    expect(taskBody({ ...form, counted: true, daysAWeek: 0 }, 2)).toMatchObject({ timesPerDay: 2, timesPerWeek: null });
   });
 });

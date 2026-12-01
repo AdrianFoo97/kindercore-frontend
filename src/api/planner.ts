@@ -97,11 +97,11 @@ export function fetchTasks() {
 /** A task's planning fields — how often, which days, for everyone or the branch, working time or not, Auto-planned or by hand. */
 export type TaskPlanFields = { timesPerWeek?: number | null; timesPerDay?: number | null; daysOfWeek?: number[] | null; requiredForAll?: boolean; usesWorkTime?: boolean; autoPlanned?: boolean; icon?: string | null; timeWindows?: { start: number; end: number }[] | null; maxAtOnce?: number | null };
 
-export function createTask(data: { name: string; category: string; color: string; defaultDuration?: number } & TaskPlanFields) {
+export function createTask(data: { name: string; categoryId: string; defaultDuration?: number } & TaskPlanFields) {
   return apiFetch<PlannerTask>('/api/planner/tasks', { method: 'POST', body: JSON.stringify(data) });
 }
 
-export function updateTask(id: string, data: Partial<{ name: string; category: string; color: string; defaultDuration: number }> & TaskPlanFields) {
+export function updateTask(id: string, data: Partial<{ name: string; categoryId: string; defaultDuration: number }> & TaskPlanFields) {
   return apiFetch<PlannerTask>(`/api/planner/tasks/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 }
 

@@ -88,9 +88,19 @@ function SettingsSidebar({ groups, current }: { groups: SettingsGroup[]; current
   // can't: the footer sits outside the settings section and pushed it up.)
   const placeholder = useRef<HTMLDivElement>(null);
   const area = useContentArea(placeholder);
+  // The open page's entry is always in view: when it's below (or above) what the list shows — e.g. Subjects under
+  // the long HRMS panel — the list scrolls to centre it. Only the list scrolls, never the page.
+  const nav = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const list = nav.current;
+    const el = list?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!list || !el || !area) return;
+    const top = el.offsetTop, bottom = top + el.offsetHeight;
+    if (top < list.scrollTop || bottom > list.scrollTop + list.clientHeight) list.scrollTop = Math.max(0, top - (list.clientHeight - el.offsetHeight) / 2);
+  }, [current?.key, area]);
   return (
     <div ref={placeholder} style={{ width: SIDEBAR_WIDTH, flexShrink: 0, alignSelf: 'stretch' }}>
-    <nav aria-label="Settings" style={{
+    <nav ref={nav} aria-label="Settings" style={{
       width: SIDEBAR_WIDTH, position: 'fixed', top: area?.top ?? 0, left: area?.left ?? 0, height: area?.height ?? '100vh',
       visibility: area ? 'visible' : 'hidden', zIndex: 1,
       // Scrolls on its own only if the list is longer than the screen — and that never scrolls the page behind.
