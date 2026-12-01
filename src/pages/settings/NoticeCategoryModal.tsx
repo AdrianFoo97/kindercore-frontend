@@ -130,6 +130,7 @@ export default function NoticeCategoryModal({ category, categories, iconGroups, 
               {schoolNews ? 'School news posts.' : used ? `${used === 1 ? '1 notice' : `${used} notices`}. Changes show on all of them.` : 'No notices yet.'}
               {/* Why there's no Delete (BR-NB-44). */}
               {category.builtIn === 'DEFAULT' && ' It’s the default, so it can’t be deleted.'}
+              {category.builtIn === 'EVENTS' && ' It’s built in for school events, so it can’t be deleted.'}
             </p>
           </FormRow>
         )}

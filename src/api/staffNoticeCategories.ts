@@ -5,7 +5,7 @@ import { invalidateStaffNotices } from './staffNotices.js';
 // Notice categories (staff-noticeboard.md §14; ADR 0020) — mirrors kindercore-backend's staffNoticeCategories.controller.
 // Everyone reads the list (the board's filter); those who may post keep it (Settings → Notice categories).
 
-export type BuiltIn = 'DEFAULT' | 'SCHOOL_NEWS';
+export type BuiltIn = 'DEFAULT' | 'SCHOOL_NEWS' | 'EVENTS';
 
 /** What a notice carries of its category. */
 export interface NoticeCategoryTag { id: string; name: string; icon: string; color: string }
