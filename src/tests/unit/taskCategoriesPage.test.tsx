@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ApiError } from '../../api/client.js';
 import { DeleteDialogProvider } from '../../components/common/DeleteDialog.js';
 import type { PlannerSubject, PlannerTask, TaskCategory } from '../../types/index.js';
 
@@ -211,6 +212,25 @@ describe('Settings → Task categories — the page', () => {
     expect(screen.getByText('They’ll show in Other’s colour. Nothing else about them changes.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Move and delete' }));
     await waitFor(() => expect(api.deleteTaskCategory).toHaveBeenCalledWith('duty', 'other'));
+  });
+
+  it('a refusal because the page was out of date refreshes the lists and closes the dialog; any other failure keeps it open to try again', async () => {
+    const dialogShown = () => document.querySelector('[aria-labelledby="delete-dialog-title"]');
+    api.deleteTaskCategory.mockRejectedValueOnce(new ApiError('1 task uses it (Tea) — pick a category to move it to.', 409));
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Other' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete category' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(dialogShown()).toBeNull());
+    expect(api.invalidateTaskData).toHaveBeenCalled();
+
+    api.invalidateTaskData.mockClear();
+    api.deleteTaskCategory.mockRejectedValueOnce(new ApiError('Server error', 500));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Other' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete category' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(api.invalidateTaskData).toHaveBeenCalled());
+    expect(dialogShown()).not.toBeNull();
   });
 
   it('refuses to delete the only category, with the reason — nothing is sent', async () => {

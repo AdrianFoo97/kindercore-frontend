@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import { deleteTaskCategory, invalidateTaskData } from '../../api/taskCategories';
-import { MAX_CATEGORY_NAME, categoryFormProblem, dropped, moved, taskCountText } from '../../pages/settings/taskCategories';
+import { MAX_CATEGORY_NAME, categoryFormProblem, taskCountText } from '../../pages/settings/taskCategories';
+import { dropped, moved } from '../../utils/listOrder';
 import { nameKey } from '../../utils/nameKey';
 
 // Settings → Task categories: the page's own rules — a name that's unique in the school (capitals and spaces don't

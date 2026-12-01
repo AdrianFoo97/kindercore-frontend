@@ -1,28 +1,29 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowDown, faArrowUp, faChevronRight, faGripVertical, faPen, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { faChevronRight, faPen, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { isStaleRefusal } from '../../api/client.js';
 import {
   TASK_CATEGORIES_KEY, createTaskCategory, deleteTaskCategory, fetchTaskCategories, invalidateTaskData, reorderTaskCategories, updateTaskCategory,
 } from '../../api/taskCategories.js';
 import { fetchSubjects, fetchTasks } from '../../api/planner.js';
-import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useDeleteDialog } from '../../components/common/DeleteDialog.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import type { TaskCategory } from '../../types/index.js';
 import SettingsNote from './SettingsNote.js';
 import TaskCategoryModal, { type TaskCategoryDraft } from './TaskCategoryModal.js';
-import { dropped, moved, taskCountText } from './taskCategories.js';
+import { taskCountText } from './taskCategories.js';
+import { openRowProps } from './orderedList/openRow.js';
+import { DragHandle, ListLoading, ReorderAnnouncer, ReorderArrows } from './orderedList/ReorderControls.js';
+import { LIST_C as C, LIST_ROW_CLASS, LIST_ROW_CSS, listCard as card, listLinkBtn as linkBtn, listRow } from './orderedList/orderedListStyles.js';
+import { useListReorder } from './orderedList/useListReorder.js';
 import { useCanEditThisSetting } from './useSettingsAccess.js';
-import { SR_ONLY } from '../../utils/srOnly.js';
 
 // Settings → Operations → Task categories (FB-16, task-categories.md; UI-CONVENTIONS §5 "An ordered settings list
 // saved item by item"). The school's own list: name, colour (set by the system) and whether new tasks in it count as
 // working time. Order = the task editor's dropdown order. Tasks themselves are set up in the Planner.
-
-const C = { text: '#0f172a', muted: '#64748b', border: '#e2e8f0', line: '#eceef2', accent: '#5a67d8', hover: '#f8fafc' };
 
 export default function TaskCategoriesPage() {
   const qc = useQueryClient();
@@ -37,32 +38,16 @@ export default function TaskCategoriesPage() {
   /** The open pop-up: a category, or null for a new one. */
   const [editing, setEditing] = useState<TaskCategory | null | undefined>(undefined);
   const [reordering, setReordering] = useState(false);
-  const [announce, setAnnounce] = useState('');
-  const dragId = useRef<string | null>(null);
+  const order = useListReorder<TaskCategory, TaskCategory[]>({
+    queryKey: TASK_CATEGORIES_KEY, items: categories, withOrder: (_data, next) => next,
+    save: reorderTaskCategories, refresh: () => qc.invalidateQueries({ queryKey: TASK_CATEGORIES_KEY }),
+  });
 
   // Subjects and task categories are one colour group (BR-COLOUR-4).
   const colorGroup = [
     ...subjects.map(s => ({ id: `subject-${s.id}`, name: s.name, color: s.color })),
     ...categories.map(c => ({ id: c.id, name: c.name, color: c.color })),
   ];
-
-  const reorder = useMutation({
-    mutationFn: (next: TaskCategory[]) => reorderTaskCategories(next.map(c => c.id)),
-    onMutate: async next => {
-      await qc.cancelQueries({ queryKey: TASK_CATEGORIES_KEY });
-      const before = qc.getQueryData<TaskCategory[]>(TASK_CATEGORIES_KEY);
-      qc.setQueryData(TASK_CATEGORIES_KEY, next);
-      return { before };
-    },
-    onError: (_e, _next, ctx) => { if (ctx?.before) qc.setQueryData(TASK_CATEGORIES_KEY, ctx.before); showToast('Couldn’t save the order.', 'error'); },
-    onSettled: () => qc.invalidateQueries({ queryKey: TASK_CATEGORIES_KEY }),
-  });
-  const moveTo = (next: TaskCategory[] | null, id: string) => {
-    if (!next) return;
-    reorder.mutate(next);
-    const at = next.findIndex(c => c.id === id);
-    setAnnounce(`${next[at].name} moved to ${at + 1} of ${next.length}`);
-  };
 
   const save = useMutation({
     mutationFn: async (d: TaskCategoryDraft): Promise<void> => { if (editing) await updateTaskCategory(editing.id, d); else await createTaskCategory(d); },
@@ -92,7 +77,13 @@ export default function TaskCategoriesPage() {
       extra: used.length ? <MoveTasksTo names={used} others={others} onPick={id => { target.id = id; }} /> : undefined,
       onConfirm: async () => {
         try { await deleteTaskCategory(c.id, used.length ? target.id : undefined); await invalidateTaskData(qc); showToast('Category deleted'); }
-        catch (e) { showToast(e instanceof Error && e.message ? e.message : 'Couldn’t delete the category.', 'error'); throw e; }
+        catch (e) {
+          showToast(e instanceof Error && e.message ? e.message : 'Couldn’t delete the category.', 'error');
+          // Refused because this page was out of date (a task was given it, or the target went): refresh and close, so the
+          // next try opens with the real tasks and the "Move them to" choice. Anything else: stay open to retry.
+          void invalidateTaskData(qc);
+          if (!isStaleRefusal(e)) throw e;
+        }
       },
     });
   };
@@ -105,7 +96,7 @@ export default function TaskCategoriesPage() {
       </SettingsNote>
 
       {list.isLoading ? (
-        <div style={card}><div style={{ padding: 24 }}><LoadingSpinner label="Loading task categories" /></div></div>
+        <ListLoading label="Loading task categories" />
       ) : list.isError ? (
         <div style={{ ...card, padding: 16, display: 'flex', alignItems: 'center', gap: 12, fontSize: 13, color: C.text }}>
           Couldn’t load the task categories.
@@ -131,24 +122,10 @@ export default function TaskCategoriesPage() {
           ) : (
             <ul style={{ ...card, listStyle: 'none', margin: 0, padding: 0 }}>
               {categories.map((c, i) => {
-                const rowAction = isMobile && canEdit && !reordering ? () => setEditing(c) : undefined;
+                const rowAction = canEdit && !reordering ? () => setEditing(c) : undefined;
                 return (
-                  <li key={c.id} className="tc-row"
-                    onDragOver={e => { if (dragId.current) e.preventDefault(); }}
-                    onDrop={() => { if (dragId.current) moveTo(dropped(categories, dragId.current, c.id), dragId.current); dragId.current = null; }}
-                    onClick={rowAction}
-                    style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 52, padding: '12px 16px', boxSizing: 'border-box', borderTop: i ? `1px solid ${C.line}` : 'none', cursor: rowAction ? 'pointer' : 'default' }}>
-                    {canEdit && !isMobile && (
-                      <button type="button" draggable aria-label={`Move ${c.name} — drag, or use the arrow keys`} title="Drag to reorder"
-                        onDragStart={e => { dragId.current = c.id; e.dataTransfer.effectAllowed = 'move'; }}
-                        onKeyDown={e => {
-                          if (e.key === 'ArrowUp') { e.preventDefault(); moveTo(moved(categories, c.id, -1), c.id); }
-                          if (e.key === 'ArrowDown') { e.preventDefault(); moveTo(moved(categories, c.id, 1), c.id); }
-                        }}
-                        style={{ width: 28, height: 28, flexShrink: 0, border: 'none', borderRadius: 6, background: 'none', color: '#94a3b8', cursor: 'grab' }}>
-                        <FontAwesomeIcon icon={faGripVertical} />
-                      </button>
-                    )}
+                  <li key={c.id} className={LIST_ROW_CLASS} {...order.dropTarget(c.id)} {...openRowProps(c.name, rowAction, isMobile)} style={listRow(i === 0, !!rowAction)}>
+                    {canEdit && !isMobile && <DragHandle name={c.name} onStart={() => order.startDrag(c.id)} onMove={by => order.moveBy(c.id, by)} />}
                     <span aria-hidden style={{ width: 10, height: 10, borderRadius: '50%', background: c.color, flexShrink: 0 }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 500, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</div>
@@ -156,16 +133,13 @@ export default function TaskCategoriesPage() {
                       {!c.newTasksUseWorkTime && <div style={{ marginTop: 2, fontSize: 12, color: C.muted }}>New tasks don’t count as working time</div>}
                     </div>
                     {reordering ? (
-                      <span style={{ display: 'flex', gap: 4 }}>
-                        <ArrowBtn icon={faArrowUp} label={`Move ${c.name} up`} disabled={i === 0} onClick={() => moveTo(moved(categories, c.id, -1), c.id)} />
-                        <ArrowBtn icon={faArrowDown} label={`Move ${c.name} down`} disabled={i === categories.length - 1} onClick={() => moveTo(moved(categories, c.id, 1), c.id)} />
-                      </span>
+                      <ReorderArrows name={c.name} first={i === 0} last={i === categories.length - 1} onMove={by => order.moveBy(c.id, by)} />
                     ) : (
                       <>
                         <span style={{ fontSize: 13, color: C.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{taskCountText(c.taskCount)}</span>
                         {canEdit && (isMobile
                           ? <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 12, color: C.muted }} />
-                          : <button type="button" onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`} title="Edit"
+                          : <button type="button" onClick={e => { e.stopPropagation(); setEditing(c); }} aria-label={`Edit ${c.name}`} title="Edit"
                               style={{ width: 28, height: 28, flexShrink: 0, border: 'none', borderRadius: 6, background: 'none', color: C.muted, cursor: 'pointer' }}>
                               <FontAwesomeIcon icon={faPen} style={{ fontSize: 12 }} />
                             </button>)}
@@ -176,8 +150,8 @@ export default function TaskCategoriesPage() {
               })}
             </ul>
           )}
-          <style>{`.tc-row:hover { background: ${C.hover}; }`}</style>
-          <div aria-live="polite" style={SR_ONLY}>{announce}</div>
+          <style>{LIST_ROW_CSS}</style>
+          <ReorderAnnouncer text={order.announce} />
         </>
       )}
 
@@ -221,14 +195,3 @@ function MoveTasksTo({ names, others, onPick }: { names: string[]; others: TaskC
   );
 }
 
-function ArrowBtn({ icon, label, disabled, onClick }: { icon: typeof faArrowUp; label: string; disabled: boolean; onClick: () => void }) {
-  return (
-    <button type="button" aria-label={label} disabled={disabled} onClick={e => { e.stopPropagation(); onClick(); }}
-      style={{ width: 44, height: 44, border: `1px solid ${C.border}`, borderRadius: 8, background: '#fff', color: disabled ? '#cbd5e1' : C.text, cursor: disabled ? 'default' : 'pointer' }}>
-      <FontAwesomeIcon icon={icon} />
-    </button>
-  );
-}
-
-const card: React.CSSProperties = { background: '#fff', border: `1px solid ${C.border}`, borderRadius: 12, overflow: 'hidden' };
-const linkBtn = (mobile: boolean): React.CSSProperties => ({ minHeight: mobile ? 44 : 28, padding: '0 8px', border: 'none', borderRadius: 6, background: 'none', color: C.accent, fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' });

@@ -72,8 +72,8 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title |
 | One choice inside a Planner pop-up ("Any / Only these", "Any number / A set number") | `pages/planner/Segmented.tsx` `Segmented` | Chosen = raised white + bold. Fixed, short sets only. In a label-left row (§5) it hugs its options (`fit`); full width on a phone |
 | Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart |
-| Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it. E.g. the task pop-up's Category (from Settings → Task categories, in list order — *designed, not built yet*). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
-| An item's colour (subject, task category, teacher, placeholder) | swatch + "Change colour" (`item-colours.md`) | Set by the system, never a grid or a hex box. 24 px circle (`1px rgba(15,23,42,0.12)` ring) · "Change colour" text button (accent, 13 px 600). Shared with another item in its group → one quiet line after it, 12 px `#64748b`: "Malay has this colour too." (two names, then "and N more") — never a warning, Save stays on |
+| Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it. E.g. the task pop-up's Category (`planner/EditTaskModal.tsx`, from Settings → Task categories, in list order). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
+| An item's colour (subject, task category, notice category, teacher, placeholder) | `ItemColorField` (`components/common/ItemColorField.tsx`; `color`, `onChange`, `sharedWith`, `isMobile`) — used by the task and notice category pop-ups; older colour fields adopt it when touched | Set by the system, never a grid or a hex box (`item-colours.md`). 24 px circle (inset `1px rgba(15,23,42,0.08)` ring) · "Change colour" text button (accent, 13 px 600; 44 px on a phone). `onChange` = the caller's next unused colour in its group (`utils/freeColor.ts` `changedColor`). Shared with another item in its group → one quiet line under it, 12 px `#64748b` (`sharedColorText`): "Malay has this colour too." / "A and B have…" / "A, B and 3 more have…" — never a warning, Save stays on |
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
 | Search a list | `SearchBar`; pick from many → `SearchSelect` | |
 | Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips |
@@ -113,16 +113,23 @@ with a class, never your own override:
   A rarely opened audit view (Deleted notices) is not a segment — a quiet row after the list ("Deleted notices 2 ›"), with
   "← All notices" to come back.
 - **Settings page:** inside `SettingsLayout`, listed in `settingsNav.ts`; title only (24 px, no breadcrumb, no subtitle).
-- **An ordered settings list saved item by item** (e.g. Settings → Operations → Task categories — *designed, not built yet*;
-  the older How-to guide / Mission category pages adopt it when next touched): title → `SettingsNote` only if a caveat is
+- **An ordered settings list saved item by item** (built: Settings → Operations → Task categories, Settings → Employee
+  Relations → Notice categories; shared parts in `pages/settings/orderedList/` — `useListReorder`, `DragHandle`,
+  `ReorderArrows`, `ListLoading`, `ReorderAnnouncer`, `openRowProps`, `listRow` / `listCard`; the older How-to guide /
+  Mission category pages adopt it when next touched): title → `SettingsNote` only if a caveat is
   needed → a row with the count ("5 categories", `#64748b`) left and the one filled button ("Add category") right → **one card,
-  rows split by hairlines** (never a bordered box per row). Row (52 px): drag handle (`faGripVertical`, desktop only) · 10 px
-  colour dot · name (14 px 500) with an optional 12 px `#64748b` second line · right: the use count ("2 tasks" / "No tasks",
-  tabular) · pencil. The whole row opens the edit pop-up (hover tint `#f8fafc`). **Delete lives in the edit pop-up's footer**,
+  rows split by hairlines** (never a bordered box per row). Row (52 px): drag handle (`faGripVertical`, `#64748b`, desktop
+  only) · the item's mark (task categories: 10 px colour dot; notice categories: 24 px tile) · name (14 px 500), an optional
+  badge ("Default" / "Built in", 11 px 700 `#475569` on `#f1f5f9`) and an optional 12 px `#64748b` second line · right: the use
+  count ("2 tasks" / "No tasks", tabular) · pencil (desktop) / chevron (phone). **The whole row opens the edit pop-up at every
+  width** (hover tint `#f8fafc`; the handle and pencil stop the click). Keyboard: on desktop the pencil is the way in (the row
+  is not a second tab stop, never a button around buttons); on a phone the row itself is the button (`openRowProps`: `role`
+  button, `tabIndex` 0, "Edit Break", Enter / Space). **Delete lives in the edit pop-up's footer**,
   not a red trash on every row. Reorder: desktop drag, and the focused handle moves with ↑ / ↓ (announced "Break moved to 1 of
   5"); phone: a "Reorder" text button beside Add turns on reorder mode — each row shows 44 px ↑ / ↓ buttons instead of the
-  pencil, rows don't open, the button reads "Done". Each move saves at once; on failure the order goes back with the toast
-  "Couldn't save the order." No "drag to reorder" caption — the handle's tooltip says it ("Drag to reorder").
+  chevron, rows don't open, Add hides, the button reads "Done". Each move saves at once; on failure the order goes back with the toast
+  "Couldn't save the order." No "drag to reorder" caption — the handle's tooltip says it ("Drag to reorder"). Loading: one
+  200 px card with the spinner (`ListLoading`), so the page barely moves when the list arrives.
 - **A settings list whose items have more than a name** (e.g. Company → Branches: name, address, opening hours) *(new, BR-BRANCH build)*:
   rows are read-only summaries with a pencil; "Add branch" (card header) and the pencil open a `FormModal` ("New branch" ·
   "Add" / "Edit branch" · "Done"). The pop-up only changes the list on screen; the list still saves as one with the card's
@@ -204,10 +211,12 @@ with a class, never your own override:
   999 — "All categories" quiet (white, `1px #e2e8f0`, `#475569` 600); a chosen category active (`#f5f3ff`, `1px #7c3aed`,
   `#7c3aed` 700, its tile at 20 px before the name, max 60 % of the row, ellipsis). Kept in the address (`?category=`, replace),
   so Back from a notice keeps it and entering the tab (bare address) resets it. Hidden while the board is empty.
-- **A category's look** (notice categories; the shape to reuse for any item that has an icon *and* a colour) — *designed*:
+- **A category's look** (notice categories; the shape to reuse for any item that has an icon *and* a colour) — built in
+  Settings (`staffNotices/CategoryTile.tsx`, `categoryTone`; the board and notice still *designed*):
   a **tile**, never a dot or a pill: rounded square (radius ≈ 28 % of its size), background `color-mix(in srgb, C 14%, white)`,
   icon `color-mix(in srgb, C 70%, #0f172a)` (≥ 3:1 on the tile for every palette hue — the raw 500-shade isn't). Sizes: 36 px /
-  icon 15 in a list row, 28 / 13 on a reading card, 24 / 12 in a table, form field or menu, 20 / 11 in a filter pill. Always
+  icon 15 in a board row, 28 / 13 on a reading card, 24 / 12 in a settings row, table, form field or menu, 20 / 11 in a
+  filter pill. Always
   with the name beside it, in text colours (never the category colour) — the colour alone never says the category. It is
   never shaped like a status pill, so a red "Health & safety" can't read as a problem.
 - **A staff-app reading view** (one notice, `staffNotices/NoticeDetailPage.tsx` — built; `StatusPill`,
@@ -227,10 +236,19 @@ with a class, never your own override:
   icon at the right. What only the manager sees (the "9 of 12 confirmed" summary) sits **above** the card as one tappable row. At desktop
   width the ⋯ sits at the card's top right: in the top row (category and pills), or in the title row when that row is
   empty — never in a row of its own.
-- **Pick an item that has an icon from a fixed set** (notice categories — *designed*): a grid of 40 px tiles (44 on a phone),
-  6–8 apart, in meaning groups, never a dropdown. Off: white, `1px #e2e8f0`, icon `#475569`; chosen: the item's tile tint +
-  `2px` border in the icon tone, `role="radiogroup"` / `aria-checked`; each has a `title` + `aria-label` naming it ("Fire
-  drill"). An icon another item has → one quiet line under the grid, 12 px `#64748b` ("Events has this icon too."), Save on.
+- **Pick an item that has an icon from a fixed set** (notice categories — built: `settings/NoticeCategoryModal.tsx`, set and
+  groups in `staffNotices/noticeIcons.ts` `pickableIconGroups`): tiles of 40 px (44 on a phone), never a dropdown, **one
+  wrapping row per meaning group, no headings** — 8 px between tiles, 12 px between groups; at most 7 a group, so a group
+  fits one phone line (7 × 44 + 6 × 8 = 356 px). Groups, in order: **Notices** (Announcement, Policy, Procedure, Rules,
+  Checklist, Idea, Reminder) · **Safety & health** (Safety, First aid, Fire drill, Hygiene, Illness, Haze, Weather) ·
+  **Dates** (Date, Holiday, Closure, Closed) · **Events** (Event, Concert, Graduation, Sports day, Celebration, Art, Games) ·
+  **People** (Meeting, Training, Partnership, New staff) · **Day to day** (Transport, Meals, Cleaning, Repairs). Only icons
+  the server accepts show; one it adds that no group lists goes in a last row. Off: white, `1px #e2e8f0`, icon `#475569`;
+  chosen: the item's tile tint + `2px` border in the icon tone. `role="radiogroup"` / `role="radio"` + `aria-checked`, each
+  with a `title` + `aria-label` naming it ("Fire drill"); **one tab stop** (the chosen icon), arrows / Home / End move the
+  choice (wrapping). A new item starts on the first icon no other item has (`firstFreeIcon`), as its colour does. An icon
+  another item has → one quiet line under the grid, 12 px `#64748b` ("Events has this icon too."), Save on. A fixed icon
+  (New students) shows its tile + "Fixed for school news." instead of the grid.
 - **Back goes where the person came from** (phone): real history via `useGoBack(fallback)` (`src/hooks/useGoBack.ts`) or
   `GO_BACK` in `teacherTopBar()` — a fixed fallback only when the page was opened directly. Never `navigate('/fixed/path')` for
   Back / Cancel. Exception: in a multi-step form, Back on step 2 goes to step 1.
@@ -373,7 +391,7 @@ Order: **loading → error → empty → content.**
   E.g. appraisals / schedule / observations → Performance Management; career missions → Training & Development; payroll,
   points, rewards → Compensation & Benefits; **staff notices → Employee Relations** (built: HRMS menu item "Staff
   Notices" at `/hr/staff-notices`, shown with `HR_NOTICES_POST`; Settings group "Employee Relations" → "Staff notices" at
-  `/settings/staff-notices`; *designed:* "Notice categories" at `/settings/notice-categories`, its own page — the ordered
+  `/settings/staff-notices`; "Notice categories" at `/settings/notice-categories` (built), its own page — the ordered
   list pattern of Task categories, so the page keeps one filled button).
 - **Settings** (`/settings/*`) — config set once, rarely changed (thresholds, templates, catalogs, year rollover). Add the page
   to `pages/settings/settingsNav.ts` (group, description, keywords, `alsoAt`) and route it inside the `SettingsLayout` block in

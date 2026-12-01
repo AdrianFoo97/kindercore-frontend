@@ -20,6 +20,12 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The server refused because what the screen showed was out of date (in use now, gone, or changed meanwhile) — 400 / 404
+ * / 409. Refresh and let the person try again from the fresh copy; anything else (network, 500) is worth a plain retry.
+ */
+export const isStaleRefusal = (e: unknown): boolean => e instanceof ApiError && (e.status === 400 || e.status === 404 || e.status === 409);
+
 // ── Session ──────────────────────────────────────────────────────────────────
 // The sign-in lives in an httpOnly cookie the browser sends by itself — page
 // scripts never see it, so an injected script can't steal it. Every request

@@ -3,7 +3,7 @@ import { sharedColorText } from '../../utils/freeColor.js';
 // An item's colour (item-colours.md; UI-CONVENTIONS §4 "An item's colour"): set by the system, never a free picker or
 // a colour code — a swatch, then "Change colour" (another unused colour, chosen by the caller). When another item in
 // its colour group has the same colour, one quiet line says who; never red, never blocking (BR-COLOUR-10).
-// Built here first (task categories); moves to components/common at its second use.
+// Used by task categories and notice categories.
 
 export default function ItemColorField({ color, onChange, sharedWith, isMobile }: {
   color: string;

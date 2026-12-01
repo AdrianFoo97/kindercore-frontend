@@ -162,6 +162,7 @@ import ScoreBandsPage from './pages/settings/ScoreBandsPage.js';
 import SchoolNewsSettingsPage from './pages/settings/SchoolNewsSettingsPage.js';
 import WorkingDaySettingsPage from './pages/settings/WorkingDaySettingsPage.js';
 import StaffNoticesSettingsPage from './pages/settings/StaffNoticesSettingsPage.js';
+import NoticeCategoriesPage from './pages/settings/NoticeCategoriesPage.js';
 import TeacherNoticesPage from './pages/staffNotices/TeacherNoticesPage.js';
 import NoticeDetailPage from './pages/staffNotices/NoticeDetailPage.js';
 import NoticeFormPage from './pages/staffNotices/NoticeFormPage.js';
@@ -374,6 +375,7 @@ export default function App() {
             <Route path="/settings/school-news" element={<ErrorBoundary><SchoolNewsSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/working-day" element={<ErrorBoundary><WorkingDaySettingsPage /></ErrorBoundary>} />
             <Route path="/settings/staff-notices" element={<ErrorBoundary><StaffNoticesSettingsPage /></ErrorBoundary>} />
+            <Route path="/settings/notice-categories" element={<ErrorBoundary><NoticeCategoriesPage /></ErrorBoundary>} />
             <Route path="/settings/staff-onboarding" element={<ErrorBoundary><OnboardingSettingsPage title="Staff Onboarding" sections={STAFF_ONBOARDING_SECTIONS} /></ErrorBoundary>} />
             <Route path="/settings/calendar" element={<ErrorBoundary><GoogleCalendarSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/attendance-reader" element={<ErrorBoundary><AttendanceReaderSettingsPage /></ErrorBoundary>} />

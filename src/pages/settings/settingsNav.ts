@@ -133,6 +133,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     key: 'employee-relations', label: 'Employee Relations', section: HRMS, items: [
       { key: 'staff-notices', label: 'Staff notices', to: '/settings/staff-notices', icon: faThumbtack,
         description: 'How long a new notice shows before it moves to Past notices.', keywords: ['notice', 'noticeboard', 'announcement', 'board', 'show until', 'days'] },
+      { key: 'notice-categories', label: 'Notice categories', to: '/settings/notice-categories', icon: faTags,
+        description: 'The kinds of notice, with their icon and colour.', keywords: ['category', 'categories', 'icon', 'colour', 'notice'] },
     ],
   },
   {
@@ -230,6 +232,7 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   'how-to-guides': only('OPERATION', 'OPERATION_SOP_APPROVE'),
   // Whoever may post staff notices (an HR function, ADR 0019) sets how long new ones show.
   'staff-notices': only('HR', 'HR_NOTICES_POST'),
+  'notice-categories': only('HR', 'HR_NOTICES_POST'),
 };
 
 /** What the person viewing Settings may do (usePermissions). */

@@ -98,16 +98,20 @@ describe('Settings navigation', () => {
     for (const k of ['company', 'integrations', 'ai', 'users', 'roles']) expect(SETTINGS_ACCESS[k], k).toBeUndefined();
     expect(visibleGroups(false).flatMap(g => g.items).length).toBe(SETTINGS_GROUPS.flatMap(g => g.items.filter(i => !i.testServerOnly)).length);
   });
-  it('puts Staff notices under HRMS → Employee Relations, shown only to those who may post notices (AC-NB-28)', () => {
+  it('puts Staff notices and Notice categories under HRMS → Employee Relations, shown only to those who may post notices (AC-NB-28, 52)', () => {
     const viewer = (modules: string[], views: string[] = []) => ({ isAdmin: false, hasAnyModule: modules.length > 0, hasModule: (m: string) => modules.includes(m), hasView: (v: string) => views.includes(v) });
     const keys = (v: ReturnType<typeof viewer>) => visibleGroups(false, SETTINGS_GROUPS, v).flatMap(g => g.items.map(i => i.key));
     const group = SETTINGS_GROUPS.find(g => g.key === 'employee-relations');
     expect(group).toMatchObject({ label: 'Employee Relations', section: HRMS });
-    expect(group?.items.map(i => [i.key, i.to])).toEqual([['staff-notices', '/settings/staff-notices']]);
-    expect(keys(viewer(['HR'], ['HR_NOTICES_POST']))).toEqual(['staff-notices']);
+    expect(group?.items.map(i => [i.key, i.to])).toEqual([['staff-notices', '/settings/staff-notices'], ['notice-categories', '/settings/notice-categories']]);
+    expect(keys(viewer(['HR'], ['HR_NOTICES_POST']))).toEqual(['staff-notices', 'notice-categories']);
     expect(keys(viewer(['HR']))).not.toContain('staff-notices'); // a Team Lead: HR without the function
+    expect(keys(viewer(['HR']))).not.toContain('notice-categories');
     expect(keys(viewer(['OPERATION'], ['HR_NOTICES_POST']))).not.toContain('staff-notices'); // the function needs HR
+    expect(keys(viewer(['OPERATION'], ['HR_NOTICES_POST']))).not.toContain('notice-categories');
     expect(searchSettings('notice').map(r => r.item.key)).toContain('staff-notices');
+    expect(searchSettings('category icon').map(r => r.item.key)).toContain('notice-categories');
+    expect(itemForPath('/settings/notice-categories')?.key).toBe('notice-categories');
   });
 
   it('has a Task categories page (for Tools access) and no Tasks page — searching “tasks” finds it, and the old Tasks address opens it', () => {

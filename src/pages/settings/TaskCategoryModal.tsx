@@ -4,7 +4,7 @@ import { FormRow, FormSwitch } from '../../components/common/FormRow.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import type { TaskCategory } from '../../types/index.js';
 import { changedColor, freeColor, sharingColor } from '../../utils/freeColor.js';
-import ItemColorField from './ItemColorField.js';
+import ItemColorField from '../../components/common/ItemColorField.js';
 import { categoryFormProblem, type ColorItem } from './taskCategories.js';
 
 // Settings → Task categories → New category / Edit category (UI-CONVENTIONS §5, task-categories.md UC-TCAT-1/2).
