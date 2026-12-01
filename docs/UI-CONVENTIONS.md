@@ -64,7 +64,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 
 | Need | Use | Notes |
 |---|---|---|
-| Confirm a hard-to-undo action | `ConfirmDialog` | Verb button ("Withdraw"), exactly "Cancel" — never `window.confirm()` |
+| Confirm a hard-to-undo action | `ConfirmDialog` | Verb button ("Withdraw"), exactly "Cancel" — never `window.confirm()`. `message` may hold a field (a reason): `disabled` keeps the button off until it's valid, with the reason under the field; Return in a text box is a new line, never the confirm. **One exception to "Cancel"** — when the action itself is a cancel, the dismiss button would sit beside its twin: cancelling a school event reads "Keep event" / **"Cancel event"** (red, `cancelLabel="Keep event"`) |
 | Delete something | `DeleteDialog` / `useDeleteDialog()` | Destructive red, not the default. Title `Delete “Name”?` + one line of consequence, button "Delete". Any dependency → the *blocked* state: title `Can’t delete “Name”`, no Delete. Look up dependencies before opening it; the button that opens it reads "Checking…" (disabled) meanwhile, and the pop-up it sits in closes only once the answer is in. A refusal with no list (e.g. the last category) passes `blocked: true` + `blockedHint` — never a made-up "1 category" row. **Blocked because it's on timetables** (`places` + `intro` + `blockedAction`; rows from `pages/planner/plannedWhere.ts` `deletePlaces` / `deleteHint` — BR-PLAN-34; BR-LIST-22/26 reuse it): intro "It’s planned on these timetables:", rows `Published “Term 2”` · `Scheduled “Term 3” · 1 Jan` · `Working copy` · `Draft “Term 2 v2”` with the count right-aligned ("12 times", tabular), in that order, grouped under branch names (headings only when more than one branch; the branch on screen first); the first 5 rows, then "Show all 14". The hint says how to clear them. When one place can be fixed from where you are (the editor's own week), `blockedAction` makes that jump the filled button ("Show in this week") with "Close" beside it; otherwise "Close" alone |
 | A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog *(BR-PLAN-36 — not in the code yet)*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6 |
 | "Saved" / "Request withdrawn" | `useToast().showToast(…)` | Under 4 words; anything needing action is a banner, not a toast |
@@ -77,6 +77,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
 | Search a list | `SearchBar`; pick from many → `SearchSelect` | |
 | Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips |
+| Who something is for (staff audience) | `pages/staffNotices/AudienceField.tsx` — the notice form and the school-event form | "Who it’s for": Everyone / Some staff `SegmentedControl`, then Branches (only with more than one) and Departments as `MultiSearchSelect`s, then the live count (`faUsers` + "3 staff", dimmed while it recounts). The caller runs the count query. Zero staff: notices red, blocking ("No staff match. Choose another branch or department."); `emptyAllowed` (events, BR-EV-8) grey `faCircleInfo`, not blocking ("No staff match yet, so nobody would be told. You can still save.") |
 | An on / off setting in a form | `FormSwitch` (`components/common/FormRow.tsx`) | Title + one-line hint; `trailing` on a phone (switch at the right); `accent` = the surface's accent (violet in the staff app, indigo default) |
 | A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
 | Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
@@ -112,6 +113,35 @@ with a class, never your own override:
   desktop, counts only when above 0; on a phone, where the labels would be cut off, a native select pill ("Current (3) ▾").
   A rarely opened audit view (Deleted notices) is not a segment — a quiet row after the list ("Deleted notices 2 ›"), with
   "← All notices" to come back.
+- **A managers' list of dated things** (built: Operation → School events, `schoolEvents/SchoolEventsPage.tsx`; BR-EV-31):
+  groups, not segments — **Planning** first (what needs the manager next; one caveat caption "Not shown to staff until
+  confirmed."), then **Upcoming** (Confirmed, Postponed last); a group with nothing is left out. Each group is an eyebrow +
+  one card holding a real table with `table-layout: fixed` and shared column widths, so the groups' columns line up:
+  Event (title link 13 px 700; second line 12 px `#64748b`: place · clash mark) · Date ("Sat 12 – Mon 14 Dec", the year only
+  when not this year; the time under it) · For (the audience label; amber "No staff match") · **Starts**, right-aligned,
+  tabular ("In 12 days" / "Tomorrow" / "Today" / "On now" in the accent on the day itself; a Postponed pill; amber "Date
+  passed" on a Planning event). Past and cancelled sit behind the quiet row after the list ("Past and cancelled 14 ›"), opening
+  `?view=past` as a new history entry (Back works) with "← All events"; Outcome column "Ended" / a Cancelled pill; 50 rows,
+  then "Show 50 more". Phone: one card per group, rows = title + Starts on the right, date · time, For · clash. A **clash
+  mark** (BR-EV-12) is amber `faCircleExclamation` + "Clashes with Sports day" / "Clashes with 2 events" (names in the
+  tooltip) — a warning, never red.
+- **A managers' detail page with a status lifecycle** (built: `schoolEvents/SchoolEventDetailPage.tsx`; the shape of
+  `StaffNoticeAdminDetailPage`): Back link → title 24 px 800 with the **status pill** beside it → one meta line (dates · time
+  · place · countdown) → any caveat ("Not shown to staff until confirmed.", or amber "The date has passed. Edit it to
+  confirm.") → the clash box → one card of label-left facts (When / Where / For "Everyone · 3 staff" / In charge / Postponed
+  reason), the details text under a hairline → History. Actions top-right follow the status — the filled one only when
+  something waits (Planning and Postponed: Edit + **Confirm…**; Confirmed: Edit alone); rare and destructive ones in the ⋯
+  (Postpone…, separator, Cancel event… red; Delete… red, Planning only). A refused primary stays visible, `aria-disabled`,
+  with the reason in words on the page. Cancelled: a red band on top ("Cancelled by Admin on 1 Dec: reason."), no actions.
+  Phone: the actions get their own row under the meta — primary `flex: 1` (44 px), Edit, ⋯.
+  **History rows**: icon (`#64748b`) + **verb** by name (· "3 staff told" · ": reason") · time; a change lists each field
+  "Place Hall → Field" (12 px `#64748b`, `faArrowRight`).
+  **Status pills** (`EventParts.tsx` `EventStatusPill`, on `StatusPill`): Planning `#f1f5f9` / `#475569` `faPen` · Confirmed
+  `#ecfdf5` / `#047857` `faCircleCheck` · Postponed `#fffbeb` / `#b45309` `faHourglassHalf` · Cancelled `#fef2f2` / `#b91c1c`
+  `faBan` · "Ended 14 Dec" `#f1f5f9` / `#475569` `faClock`.
+  **The clash box** (`ClashBox`, form and detail): amber notice, `faTriangleExclamation`, bold "Same day as another event" /
+  "Same day as 2 other events", one link per event ("Sports day · Sat 12 – Mon 14 Dec · Planning", new tab so a form isn't
+  lost), then one plain line that it doesn't block.
 - **Settings page:** inside `SettingsLayout`, listed in `settingsNav.ts`; title only (24 px, no breadcrumb, no subtitle).
 - **An ordered settings list saved item by item** (built: Settings → Operations → Task categories, Settings → Employee
   Relations → Notice categories; shared parts in `pages/settings/orderedList/` — `useListReorder`, `DragHandle`,
@@ -403,6 +433,9 @@ Order: **loading → error → empty → content.**
   Notices" at `/hr/staff-notices`, shown with `HR_NOTICES_POST`; Settings group "Employee Relations" → "Staff notices" at
   `/settings/staff-notices`; "Notice categories" at `/settings/notice-categories` (built), its own page — the ordered
   list pattern of Task categories, so the page keeps one filled button).
+- **Operation** (`/operations/*`, Navbar "Operation" menu) — running the school day to day, grouped Guides · Incidents ·
+  Facilities · **Planning**. Planning holds **Planner** (Tools module) and **School Events** (`/operations/school-events`,
+  `faCalendarCheck`, function "Manage school events"); its heading shows when either item does.
 - **Settings** (`/settings/*`) — config set once, rarely changed (thresholds, templates, catalogs, year rollover). Add the page
   to `pages/settings/settingsNav.ts` (group, description, keywords, `alsoAt`) and route it inside the `SettingsLayout` block in
   `App.tsx`. Earning rules and the reward catalog are templates → Settings; *granting* and *fulfilling* → HRMS.

@@ -72,8 +72,10 @@ export default function ConfirmDialog({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !hideCancel && !loading) { e.preventDefault(); onCancel(); }
-      const onButton = (e.target as HTMLElement | null)?.tagName === 'BUTTON';
-      if (e.key === 'Enter' && !destructive && !confirmDisabled && !onButton) { e.preventDefault(); onConfirm(); }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      // Return on a button presses that button; in a text box it's a new line — never the dialog's confirm.
+      const ownsEnter = tag === 'BUTTON' || tag === 'TEXTAREA';
+      if (e.key === 'Enter' && !destructive && !confirmDisabled && !ownsEnter) { e.preventDefault(); onConfirm(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

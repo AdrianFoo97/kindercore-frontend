@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faArrowUpRightFromSquare, faChevronDown, faCircleExclamation, faCircleInfo, faShieldHalved, faTriangleExclamation, faUsers, faXmark,
+  faArrowUpRightFromSquare, faChevronDown, faCircleExclamation, faCircleInfo, faShieldHalved, faTriangleExclamation, faXmark,
 } from '@fortawesome/free-solid-svg-icons';
 import { fetchSettings } from '../../api/settings.js';
 import { fetchNoticeCategories, noticeCategoriesKey, type NoticeCategory } from '../../api/staffNoticeCategories.js';
@@ -16,8 +16,6 @@ import { ApiError } from '../../api/client.js';
 import AttachmentPicker from '../../components/common/AttachmentPicker.js';
 import { FormSwitch } from '../../components/common/FormRow.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
-import MultiSearchSelect from '../../components/common/MultiSearchSelect.js';
-import SegmentedControl from '../../components/common/SegmentedControl.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useGoBack } from '../../hooks/useGoBack.js';
@@ -25,6 +23,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { useCanOpenSettingsPath } from '../settings/useSettingsAccess.js';
+import AudienceField, { someStaffEmpty as isAudienceEmpty } from './AudienceField.js';
 import CategoryTile from './CategoryTile.js';
 import { branchesFrom } from '../branches/useBranch.js';
 import { sendingLabel } from '../facilities/facilityDisplay.js';
@@ -149,7 +148,7 @@ function NoticeForm({ t, base, notice, showDays, branches, categories }: {
   const setUntil = (showUntil: string | null) => { setUntilTouched(true); set({ showUntil }); };
 
   // The live "12 staff". While it recounts, the old number shows dimmed — but doesn't decide anything.
-  const someStaffEmpty = !f.audience.everyone && !f.audience.branchIds.length && !f.audience.departmentIds.length;
+  const someStaffEmpty = isAudienceEmpty(f.audience);
   const count = useQuery({
     queryKey: ['staff-notices', 'audience-count', JSON.stringify(f.audience)], queryFn: () => fetchAudienceCount(f.audience),
     placeholderData: prev => prev, enabled: !someStaffEmpty,
@@ -293,37 +292,9 @@ function NoticeForm({ t, base, notice, showDays, branches, categories }: {
         <AttachmentPicker files={files} onChange={setFiles} rules={noticeAttachmentRules(keep.length)} theme={{ accent: t.accent, muted: t.muted, border: '#cbd5e1' }} disabled={!!busy} />
       </div>
 
-      <div>
-        <span style={label}>Who it’s for</span>
-        <SegmentedControl ariaLabel="Who it’s for" accent={t.accent} value={f.audience.everyone ? 'all' : 'some'}
-          segments={[{ key: 'all', label: 'Everyone' }, { key: 'some', label: 'Some staff' }]}
-          onChange={k => setAudience({ everyone: k === 'all' })} />
-        {!f.audience.everyone && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-            {branches.length > 1 && (
-              <div>
-                <label htmlFor="notice-branches" style={{ ...label, fontWeight: 600 }}>Branches</label>
-                {/* "Any branch" only once a department is picked — before that it would read as everyone. */}
-                <MultiSearchSelect id="notice-branches" accent={t.accent} placeholder={f.audience.departmentIds.length ? 'Any branch' : 'Choose branches'}
-                  values={f.audience.branchIds} options={branches.map(b => ({ value: b.id, label: b.name }))} onChange={v => setAudience({ branchIds: v })} />
-              </div>
-            )}
-            <div>
-              <label htmlFor="notice-depts" style={{ ...label, fontWeight: 600 }}>Departments</label>
-              <MultiSearchSelect id="notice-depts" accent={t.accent} placeholder={f.audience.branchIds.length ? 'Any department' : 'Choose departments'}
-                values={f.audience.departmentIds} options={(departments.data ?? []).map(d => ({ value: d.departmentId, label: d.name }))} onChange={v => setAudience({ departmentIds: v })} />
-            </div>
-            {someStaffEmpty && <div style={{ fontSize: 12, color: '#64748b' }}>Choose at least one branch or department.</div>}
-          </div>
-        )}
-        {!someStaffEmpty && count.data && (count.data.count === 0 && !count.isPlaceholderData ? (
-          <div style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: '#b91c1c' }}><FontAwesomeIcon icon={faCircleExclamation} /> No staff match. Choose another branch or department.</div>
-        ) : (
-          <div style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: '#475569', fontVariantNumeric: 'tabular-nums', opacity: count.isFetching ? 0.5 : 1 }}>
-            <FontAwesomeIcon icon={faUsers} style={{ fontSize: 12 }} /> {count.data.count} staff
-          </div>
-        ))}
-      </div>
+      <AudienceField idPrefix="notice" accent={t.accent} labelStyle={label} audience={f.audience} onChange={setAudience}
+        branches={branches} departments={departments.data ?? []}
+        count={{ value: count.data?.count ?? null, stale: count.isPlaceholderData, fetching: count.isFetching }} />
 
       <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <FormSwitch accent={t.accent} trailing={isMobile} on={f.pinned} onChange={v => set({ pinned: v })} title="Pin to the top" hint="Above other notices until unpinned or it ends." />

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -9,9 +9,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // on their OWN pages: HR opening a colleague's pages lights none. The Navbar renders for real; what it asks the server
 // for (permissions, settings, the bell) is faked, and jsdom draws nothing, so the bar is given room to show in full.
 
-const perms = vi.hoisted(() => ({ modules: new Set<string>() }));
+const perms = vi.hoisted(() => ({ modules: new Set<string>(), views: new Set<string>() }));
 vi.mock('../../hooks/usePermissions.js', () => ({
-  usePermissions: () => ({ isAdmin: false, hasAnyModule: perms.modules.size > 0, hasModule: (m: string) => perms.modules.has(m), hasView: () => false, loading: false }),
+  usePermissions: () => ({ isAdmin: false, hasAnyModule: perms.modules.size > 0, hasModule: (m: string) => perms.modules.has(m), hasView: (v: string) => perms.views.has(v), loading: false }),
 }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: false, isTablet: false, width: 1400 }) }));
 vi.mock('../../hooks/useIsTestServer.js', () => ({ useIsTestServer: () => false }));
@@ -54,6 +54,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   perms.modules = new Set(['OPERATION']);
+  perms.views = new Set();
   notices.unread = 0;
   notices.asked = 0;
   localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'mei@example.test', name: 'Mei', role: 'TEACHER', teacherId: ME }));
@@ -155,5 +156,28 @@ describe('Top bar — a staff member’s own links', () => {
       expect(lit(), address).toEqual([]);
       unmount();
     }
+  });
+});
+
+describe('Top bar — Operation → Planning → School Events', () => {
+  const operation = () => screen.getByRole('button', { name: /Operation/ });
+
+  it('lists School Events under Planning in the Operation menu for someone who manages events, and lights Operation on its pages', () => {
+    perms.views = new Set(['OPERATION_EVENTS_MANAGE']);
+    const r = openAt('/operations/school-events/e1/edit');
+    expect(operation().style.background).toContain('0.18');
+    fireEvent.click(operation());
+    expect(screen.getByRole('link', { name: 'School Events' }).getAttribute('href')).toBe('/operations/school-events');
+    expect(screen.getByText('Planning')).toBeTruthy();
+    r.unmount();
+    openAt('/teachers/t-me');
+    expect(operation().style.background).not.toContain('0.18');
+  });
+
+  it('leaves School Events — and an empty Planning heading — out for someone without “Manage school events”', () => {
+    openAt('/teachers/t-me');
+    fireEvent.click(operation());
+    expect(screen.queryByRole('link', { name: 'School Events' })).toBeNull();
+    expect(screen.queryByText('Planning')).toBeNull();
   });
 });

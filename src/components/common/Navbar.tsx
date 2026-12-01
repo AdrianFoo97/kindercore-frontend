@@ -18,6 +18,7 @@ import FormLinksModal from './FormLinksModal.js';
 import NotificationBell from './NotificationBell.js';
 import { teacherNavMatch } from './TeacherMobileNav.js';
 import { fetchUnread, noticeUnreadKey } from '../../api/staffNotices.js';
+import { MANAGE_EVENTS_VIEW } from '../../api/schoolEvents.js';
 import { badgeText } from './notificationDisplay.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { useSettingsGroups } from '../../pages/settings/useSettingsAccess.js';
@@ -176,9 +177,10 @@ export default function Navbar() {
   const plannerMatch = useMatch('/tools/operations-planner/*');
   const facilitiesMatch = useMatch('/operations/facilities');
   const shoppingMatch = useMatch('/operations/shopping-list');
+  const schoolEventsMatch = useMatch('/operations/school-events/*');
   // One appraisal being scored / read — it belongs to HRMS → Appraisals.
   const appraisalsMatch = useMatch('/appraisals/*');
-  const onOperationRoute = (!!useMatch('/operations/sops/*') && !onGuidesRoute) || !!sopRevisionsMatch || !!incidentsMatch || !!plannerMatch || !!facilitiesMatch || !!shoppingMatch;
+  const onOperationRoute = (!!useMatch('/operations/sops/*') && !onGuidesRoute) || !!sopRevisionsMatch || !!incidentsMatch || !!plannerMatch || !!facilitiesMatch || !!shoppingMatch || !!schoolEventsMatch;
   const onToolsRoute = !!useMatch('/tools/*') && !plannerMatch;
   // Both useMatch calls must run every render, unconditionally — `||`
   // short-circuits, which would skip the second call whenever the first
@@ -541,6 +543,7 @@ export default function Navbar() {
             const showGuides = showLibrary || canReviewGuides;
             const showPlanner = allowModule(MODULES.TOOLS);
             const canManagePurchases = hasView('OPERATION_PURCHASE_MANAGE');
+            const canManageEvents = hasView(MANAGE_EVENTS_VIEW);
             const linkStyle = ({ isActive }: { isActive: boolean }) => ({ ...mPanelItem, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, ...(isActive ? (mobile ? mLinkActive : styles.panelItemActive) : {}) });
             return (
               <div style={mPanel}>
@@ -595,13 +598,20 @@ export default function Navbar() {
 
                 {/* Day-to-day planning. The page (and its API) is still
                     granted by the Tools module, so the link follows that. */}
-                {showPlanner && <NavSectionDivider />}
-                {showPlanner && <NavSectionLabel label="Planning" mobile={mobile} />}
+                {(showPlanner || canManageEvents) && <NavSectionDivider />}
+                {(showPlanner || canManageEvents) && <NavSectionLabel label="Planning" mobile={mobile} />}
                 {showPlanner && (
                   // Opens full screen in its own tab — the timetable needs the whole window.
                   <NavLink to="/tools/operations-planner" onClick={closeAll} className={mobile ? '' : 'nav-drop-item'} style={linkStyle}>
                     <FontAwesomeIcon icon={faClipboardList} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
                     Planner
+                  </NavLink>
+                )}
+                {/* School events (ADR 0022) — same guard as its routes. */}
+                {canManageEvents && (
+                  <NavLink to="/operations/school-events" onClick={closeAll} className={mobile ? '' : 'nav-drop-item'} style={linkStyle}>
+                    <FontAwesomeIcon icon={faCalendarCheck} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
+                    School Events
                   </NavLink>
                 )}
               </div>
