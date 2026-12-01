@@ -46,7 +46,7 @@ describe('Staff Home — Next up', () => {
     expect(await screen.findByText('Now · until 10 AM')).toBeTruthy();
     expect(screen.getByText('Next up')).toBeTruthy();
     const card = screen.getByRole('link');
-    expect(card.getAttribute('href')).toBe('/teachers/t-tina/timetable');
+    expect(card.getAttribute('href')).toBe('/teachers/t-tina/timetable?day=0'); // Monday's lesson → Monday's timetable
     expect(card.textContent).toContain('Math · N1');
     // A task is said to be one to screen readers (“Task, ”) — not written on the card; it has its icon instead (BR-TCAT-18).
     expect(card.textContent).toContain('Then Task, Lunch Break, 10:30 AM');
@@ -93,5 +93,60 @@ describe('Staff Home — Next up', () => {
     const lessonBar = (await screen.findByRole('link')).firstElementChild as HTMLElement;
     expect(lessonBar.style.background).not.toContain('repeating-linear-gradient');
     expect(lessonBar.style.background).not.toBe('');
+  });
+
+  // Tapping the card opens the Timetable on the day of the lesson it shows (?day=, Monday = 0) —
+  // not today's. (Bug: Home said "Tomorrow · 9 AM" but the tap opened today's timetable.)
+  const tapsTo = async () => (await screen.findByRole('link')).getAttribute('href');
+  const week = () => timetable([
+    lesson({ dayOfWeek: 0, title: 'Monday Math' }),
+    lesson({ dayOfWeek: 1, title: 'Tuesday Art' }),
+    lesson({ dayOfWeek: 2, title: 'Wednesday Music' }),
+    lesson({ dayOfWeek: 4, title: 'Friday Science' }),
+  ]);
+
+  it('tapping the card for a lesson later today opens today’s timetable', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T08:00:00')); // a Wednesday, before the 9 AM lesson
+    fetchStaffTimetable.mockResolvedValue(week());
+    show();
+    expect(await screen.findByText('Next · 9 AM')).toBeTruthy();
+    expect(screen.getByRole('link').textContent).toContain('Wednesday Music');
+    expect(await tapsTo()).toBe('/teachers/t-tina/timetable?day=2'); // Wednesday
+  });
+
+  it('tapping the card after today’s last lesson opens tomorrow’s timetable, not today’s', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T15:00:00')); // a Tuesday afternoon, the day's lesson over
+    fetchStaffTimetable.mockResolvedValue(week());
+    show();
+    expect(await screen.findByText('Tomorrow · 9 AM')).toBeTruthy();
+    expect(screen.getByRole('link').textContent).toContain('Wednesday Music');
+    expect(await tapsTo()).toBe('/teachers/t-tina/timetable?day=2'); // Wednesday — not Tuesday (1)
+  });
+
+  it('tapping the card on a Friday evening opens Monday’s timetable', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-04T18:00:00')); // a Friday evening, the week's lessons over
+    fetchStaffTimetable.mockResolvedValue(week());
+    show();
+    expect(await screen.findByText('Monday · 9 AM')).toBeTruthy();
+    expect(screen.getByRole('link').textContent).toContain('Monday Math');
+    expect(await tapsTo()).toBe('/teachers/t-tina/timetable?day=0'); // Monday — not Friday (4)
+  });
+
+  it('tapping the card at the weekend opens Monday’s timetable', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    fetchStaffTimetable.mockResolvedValue(week());
+    vi.setSystemTime(new Date('2026-12-05T10:00:00')); // a Saturday
+    const { unmount } = show();
+    expect(await screen.findByText('Monday · 9 AM')).toBeTruthy();
+    expect(await tapsTo()).toBe('/teachers/t-tina/timetable?day=0');
+    unmount();
+
+    vi.setSystemTime(new Date('2026-12-06T10:00:00')); // a Sunday — Monday is tomorrow
+    show();
+    expect(await screen.findByText('Tomorrow · 9 AM')).toBeTruthy();
+    expect(await tapsTo()).toBe('/teachers/t-tina/timetable?day=0');
   });
 });

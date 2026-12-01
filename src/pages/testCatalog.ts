@@ -1776,7 +1776,11 @@ export const TEST_SUITES: TestSuite[] = [
     area: 'Staff app — Home “Next up” card',
     summary: 'The staff Home’s “Next up” card, rendered with the timetable request faked: what’s on now and what follows, and no card without a published timetable.',
     cases: [
-      { name: 'during a lesson shows it, until when, and what follows — tapping opens the timetable', explains: 'At 9:15 during Math in N1 the card reads “Now · until 10 AM”, “Math · N1”, “Then Lunch Break, 10:30 AM” (a screen reader hears “Then Task, Lunch Break”), and tapping it opens the Timetable.' },
+      { name: 'during a lesson shows it, until when, and what follows — tapping opens the timetable', explains: 'At 9:15 during Math in N1 the card reads “Now · until 10 AM”, “Math · N1”, “Then Lunch Break, 10:30 AM” (a screen reader hears “Then Task, Lunch Break”), and tapping it opens the Timetable on Monday — the day of that lesson.' },
+      { name: 'tapping the card for a lesson later today opens today’s timetable', explains: 'On Wednesday at 8 AM the card shows “Next · 9 AM” for Wednesday’s lesson, and tapping it opens Wednesday’s timetable.' },
+      { name: 'tapping the card after today’s last lesson opens tomorrow’s timetable, not today’s', explains: 'On Tuesday afternoon, with the day’s lessons over, the card shows “Tomorrow · 9 AM” — and tapping it opens Wednesday’s timetable, not Tuesday’s. This was the bug: the card said tomorrow but opened today.' },
+      { name: 'tapping the card on a Friday evening opens Monday’s timetable', explains: 'On Friday evening the card shows “Monday · 9 AM”, and tapping it opens Monday’s timetable, not Friday’s.' },
+      { name: 'tapping the card at the weekend opens Monday’s timetable', explains: 'On Saturday (“Monday · 9 AM”) and on Sunday (“Tomorrow · 9 AM”) tapping the card opens Monday’s timetable — the day of the lesson it shows.' },
       { name: 'a task under way has a dashed edge bar and its icon, and says “Task” only to screen readers — a lesson of the same colour has a solid bar (AC-TCAT-17)', explains: 'During a green lunch break the card’s edge bar is dashed and the title carries the task’s icon; “Task” is read aloud but not written on the card. During a green Malay lesson the bar is solid — so the two never look alike even in the same colour (BR-TCAT-18).' },
       { name: 'shows no card at a branch with no published timetable', explains: 'Once the timetable has loaded and there’s nothing published, Home shows no “Next up” card at all (AC-PLAN-22).' },
     ],
