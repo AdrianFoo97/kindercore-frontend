@@ -13,6 +13,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useGoBack } from '../../hooks/useGoBack.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
+import CategoryTile from './CategoryTile.js';
 import { NoticeMenu } from './NoticeMenu.js';
 import { NoticeFiles, NoticeText, STAFF_THEME as T, StateCard, StatusPill, cardStyle } from './NoticeParts.js';
 import { dateLabel, dateTimeLabel, dayLabel } from './noticeDisplay.js';
@@ -60,7 +61,7 @@ export default function NoticeDetailPage() {
 }
 
 /**
- * The notice as one card on the wash (design: "staff-app reading view"): status pills, title, who posted it, the text,
+ * The notice as one card on the wash (design: "staff-app reading view"): its category and status pills, title, when, the text,
  * its files, and — when it asks this person — "I've read this" as the card's footer, after the reading. Posters get
  * their summary as a row above the card.
  */
@@ -108,16 +109,17 @@ function NoticeView({ n, poster, base, onGone }: { n: Notice; poster: boolean; b
         </button>
       )}
       <article style={{ ...cardStyle(T), overflow: 'visible', padding: isMobile ? 20 : 24 }}>
-        {pills.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 12 }}>
-            <div style={{ flex: 1, display: 'flex', flexWrap: 'wrap', gap: 6 }}>{pills}</div>
-            {poster && !isMobile && <NoticeMenu n={n} base={base} onGone={onGone} />}
+        {/* Top row: the category, then the pills that apply (wrapping); the ⋯ at its right on a wider screen. */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 12 }}>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 6 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0, fontSize: 14, fontWeight: 700, color: '#334155' }}>
+              <CategoryTile color={n.category.color} icon={n.category.icon} size={28} />{n.category.name}
+            </span>
+            {pills.length > 0 && <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{pills}</span>}
           </div>
-        )}
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-          <h1 style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 22, fontWeight: 800, color: T.strong, letterSpacing: '-0.01em', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{n.title}</h1>
-          {pills.length === 0 && poster && !isMobile && <NoticeMenu n={n} base={base} onGone={onGone} />}
+          {poster && !isMobile && <NoticeMenu n={n} base={base} onGone={onGone} />}
         </div>
+        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: T.strong, letterSpacing: '-0.01em', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{n.title}</h1>
         {/* When — not who: staff aren't shown who posted it (user, 2026-12-01). */}
         {when && <div style={{ marginTop: 6, fontSize: 13, color: T.muted }}>{when}</div>}
         {rule}

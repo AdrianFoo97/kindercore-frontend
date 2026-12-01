@@ -72,7 +72,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title |
 | One choice inside a Planner pop-up ("Any / Only these", "Any number / A set number") | `pages/planner/Segmented.tsx` `Segmented` | Chosen = raised white + bold. Fixed, short sets only. In a label-left row (§5) it hugs its options (`fit`); full width on a phone |
 | Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart |
-| Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it. E.g. the task pop-up's Category (`planner/EditTaskModal.tsx`, from Settings → Task categories, in list order). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
+| Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it; an item with an icon and a colour shows its 24 px tile instead (the notice form's Category, `staffNotices/NoticeFormPage.tsx`, with the category's starting values as a 12 px caption under it on a new notice). E.g. the task pop-up's Category (`planner/EditTaskModal.tsx`, from Settings → Task categories, in list order). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
 | An item's colour (subject, task category, notice category, teacher, placeholder) | `ItemColorField` (`components/common/ItemColorField.tsx`; `color`, `onChange`, `sharedWith`, `isMobile`) — used by the task and notice category pop-ups; older colour fields adopt it when touched | Set by the system, never a grid or a hex box (`item-colours.md`). 24 px circle (inset `1px rgba(15,23,42,0.08)` ring) · "Change colour" text button (accent, 13 px 600; 44 px on a phone). `onChange` = the caller's next unused colour in its group (`utils/freeColor.ts` `changedColor`). Shared with another item in its group → one quiet line under it, 12 px `#64748b` (`sharedColorText`): "Malay has this colour too." / "A and B have…" / "A, B and 3 more have…" — never a warning, Save stays on |
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
 | Search a list | `SearchBar`; pick from many → `SearchSelect` | |
@@ -205,14 +205,24 @@ with a class, never your own override:
   see who posted, user 2026-12-01: "no need to show who publish"; HRMS still does). A row with nothing
   more to open (school news) shows its whole text, no chevron. Lists kept elsewhere (Past notices, Drafts) are **disclosure
   rows after the last group**, in their own card (label + count + chevron), not tabs.
-  *Categories (designed 2026-12-01, not built — `staff-noticeboard.md` §14):* each row leads with its **category tile**
-  (below) right after the unread-dot gutter — the dot stays outside the tile — and the meta line starts with the category name.
+  *Categories (built — `staff-noticeboard.md` §14; `TeacherNoticesPage.tsx` `CategoryFilter`, `noticeDisplay.ts`
+  `filterBoard`):* each row leads with its **36 px category tile** (below) right after the unread-dot gutter — the dot stays
+  outside the tile — and the meta line starts with the category name ("Health & safety · Today"); school news shows as New
+  students the same way.
   The board's filter is a **pill beside the title** (as Timetable's whose-view): a hug-the-text native select, 44 px, radius
   999 — "All categories" quiet (white, `1px #e2e8f0`, `#475569` 600); a chosen category active (`#f5f3ff`, `1px #7c3aed`,
   `#7c3aed` 700, its tile at 20 px before the name, max 60 % of the row, ellipsis). Kept in the address (`?category=`, replace),
-  so Back from a notice keeps it and entering the tab (bare address) resets it. Hidden while the board is empty.
+  so Back from a notice keeps it and entering the tab (bare address) resets it. Hidden while the board is empty. Opened with
+  `?category=`, the board shows its skeleton until the category list is in — never a flash of the unfiltered board; if the
+  list can't load, the filter is dropped and the whole board shows (never a skeleton that doesn't end).
+  **A filter never hides a confirmation silently:** notices waiting for this person in other categories → an amber banner under
+  the title (`#fffbeb`, `1px #fcd34d`, `faCircleExclamation` `#b45309`, radius 12): "2 notices are waiting for your
+  confirmation in other categories." + "Show all". Filtered to nothing → "No notices in Events." (New students: "No new
+  students in the last 14 days.") + "Show all categories" — one way back on screen, not two (with the banner showing, the
+  banner's "Show all" is it). HRMS → Staff notices has the same filter as a quieter 36 px pill after the segments (on a
+  phone, 44 px beside the views pill, both wrapping) — state only, not in the address.
 - **A category's look** (notice categories; the shape to reuse for any item that has an icon *and* a colour) — built in
-  Settings (`staffNotices/CategoryTile.tsx`, `categoryTone`; the board and notice still *designed*):
+  (`staffNotices/CategoryTile.tsx`, `categoryTone`; used in Settings, the board, the notice, the form and HRMS — not the read list, whose title already names the notice):
   a **tile**, never a dot or a pill: rounded square (radius ≈ 28 % of its size), background `color-mix(in srgb, C 14%, white)`,
   icon `color-mix(in srgb, C 70%, #0f172a)` (≥ 3:1 on the tile for every palette hue — the raw 500-shade isn't). Sizes: 36 px /
   icon 15 in a board row, 28 / 13 on a reading card, 24 / 12 in a settings row, table, form field or menu, 20 / 11 in a
@@ -222,7 +232,7 @@ with a class, never your own override:
 - **A staff-app reading view** (one notice, `staffNotices/NoticeDetailPage.tsx` — built; `StatusPill`,
   `NoticeText`, `NoticeFiles` in `NoticeParts.tsx`): the
   item is **one white card** (radius 16, `1px #eceef2`, padding 20 phone / 24 wider) on the page's violet wash, never text
-  straight on the grey. Inside, in order: the top row — the category (28 px tile + name 14 px 700 `#334155`, *designed*)
+  straight on the grey. Inside, in order: the top row — the category (28 px tile + name 14 px 700 `#334155`)
   then the status pills (only those that apply: "To confirm" amber `#fffbeb` / `#b45309` +
   `faCircleExclamation`; "Confirmed" green `#ecfdf5` / `#047857` + `faCircleCheck`; "Pinned" `#f1f5f9` / `#475569` +
   `faThumbtack`; "Ended 31 Dec" neutral — 12 px 700, 24 px high, radius 999), wrapping → title 22 px 800 `#0f172a` → the

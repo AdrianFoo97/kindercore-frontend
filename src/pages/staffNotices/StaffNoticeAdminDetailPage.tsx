@@ -6,6 +6,8 @@ import { fetchNotice, invalidateStaffNotices, noticeKey, restoreNotice } from '.
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useGoBack } from '../../hooks/useGoBack.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
+import CategoryTile from './CategoryTile.js';
 import { NoticeMenu } from './NoticeMenu.js';
 import NoticeHistory from './NoticeHistory.js';
 import { ADMIN_THEME as T, NoticeFiles, NoticeText, StateCard, cardStyle, eyebrow } from './NoticeParts.js';
@@ -21,6 +23,7 @@ export default function StaffNoticeAdminDetailPage() {
   const goBack = useGoBack('/hr/staff-notices');
   const qc = useQueryClient();
   const { showToast } = useToast();
+  const { isMobile } = useIsMobile();
   const q = useQuery({ queryKey: noticeKey(noticeId), queryFn: () => fetchNotice(noticeId), retry: false });
   const putBack = useMutation({
     mutationFn: () => restoreNotice(noticeId),
@@ -46,8 +49,14 @@ export default function StaffNoticeAdminDetailPage() {
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: T.strong, overflowWrap: 'anywhere' }}>{n.title}</h1>
-                  <div style={{ fontSize: 13, color: T.muted, marginTop: 4 }}>
-                    {[n.postedByName, n.postedAt && dateTimeLabel(n.postedAt), n.editedAt && `Edited ${dayLabel(n.editedAt)}`].filter(Boolean).join(' · ')}
+                  {/* Desktop: category · poster line (gap 4 + the "·" matches the " · " spacing inside it). Phone: the category
+                      on its own line, so a wrap never leaves a "·" hanging at a line end. */}
+                  <div style={{ display: 'flex', alignItems: isMobile ? 'flex-start' : 'center', flexDirection: isMobile ? 'column' : 'row', flexWrap: 'wrap', gap: isMobile ? 6 : 4, fontSize: 13, color: T.muted, marginTop: 6 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, color: '#334155' }}>
+                      <CategoryTile color={n.category.color} icon={n.category.icon} />{n.category.name}
+                    </span>
+                    {!isMobile && <span aria-hidden>·</span>}
+                    <span>{[n.postedByName, n.postedAt && dateTimeLabel(n.postedAt), n.editedAt && `Edited ${dayLabel(n.editedAt)}`].filter(Boolean).join(' · ')}</span>
                   </div>
                   <div style={{ fontSize: 13, color: T.muted, marginTop: 2 }}>
                     {[n.pinned && 'Pinned', n.showUntil ? `Until ${dateLabel(n.showUntil)}` : 'No end date'].filter(Boolean).join(' · ')}

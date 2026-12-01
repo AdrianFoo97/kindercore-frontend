@@ -7,6 +7,7 @@ import { malaysiaDay } from '../../utils/malaysiaDate.js';
 import {
   MAX_NOTICE_FILE_MB, MAX_NOTICE_FILES, NOTICE_TEXT_MAX, NOTICE_TITLE_MAX, type BoardItem, type NoticeAudience, type NoticeInput,
 } from '../../api/staffNotices.js';
+import type { NoticeCategory } from '../../api/staffNoticeCategories.js';
 
 const MY_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -132,3 +133,74 @@ export const noticeAttachmentRules = (keeping: number): AttachmentRules => ({
   problem: files => noticeFilesProblem(files, keeping),
   hint: `Up to ${MAX_NOTICE_FILES} photos or PDFs, ${MAX_NOTICE_FILE_MB} MB each.`,
 });
+
+/** "New Policy & procedure notices ask staff to confirm and have no end date." — only when the category sets something (BR-NB-51). */
+export function startsWithLabel(c: Pick<NoticeCategory, 'name' | 'newNoticesAskConfirm' | 'newNoticesNoEnd'> | undefined): string | null {
+  if (!c) return null;
+  const parts = [c.newNoticesAskConfirm && 'ask staff to confirm', c.newNoticesNoEnd && 'have no end date'].filter(Boolean);
+  return parts.length ? `New ${c.name} notices ${parts.join(' and ')}.` : null;
+}
+
+/**
+ * The board with a category chosen (BR-NB-57/58): only what's in it, in the same order (the groups re-form from it), and
+ * how many waiting for this person's confirmation are left out. No category = everything, nothing left out.
+ */
+export function filterBoard(items: BoardItem[], categoryId: string | null): { shown: BoardItem[]; hiddenWaiting: number } {
+  if (!categoryId) return { shown: items, hiddenWaiting: 0 };
+  const shown = items.filter(i => i.category.id === categoryId);
+  return { shown, hiddenWaiting: items.filter(i => i.waiting && i.category.id !== categoryId).length };
+}
+
+/** "2 notices are waiting for your confirmation in other categories." */
+export const hiddenWaitingLabel = (n: number): string => (n === 1
+  ? '1 notice is waiting for your confirmation in another category.'
+  : `${n} notices are waiting for your confirmation in other categories.`);
+
+/** The filtered board with nothing in it (BR-NB-61): "No notices in Events." — school news says what it is about. */
+export const emptyCategoryLabel = (c: Pick<NoticeCategory, 'name' | 'builtIn'>): string =>
+  (c.builtIn === 'SCHOOL_NEWS' ? 'No new students in the last 14 days.' : `No notices in ${c.name}.`);
+
+/**
+ * Did an edit change only the notice's category (BR-NB-54)? Then it's an edit that never asks staff again — so the form
+ * offers no "ask everyone again" choice. Mirrors the server's changesOnlyCategory (staffNotices.logic.ts): audience ids
+ * compared as sets, the title trimmed. `filesChanged`: attachments added or removed.
+ */
+export function changesOnlyCategory(before: NoticeInput, after: NoticeInput, filesChanged: boolean): boolean {
+  const sameIds = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+  const sameAudience = (a: NoticeAudience, b: NoticeAudience) => a.everyone === b.everyone
+    && (a.everyone || (sameIds(a.branchIds, b.branchIds) && sameIds(a.departmentIds, b.departmentIds)));
+  return before.categoryId !== after.categoryId && !filesChanged
+    && before.title.trim() === after.title.trim() && before.body === after.body && before.pinned === after.pinned
+    && before.asksConfirm === after.asksConfirm && before.showUntil === after.showUntil && sameAudience(before.audience, after.audience);
+}
+
+type HistoryDetail = Record<string, unknown> | null;
+
+/** One history line: "Edited by Admin — category changed from General to Events" (BR-NB-54); other edits add it after their own words. */
+export function historySentence(kind: string, by: string, d: HistoryDetail): string {
+  const from = typeof d?.categoryFrom === 'string' ? d.categoryFrom : null;
+  const to = typeof d?.categoryTo === 'string' ? d.categoryTo : null;
+  const change = from && to ? `category changed from ${from} to ${to}` : null;
+  if (kind === 'EDITED' && change) return `Edited by ${by} — ${change}`;
+  const base = historyBase(kind, by, d);
+  return change ? `${base}; ${change}` : base;
+}
+
+function historyBase(kind: string, by: string, d: HistoryDetail): string {
+  switch (kind) {
+    case 'POSTED': return `Posted by ${by}`;
+    case 'EDITED': return `Edited by ${by}`;
+    case 'ASKED_AGAIN': return `Edited by ${by} — asked everyone to confirm again`;
+    case 'CONFIRM_OFF': return `Confirmation switched off by ${by} — ${Number(d?.confirmationsKept ?? 0)} confirmations kept`;
+    case 'PINNED': return `Pinned by ${by}`;
+    case 'UNPINNED': return `Unpinned by ${by}`;
+    case 'REMINDED': return `${by} reminded ${Number(d?.count ?? 0)} staff`;
+    case 'WITHDRAWN': return `Withdrawn by ${by}`;
+    case 'RESTORED': return `Put back by ${by}`;
+    default: return `${kind} by ${by}`;
+  }
+}
+
+/** HRMS list, filtered to a category with nothing in this view: "No current notices in Events." */
+export const emptyViewInCategory = (view: 'current' | 'drafts' | 'past' | 'withdrawn', category: string): string =>
+  `No ${{ current: 'current notices', drafts: 'drafts', past: 'past notices', withdrawn: 'withdrawn notices' }[view]} in ${category}.`;

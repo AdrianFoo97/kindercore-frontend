@@ -3,9 +3,10 @@ import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faCircleExclamation, faCircleInfo, faShieldHalved, faTriangleExclamation, faUsers, faXmark,
+  faArrowUpRightFromSquare, faChevronDown, faCircleExclamation, faCircleInfo, faShieldHalved, faTriangleExclamation, faUsers, faXmark,
 } from '@fortawesome/free-solid-svg-icons';
 import { fetchSettings } from '../../api/settings.js';
+import { fetchNoticeCategories, noticeCategoriesKey, type NoticeCategory } from '../../api/staffNoticeCategories.js';
 import { fetchDepartments } from '../../api/salary.js';
 import {
   NOTICE_TEXT_MAX, NOTICE_TITLE_MAX, SHOW_DAYS_DEFAULT, SHOW_DAYS_SETTING, conflictOf, createNotice, editNotice, fetchAudienceCount,
@@ -22,11 +23,15 @@ import { useToast } from '../../components/common/Toast.js';
 import { useGoBack } from '../../hooks/useGoBack.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
+import { SR_ONLY } from '../../utils/srOnly.js';
+import { useCanOpenSettingsPath } from '../settings/useSettingsAccess.js';
+import CategoryTile from './CategoryTile.js';
 import { branchesFrom } from '../branches/useBranch.js';
 import { sendingLabel } from '../facilities/facilityDisplay.js';
 import { ADMIN_THEME, STAFF_THEME, StateCard, type NoticeTheme } from './NoticeParts.js';
 import {
   TEXT_COUNTER_FROM, TITLE_COUNTER_FROM, counterLabel, dateLabel, dateTimeLabel, defaultShowUntil, formProblem, noticeAttachmentRules, plural,
+  changesOnlyCategory, startsWithLabel,
 } from './noticeDisplay.js';
 
 // New notice / Edit notice (design spec F) — the staff app's page and HRMS → Staff notices share it (`admin`).
@@ -35,10 +40,14 @@ import {
 // changed it and when, takes the latest version's state but keeps what was typed, and offers "Save anyway" or "Use
 // their version". The server checks every rule again.
 
-const EMPTY: NoticeInput = { title: '', body: '', audience: { everyone: true, branchIds: [], departmentIds: [] }, pinned: false, asksConfirm: false, showUntil: null };
+const EMPTY_AUDIENCE: NoticeInput['audience'] = { everyone: true, branchIds: [], departmentIds: [] };
 const inputOf = (n: Notice): NoticeInput => ({
   title: n.title, body: n.body, pinned: !!n.pinnedFlag, asksConfirm: n.asksConfirm, showUntil: n.showUntil,
-  audience: n.audience ?? EMPTY.audience,
+  audience: n.audience ?? EMPTY_AUDIENCE, categoryId: n.category.id,
+});
+/** What a category starts a new notice with (BR-NB-51): its confirm setting, and no end date or the school's default. */
+const startingValues = (c: NoticeCategory | undefined, showDays: number): Pick<NoticeInput, 'asksConfirm' | 'showUntil'> => ({
+  asksConfirm: !!c?.newNoticesAskConfirm, showUntil: c?.newNoticesNoEnd ? null : defaultShowUntil(new Date(), showDays),
 });
 const prefersLessMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -49,7 +58,9 @@ export default function NoticeFormPage({ admin = false }: { admin?: boolean }) {
   const { isMobile } = useIsMobile();
   const existing = useQuery({ queryKey: noticeKey(noticeId ?? ''), queryFn: () => fetchNotice(noticeId!), enabled: !!noticeId, retry: false });
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
-  const ready = (!noticeId || existing.isSuccess) && settings.isSuccess;
+  // Refetched on return from Settings → Notice categories ("Manage categories" opens it in a new tab).
+  const categories = useQuery({ queryKey: noticeCategoriesKey, queryFn: fetchNoticeCategories, refetchOnWindowFocus: 'always' });
+  const ready = (!noticeId || existing.isSuccess) && settings.isSuccess && categories.isSuccess;
   return (
     <div style={{
       paddingTop: admin ? 28 : isMobile ? TEACHER_CONTENT_TOP : 28, paddingLeft: isMobile ? 16 : 32, paddingRight: isMobile ? 16 : 32, paddingBottom: 48,
@@ -60,18 +71,21 @@ export default function NoticeFormPage({ admin = false }: { admin?: boolean }) {
           {!noticeId ? 'New notice' : 'Edit notice'}
         </h1>
         {noticeId && existing.isError ? <StateCard t={t} title="This notice isn’t available." body="It may have been deleted." />
-          : settings.isError ? <StateCard t={t} title="Couldn’t load the form." action={{ label: 'Retry', onClick: () => void settings.refetch() }} />
+          : settings.isError || (categories.isError && !categories.data) ? <StateCard t={t} title="Couldn’t load the form." action={{ label: 'Retry', onClick: () => { void settings.refetch(); void categories.refetch(); } }} />
           : !ready ? <LoadingSpinner />
           : <NoticeForm key={noticeId ?? 'new'} t={t} base={base} notice={existing.data ?? null}
               showDays={Number((settings.data as Record<string, unknown>)?.[SHOW_DAYS_SETTING]) || SHOW_DAYS_DEFAULT}
-              branches={branchesFrom(settings.data as Record<string, unknown>)} />}
+              branches={branchesFrom(settings.data as Record<string, unknown>)}
+              categories={(categories.data?.categories ?? []).filter(c => c.builtIn !== 'SCHOOL_NEWS')} />}
       </div>
     </div>
   );
 }
 
-function NoticeForm({ t, base, notice, showDays, branches }: {
+function NoticeForm({ t, base, notice, showDays, branches, categories }: {
   t: NoticeTheme; base: string; notice: Notice | null; showDays: number; branches: { id: string; name: string }[];
+  /** The categories a notice may have, in list order (New students left out — BR-NB-50). */
+  categories: NoticeCategory[];
 }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
@@ -80,10 +94,20 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
   const today = todayInMalaysia();
   const departments = useQuery({ queryKey: ['departments'], queryFn: fetchDepartments });
   const banner = useRef<HTMLDivElement>(null);
+  // Posting needs only "Post staff notices"; the categories page also needs its settings access — link only if it opens.
+  const canManageCategories = useCanOpenSettingsPath(CATEGORIES_PATH).allowed;
 
   /** The version on the server the form is working from — moved on after each save, and to the latest on a clash. */
   const [started, setStarted] = useState<Notice | null>(notice);
-  const [f, setF] = useState<NoticeInput>(() => notice ? inputOf(notice) : { ...EMPTY, showUntil: defaultShowUntil(new Date(), showDays) });
+  // A new notice starts on the default category, with its starting values (BR-NB-44 / 51).
+  const [f, setF] = useState<NoticeInput>(() => {
+    if (notice) return inputOf(notice);
+    const start = categories.find(c => c.builtIn === 'DEFAULT') ?? categories[0];
+    return { title: '', body: '', audience: EMPTY_AUDIENCE, pinned: false, categoryId: start?.id ?? '', ...startingValues(start, showDays) };
+  });
+  /** Set by hand — a category picked afterwards no longer changes it (new notices only). */
+  const [confirmTouched, setConfirmTouched] = useState(false);
+  const [untilTouched, setUntilTouched] = useState(false);
   const [keep, setKeep] = useState<string[]>(() => notice?.attachments.map(a => a.id) ?? []);
   const [files, setFiles] = useState<File[]>([]);
   const [reconfirm, setReconfirm] = useState(false);
@@ -108,7 +132,21 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
   const someone = (started?.counts?.seen ?? 0) > 0 || confirmedNow > 0;
   const switchedOn = live && f.asksConfirm && !started?.asksConfirm;
   const switchedOff = live && !f.asksConfirm && !!started?.asksConfirm;
-  const choosing = live && f.asksConfirm && !!started?.asksConfirm && someone;
+  // A change of category alone is an edit, but never asks staff again (BR-NB-54) — so no "When you save" choice.
+  const onlyCategory = !!started && changesOnlyCategory(inputOf(started), f, files.length > 0 || keep.length !== started.attachments.length);
+  const choosing = live && f.asksConfirm && !!started?.asksConfirm && someone && !onlyCategory;
+  const category = categories.find(c => c.id === f.categoryId);
+  const pickCategory = (id: string) => {
+    const c = categories.find(x => x.id === id);
+    const start = startingValues(c, showDays);
+    set({
+      categoryId: id,
+      // Starting values follow the category on a new notice, unless that field was set by hand (BR-NB-51).
+      ...(!started && !confirmTouched ? { asksConfirm: start.asksConfirm } : {}),
+      ...(!started && !untilTouched ? { showUntil: start.showUntil } : {}),
+    });
+  };
+  const setUntil = (showUntil: string | null) => { setUntilTouched(true); set({ showUntil }); };
 
   // The live "12 staff". While it recounts, the old number shows dimmed — but doesn't decide anything.
   const someStaffEmpty = !f.audience.everyone && !f.audience.branchIds.length && !f.audience.departmentIds.length;
@@ -120,8 +158,11 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
 
   // The server checks Show until on posting and whenever it changed (a typo fix on a past notice keeps its date).
   const dateChanged = !started || f.showUntil !== started.showUntil;
-  const postProblem = formProblem(f, { forPosting: true, audienceCount: someStaffEmpty ? null : audienceCount, today, checkDate: !posted || dateChanged });
-  const draftProblem = formProblem(f, { forPosting: false, audienceCount: null, today, checkDate: dateChanged });
+  // Deleted meanwhile (in another tab): say so under the field and keep Post / Save off until another is picked.
+  const categoryGone = !category;
+  const categoryProblem = categoryGone ? { tone: 'wrong' as const, text: CATEGORY_GONE } : null;
+  const postProblem = categoryProblem ?? formProblem(f, { forPosting: true, audienceCount: someStaffEmpty ? null : audienceCount, today, checkDate: !posted || dateChanged });
+  const draftProblem = categoryProblem ?? formProblem(f, { forPosting: false, audienceCount: null, today, checkDate: dateChanged });
   const problem = gone ? null : postProblem;
   const dateWrong = !!f.showUntil && f.showUntil < today && (!posted || dateChanged);
 
@@ -150,7 +191,12 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
         setConflict({ ...c, before: started }); setShowTheirs(false);
         setStarted(c.notice); setKeep(k => [...new Set([...k.filter(x => c.notice.attachments.some(a => a.id === x)), ...newIds(started, c.notice)])]);
       } else if (e instanceof ApiError && e.status === 404 && started) setGone(true);
-      else setSaveError(e instanceof Error ? e.message : 'Couldn’t save the notice.');
+      else {
+        // A 400 may mean the chosen category was deleted meanwhile: reload the list so the "deleted" state takes over
+        // (refetch-on-focus never fires while the poster stays on the page).
+        if (e instanceof ApiError && e.status === 400) void qc.invalidateQueries({ queryKey: noticeCategoriesKey });
+        setSaveError(e instanceof Error ? e.message : 'Couldn’t save the notice.');
+      }
     } finally { setBusy(null); setProgress(null); }
   }
 
@@ -193,6 +239,37 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
         <label htmlFor="notice-title" style={label}>Title</label>
         <input id="notice-title" style={field} value={f.title} onChange={e => set({ title: e.target.value })} />
         {counter(counterLabel(f.title.trim().length, NOTICE_TITLE_MAX, TITLE_COUNTER_FROM))}
+      </div>
+      <div>
+        <label htmlFor="notice-category" style={label}>Category</label>
+        <span className="frame" style={{
+          display: 'flex', alignItems: 'center', gap: 10, height: isMobile ? 44 : 40, padding: '0 12px', boxSizing: 'border-box',
+          borderRadius: 10, border: `1px solid ${categoryGone ? '#b91c1c' : '#e2e8f0'}`, background: '#fff',
+        }}>
+          {category && <CategoryTile color={category.color} icon={category.icon} />}
+          <select id="notice-category" className="in-frame" value={category ? f.categoryId : ''} onChange={e => pickCategory(e.target.value)}
+            aria-invalid={categoryGone || undefined} aria-describedby={categoryGone ? 'notice-category-gone' : undefined} style={{
+              flex: 1, minWidth: 0, height: '100%', border: 'none', background: 'transparent', appearance: 'none', cursor: 'pointer',
+              fontSize: isMobile ? 16 : 14, fontFamily: 'inherit', color: '#0f172a',
+            }}>
+            {categoryGone && <option value="" disabled>Choose a category</option>}
+            {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <FontAwesomeIcon icon={faChevronDown} aria-hidden style={{ fontSize: 12, color: '#64748b', pointerEvents: 'none' }} />
+        </span>
+        {categoryGone
+          ? <div id="notice-category-gone" role="alert" style={{ marginTop: 6, fontSize: 12, fontWeight: 600, color: '#b91c1c' }}><FontAwesomeIcon icon={faCircleExclamation} /> {CATEGORY_GONE}</div>
+          : !started && startsWithLabel(category) && <div style={{ marginTop: 6, fontSize: 12, color: '#64748b' }}>{startsWithLabel(category)}</div>}
+        {/* A new tab: leaving would lose the form. */}
+        {canManageCategories && (
+          <a href={CATEGORIES_PATH} target="_blank" rel="noopener noreferrer" style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: isMobile ? 44 : 28, marginTop: isMobile ? 4 : 6,
+            fontSize: 13, fontWeight: 600, color: t.accent, textDecoration: 'none',
+          }}>
+            Manage categories <FontAwesomeIcon icon={faArrowUpRightFromSquare} aria-hidden style={{ fontSize: 10 }} />
+            <span style={SR_ONLY}>(opens in a new tab)</span>
+          </a>
+        )}
       </div>
       <div>
         <label htmlFor="notice-text" style={label}>Text</label>
@@ -250,19 +327,19 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
 
       <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <FormSwitch accent={t.accent} trailing={isMobile} on={f.pinned} onChange={v => set({ pinned: v })} title="Pin to the top" hint="Above other notices until unpinned or it ends." />
-        <FormSwitch accent={t.accent} trailing={isMobile} on={f.asksConfirm} onChange={v => set({ asksConfirm: v })} title="Ask staff to confirm"
+        <FormSwitch accent={t.accent} trailing={isMobile} on={f.asksConfirm} onChange={v => { setConfirmTouched(true); set({ asksConfirm: v }); }} title="Ask staff to confirm"
           hint={switchedOff ? `Stops asking. The ${plural(confirmedNow, 'confirmation')} stay in History.` : 'Staff tap “I’ve read this”. You see who hasn’t.'} />
         <div>
           <label htmlFor="notice-until" style={label}>Show until</label>
           {f.showUntil === null ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, color: '#334155' }}>
               No end date
-              <button type="button" onClick={() => set({ showUntil: defaultShowUntil(new Date(), showDays) })} style={linkBtn(t.accent)}>Set a date</button>
+              <button type="button" onClick={() => setUntil(defaultShowUntil(new Date(), showDays))} style={linkBtn(t.accent)}>Set a date</button>
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <input id="notice-until" type="date" min={today} value={f.showUntil} onChange={e => set({ showUntil: e.target.value || null })} style={{ ...field, width: 'auto' }} />
-              <button type="button" onClick={() => set({ showUntil: null })} style={linkBtn(t.accent)}>Clear</button>
+              <input id="notice-until" type="date" min={today} value={f.showUntil} onChange={e => setUntil(e.target.value || null)} style={{ ...field, width: 'auto' }} />
+              <button type="button" onClick={() => setUntil(null)} style={linkBtn(t.accent)}>Clear</button>
             </div>
           )}
           <div style={{ marginTop: 6, fontSize: 12.5, color: dateWrong ? '#b91c1c' : '#475569', lineHeight: 1.5 }}>
@@ -338,11 +415,15 @@ function changedParts(before: Notice | null, after: Notice): string {
     JSON.stringify(before.audience) !== JSON.stringify(after.audience) && 'who it’s for',
     before.showUntil !== after.showUntil && 'Show until', before.asksConfirm !== after.asksConfirm && 'the confirmation',
     before.pinnedFlag !== after.pinnedFlag && 'the pin', files(before) !== files(after) && 'the attachments', before.status !== after.status && 'its status',
+    before.category.id !== after.category.id && 'the category',
   ].filter((p): p is string => !!p);
   if (!parts.length) return '';
   const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
   return `They changed ${list}.`;
 }
+
+const CATEGORY_GONE = 'That category was deleted. Choose another.';
+const CATEGORIES_PATH = '/settings/notice-categories';
 
 const linkBtn = (color: string): React.CSSProperties => ({
   minHeight: 44, padding: '0 4px', border: 'none', background: 'transparent', color, fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',

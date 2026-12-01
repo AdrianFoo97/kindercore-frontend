@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
-  faArrowUpRightFromSquare, faChevronRight, faChildren, faCircleCheck, faEyeSlash, faFilePdf, faPaperclip,
+  faArrowUpRightFromSquare, faChevronRight, faCircleCheck, faEyeSlash, faFilePdf, faPaperclip,
 } from '@fortawesome/free-solid-svg-icons';
+import CategoryTile from './CategoryTile.js';
 import { fetchNoticeAttachment, type BoardItem, type BoardNews, type BoardNotice, type NoticeAttachment, type PastNotice } from '../../api/staffNotices.js';
 import PrivateAttachments from '../../components/common/PrivateAttachments.js';
 import { fileSizeLabel } from '../facilities/facilityDisplay.js';
@@ -34,16 +35,18 @@ export function NoticeRow({ n, t, onOpen, divider, ended = false }: { n: BoardNo
       border: 'none', borderTop: divider ? `1px solid ${t.border}` : 'none', background: 'transparent', cursor: 'pointer', font: 'inherit', color: 'inherit',
       WebkitTapHighlightColor: 'transparent',
     }}>
-      <span aria-hidden style={{ width: 16, flexShrink: 0, display: 'flex', justifyContent: 'center' }}>
+      {/* Top-aligned with the tile and title (as SchoolNewsRow), not centred on the row. */}
+      <span aria-hidden style={{ width: 16, flexShrink: 0, display: 'flex', justifyContent: 'center', alignSelf: 'flex-start', paddingTop: 14 }}>
         {unread && <span style={{ width: 8, height: 8, borderRadius: '50%', background: t.accent }} />}
       </span>
+      <span style={{ alignSelf: 'flex-start', marginRight: 4 }}><CategoryTile color={n.category.color} icon={n.category.icon} size={36} /></span>
       <span style={{ flex: 1, minWidth: 0 }}>
         {unread && <span style={SR_ONLY}>Unread. </span>}
         <span style={{ display: 'block', fontSize: 15, fontWeight: unread ? 800 : 600, color: unread ? t.strong : t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.title}</span>
         {n.preview && <span style={{ display: 'block', fontSize: 13, color: t.muted, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.preview}</span>}
         <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontSize: 12, color: t.muted, marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
-          {/* When — not who: staff aren't shown who posted it (user, 2026-12-01). */}
-          <span>{ended && n.showUntil ? `Ended ${dateLabel(n.showUntil)}` : whenLabel(n.at)}</span>
+          {/* Category · when — not who: staff aren't shown who posted it (user, 2026-12-01). */}
+          <span>{n.category.name} · {ended && n.showUntil ? `Ended ${dateLabel(n.showUntil)}` : whenLabel(n.at)}</span>
           {n.attachmentCount > 0 && <span><FontAwesomeIcon icon={faPaperclip} aria-label="Attachments" style={{ fontSize: 10.5 }} /> {n.attachmentCount}</span>}
           {n.confirmed && <span style={{ color: GREEN, fontWeight: 700 }}><FontAwesomeIcon icon={faCircleCheck} style={{ fontSize: 11 }} /> Confirmed</span>}
           {counts && n.asksConfirm && <span>· {counts.confirmed} of {counts.total} confirmed</span>}
@@ -62,14 +65,13 @@ export function SchoolNewsRow({ n, t, divider, onHide, highlight }: { n: BoardNe
       <span aria-hidden style={{ width: 16, flexShrink: 0, display: 'flex', justifyContent: 'center', paddingTop: 14 }}>
         {unread && <span style={{ width: 8, height: 8, borderRadius: '50%', background: t.accent }} />}
       </span>
-      <span aria-hidden style={{ width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: t.soft, color: t.accent, fontSize: 15 }}>
-        <FontAwesomeIcon icon={faChildren} />
-      </span>
+      {/* The built-in New students category (BR-NB-50). */}
+      <span style={{ marginRight: 4 }}><CategoryTile color={n.category.color} icon={n.category.icon} size={36} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
         {unread && <span style={SR_ONLY}>Unread. </span>}
         <div style={{ fontSize: 15, fontWeight: unread ? 800 : 600, color: unread ? t.strong : t.text }}>{n.title}</div>
         <div style={{ fontSize: 13, color: t.text, marginTop: 2, lineHeight: 1.45 }}>{n.body}</div>
-        <div style={{ fontSize: 12, color: t.muted, marginTop: 4 }}>School news · {whenLabel(n.at)}</div>
+        <div style={{ fontSize: 12, color: t.muted, marginTop: 4 }}>{n.category.name} · {whenLabel(n.at)}</div>
       </div>
       {onHide && (
         <button type="button" onClick={onHide} aria-label={`Hide “${n.title}” for everyone`} title="Hide for everyone" style={{

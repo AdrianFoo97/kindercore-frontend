@@ -18,7 +18,9 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 const SEARCH_FROM = 20;
 
 /** `embedded`: inside the HRMS notice page, under its own heading — no repeated title, a smaller count. */
-export default function NoticeReadList({ noticeId, title, t, embedded = false }: { noticeId: string; title: string; t: NoticeTheme; embedded?: boolean }) {
+export default function NoticeReadList({ noticeId, title, t, embedded = false }: {
+  noticeId: string; title: string; t: NoticeTheme; embedded?: boolean;
+}) {
   const qc = useQueryClient();
   const { showToast } = useToast();
   const { isMobile } = useIsMobile();
@@ -55,7 +57,10 @@ export default function NoticeReadList({ noticeId, title, t, embedded = false }:
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div>
-        {!embedded && <div style={{ fontSize: 15, fontWeight: 700, color: t.text, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{title}</div>}
+        {/* No category here: the title already says which notice this is (designer, 2026-12-01). */}
+        {!embedded && (
+          <div style={{ fontSize: 15, fontWeight: 700, color: t.text, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{title}</div>
+        )}
         <div style={{ fontSize: embedded ? 16 : 24, fontWeight: embedded ? 700 : 800, color: t.strong, fontVariantNumeric: 'tabular-nums', marginTop: 2 }}>
           {list.asksConfirm ? `${list.confirmed} of ${list.total} confirmed` : `${list.seen} of ${list.total} seen`}
         </div>

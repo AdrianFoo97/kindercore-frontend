@@ -8,7 +8,7 @@ import {
 import { fetchNoticeHistory, noticeHistoryKey } from '../../api/staffNotices.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { StateCard, cardStyle, eyebrow, type NoticeTheme } from './NoticeParts.js';
-import { dateTimeLabel, dayLabel } from './noticeDisplay.js';
+import { dateTimeLabel, dayLabel, historySentence } from './noticeDisplay.js';
 
 // A notice's history (design spec D), newest first — and the records of people no longer in its audience.
 // Shared by the staff app's History page and HRMS → Staff notices.
@@ -17,23 +17,6 @@ const ICON: Record<string, IconDefinition> = {
   POSTED: faPaperPlane, EDITED: faPen, ASKED_AGAIN: faRotateRight, CONFIRM_OFF: faCircleCheck, PINNED: faThumbtack,
   UNPINNED: faThumbtack, REMINDED: faBell, WITHDRAWN: faEyeSlash, RESTORED: faRotateLeft,
 };
-
-type Detail = Record<string, unknown> | null;
-
-function sentence(kind: string, by: string, d: Detail): string {
-  switch (kind) {
-    case 'POSTED': return `Posted by ${by}`;
-    case 'EDITED': return `Edited by ${by}`;
-    case 'ASKED_AGAIN': return `Edited by ${by} — asked everyone to confirm again`;
-    case 'CONFIRM_OFF': return `Confirmation switched off by ${by} — ${Number(d?.confirmationsKept ?? 0)} confirmations kept`;
-    case 'PINNED': return `Pinned by ${by}`;
-    case 'UNPINNED': return `Unpinned by ${by}`;
-    case 'REMINDED': return `${by} reminded ${Number(d?.count ?? 0)} staff`;
-    case 'WITHDRAWN': return `Withdrawn by ${by}`;
-    case 'RESTORED': return `Put back by ${by}`;
-    default: return `${kind} by ${by}`;
-  }
-}
 
 export default function NoticeHistory({ noticeId, t }: { noticeId: string; t: NoticeTheme }) {
   const q = useQuery({ queryKey: noticeHistoryKey(noticeId), queryFn: () => fetchNoticeHistory(noticeId) });
@@ -46,7 +29,7 @@ export default function NoticeHistory({ noticeId, t }: { noticeId: string; t: No
           <div key={e.id} style={{ display: 'flex', gap: 10, padding: '12px 14px', borderTop: i ? `1px solid ${t.border}` : 'none' }}>
             <FontAwesomeIcon icon={ICON[e.kind] ?? faPen} style={{ fontSize: 14, color: t.muted, marginTop: 2, width: 16 }} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 14, color: t.text }}>{sentence(e.kind, e.byName ?? 'Someone', e.detail)}</div>
+              <div style={{ fontSize: 14, color: t.text }}>{historySentence(e.kind, e.byName ?? 'Someone', e.detail)}</div>
               <div style={{ fontSize: 12, color: t.muted, marginTop: 2 }}>{dateTimeLabel(e.at)}</div>
               {e.kind === 'ASKED_AGAIN' && e.detail && <Before d={e.detail} t={t} />}
             </div>

@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { APP_REQUEST_HEADERS, ApiError, apiFetch, fetchPrivateFile, fileStem } from './client.js';
+import type { NoticeCategoryTag } from './staffNoticeCategories.js';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
@@ -38,13 +39,15 @@ export interface BoardNotice {
   attachmentCount: number;
   /** Posters only. */
   counts: NoticeCounts | null;
+  category: NoticeCategoryTag;
 }
-export interface BoardNews { type: 'SCHOOL_NEWS'; id: string; title: string; body: string; at: string; pinned: false; waiting: false; seen: boolean }
+/** School news — shown as the built-in New students category (BR-NB-50). */
+export interface BoardNews { type: 'SCHOOL_NEWS'; id: string; title: string; body: string; at: string; pinned: false; waiting: false; seen: boolean; category: NoticeCategoryTag }
 export type BoardItem = BoardNotice | BoardNews;
 
 export interface PastNotice {
   type: 'NOTICE'; id: string; title: string; preview: string; at: string;
-  showUntil: string | null; asksConfirm: boolean; seen: boolean; confirmed: boolean; attachmentCount: number;
+  showUntil: string | null; asksConfirm: boolean; seen: boolean; confirmed: boolean; attachmentCount: number; category: NoticeCategoryTag;
 }
 
 export interface Notice {
@@ -65,6 +68,7 @@ export interface Notice {
   version: number;
   /** The caller may press "I've read this" now (posted, current, asking, in its audience, not yet confirmed). */
   canConfirm: boolean;
+  category: NoticeCategoryTag;
   // Posters only:
   postedByName?: string | null;
   counts?: NoticeCounts;
@@ -96,7 +100,7 @@ export interface NoticeHistory {
 export interface ManagedNotice {
   id: string; status: Notice['status']; title: string; audience: NoticeAudience; pinned: boolean; asksConfirm: boolean;
   showUntil: string | null; current: boolean; postedAt: string | null; postedByName: string | null;
-  updatedAt: string; updatedByName: string | null; withdrawnAt: string | null; counts: NoticeCounts;
+  updatedAt: string; updatedByName: string | null; withdrawnAt: string | null; counts: NoticeCounts; category: NoticeCategoryTag;
 }
 export interface NoticeDeletion {
   id: string; title: string; postedByName: string | null; postedAt: string | null; deletedByName: string; deletedAt: string;
@@ -110,6 +114,7 @@ export interface NoticeInput {
   pinned: boolean;
   asksConfirm: boolean;
   showUntil: string | null;
+  categoryId: string;
 }
 
 // ── React Query keys: one prefix, so any write refreshes everything (invalidateStaffNotices). ──
