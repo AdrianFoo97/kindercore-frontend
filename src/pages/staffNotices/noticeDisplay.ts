@@ -158,7 +158,7 @@ export const hiddenWaitingLabel = (n: number): string => (n === 1
 
 /** The filtered board with nothing in it (BR-NB-61): "No notices in Events." — school news says what it is about. */
 export const emptyCategoryLabel = (c: Pick<NoticeCategory, 'name' | 'builtIn'>): string =>
-  (c.builtIn === 'SCHOOL_NEWS' ? 'No new students in the last 14 days.' : `No notices in ${c.name}.`);
+  (c.builtIn === 'SCHOOL_NEWS' ? 'No new students in the last 14 days.' : c.builtIn === 'EVENTS' ? `No events or notices in ${c.name}.` : `No notices in ${c.name}.`);
 
 /**
  * Did an edit change only the notice's category (BR-NB-54)? Then it's an edit that never asks staff again — so the form

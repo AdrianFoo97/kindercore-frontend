@@ -62,9 +62,11 @@ const at = (id: string) => `/api/school-events/${encodeURIComponent(id)}`;
 
 export const fetchManagedEvents = (view: 'upcoming' | 'past') => apiFetch<{ events: ManagedEventRow[] }>(`/api/school-events?view=${view}`);
 export const fetchManagedEvent = (id: string) => apiFetch<ManagedEvent>(at(id));
-export const fetchStaffEvent = (id: string) => apiFetch<StaffEvent>(at(id));
+/** The staff view — also for a manager opening it in their own staff app. */
+export const fetchStaffEvent = (id: string) => apiFetch<StaffEvent>(`${at(id)}?view=staff`);
+export const staffEventKey = (id: string) => ['school-events', 'staff', id] as const;
 export const fetchEventHistory = (id: string) => apiFetch<{ events: EventHistoryEntry[] }>(`${at(id)}/history`);
-export const inChargeOptionsKey = ['school-events', 'staff'] as const;
+export const inChargeOptionsKey = ['school-events', 'in-charge'] as const;
 export const fetchInChargeOptions = () => apiFetch<{ staff: { id: string; name: string; positionName: string | null }[] }>('/api/school-events/staff');
 export const fetchComingUp = () => apiFetch<{ eventsCategoryId: string | null; items: ComingUpItem[] }>('/api/school-events/coming-up');
 

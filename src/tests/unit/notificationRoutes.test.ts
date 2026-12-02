@@ -33,6 +33,8 @@ const DESTINATIONS: { notification: string; path: string; module: string | null;
   { notification: 'Points and rewards', path: '/teachers/:id/rewards', module: null },
   { notification: 'School news (opens Home, where the news card is)', path: '/teachers/:id/home', module: null },
   { notification: 'Notification settings in the teacher app', path: '/teachers/:id/settings/notifications', module: null },
+  // School events (BR-EV-29): every event bell opens the event under Notices — no module needed (BR-EV-4; the server checks the audience).
+  { notification: 'School event (confirmed, changed, postponed, back on, cancelled, reminders)', path: '/teachers/:id/notices/events/:eventId', module: null },
 ];
 
 /** The <Route …> element for a path, as written in App.tsx. */

@@ -1,8 +1,9 @@
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  draftsKey, fetchDrafts, fetchNotice, fetchPastNotices, noticeKey, pastNoticesKey, type PastNotice,
+  draftsKey, fetchDrafts, fetchNotice, fetchPastNotices, noticeKey, pastNoticesKey, type PastItem,
 } from '../../api/staffNotices.js';
+import EventRow from '../schoolEvents/EventRow.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
@@ -53,8 +54,9 @@ export function PastNoticesPage() {
         : q.data.length === 0 ? <StateCard t={T} title="No past notices." />
         : (
           <div style={cardStyle(T)}>
-            {q.data.map((n: PastNotice, i) => (
-              <NoticeRow key={n.id} n={n} t={T} ended divider={i > 0} onOpen={() => navigate(`/teachers/${id}/notices/${n.id}`)} />
+            {q.data.map((n: PastItem, i) => (n.type === 'EVENT'
+              ? <EventRow key={n.id} e={n} t={T} endedOn={n.endedOn} divider={i > 0} onOpen={() => navigate(`/teachers/${id}/notices/events/${n.id}`)} />
+              : <NoticeRow key={n.id} n={n} t={T} ended divider={i > 0} onOpen={() => navigate(`/teachers/${id}/notices/${n.id}`)} />
             ))}
           </div>
         )}

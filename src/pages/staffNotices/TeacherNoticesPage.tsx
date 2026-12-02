@@ -143,6 +143,7 @@ export default function TeacherNoticesPage() {
           : shown.length === 0 && category ? <StateCard t={T} title={emptyCategoryLabel(category)} action={hiddenWaiting > 0 ? undefined : { label: 'Show all categories', onClick: showAll }} />
           : shown.length === 0 && chosen ? null
           : <NoticeGroups items={shown} t={T} highlightNews={highlight} onOpen={nid => navigate(`/teachers/${id}/notices/${nid}`)}
+              onOpenEvent={eid => navigate(`/teachers/${id}/notices/events/${eid}`)}
               onHideNews={hasModule(MODULES.STUDENTS) ? setHiding : undefined} />}
 
         {!board.isPending && !board.isError && (

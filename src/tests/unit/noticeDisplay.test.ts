@@ -336,6 +336,13 @@ describe('Staff notices — the board’s category filter', () => {
     expect(emptyCategoryLabel({ name: 'New friends', builtIn: 'SCHOOL_NEWS' })).toBe('No new students in the last 14 days.');
   });
 
+  it('says the built-in Events category has no events or notices — whatever it was renamed (AC-EV-17)', () => {
+    expect(emptyCategoryLabel({ name: 'Events', builtIn: 'EVENTS' })).toBe('No events or notices in Events.');
+    expect(emptyCategoryLabel({ name: 'School events', builtIn: 'EVENTS' })).toBe('No events or notices in School events.');
+    // An ordinary category that happens to be called Events is just a category of notices.
+    expect(emptyCategoryLabel({ name: 'Events', builtIn: null })).toBe('No notices in Events.');
+  });
+
   it('says a view of the desktop list is empty in a category', () => {
     expect(emptyViewInCategory('current', 'Events')).toBe('No current notices in Events.');
     expect(emptyViewInCategory('drafts', 'Events')).toBe('No drafts in Events.');

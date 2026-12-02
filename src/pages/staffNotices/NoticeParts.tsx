@@ -11,6 +11,7 @@ import { fileSizeLabel } from '../facilities/facilityDisplay.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { isSafeExternalUrl } from '../../utils/externalLink.js';
 import { boardGroups, dateLabel, whenLabel } from './noticeDisplay.js';
+import EventRow from '../schoolEvents/EventRow.js';
 
 // Staff noticeboard — the pieces the staff app and HRMS → Staff notices share (design spec, UI-CONVENTIONS §5 "staff-app
 // reading list in groups"). Each takes a theme: the staff app's violet or the admin indigo.
@@ -85,8 +86,10 @@ export function SchoolNewsRow({ n, t, divider, onHide, highlight }: { n: BoardNe
 }
 
 /** The board's groups: To confirm, Pinned, Latest — each a card of rows. */
-export function NoticeGroups({ items, t, onOpen, onHideNews, highlightNews }: {
+export function NoticeGroups({ items, t, onOpen, onOpenEvent, onHideNews, highlightNews }: {
   items: BoardItem[]; t: NoticeTheme; onOpen: (id: string) => void; onHideNews?: (n: BoardNews) => void; highlightNews?: string | null;
+  /** Opens a school event (its own page under Notices). */
+  onOpenEvent: (id: string) => void;
 }) {
   return (
     <>
@@ -96,7 +99,9 @@ export function NoticeGroups({ items, t, onOpen, onHideNews, highlightNews }: {
           <div style={cardStyle(t)}>
             {g.items.map((i, k) => i.type === 'NOTICE'
               ? <NoticeRow key={i.id} n={i} t={t} divider={k > 0} onOpen={() => onOpen(i.id)} />
-              : <SchoolNewsRow key={i.id} n={i} t={t} divider={k > 0} highlight={highlightNews === i.id} onHide={onHideNews ? () => onHideNews(i) : undefined} />)}
+              : i.type === 'EVENT'
+                ? <EventRow key={i.id} e={i} t={t} divider={k > 0} onOpen={() => onOpenEvent(i.id)} />
+                : <SchoolNewsRow key={i.id} n={i} t={t} divider={k > 0} highlight={highlightNews === i.id} onHide={onHideNews ? () => onHideNews(i) : undefined} />)}
           </div>
         </section>
       ))}

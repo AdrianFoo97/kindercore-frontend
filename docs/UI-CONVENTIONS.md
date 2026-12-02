@@ -212,7 +212,8 @@ with a class, never your own override:
   title): 160 / 220 / 290 px. One colour, violet, on every page — My Pay and the Mission board lose their blue (gold stays
   inside Pay's cards). Desktop width: flat `#f8fafc`, unchanged. The wash is fixed to the top of the page, never sized from the
   title, so a page whose heading is its content (a notice) gets the same depth. Never inside a sheet, card or pop-up.
-  Home order is the user's: Next up (`teacherHome/NextUpCard.tsx`) sits just above Current Focus, after the news cards.
+  Home order is the user's: Next up (`teacherHome/NextUpCard.tsx`) sits just above Current Focus, after the news cards
+  (School news, then Coming up).
   On the staff day grid (`timetable/TeacherTimetablePage.tsx` `DayGrid`), time outside someone's working hours or a class's
   hours is a plain grey band (`#f1f5f9`) with **no visible label** (user, 2026-12-01). The words go to screen-reader text
   only; a whole day off is still said in words above the grid ("You don’t work on Fridays.").
@@ -252,6 +253,28 @@ with a class, never your own override:
   students in the last 14 days.") + "Show all categories" — one way back on screen, not two (with the banner showing, the
   banner's "Show all" is it). HRMS → Staff notices has the same filter as a quieter 36 px pill after the segments (on a
   phone, 44 px beside the views pill, both wrapping) — state only, not in the address.
+  *School events on the board (built — `schoolEvents/EventRow.tsx`, BR-EV-22):* an event is a row **as itself**, in the
+  Latest group only (never To confirm or Pinned, no "I've read this"), in the same frame as a notice row (unread dot gutter,
+  36 px Events tile, heavier title when unread, chevron). Its second line is **the date**, never a preview — 13 px 600
+  `#475569`, tabular: "Mon 14 Dec · 9:00 AM – 12:00 PM · Field, Branch A" (ellipsis). The meta line never shows when it was
+  posted (so "Today" only ever means the event day): category, then the status word with its icon — amber
+  `faClockRotateLeft` "Changed", amber `faHourglassHalf` "Postponed", red `faBan` "Cancelled" (12 px 700) — then the
+  countdown ("In 13 days" `#64748b`; "Today" / "On now · Day 2 of 3" in the accent). Postponed and Cancelled rows show the old
+  date struck out with "Was" before it, then the reason ("New date to come." when a postponement has none). The Events
+  filter shows events and Events notices; empty: "No events or notices in Events." In Past notices the same row ends "Ended
+  Sat 21 Nov" (or "Cancelled").
+- **"Was" — what something was before** (built — school events; reuse for any change staff must not miss): the new value in
+  full, and under it, 13 px `#64748b`, "Was ~~old value~~" (`<del>`), **one line per fact that changed** (date, time, place) —
+  never a separate box. "Was" is a visible word, so it is never strike-through alone, and it is read once (no second
+  screen-reader-only "Was"). Only the latest change is shown; earlier ones live in the managers' history.
+- **A Home card that lists a few dated things** (built — "Coming up", `teacherHome/ComingUpCard.tsx`, BR-EV-26/27; after
+  School news, before Next up): the Home eyebrow with "See all" (13 px 700 accent, 44 px) at its right, opening the board
+  filtered to Events; one card (white, `1px #eceef2`, radius 16, no shadow) with hairline rows; each row one `Link` (≥ 64 px,
+  chevron) to the item with `?from=home`, so Home stays the lit tab. A **date tile** leads: 44 × 44, radius 12, `#f1f5f9`,
+  month 11 px 800 caps over the day 18 px 800 `#0f172a`, tabular — on the event's own day(s) it turns `#f5f3ff` / accent, with
+  the word "Today" beside it (never colour alone). Title 15 px 700; then the countdown 13 px 700 ("In 13 days" `#64748b`;
+  "Today" / "On now · Day 2 of 3" accent) · detail ("Mon, 9:00 AM" / "Saturday" / "Sat – Mon") and an amber "Changed".
+  Nothing while loading, on an error, or with none — the card simply isn't there.
 - **A category's look** (notice categories; the shape to reuse for any item that has an icon *and* a colour) — built in
   (`staffNotices/CategoryTile.tsx`, `categoryTone`; used in Settings, the board, the notice, the form and HRMS — not the read list, whose title already names the notice):
   a **tile**, never a dot or a pill: rounded square (radius ≈ 28 % of its size), background `color-mix(in srgb, C 14%, white)`,
@@ -277,6 +300,15 @@ with a class, never your own override:
   icon at the right. What only the manager sees (the "9 of 12 confirmed" summary) sits **above** the card as one tappable row. At desktop
   width the ⋯ sits at the card's top right: in the top row (category and pills), or in the title row when that row is
   empty — never in a row of its own.
+  *A school event's reading view* (built — `schoolEvents/TeacherEventPage.tsx`, `/teachers/:id/notices/events/:eventId`): the
+  same one card. Top row: Events tile (28) + name, then the pill that applies (Changed amber `faClockRotateLeft` · Postponed
+  amber `faHourglassHalf` · Cancelled red `faBan` · "Ended 14 Dec" neutral `faClock`) → title 22 px 800 → for Postponed /
+  Cancelled a tinted band with no border (radius 12, `#fffbeb` / `#fef2f2`, icon in the status colour): bold "Postponed. New
+  date to come." / "Cancelled." + the reason → the facts, icon-led (`faCalendarDays`, `faClock`, `faLocationDot`, `faUser`
+  "Ask Aisyah"; 14 px `#64748b` icons, 8 apart), at the reading size (17 px phone, 15 wider), each with its "Was" line when it
+  changed; under the date its countdown (13 px 700, accent on the day). A stopped event shows only its struck-out date. A
+  fact with no value is left out. Then a hairline and the details (`NoticeText`). No footer, no ⋯ — managing is on the
+  desktop.
 - **Pick an item that has an icon from a fixed set** (notice categories — built: `settings/NoticeCategoryModal.tsx`, set and
   groups in `staffNotices/noticeIcons.ts` `pickableIconGroups`): tiles of 40 px (44 on a phone), never a dropdown, **one
   wrapping row per meaning group, no headings** — 8 px between tiles, 12 px between groups; at most 7 a group, so a group

@@ -18,6 +18,7 @@ import { MyOnboardingCard } from './teacherHome/MyOnboardingCard.js';
 import { MyAppraisalTasksCard } from './teacherHome/MyAppraisalTasksCard.js';
 import { SchoolNewsCard } from './teacherHome/SchoolNewsCard.js';
 import { NextUpCard } from './teacherHome/NextUpCard.js';
+import { ComingUpCard } from './teacherHome/ComingUpCard.js';
 import { QuickActions } from './teacherHome/QuickActions.js';
 import { SHOW_TEACHER_POOLS } from '../config/releaseFlags.js';
 import CurrentFocus from './teacherHome/CurrentFocus.js';
@@ -280,6 +281,9 @@ export default function TeacherHomePage() {
 
         {/* A new child joining — for everyone to celebrate (only shows when there's recent news) */}
         <SchoolNewsCard sectionLabelStyle={sectionLabel} noticesHref={id ? `/teachers/${id}/notices` : undefined} />
+
+        {/* School events coming up, with a countdown in days (only shows when there are some) */}
+        {id && <ComingUpCard teacherId={id} sectionLabelStyle={sectionLabel} />}
 
         {/* What's on now / next, from the published timetable (only shows when there is one) */}
         {id && <NextUpCard teacherId={id} sectionLabelStyle={sectionLabel} />}

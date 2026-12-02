@@ -235,6 +235,7 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
   if (tail.startsWith('notices/')) {
     // Its spokes — real history back (a notice is also opened from the bell).
     const title = tail === 'notices/past' ? 'Past notices' : tail === 'notices/drafts' ? 'Drafts' : tail === 'notices/new' ? 'New notice'
+      : tail.startsWith('notices/events/') ? 'Event'
       : tail.endsWith('/edit') ? 'Edit notice' : tail.endsWith('/read-list') ? 'Read list' : tail.endsWith('/history') ? 'History' : 'Notice';
     return { title, showBack: true, backTo: GO_BACK };
   }

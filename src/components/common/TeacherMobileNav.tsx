@@ -102,7 +102,8 @@ export function teacherNavMatch(
     // Opened from Home's quick actions and cards: Incidents, Facilities, Requests, Training, and My pay (the Pay hub
     // and its spokes — My appraisal, the pools and the annual bonus open from Home too).
     : (section === 'home' || section === 'incidents' || section === 'facilities' || section === 'purchases' || section === 'my-training' || section === 'my-compensation') ? 'home'
-    : section === 'notices' ? 'notices'
+    // An event opened from Home's Coming up keeps Home lit (?from=home); from the board, Notices.
+    : section === 'notices' ? (new URLSearchParams(search).get('from') === 'home' ? 'home' : 'notices')
     : section === 'rewards' ? 'rewards'
     // My Career (+ its journey / skill-badges spokes) and its missions open from Home's identity card.
     : 'home';

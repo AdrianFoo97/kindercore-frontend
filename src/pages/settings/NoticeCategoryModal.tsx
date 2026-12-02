@@ -127,10 +127,12 @@ export default function NoticeCategoryModal({ category, categories, iconGroups, 
         {category && (
           <FormRow label="Used by" isMobile={isMobile}>
             <p style={{ margin: 0, fontSize: 13, color: '#0f172a', lineHeight: 1.5, paddingTop: isMobile ? 0 : 8 }}>
-              {schoolNews ? 'School news posts.' : used ? `${used === 1 ? '1 notice' : `${used} notices`}. Changes show on all of them.` : 'No notices yet.'}
+              {schoolNews ? 'School news posts.'
+                : category.builtIn === 'EVENTS' ? `${used ? `${used === 1 ? '1 notice' : `${used} notices`} and school events` : 'School events'}. Changes show on all of them.`
+                : used ? `${used === 1 ? '1 notice' : `${used} notices`}. Changes show on all of them.` : 'No notices yet.'}
               {/* Why there's no Delete (BR-NB-44). */}
               {category.builtIn === 'DEFAULT' && ' It’s the default, so it can’t be deleted.'}
-              {category.builtIn === 'EVENTS' && ' It’s built in for school events, so it can’t be deleted.'}
+              {category.builtIn === 'EVENTS' && (used ? ' It’s built in for school events, so it can’t be deleted.' : ' It’s built in, so it can’t be deleted.')}
             </p>
           </FormRow>
         )}

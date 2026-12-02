@@ -43,12 +43,23 @@ export interface BoardNotice {
 }
 /** School news — shown as the built-in New students category (BR-NB-50). */
 export interface BoardNews { type: 'SCHOOL_NEWS'; id: string; title: string; body: string; at: string; pinned: false; waiting: false; seen: boolean; category: NoticeCategoryTag }
-export type BoardItem = BoardNotice | BoardNews;
+/** A school event, as itself, in the built-in Events category (BR-EV-22): what staff were told and its status. */
+export interface BoardEvent {
+  type: 'EVENT'; id: string; title: string; at: string; pinned: false; waiting: false; seen: boolean; category: NoticeCategoryTag;
+  status: 'CONFIRMED' | 'POSTPONED' | 'CANCELLED'; phase: 'UPCOMING' | 'ON' | 'POSTPONED' | 'CANCELLED' | 'PAST';
+  firstDay: string; lastDay: string; startMinute: number | null; endMinute: number | null; place: string | null;
+  changed: boolean; changedFrom: { firstDay: string; lastDay: string; startMinute: number | null; endMinute: number | null; place: string | null } | null;
+  reason: string | null;
+}
+export type BoardItem = BoardNotice | BoardNews | BoardEvent;
 
 export interface PastNotice {
   type: 'NOTICE'; id: string; title: string; preview: string; at: string;
   showUntil: string | null; asksConfirm: boolean; seen: boolean; confirmed: boolean; attachmentCount: number; category: NoticeCategoryTag;
 }
+/** A past or cancelled event in Past notices — `endedOn` is the day it left the board. */
+export type PastEvent = BoardEvent & { endedOn: string };
+export type PastItem = PastNotice | PastEvent;
 
 export interface Notice {
   id: string;
@@ -135,7 +146,7 @@ export const fetchBoard = () => apiFetch<BoardItem[]>('/api/staff-notices');
 export const fetchUnread = () => apiFetch<{ unread: number; waiting: number; drafts?: number }>('/api/staff-notices/summary');
 export interface DraftNotice { id: string; title: string; updatedAt: string; updatedByName: string | null }
 export const fetchDrafts = () => apiFetch<DraftNotice[]>('/api/staff-notices/drafts');
-export const fetchPastNotices = () => apiFetch<PastNotice[]>('/api/staff-notices/past');
+export const fetchPastNotices = () => apiFetch<PastItem[]>('/api/staff-notices/past');
 export const fetchNotice = (id: string) => apiFetch<Notice>(`/api/staff-notices/${encodeURIComponent(id)}`);
 export const fetchManagedNotices = () => apiFetch<{ notices: ManagedNotice[]; deletions: NoticeDeletion[] }>('/api/staff-notices/manage');
 export const fetchReadList = (id: string) => apiFetch<ReadList>(`/api/staff-notices/${encodeURIComponent(id)}/read-list`);

@@ -179,6 +179,7 @@ import MySuggestionsPage from './pages/operations/MySuggestionsPage.js';
 import SchoolEventsPage from './pages/schoolEvents/SchoolEventsPage.js';
 import SchoolEventFormPage from './pages/schoolEvents/SchoolEventFormPage.js';
 import SchoolEventDetailPage from './pages/schoolEvents/SchoolEventDetailPage.js';
+import TeacherEventPage from './pages/schoolEvents/TeacherEventPage.js';
 import { MANAGE_EVENTS_VIEW } from './api/schoolEvents.js';
 import MySuggestionPage from './pages/operations/MySuggestionPage.js';
 import CandidatesPage from './pages/CandidatesPage.js';
@@ -520,6 +521,8 @@ export default function App() {
           <Route path="/teachers/:id/notices/past" element={<ErrorBoundary><PastNoticesPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/notices/drafts" element={<RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeDraftsPage /></ErrorBoundary></RequireView>} />
           <Route path="/teachers/:id/notices/new" element={<RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeFormPage /></ErrorBoundary></RequireView>} />
+          {/* A school event (ADR 0022) — literal "events" before :noticeId. */}
+          <Route path="/teachers/:id/notices/events/:eventId" element={<ErrorBoundary><TeacherEventPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/notices/:noticeId" element={<ErrorBoundary><NoticeDetailPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/notices/:noticeId/edit" element={<RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeFormPage /></ErrorBoundary></RequireView>} />
           <Route path="/teachers/:id/notices/:noticeId/read-list" element={<RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeReadListPage /></ErrorBoundary></RequireView>} />

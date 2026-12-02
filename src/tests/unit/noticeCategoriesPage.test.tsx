@@ -188,12 +188,26 @@ describe('Settings → Notice categories — editing', () => {
     expect(within(row as HTMLElement).getByText('Built in')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Edit Events' }));
     expect(within(dialog()).queryByRole('button', { name: 'Delete category' })).toBeNull();
-    expect(within(dialog()).getByText(/4 notices\. Changes show on all of them\. It’s built in for school events, so it can’t be deleted\./)).toBeTruthy();
+    expect(within(dialog()).getByText(/4 notices and school events\. Changes show on all of them\. It’s built in for school events, so it can’t be deleted\./)).toBeTruthy();
     fireEvent.change(nameBox(), { target: { value: 'School events' } });
     fireEvent.click(within(dialog()).getByRole('radio', { name: 'Concert' }));
     fireEvent.click(within(dialog()).getByRole('switch', { name: /New notices ask staff to confirm/ }));
     fireEvent.click(button('Save'));
     await waitFor(() => expect(api.updateNoticeCategory).toHaveBeenCalledWith('events', expect.objectContaining({ name: 'School events', icon: 'faMusic', newNoticesAskConfirm: true })));
+  });
+
+  it('says Events is used by school events whether or not any notice is in it — “1 notice and school events”, or just “School events” (AC-NB-59)', async () => {
+    const events = (noticeCount: number) => { fake.categories = START.map(c => (c.id === 'events' ? { ...c, builtIn: 'EVENTS' as const, noticeCount } : { ...c })); };
+    events(0);
+    const first = page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Events' }));
+    expect(within(dialog()).getByText(/^School events\. Changes show on all of them\. It’s built in, so it can’t be deleted\.$/)).toBeTruthy();
+    expect(within(dialog()).queryByText(/No notices yet/)).toBeNull();
+    first.unmount();
+    events(1);
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Events' }));
+    expect(within(dialog()).getByText(/^1 notice and school events\. Changes show on all of them\. It’s built in for school events, so it can’t be deleted\.$/)).toBeTruthy();
   });
 });
 

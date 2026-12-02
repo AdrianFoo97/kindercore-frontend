@@ -56,6 +56,20 @@ describe('Teacher app — which bottom tab is highlighted', () => {
   });
 });
 
+describe('Teacher app — a school event’s page', () => {
+  it('lights Notices on a school event opened from the board, and keeps Home lit on one opened from Home’s Coming up', () => {
+    expect(teacherNavMatch('/teachers/t/notices/events/e-1')).toEqual({ teacherId: 't', activeSeg: 'notices' });
+    expect(teacherNavMatch('/teachers/t/notices/events/e-1', '?from=home')).toEqual({ teacherId: 't', activeSeg: 'home' });
+    // Only an event page asks: the board itself is always Notices.
+    expect(teacherNavMatch('/teachers/t/notices', '?category=cat-events')).toEqual({ teacherId: 't', activeSeg: 'notices' });
+  });
+
+  it('titles a school event “Event”, with a back arrow to wherever it was opened from', () => {
+    expect(teacherTopBar('/teachers/t/notices/events/e-1')).toEqual({ title: 'Event', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/notices/events/e-1', '?from=home')).toEqual({ title: 'Event', showBack: true, backTo: GO_BACK });
+  });
+});
+
 describe('Teacher app — the back arrow', () => {
   it('returns to wherever you came from when leaving a suggestion form, not a fixed screen', () => {
     expect(teacherTopBar('/operations/sops/propose', '?app=teacher&step=1')?.backTo).toBe(GO_BACK);
