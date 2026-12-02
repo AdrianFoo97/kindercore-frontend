@@ -11,7 +11,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import type { Position } from '../../types/index.js';
-import { blockedHeadChoices, headsFrom, isDepartmentHead, managementFrom, reportingIssue, reportingProblem, reportsToOptions } from './orgStructure.js';
+import { headsFrom, isDepartmentHead, managementFrom, reportingIssue, reportingProblem, reportsToGroups } from './orgStructure.js';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 
 const C = { text: '#0f172a', sub: '#334155', muted: '#64748b', border: '#e2e8f0', borderStrong: '#cbd5e1', bg: '#f8fafc', accent: '#5a67d8' };
@@ -96,21 +96,32 @@ export default function PositionsPage({ embedded = false }: { embedded?: boolean
   const heads = headsFrom(depts);
   const management = managementFrom(depts);
   const reportsTo = (p: Position) => {
-    const options = reportsToOptions(all, heads, p, management);
-    // A head's other-department choices it can't pick — greyed out with the reason, never just missing.
-    const blocked = blockedHeadChoices(all, heads, p, management);
+    // One group per department, its own first; choices it can't pick are greyed with the reason, never just missing.
+    const groups = reportsToGroups(all, heads, p, management, depts.map(d => d.departmentId));
     const nobodyOk = !reportingProblem(all, heads, p, null, management);
     const current = all.find(o => o.positionId === p.reportsToPositionId);
+    const currentOffered = groups.some(g => !g.shut && g.items.some(i => !i.why && i.position.positionId === current?.positionId));
     const issue = reportingIssue(all, heads, p, management);
+    const ownHead = p.departmentId ? all.find(o => o.positionId === heads.get(p.departmentId!)) : undefined;
     return (
       <div>
         <select aria-label={`${p.name} reports to`} value={p.reportsToPositionId ?? ''} disabled={link.isPending} aria-invalid={!!issue}
           onChange={e => link.mutate({ id: p.positionId, parent: e.target.value || null })}
           style={{ width: '100%', maxWidth: 240, minHeight: isMobile ? 44 : 36, padding: '4px 8px', fontSize: 14, fontFamily: 'inherit', color: C.text, background: '#fff', border: `1px solid ${issue ? '#b45309' : C.borderStrong}`, borderRadius: 8 }}>
           {(nobodyOk || !p.reportsToPositionId) && <option value="">{nobodyOk ? 'Nobody — top of its line' : 'Pick who it reports to…'}</option>}
-          {current && !options.some(o => o.positionId === current.positionId) && <option value={current.positionId}>{current.name} (needs changing)</option>}
-          {options.map(o => <option key={o.positionId} value={o.positionId}>{o.name}{o.departmentId !== p.departmentId ? ` — ${deptName(o.departmentId)}` : ''}</option>)}
-          {blocked.map(b => <option key={b.position.positionId} value={b.position.positionId} disabled>{b.position.name} — {deptName(b.position.departmentId)} ({b.why})</option>)}
+          {current && !currentOffered && <option value={current.positionId}>{current.name} (needs changing)</option>}
+          {groups.length === 1 && groups[0].departmentId === p.departmentId
+            // Only its own department to pick from: a plain list, no heading.
+            ? groups[0].items.map(({ position: o }) => <option key={o.positionId} value={o.positionId}>{o.name}</option>)
+            : groups.map(g => (
+              <optgroup key={g.departmentId ?? NO_DEPT} label={g.shut ? `${deptName(g.departmentId)} · not Management` : deptName(g.departmentId)} disabled={g.shut}>
+                {g.items.map(({ position: o, why }) => (
+                  <option key={o.positionId} value={o.positionId} disabled={!!why}>{o.name}{why && !g.shut ? ` (${why})` : ''}</option>
+                ))}
+              </optgroup>
+            ))}
+          {/* Why Management isn't offered here (design: reports-to hint) — only the head reports outside a department that has one. */}
+          {ownHead && ownHead.positionId !== p.positionId && <option value="__hint" disabled>Only the head, {ownHead.name}, reports outside {deptName(p.departmentId)}</option>}
         </select>
         {/* A line set before the rules (or a head change) can break them — shown, never changed for you. */}
         {issue && (

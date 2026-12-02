@@ -66,13 +66,17 @@ export const headsFrom = (departments: { departmentId: string; headPositionId?: 
   new Map(departments.map(d => [d.departmentId, d.headPositionId ?? null]));
 export const isDepartmentHead = (heads: DepartmentHeads, p: Pick<OrgPosition, 'positionId' | 'departmentId'>) =>
   !!p.departmentId && heads.get(p.departmentId) === p.positionId;
+/** In a department with no head set (not "no department") — its positions may report into Management (BR-ORG-6). */
+export const inHeadlessDepartment = (heads: DepartmentHeads, p: Pick<OrgPosition, 'departmentId'>) =>
+  !!p.departmentId && !heads.get(p.departmentId);
 
 /**
  * Why `self` can't report to `parentId` — or null. The server's rules
  * (orgStructure.logic): a position reports to a higher-ranked one in its own
  * department; its department's head reports to another department (or nobody,
- * at the top); a department with no head lets its positions report to nobody;
- * never in a loop.
+ * at the top); a department with no head lets its positions report to nobody,
+ * or into a management department (any other department while none is marked)
+ * with no rank check across (org-structure.md BR-ORG-6..9); never in a loop.
  */
 export function reportingProblem(
   all: OrgPosition[], heads: DepartmentHeads, self: Pick<OrgPosition, 'positionId' | 'departmentId' | 'titleWeight'>, parentId: string | null,
@@ -88,8 +92,12 @@ export function reportingProblem(
   if (head && parent.departmentId === self.departmentId) return 'A department’s head reports to a position in another department.';
   // Once departments are marked as management, heads report only into them.
   if (head && management.size > 0 && !management.has(parent.departmentId ?? '')) return 'A department’s head reports to a position in a management department.';
-  if (!head && parent.departmentId !== self.departmentId) return 'It reports within its own department — only the department’s head reports outside it.';
-  if (!head && parent.titleWeight <= self.titleWeight) return 'It can only report to a higher-ranked position.';
+  const crossDept = parent.departmentId !== self.departmentId;
+  // A department with no head: within itself by rank, or into Management (any other department while none is marked) — no rank check across.
+  const headless = inHeadlessDepartment(heads, self);
+  if (!head && crossDept && !headless) return 'It reports within its own department — only the department’s head reports outside it.';
+  if (!head && crossDept && management.size > 0 && !management.has(parent.departmentId ?? '')) return 'A department without a head reports within itself or to a position in a Management department.';
+  if (!head && !crossDept && parent.titleWeight <= self.titleWeight) return 'It can only report to a higher-ranked position.';
   const byId = new Map(all.map(p => [p.positionId, p.reportsToPositionId ?? null]));
   const seen = new Set<string>();
   for (let at: string | null | undefined = parentId; at; at = byId.get(at)) {
@@ -100,18 +108,52 @@ export function reportingProblem(
   return null;
 }
 
+/** Whether `self` may report outside its department at all: its head, or any position in a department with no head (BR-ORG-6). */
+export const reportsOutside = (heads: DepartmentHeads, self: Pick<OrgPosition, 'positionId' | 'departmentId'>) =>
+  isDepartmentHead(heads, self) || inHeadlessDepartment(heads, self);
+
 /**
- * For a department's head: the positions in other departments it can't report to, and
- * why in a few words — shown greyed out, so a missing choice (e.g. the Principal) explains itself.
+ * For a position that may report outside its department: the positions in other departments
+ * it still can't pick, and why in a few words — shown greyed out, so a missing choice (e.g. the
+ * Principal) explains itself.
  */
-export function blockedHeadChoices<P extends OrgPosition>(all: P[], heads: DepartmentHeads, self: Pick<OrgPosition, 'positionId' | 'departmentId' | 'titleWeight'>, management: Set<string> = new Set()): { position: P; why: string }[] {
-  if (!isDepartmentHead(heads, self)) return [];
+export function blockedChoices<P extends OrgPosition>(all: P[], heads: DepartmentHeads, self: Pick<OrgPosition, 'positionId' | 'departmentId' | 'titleWeight'>, management: Set<string> = new Set()): { position: P; why: BlockedWhy }[] {
+  if (!reportsOutside(heads, self)) return [];
   return all
     .filter(p => p.positionId !== self.positionId && p.departmentId !== self.departmentId)
     .map(p => ({ position: p, problem: reportingProblem(all, heads, self, p.positionId, management) }))
     .filter((x): x is { position: P; problem: string } => !!x.problem)
-    .map(x => ({ position: x.position, why: x.problem.includes('management') ? 'not in a Management department' : x.problem.includes('loop') ? 'it already reports to this line' : 'not allowed' }))
+    // Across departments the rules refuse only "not into Management" or a loop.
+    .map(x => ({ position: x.position, why: /management/i.test(x.problem) ? 'not Management' as const : 'already reports to this line' as const }))
     .sort((a, b) => byRank(a.position, b.position));
+}
+export type BlockedWhy = 'not Management' | 'already reports to this line';
+
+export interface ReportsToGroup<P extends OrgPosition> {
+  departmentId: string | null;
+  /** The whole department can't be picked — shown as one greyed group with the reason in its label. */
+  shut: boolean;
+  /** Its positions, highest rank first; `why` marks one it can't pick (a loop) inside an open group. */
+  items: { position: P; why?: BlockedWhy }[];
+}
+
+/**
+ * The "Reports to" choices by department (design: reports-to groups): its own department first, then the
+ * others in department order. A department it can't report into at all is `shut`; a loop is a greyed item
+ * inside its group. `departmentOrder` is the departments' ids in their saved order.
+ */
+export function reportsToGroups<P extends OrgPosition>(all: P[], heads: DepartmentHeads, self: Pick<OrgPosition, 'positionId' | 'departmentId' | 'titleWeight'>, management: Set<string>, departmentOrder: (string | null)[]): ReportsToGroup<P>[] {
+  const open = reportsToOptions(all, heads, self, management);
+  const blocked = blockedChoices(all, heads, self, management);
+  const order = (d: string | null) => { const i = departmentOrder.indexOf(d); return i < 0 ? departmentOrder.length : i; };
+  const others = [...new Set([...open, ...blocked.map(b => b.position)].map(p => p.departmentId).filter(d => d !== self.departmentId))]
+    .sort((a, b) => order(a) - order(b));
+  const groupOf = (d: string | null): ReportsToGroup<P> => {
+    const items: ReportsToGroup<P>['items'] = [...open.filter(p => p.departmentId === d).map(position => ({ position })), ...blocked.filter(b => b.position.departmentId === d)];
+    return { departmentId: d, shut: items.every(i => i.why === 'not Management'), items };
+  };
+  const own = { departmentId: self.departmentId, shut: false, items: open.filter(p => p.departmentId === self.departmentId).map(position => ({ position })) };
+  return [...(own.items.length ? [own] : []), ...others.map(groupOf)];
 }
 
 /** The positions `self` may report to under the rules — highest rank first. */

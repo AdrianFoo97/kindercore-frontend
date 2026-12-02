@@ -276,7 +276,7 @@ export default function PositionEditPage() {
                       && <option value="">Nobody — top of its line</option>}
                     {reportsChoices.map(p => <option key={p.positionId} value={p.positionId}>{p.name}</option>)}
                   </select>
-                  <span style={s.help}>A higher position in its own department — or, for the department’s head, a position in another department.</span>
+                  <span style={s.help}>A higher position in its own department — or, for the department’s head (or any position while the department has no head), a position in a Management department.</span>
                 </label>
                 <label style={s.label}>
                   <span style={s.labelText}>Rank</span>
