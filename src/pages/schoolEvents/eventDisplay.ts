@@ -64,6 +64,25 @@ export function countdownLabel(e: Pick<EventWhen, 'firstDay' | 'lastDay'>, today
   return `On now · Day ${1 - toStart} of ${daysBetween(e.firstDay, e.lastDay) + 1}`;
 }
 
+/** "DEC" — the month on an event's date tile. */
+export const monthAbbr = (day: string) => MONTHS[parts(day).month].slice(0, 3).toUpperCase();
+/** 7 — the day on an event's date tile. */
+export const dayOfMonth = (day: string) => parts(day).date;
+
+/**
+ * What follows the countdown on an event row (Home's Coming up and the board; BR-EV-22/27): "Sat, 9:00 AM", "3:00 PM" on
+ * the day or the day before, "until Fri" for a several-day event starting today/tomorrow without times, "Sat – Mon", or
+ * the weekday. Nothing on a later day of an event that's on now.
+ */
+export function countdownDetail(e: Pick<EventWhen, 'firstDay' | 'lastDay' | 'startMinute'>, countdown: string): string {
+  if (countdown.startsWith('On now')) return '';
+  const dow = (day: string) => DAYS[parts(day).dow].slice(0, 3);
+  const several = e.firstDay !== e.lastDay;
+  if (countdown === 'Today' || countdown === 'Tomorrow') return e.startMinute !== null ? timeLabel(e.startMinute) : several ? `until ${dow(e.lastDay)}` : '';
+  if (several) return `${dow(e.firstDay)} – ${dow(e.lastDay)}`;
+  return e.startMinute !== null ? `${dow(e.firstDay)}, ${timeLabel(e.startMinute)}` : DAYS[parts(e.firstDay).dow];
+}
+
 /** Is the countdown the event's own day(s) — shown in the accent colour? */
 export const isEventDay = (e: Pick<EventWhen, 'firstDay' | 'lastDay'>, today: string) => e.firstDay <= today && today <= e.lastDay;
 

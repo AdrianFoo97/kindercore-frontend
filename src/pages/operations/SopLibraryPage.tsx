@@ -13,7 +13,7 @@ import { NO_LABEL, findLabels, guideHasLabel, labelSummaries, labelsInUse } from
 import SopSortSelect from './SopSortSelect.js';
 import { SopLabelHeader, SopLabelsList } from './SopLabelsView.js';
 import SopPagination from './SopPagination.js';
-import LoadMoreSentinel from './LoadMoreSentinel.js';
+import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
 import { hasMoreToScroll, visibleGuides } from './sopPaging.js';
 import SopLabelFilter from './SopLabelFilter.js';
 import { DEFAULT_SOP_SORT, SOP_SORTS, parseSopSort, sortGuides, type SopSort } from './sopSort.js';

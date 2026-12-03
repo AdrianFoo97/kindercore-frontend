@@ -12,6 +12,7 @@ import { SR_ONLY } from '../../utils/srOnly.js';
 import { isSafeExternalUrl } from '../../utils/externalLink.js';
 import { boardGroups, dateLabel, whenLabel } from './noticeDisplay.js';
 import EventRow from '../schoolEvents/EventRow.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 // Staff noticeboard — the pieces the staff app and HRMS → Staff notices share (design spec, UI-CONVENTIONS §5 "staff-app
 // reading list in groups"). Each takes a theme: the staff app's violet or the admin indigo.
@@ -24,6 +25,30 @@ const GREEN = '#047857';
 
 export const eyebrow = (t: NoticeTheme): React.CSSProperties => ({ fontSize: 11, fontWeight: 800, color: t.muted, textTransform: 'uppercase', letterSpacing: '0.09em', margin: '0 2px 8px' });
 export const cardStyle = (t: NoticeTheme): React.CSSProperties => ({ background: t.card, border: `1px solid ${t.border}`, borderRadius: t.radius, overflow: 'hidden' });
+
+/**
+ * A group heading with links at its end (the label may be empty — the links then stand alone on the line). The heading
+ * sits 8 px above its card like every other group's: the links share its baseline, and on a phone their taller tap area
+ * reaches up into the space above (as Home's "See all") instead of pushing the heading away from its card.
+ */
+export function HeadingLine({ t, label, end, isMobile }: { t: NoticeTheme; label: string; end: React.ReactNode; isMobile: boolean }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16, margin: '0 2px 8px' }}>
+      <span style={{ ...eyebrow(t), margin: 0 }}>{label}</span>
+      <span style={{ display: 'flex', alignItems: 'baseline', gap: 16, marginTop: isMobile ? -16 : 0 }}>{end}</span>
+    </div>
+  );
+}
+
+/** A quiet text link (a heading line's links, the end-of-list Retry), as Home's "See all": 44 px tall on a phone, 28 px at desktop width — its word at the bottom of that area. */
+export function TextLink({ t, label, onClick, isMobile }: { t: NoticeTheme; label: string; onClick: () => void; isMobile: boolean }) {
+  return (
+    <button type="button" onClick={onClick} style={{
+      display: 'inline-flex', alignItems: 'flex-end', minHeight: isMobile ? 44 : 28, padding: 0, border: 'none', background: 'transparent',
+      color: t.accent, fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
+    }}>{label}</button>
+  );
+}
 
 /** A notice in a list: unread dot + heavier title, one-line preview, meta line; the whole row opens it (with a chevron). */
 /** `ended`: a past notice — says when it ended instead of when it went up. */
@@ -86,16 +111,19 @@ export function SchoolNewsRow({ n, t, divider, onHide, highlight }: { n: BoardNe
 }
 
 /** The board's groups: To confirm, Pinned, Latest — each a card of rows. */
-export function NoticeGroups({ items, t, onOpen, onOpenEvent, onHideNews, highlightNews }: {
+export function NoticeGroups({ items, t, onOpen, onOpenEvent, onHideNews, highlightNews, headerEnd }: {
   items: BoardItem[]; t: NoticeTheme; onOpen: (id: string) => void; onHideNews?: (n: BoardNews) => void; highlightNews?: string | null;
   /** Opens a school event (its own page under Notices). */
   onOpenEvent: (id: string) => void;
+  /** Shown at the end of the first group's heading line (the board's Drafts / Past notices links — design: board length). */
+  headerEnd?: React.ReactNode;
 }) {
+  const { isMobile } = useIsMobile();
   return (
     <>
-      {boardGroups(items).map(g => (
+      {boardGroups(items).map((g, n) => (
         <section key={g.key} aria-label={g.label || 'Notices'} style={{ marginBottom: 24 }}>
-          {g.label && <div style={eyebrow(t)}>{g.label}</div>}
+          {n === 0 && headerEnd ? <HeadingLine t={t} label={g.label} end={headerEnd} isMobile={isMobile} /> : g.label && <div style={eyebrow(t)}>{g.label}</div>}
           <div style={cardStyle(t)}>
             {g.items.map((i, k) => i.type === 'NOTICE'
               ? <NoticeRow key={i.id} n={i} t={t} divider={k > 0} onOpen={() => onOpen(i.id)} />

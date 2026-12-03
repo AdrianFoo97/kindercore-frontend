@@ -174,7 +174,8 @@ function DayGrid({ items, day, hours, work, offLabel, notice, focus }: {
             <span style={{ flex: 1, height: 1, background: C.border }} />
           </div>
         ))}
-        {showNow && <div aria-hidden style={{ position: 'absolute', top: y(now.minute) - 1, left: GUTTER, right: 0, height: 2, background: C.accent, pointerEvents: 'none' }} />}
+        {/* The now line crosses over the blocks, with its dot (as Apple Calendar) — never hidden behind one. */}
+        {showNow && <div aria-hidden style={{ position: 'absolute', top: y(now.minute) - 1, left: GUTTER, right: 0, height: 2, background: C.accent, pointerEvents: 'none', zIndex: 2 }} />}
         {anchor}
         <ol style={{ listStyle: 'none', margin: 0, padding: 0, position: 'absolute', top: 0, bottom: 0, left: GUTTER, right: 0, zIndex: 1 }}>
           {items.map((it, i) => {

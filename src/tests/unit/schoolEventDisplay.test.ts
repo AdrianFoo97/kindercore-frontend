@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  cancelReasonProblem, countdownLabel, eventFormProblem, hhmmOf, isEventDay, longDatesLabel, minuteOf, postponeReasonProblem, remindersLeftLabel,
+  cancelReasonProblem, countdownDetail, countdownLabel, dayOfMonth, eventFormProblem, hhmmOf, isEventDay, longDatesLabel, minuteOf, monthAbbr,
+  postponeReasonProblem, remindersLeftLabel,
   shortDatesLabel, timeLabel, timesLabel,
 } from '../../pages/schoolEvents/eventDisplay';
 import type { EventInput } from '../../api/schoolEvents';
@@ -144,5 +145,44 @@ describe('School events — dates and times in words', () => {
     expect(postponeReasonProblem('   ')).toBeNull();
     expect(postponeReasonProblem(` ${'x'.repeat(500)} `)).toBeNull();
     expect(postponeReasonProblem('x'.repeat(501))).toEqual({ tone: 'wrong', text: 'Keep the reason to 500 characters (now 501).' });
+  });
+});
+
+describe('School events — the date tile and the line after the countdown (Home’s Coming up and the board)', () => {
+  it('puts the month in three capitals over the day of the month on the date tile — every month, the first and last day', () => {
+    expect(['2026-01-01', '2026-02-28', '2026-03-15', '2026-04-30', '2026-05-01', '2026-06-09', '2026-07-31', '2026-08-01', '2026-09-30', '2026-10-10', '2026-11-28', '2026-12-31']
+      .map(d => `${monthAbbr(d)} ${dayOfMonth(d)}`))
+      .toEqual(['JAN 1', 'FEB 28', 'MAR 15', 'APR 30', 'MAY 1', 'JUN 9', 'JUL 31', 'AUG 1', 'SEP 30', 'OCT 10', 'NOV 28', 'DEC 31']);
+    expect(dayOfMonth('2028-02-29')).toBe(29);
+  });
+
+  it('says the time on the day and the day before — “Today · 3:00 PM”, “Tomorrow · 10:00 AM” — and nothing for a one-day event with no time (AC-EV-27)', () => {
+    const today3pm = { firstDay: '2026-12-01', lastDay: '2026-12-01', startMinute: 900 };
+    expect(countdownDetail(today3pm, countdownLabel(today3pm, TODAY)!)).toBe('3:00 PM');
+    const tomorrow10am = { firstDay: '2026-12-02', lastDay: '2026-12-02', startMinute: 600 };
+    expect(countdownDetail(tomorrow10am, countdownLabel(tomorrow10am, TODAY)!)).toBe('10:00 AM');
+    expect(countdownDetail({ firstDay: '2026-12-01', lastDay: '2026-12-01', startMinute: null }, 'Today')).toBe('');
+  });
+
+  it('says “until Fri” for a several-day event with no time starting today or tomorrow, but its time when it has one (AC-EV-27)', () => {
+    const threeDays = { firstDay: '2026-12-02', lastDay: '2026-12-04', startMinute: null };
+    expect(countdownDetail(threeDays, countdownLabel(threeDays, '2026-12-02')!)).toBe('until Fri');
+    expect(countdownDetail(threeDays, countdownLabel(threeDays, TODAY)!)).toBe('until Fri');
+    expect(countdownDetail({ ...threeDays, startMinute: 540 }, 'Today')).toBe('9:00 AM');
+  });
+
+  it('says the weekday and time further ahead — “Sat, 9:00 AM” — the whole weekday with no time, and “Fri – Sun” for several days', () => {
+    expect(countdownDetail({ firstDay: '2026-12-12', lastDay: '2026-12-12', startMinute: 540 }, 'In 11 days')).toBe('Sat, 9:00 AM');
+    expect(countdownDetail({ firstDay: '2026-12-09', lastDay: '2026-12-09', startMinute: null }, 'In 8 days')).toBe('Wednesday');
+    expect(countdownDetail({ firstDay: '2026-12-11', lastDay: '2026-12-13', startMinute: 540 }, 'In 10 days')).toBe('Fri – Sun');
+    // Across a new year: the weekdays are still the event's own.
+    expect(countdownDetail({ firstDay: '2026-12-31', lastDay: '2027-01-02', startMinute: null }, 'In 30 days')).toBe('Thu – Sat');
+  });
+
+  it('says nothing more on a later day of an event that’s on now — “On now · Day 2 of 3” stands alone', () => {
+    const threeDays = { firstDay: '2026-11-30', lastDay: '2026-12-02', startMinute: 540 };
+    const countdown = countdownLabel(threeDays, TODAY)!;
+    expect(countdown).toBe('On now · Day 2 of 3');
+    expect(countdownDetail(threeDays, countdown)).toBe('');
   });
 });

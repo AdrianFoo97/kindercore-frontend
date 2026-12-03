@@ -11,6 +11,8 @@ import NoticeHistory from './NoticeHistory.js';
 import { NoticeRow, NoticeSkeleton, STAFF_THEME as T, StateCard, cardStyle } from './NoticeParts.js';
 import NoticeReadList from './NoticeReadList.js';
 import { whenLabel } from './noticeDisplay.js';
+import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
+import { useShownRows } from './useShownRows.js';
 
 // Staff app → Notices' spokes (design spec C, D, E): Read list, History, Past notices, Drafts. Each has the top bar's
 // back chevron and keeps the Notices tab lit.
@@ -44,22 +46,28 @@ export function NoticeHistoryPage() {
 
 export function PastNoticesPage() {
   const { id = '' } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const q = useQuery({ queryKey: pastNoticesKey, queryFn: fetchPastNotices });
   const skeleton = useDelayedFlag(q.isPending);
+  // 15 at a time, more as the end comes near; Back from one returns to the same rows and place (BR-NB-69).
+  const rows = useShownRows(!!q.data);
+  const all = q.data ?? [];
   return (
     <Page title="Past notices">
-      {q.isPending ? (skeleton ? <NoticeSkeleton t={T} /> : null)
-        : q.isError ? <StateCard t={T} title="Couldn’t load past notices." action={{ label: 'Retry', onClick: () => void q.refetch() }} />
-        : q.data.length === 0 ? <StateCard t={T} title="No past notices." />
-        : (
-          <div style={cardStyle(T)}>
-            {q.data.map((n: PastItem, i) => (n.type === 'EVENT'
-              ? <EventRow key={n.id} e={n} t={T} endedOn={n.endedOn} divider={i > 0} onOpen={() => navigate(`/teachers/${id}/notices/events/${n.id}`)} />
-              : <NoticeRow key={n.id} n={n} t={T} ended divider={i > 0} onOpen={() => navigate(`/teachers/${id}/notices/${n.id}`)} />
-            ))}
-          </div>
-        )}
+      <div ref={rows.anchor}>
+        {q.isPending ? (skeleton ? <NoticeSkeleton t={T} /> : null)
+          : q.isError ? <StateCard t={T} title="Couldn’t load past notices." action={{ label: 'Retry', onClick: () => void q.refetch() }} />
+          : all.length === 0 ? <StateCard t={T} title="No past notices." />
+          : (
+            <div style={cardStyle(T)}>
+              {all.slice(0, rows.count).map((n: PastItem, i) => (n.type === 'EVENT'
+                ? <EventRow key={n.id} e={n} t={T} endedOn={n.endedOn} divider={i > 0} onOpen={() => rows.openKeepingPlace(`/teachers/${id}/notices/events/${n.id}`)} />
+                : <NoticeRow key={n.id} n={n} t={T} ended divider={i > 0} onOpen={() => rows.openKeepingPlace(`/teachers/${id}/notices/${n.id}`)} />
+              ))}
+            </div>
+          )}
+        {/* Only under the rows — never under the error card (it would keep "reaching" and climb to the end). */}
+        {!q.isPending && !q.isError && rows.count < all.length && <LoadMoreSentinel key={rows.count} onReach={rows.showMore} />}
+      </div>
     </Page>
   );
 }

@@ -151,6 +151,35 @@ export function filterBoard(items: BoardItem[], categoryId: string | null): { sh
   return { shown, hiddenWaiting: items.filter(i => i.waiting && i.category.id !== categoryId).length };
 }
 
+/** How many Latest rows the board shows at first, and how many more each time the bottom is reached (BR-NB-63/64). */
+export const BOARD_STEP = 15;
+
+/**
+ * What the board draws (BR-NB-63): all of To confirm and Pinned, and the first `latestCount` of Latest — in board order.
+ * `latestTotal` is how many Latest rows there are, shown or not. Give it the filtered board (the limit counts after it).
+ */
+export function visibleBoard(items: BoardItem[], latestCount: number): { visible: BoardItem[]; latestTotal: number } {
+  const latest = items.filter(i => !i.waiting && !i.pinned);
+  const drawn = new Set(latest.slice(0, latestCount));
+  return { visible: items.filter(i => i.waiting || i.pinned || drawn.has(i)), latestTotal: latest.length };
+}
+
+/**
+ * After the Latest rows changed (a refresh): the count that keeps the last row drawn before still drawn — never a drawn
+ * row pulled off the screen when rows arrive above it (BR-NB-64). Only call it when the rows changed, never on a reset of
+ * the count (a new filter or a fresh entry), and with `lastDrawn` cleared then.
+ */
+export function countKeeping(latestIds: string[], lastDrawn: string | null, count: number): number {
+  const at = lastDrawn ? latestIds.indexOf(lastDrawn) : -1;
+  return Math.max(count, at + 1);
+}
+
+/** The Latest count that reaches the row with this id — whole steps, at least one — or one step if it isn't in Latest. */
+export function countToReach(items: BoardItem[], id: string, step = BOARD_STEP): number {
+  const at = items.filter(i => !i.waiting && !i.pinned).findIndex(i => i.id === id);
+  return at < 0 ? step : Math.max(step, Math.ceil((at + 1) / step) * step);
+}
+
 /** "2 notices are waiting for your confirmation in other categories." */
 export const hiddenWaitingLabel = (n: number): string => (n === 1
   ? '1 notice is waiting for your confirmation in another category.'

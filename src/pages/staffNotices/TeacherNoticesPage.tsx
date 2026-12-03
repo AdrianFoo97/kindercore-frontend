@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronDown, faChevronRight, faCircleExclamation, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { faChevronDown, faCircleExclamation, faPlus } from '@fortawesome/free-solid-svg-icons';
 import { fetchNoticeCategories, noticeCategoriesKey, type NoticeCategory } from '../../api/staffNoticeCategories.js';
 import {
   POST_NOTICES_VIEW, fetchBoard, fetchUnread, invalidateStaffNotices, markNewsSeen, noticeBoardKey,
@@ -18,8 +18,11 @@ import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import CategoryTile from './CategoryTile.js';
-import { NoticeGroups, NoticeSkeleton, STAFF_THEME as T, StateCard, cardStyle } from './NoticeParts.js';
-import { emptyCategoryLabel, filterBoard, hiddenWaitingLabel } from './noticeDisplay.js';
+import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
+import { scrollParent } from '../../utils/scrollParent.js';
+import { HeadingLine, NoticeGroups, NoticeSkeleton, STAFF_THEME as T, StateCard, TextLink } from './NoticeParts.js';
+import { BOARD_STEP, countKeeping, countToReach, emptyCategoryLabel, filterBoard, hiddenWaitingLabel, visibleBoard } from './noticeDisplay.js';
+import { useShownRows } from './useShownRows.js';
 
 // Staff app → Notices (a tab): what management has posted for you, and the school news (requirement
 // staff-noticeboard.md; design spec A). Groups: To confirm, Pinned, Latest. A school-news post counts as seen once it's
@@ -29,27 +32,49 @@ import { emptyCategoryLabel, filterBoard, hiddenWaitingLabel } from './noticeDis
 export default function TeacherNoticesPage() {
   const { id = '' } = useParams<{ id: string }>();
   const [params, setParams] = useSearchParams();
-  const highlight = params.get('news');
-  // The category filter lives in the address (replace): Back from a notice keeps it; the tab, Home and the bell link to
-  // the bare address, so entering the tab starts on All categories (BR-NB-60).
+  const location = useLocation();
+  const navType = useNavigationType();
   const chosen = params.get('category');
+  const board = useQuery({ queryKey: noticeBoardKey, queryFn: fetchBoard, refetchOnWindowFocus: 'always' });
+  const categoryList = useQuery({ queryKey: noticeCategoriesKey, queryFn: fetchNoticeCategories });
+  const waitingForList = !!chosen && categoryList.isPending;
+  // Latest shows 15 rows, 15 more each time its end is reached (BR-NB-63/64); To confirm and Pinned always in full.
+  const rows = useShownRows(!!board.data && !waitingForList);
+  /** The last Latest row drawn — kept on a refresh (below); cleared whenever the count starts again. */
+  const lastDrawn = useRef<string | null>(null);
+  const toTop = () => { const box = scrollParent(rows.anchor.current); if (box) box.scrollTop = 0; };
+  // The category filter lives in the address (replace): Back from a notice keeps it; the tab, Home and the bell link to
+  // the bare address, so entering the tab starts on All categories (BR-NB-60). A new filter starts again at 15, at the
+  // top (BR-NB-65).
   const setChosen = (categoryId: string | null) => {
     const next = new URLSearchParams(params);
     if (categoryId) next.set('category', categoryId); else next.delete('category');
+    next.delete('shown');
+    lastDrawn.current = null;
     setParams(next, { replace: true });
+    toTop();
   };
+  // Entered again while already open (the Notices tab tapped, or a bell): the same page stays mounted, so start afresh by
+  // hand — 15 rows, at the top (BR-NB-68). Declared before the effects that keep the count, so they see it cleared.
+  const entry = useRef(location.key);
+  useEffect(() => {
+    if (entry.current === location.key) return;
+    entry.current = location.key;
+    if (navType !== 'PUSH') return;
+    lastDrawn.current = null;
+    toTop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new history entry is what decides it
+  }, [location.key]);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { isMobile } = useIsMobile();
   const { showToast } = useToast();
   const { hasView, hasModule } = usePermissions();
   const poster = hasView(POST_NOTICES_VIEW);
-  const board = useQuery({ queryKey: noticeBoardKey, queryFn: fetchBoard, refetchOnWindowFocus: 'always' });
   // The badge's summary also says how many drafts there are (posters) — the same query as the tab badge.
   const summary = useQuery({ queryKey: noticeUnreadKey, queryFn: fetchUnread });
   const draftCount = poster ? summary.data?.drafts ?? 0 : 0;
   const showSkeleton = useDelayedFlag(board.isPending);
-  const categoryList = useQuery({ queryKey: noticeCategoriesKey, queryFn: fetchNoticeCategories });
   const categories = categoryList.data?.categories ?? [];
   const category = chosen ? categories.find(c => c.id === chosen) : undefined;
   // Back to All categories when the chosen one was deleted meanwhile (or a stale link), or when the list can't load —
@@ -63,23 +88,55 @@ export default function TeacherNoticesPage() {
   // Filter by the id in the address, never by the looked-up category (still loading on a fresh visit): drawing the
   // unfiltered board first would mark hidden school news as seen (BR-NB-59). An unknown id empties it until dropped above.
   const { shown, hiddenWaiting } = filterBoard(items, chosen);
-  const waitingForList = !!chosen && categoryList.isPending;
+  const { visible, latestTotal } = visibleBoard(shown, rows.count);
 
-  // School news shown in this list is now seen (BR-NB-39) — after it's drawn; only the badge refreshes, so the dots stay.
-  // Only what the filter shows: hidden news stays unread until it's shown (BR-NB-59).
-  const sentFor = useRef<string>('');
+  // A refresh that adds rows above never pulls a drawn row off the screen: when the rows change, the count grows to keep
+  // the last one drawn. Only on a change of rows — a count put back to 15 (fresh entry, new filter) stays at 15.
+  const latestIds = shown.filter(i => !i.waiting && !i.pinned).map(i => i.id).join(',');
+  const prevIds = useRef(latestIds);
+  useEffect(() => {
+    const ids = latestIds ? latestIds.split(',') : [];
+    const changed = prevIds.current !== latestIds;
+    prevIds.current = latestIds;
+    const keep = changed ? countKeeping(ids, lastDrawn.current, rows.count) : rows.count;
+    if (keep !== rows.count) { rows.setCount(keep); return; }
+    lastDrawn.current = ids[Math.min(rows.count, ids.length) - 1] ?? null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setCount is rebuilt with the address; these decide it
+  }, [latestIds, rows.count]);
+
+  // From a School news bell (`?news=`, on arrival or while already here): show enough rows to reach the post (whole
+  // steps), then drop it from the address — so Back from a row returns to the saved place, not to the post (BR-NB-67).
+  const newsParam = params.get('news');
+  const [flash, setFlash] = useState<{ id: string; at: number } | null>(null);
+  useEffect(() => {
+    if (!newsParam || !board.data) return;
+    setFlash({ id: newsParam, at: Date.now() });
+    const next = new URLSearchParams(params);
+    next.delete('news');
+    const n = countToReach(board.data, newsParam);
+    if (n > BOARD_STEP) next.set('shown', String(n)); else next.delete('shown');
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the post in the address and the board decide it
+  }, [newsParam, board.data]);
+  // …then scroll to it once it's drawn (it fades a tint for 1.5 s — CSS below); again for each bell.
+  const flashDrawn = !!flash && visible.some(i => i.id === flash.id);
+  useEffect(() => {
+    if (flashDrawn && flash) document.getElementById(`news-${flash.id}`)?.scrollIntoView({ block: 'center' });
+  }, [flashDrawn, flash]);
+
+  // School news drawn here is now seen (BR-NB-39) — only what's drawn: hidden by the filter or below the shown rows, it
+  // stays unread until it's drawn (BR-NB-59/66). Each post is sent once; only the badge refreshes, so the dots stay.
+  const sent = useRef(new Set<string>());
   // Nothing while the skeleton stands in for a filtered board (the rows aren't on screen yet).
-  const unseenShown = waitingForList ? '' : shown.filter((i): i is BoardNews => i.type === 'SCHOOL_NEWS' && !i.seen).map(i => i.id).join(',');
+  const unseenDrawn = waitingForList ? '' : visible.filter((i): i is BoardNews => i.type === 'SCHOOL_NEWS' && !i.seen && !sent.current.has(i.id)).map(i => i.id).join(',');
   useEffect(() => {
-    if (!unseenShown || sentFor.current === unseenShown) return;
-    sentFor.current = unseenShown;
-    void markNewsSeen(unseenShown.split(',')).then(() => qc.invalidateQueries({ queryKey: noticeUnreadKey })).catch(() => { /* tried again next visit */ });
-  }, [unseenShown, qc]);
-
-  // From the bell: scroll to that post (it fades a tint for 1.5 s — CSS below).
-  useEffect(() => {
-    if (highlight && board.data) document.getElementById(`news-${highlight}`)?.scrollIntoView({ block: 'center' });
-  }, [highlight, board.data]);
+    if (!unseenDrawn) return;
+    const ids = unseenDrawn.split(',');
+    ids.forEach(i => sent.current.add(i));
+    // A failure isn't retried here (no request loop on a bad connection): the news stays unread — the safe side — and is
+    // sent again on the next visit, when this page starts with an empty `sent`.
+    void markNewsSeen(ids).then(() => qc.invalidateQueries({ queryKey: noticeUnreadKey })).catch(() => { /* tried again next visit */ });
+  }, [unseenDrawn, qc]);
 
   const [hiding, setHiding] = useState<BoardNews | null>(null);
   const hide = useMutation({
@@ -95,6 +152,15 @@ export default function TeacherNoticesPage() {
 
   const newNotice = () => navigate(`/teachers/${id}/notices/new`);
   const showAll = () => setChosen(null);
+  // Drafts and Past notices sit at the top right of the list, reachable without loading every row (BR-NB-64).
+  const links = (
+    <>
+      {poster && draftCount > 0 && <TextLink t={T} isMobile={isMobile} label={`Drafts (${draftCount})`} onClick={() => navigate(`/teachers/${id}/notices/drafts`)} />}
+      <TextLink t={T} isMobile={isMobile} label="Past notices" onClick={() => navigate(`/teachers/${id}/notices/past`)} />
+    </>
+  );
+  const linksLine = <HeadingLine t={T} label="" end={links} isMobile={isMobile} />;
+  const drawnBoard = shown.length > 0;
   return (
     <div style={{
       paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingLeft: isMobile ? 16 : 32, paddingRight: isMobile ? 16 : 32,
@@ -136,22 +202,29 @@ export default function TeacherNoticesPage() {
           </div>
         )}
 
-        {board.isPending || waitingForList ? (showSkeleton || waitingForList ? <NoticeSkeleton t={T} /> : null)
-          : board.isError ? <StateCard t={T} title="Couldn’t load notices." action={{ label: 'Retry', onClick: () => void board.refetch() }} />
-          : items.length === 0 ? <StateCard t={T} title="No notices yet." action={poster ? { label: 'New notice', onClick: newNotice } : undefined} />
-          // With the banner up, its "Show all" is the one way back — no second button here.
-          : shown.length === 0 && category ? <StateCard t={T} title={emptyCategoryLabel(category)} action={hiddenWaiting > 0 ? undefined : { label: 'Show all categories', onClick: showAll }} />
-          : shown.length === 0 && chosen ? null
-          : <NoticeGroups items={shown} t={T} highlightNews={highlight} onOpen={nid => navigate(`/teachers/${id}/notices/${nid}`)}
-              onOpenEvent={eid => navigate(`/teachers/${id}/notices/events/${eid}`)}
-              onHideNews={hasModule(MODULES.STUDENTS) ? setHiding : undefined} />}
-
-        {!board.isPending && !board.isError && (
-          <div style={{ ...cardStyle(T), marginTop: shown.length ? 0 : 16 }}>
-            {poster && draftCount > 0 && <LinkRow label="Drafts" count={draftCount} onClick={() => navigate(`/teachers/${id}/notices/drafts`)} />}
-            <LinkRow label="Past notices" divider={poster && draftCount > 0} onClick={() => navigate(`/teachers/${id}/notices/past`)} />
-          </div>
-        )}
+        <div ref={rows.anchor}>
+          {/* The links lead the empty states too; hidden while loading and when the board can't load at all. */}
+          {!board.isPending && !waitingForList && board.data && !drawnBoard && linksLine}
+          {board.isPending || waitingForList ? (showSkeleton || waitingForList ? <NoticeSkeleton t={T} /> : null)
+            // Rows already here stay on a failed refresh — a Retry at the end instead (BR-NB-63); the card only with none.
+            : board.isError && !board.data ? <StateCard t={T} title="Couldn’t load notices." action={{ label: 'Retry', onClick: () => void board.refetch() }} />
+            : items.length === 0 ? <StateCard t={T} title="No notices yet." action={poster ? { label: 'New notice', onClick: newNotice } : undefined} />
+            // With the banner up, its "Show all" is the one way back — no second button here.
+            : shown.length === 0 && category ? <StateCard t={T} title={emptyCategoryLabel(category)} action={hiddenWaiting > 0 ? undefined : { label: 'Show all categories', onClick: showAll }} />
+            : shown.length === 0 && chosen ? null
+            : <NoticeGroups items={visible} t={T} highlightNews={flash?.id} headerEnd={links}
+                onOpen={nid => rows.openKeepingPlace(`/teachers/${id}/notices/${nid}`)}
+                onOpenEvent={eid => rows.openKeepingPlace(`/teachers/${id}/notices/events/${eid}`)}
+                onHideNews={hasModule(MODULES.STUDENTS) ? setHiding : undefined} />}
+          {/* The next 15 appear as the end comes near (no button, no spinner — they're already here). */}
+          {drawnBoard && !waitingForList && rows.count < latestTotal && <LoadMoreSentinel key={rows.count} onReach={rows.showMore} />}
+          {board.isError && board.data && (
+            <div role="status" style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 8, fontSize: 13, color: T.muted }}>
+              Couldn’t refresh notices.
+              <TextLink t={T} isMobile={isMobile} label="Retry" onClick={() => void board.refetch()} />
+            </div>
+          )}
+        </div>
       </div>
       {hiding && (
         <ConfirmDialog title="Hide this news for everyone?" message="It comes off Home and Notices for every staff member." confirmLabel="Hide" destructive
@@ -188,16 +261,3 @@ function CategoryFilter({ categories, value, onChange }: { categories: NoticeCat
   );
 }
 
-function LinkRow({ label, count, divider, onClick }: { label: string; count?: number; divider?: boolean; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="tap" style={{
-      display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 48, padding: '0 14px 0 22px', textAlign: 'left',
-      border: 'none', borderTop: divider ? `1px solid ${T.border}` : 'none', background: 'transparent', cursor: 'pointer', font: 'inherit',
-      fontSize: 15, fontWeight: 600, color: '#334155', WebkitTapHighlightColor: 'transparent',
-    }}>
-      <span style={{ flex: 1 }}>{label}</span>
-      {count !== undefined && <span style={{ fontSize: 13, color: T.muted, fontVariantNumeric: 'tabular-nums' }}>{count}</span>}
-      <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 13, color: '#94a3b8' }} />
-    </button>
-  );
-}

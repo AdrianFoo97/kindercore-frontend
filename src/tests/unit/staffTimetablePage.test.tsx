@@ -167,3 +167,21 @@ describe('Staff Timetable — the day is in the address', () => {
     expect(screen.getByRole('tab', { name: 'Friday' }).getAttribute('aria-selected')).toBe('true');
   });
 });
+
+describe('Staff Timetable — the now line', () => {
+  it('draws the now line and its dot over a block running now, never behind it (user-reported)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-30T09:30:00')); // a Monday, half-way through the 9–10 Malay lesson
+    api.fetchStaffTimetable.mockResolvedValue(timetable([block({})]));
+    show();
+    expect(await screen.findByText('Malay')).toBeTruthy();
+    const blocks = blockNamed('Malay').parentElement as HTMLElement; // the list holding the blocks
+    const grid = blocks.parentElement as HTMLElement;
+    const accent = 'rgb(124, 58, 237)';
+    const line = [...grid.children].find(c => (c as HTMLElement).style.height === '2px' && (c as HTMLElement).style.background === accent) as HTMLElement;
+    const dot = screen.getByText(/^Now, /).parentElement as HTMLElement;
+    expect(line).toBeTruthy();
+    // Siblings in the same box: the higher z-index is drawn on top, whatever comes first.
+    for (const mark of [line, dot]) expect(Number(mark.style.zIndex)).toBeGreaterThan(Number(blocks.style.zIndex));
+  });
+});

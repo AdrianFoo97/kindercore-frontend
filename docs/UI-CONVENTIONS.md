@@ -69,6 +69,8 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog *(BR-PLAN-36 — not in the code yet)*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6 |
 | "Saved" / "Request withdrawn" | `useToast().showToast(…)` | Under 4 words; anything needing action is a banner, not a toast |
 | Loading | `LoadingSpinner` | Page / section / `inline` |
+| A long list that grows as you scroll | `LoadMoreSentinel` (`components/common/LoadMoreSentinel.tsx`, `onReach`) at the end of the rows — the Notices board, Past notices, the SOP library | Fires 200 px before the end; give it `key={count}` so it fires again if the new rows still don't fill the screen. No "Load more" button, no spinner when the rows are already loaded. Only under the rows — never under an error card |
+| An event's date (month over day) | `schoolEvents/EventDateTile.tsx` (`day`, `size` 36 / 44, `tone`) — Home's Coming up (44) and the board / Past notices rows (36) | `upcoming` `#f1f5f9`, month 11 px 800 `#475569`, day 800 `#0f172a` · `today` `#f5f3ff`, both violet · `off` (postponed / cancelled) white, `1px #e2e8f0`, `#64748b`, the day struck through · `ended` the same outline, not struck. `aria-hidden` — the row says the date in words |
 | One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title |
 | One choice inside a Planner pop-up ("Any / Only these", "Any number / A set number") | `pages/planner/Segmented.tsx` `Segmented` | Chosen = raised white + bold. Fixed, short sets only. In a label-left row (§5) it hugs its options (`fit`); full width on a phone |
 | Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart |
@@ -217,8 +219,9 @@ with a class, never your own override:
   On the staff day grid (`timetable/TeacherTimetablePage.tsx` `DayGrid`), time outside someone's working hours or a class's
   hours is a plain grey band (`#f1f5f9`) with **no visible label** (user, 2026-12-01). The words go to screen-reader text
   only; a whole day off is still said in words above the grid ("You don’t work on Fridays.").
-  *Now* (built: `useFocusNow`, `focusMinute()`): the now-line (accent, 10 px dot in the gutter + 2 px line) is drawn **under the
-  blocks** — over a one-line block it read as strike-through — with only the dot above them; screen-reader text "Now, 3:07 PM".
+  *Now* (built: `useFocusNow`, `focusMinute()`): the now-line (accent, 10 px dot in the gutter + 2 px line) **crosses over the
+  blocks**, dot and line both above them (`zIndex: 2`, as Apple Calendar) — drawn under them it was hidden behind a block
+  (user-reported, 2026-12-02); screen-reader text "Now, 3:07 PM".
   **The grid opens at now** (user, 2026-12-01: "it should focus on the current time"): when the day shown is today and now is
   inside the grid's hours, the page scrolls so **the now-line is centred** (`scrollIntoView({ block: 'center' })`); late in the
   day it simply stops at the end of the timetable — no added space (user: "it just need to scroll to the end of the
@@ -235,8 +238,18 @@ with a class, never your own override:
   a heavier title (800 `#0f172a` unread, 600 `#334155` read) — never the dot alone; screen-reader text "Unread". Under the
   title one line of the text (13 px `#64748b`, ellipsis), then the meta line (12 px `#64748b`: category · when — staff never
   see who posted, user 2026-12-01: "no need to show who publish"; HRMS still does). A row with nothing
-  more to open (school news) shows its whole text, no chevron. Lists kept elsewhere (Past notices, Drafts) are **disclosure
-  rows after the last group**, in their own card (label + count + chevron), not tabs.
+  more to open (school news) shows its whole text, no chevron.
+  **Length (built — `staff-noticeboard.md` §15; `useShownRows.ts`, `noticeDisplay.ts` `visibleBoard`):** the groups that ask
+  something of the person (To confirm, Pinned) always show in full; the last group (Latest) shows **15 rows**, and 15 more as
+  its end comes near (`LoadMoreSentinel`, §4) — no button, no spinner, no "end of list" card. A filter or a fresh entry (the
+  tab, Home, a bell) starts again at 15, at the top; the count rides in the address (`?shown=`, replace) and the scroll
+  position in the history entry, so Back from a row returns to the same rows and place. A refresh never pulls a drawn row
+  off the screen. Only rows drawn count as seen (school news). Past notices: the same, 15 at a time.
+  **Lists kept elsewhere** (Past notices, and Drafts (n) for posters, only above 0) are quiet text links — 13 px 700 accent,
+  16 apart, 44 px tall on a phone / 28 wider (`NoticeParts.tsx` `TextLink`) — **at the right of the first group's heading
+  line** (`HeadingLine`), so they're reachable without loading every row; on a line of their own above an empty state. Not
+  tabs, not rows after the list. A failed refresh with rows on screen keeps them and adds one centred line at the end, 13 px
+  `#64748b`: "Couldn’t refresh notices. Retry" — the error card only when there's nothing to show.
   *Categories (built — `staff-noticeboard.md` §14; `TeacherNoticesPage.tsx` `CategoryFilter`, `noticeDisplay.ts`
   `filterBoard`):* each row leads with its **36 px category tile** (below) right after the unread-dot gutter — the dot stays
   outside the tile — and the meta line starts with the category name ("Health & safety · Today"); school news shows as New
@@ -253,16 +266,19 @@ with a class, never your own override:
   students in the last 14 days.") + "Show all categories" — one way back on screen, not two (with the banner showing, the
   banner's "Show all" is it). HRMS → Staff notices has the same filter as a quieter 36 px pill after the segments (on a
   phone, 44 px beside the views pill, both wrapping) — state only, not in the address.
-  *School events on the board (built — `schoolEvents/EventRow.tsx`, BR-EV-22):* an event is a row **as itself**, in the
-  Latest group only (never To confirm or Pinned, no "I've read this"), in the same frame as a notice row (unread dot gutter,
-  36 px Events tile, heavier title when unread, chevron). Its second line is **the date**, never a preview — 13 px 600
-  `#475569`, tabular: "Mon 14 Dec · 9:00 AM – 12:00 PM · Field, Branch A" (ellipsis). The meta line never shows when it was
-  posted (so "Today" only ever means the event day): category, then the status word with its icon — amber
-  `faClockRotateLeft` "Changed", amber `faHourglassHalf` "Postponed", red `faBan` "Cancelled" (12 px 700) — then the
-  countdown ("In 13 days" `#64748b`; "Today" / "On now · Day 2 of 3" in the accent). Postponed and Cancelled rows show the old
-  date struck out with "Was" before it, then the reason ("New date to come." when a postponement has none). The Events
-  filter shows events and Events notices; empty: "No events or notices in Events." In Past notices the same row ends "Ended
-  Sat 21 Nov" (or "Cancelled").
+  *School events on the board (built — `schoolEvents/EventRow.tsx`, BR-EV-22, user 2026-12-02: "should look like Home's
+  Coming up card"):* an event is a row **as itself**, in the Latest group only (never To confirm or Pinned, no "I've read
+  this"), in the notice row's frame (unread dot gutter, heavier title when unread, chevron) but with **the 36 px date tile**
+  (`EventDateTile`, §4) where a notice has its category tile — so an event is told from a notice at a glance. No category
+  name, no preview, no place (the place is on the event's page). Under the title one 13 px line, as Home's Coming up: the
+  countdown 700 ("In 13 days" `#64748b`; "Today" / "On now · Day 2 of 3" in the accent, with the tile in `today`) · its
+  detail `#64748b` ("Sat, 9:00 AM", "3:00 PM", "until Fri", "Thu – Sat" — `eventDisplay.ts` `countdownDetail`), then amber
+  `faClockRotateLeft` "Changed" (12 px 700). **Postponed / Cancelled** replace the countdown with the word and its icon
+  (amber `faHourglassHalf` / red `faBan`, 700) · the reason ("New date to come." when a postponement has none; ellipsis), then
+  a line "Was ~~Sat 13 Dec~~" — and the tile turns `off` (outlined, day struck), so it never reads as a date still on.
+  **Ended** (Past notices, or an event that ended while the board stayed open past midnight): tile `ended`, the line
+  "Ended Sat 13 Dec" (600 `#64748b`), no countdown. Screen readers hear "Event." and the full date. The Events filter shows
+  events and Events notices; empty: "No events or notices in Events."
 - **"Was" — what something was before** (built — school events; reuse for any change staff must not miss): the new value in
   full, and under it, 13 px `#64748b`, "Was ~~old value~~" (`<del>`), **one line per fact that changed** (date, time, place) —
   never a separate box. "Was" is a visible word, so it is never strike-through alone, and it is read once (no second
@@ -270,10 +286,10 @@ with a class, never your own override:
 - **A Home card that lists a few dated things** (built — "Coming up", `teacherHome/ComingUpCard.tsx`, BR-EV-26/27; after
   School news, before Next up): the Home eyebrow with "See all" (13 px 700 accent, 44 px) at its right, opening the board
   filtered to Events; one card (white, `1px #eceef2`, radius 16, no shadow) with hairline rows; each row one `Link` (≥ 64 px,
-  chevron) to the item with `?from=home`, so Home stays the lit tab. A **date tile** leads: 44 × 44, radius 12, `#f1f5f9`,
-  month 11 px 800 caps over the day 18 px 800 `#0f172a`, tabular — on the event's own day(s) it turns `#f5f3ff` / accent, with
-  the word "Today" beside it (never colour alone). Title 15 px 700; then the countdown 13 px 700 ("In 13 days" `#64748b`;
-  "Today" / "On now · Day 2 of 3" accent) · detail ("Mon, 9:00 AM" / "Saturday" / "Sat – Mon") and an amber "Changed".
+  chevron) to the item with `?from=home`, so Home stays the lit tab. A **date tile** leads (`EventDateTile` at 44 — §4; the
+  board's event rows use the same tile at 36): `upcoming`, or `today` (violet) on the event's own day(s), with the countdown
+  word beside it (never colour alone). Title 15 px 700; then the countdown 13 px 700 ("In 13 days" `#64748b`;
+  "Today" / "On now · Day 2 of 3" accent) · detail (`countdownDetail`: "Mon, 9:00 AM" / "Saturday" / "Sat – Mon") and an amber "Changed".
   Nothing while loading, on an error, or with none — the card simply isn't there.
 - **A category's look** (notice categories; the shape to reuse for any item that has an icon *and* a colour) — built in
   (`staffNotices/CategoryTile.tsx`, `categoryTone`; used in Settings, the board, the notice, the form and HRMS — not the read list, whose title already names the notice):

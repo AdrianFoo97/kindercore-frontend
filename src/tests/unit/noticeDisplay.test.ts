@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  audienceLabel, boardGroups, changesOnlyCategory, counterLabel, dateLabel, dateTimeLabel, dayLabel, defaultShowUntil, emptyCategoryLabel,
+  audienceLabel, boardGroups, changesOnlyCategory, countKeeping, countToReach, counterLabel, dateLabel, dateTimeLabel, dayLabel, defaultShowUntil, emptyCategoryLabel,
   emptyViewInCategory, filterBoard, formProblem, hiddenWaitingLabel, historySentence, noticeAttachmentRules, noticeFilesProblem, plural,
-  showDaysProblem, startsWithLabel, whenLabel,
+  showDaysProblem, startsWithLabel, visibleBoard, whenLabel,
 } from '../../pages/staffNotices/noticeDisplay';
 import type { BoardItem, NoticeInput } from '../../api/staffNotices';
 import { malaysiaDay, todayInMalaysia } from '../../utils/malaysiaDate';
@@ -348,5 +348,80 @@ describe('Staff notices — the board’s category filter', () => {
     expect(emptyViewInCategory('drafts', 'Events')).toBe('No drafts in Events.');
     expect(emptyViewInCategory('past', 'Events')).toBe('No past notices in Events.');
     expect(emptyViewInCategory('withdrawn', 'Events')).toBe('No withdrawn notices in Events.');
+  });
+});
+
+describe('Staff notices — the board 15 rows at a time', () => {
+  /** 2 waiting for confirmation, 1 pinned, then `latest` rows of Latest (notices and school news mixed), in board order. */
+  const boardOf = (latest: number): BoardItem[] => [
+    notice('confirm-1', { waiting: true, asksConfirm: true }), notice('confirm-2', { waiting: true, asksConfirm: true }), notice('pinned-1', { pinned: true }),
+    ...Array.from({ length: latest }, (_, i) => (i % 3 === 2 ? news(`latest-${i + 1}`) : notice(`latest-${i + 1}`))),
+  ];
+  const latestIds = (n: number) => Array.from({ length: n }, (_, i) => `latest-${i + 1}`);
+
+  it('draws every row to confirm and every pinned row, and only the first 15 of Latest — in board order (AC-NB-60)', () => {
+    const { visible, latestTotal } = visibleBoard(boardOf(40), 15);
+    expect(visible.map(i => i.id)).toEqual(['confirm-1', 'confirm-2', 'pinned-1', ...latestIds(15)]);
+    expect(latestTotal).toBe(40);
+    expect(visibleBoard(boardOf(40), 30).visible.map(i => i.id)).toEqual(['confirm-1', 'confirm-2', 'pinned-1', ...latestIds(30)]);
+    // Past the end: all 40, nothing invented.
+    expect(visibleBoard(boardOf(40), 45).visible.map(i => i.id)).toEqual(['confirm-1', 'confirm-2', 'pinned-1', ...latestIds(40)]);
+  });
+
+  it('never cuts To confirm or Pinned short, however many there are (AC-NB-61)', () => {
+    const many = [
+      ...Array.from({ length: 4 }, (_, i) => notice(`c${i}`, { waiting: true, asksConfirm: true })),
+      ...Array.from({ length: 20 }, (_, i) => notice(`p${i}`, { pinned: true })),
+      ...Array.from({ length: 20 }, (_, i) => notice(`l${i}`)),
+    ];
+    const { visible, latestTotal } = visibleBoard(many, 15);
+    expect(visible.filter(i => i.waiting)).toHaveLength(4);
+    expect(visible.filter(i => !i.waiting && i.pinned)).toHaveLength(20);
+    expect(visible.filter(i => !i.waiting && !i.pinned)).toHaveLength(15);
+    expect(latestTotal).toBe(20);
+  });
+
+  it('draws nothing of Latest on an empty board and counts none', () => {
+    expect(visibleBoard([], 15)).toEqual({ visible: [], latestTotal: 0 });
+    const onlyWaiting = [notice('c', { waiting: true })];
+    expect(visibleBoard(onlyWaiting, 15)).toEqual({ visible: onlyWaiting, latestTotal: 0 });
+  });
+
+  it('shows enough whole steps of 15 to reach a post — the 15th needs 15, the 16th and the 20th need 30 (AC-NB-64)', () => {
+    const board = boardOf(40);
+    expect(countToReach(board, 'latest-1')).toBe(15);
+    expect(countToReach(board, 'latest-15')).toBe(15);
+    expect(countToReach(board, 'latest-16')).toBe(30);
+    expect(countToReach(board, 'latest-20')).toBe(30);
+    expect(countToReach(board, 'latest-31')).toBe(45);
+    expect(countToReach(board, 'latest-40')).toBe(45);
+  });
+
+  it('shows one step for a post not in Latest — one that’s gone, or a pinned or to-confirm row (always shown anyway)', () => {
+    const board = boardOf(40);
+    expect(countToReach(board, 'gone')).toBe(15);
+    expect(countToReach(board, 'pinned-1')).toBe(15);
+    expect(countToReach(board, 'confirm-2')).toBe(15);
+    // With a smaller step: still whole steps (the 12th of Latest needs 3 steps of 5).
+    expect(countToReach(board, 'latest-12', 5)).toBe(15);
+  });
+
+  it('keeps the last row drawn still drawn when new rows arrive above it — never pulled off the screen (BR-NB-64)', () => {
+    // 30 drawn, the last was latest-30; three new rows arrive on top: 33 keep it drawn.
+    expect(countKeeping(['new-1', 'new-2', 'new-3', ...latestIds(40)], 'latest-30', 30)).toBe(33);
+  });
+
+  it('never shrinks the count when rows above are removed or the last one drawn goes — it only grows', () => {
+    // Two rows above it went: it's now 28th; still 30 drawn (the rows below move up, nothing disappears).
+    expect(countKeeping(latestIds(40).slice(2), 'latest-30', 30)).toBe(30);
+    // The last row drawn itself went: keep the count.
+    expect(countKeeping(latestIds(40).filter(id => id !== 'latest-30'), 'latest-30', 30)).toBe(30);
+    // Nothing changed: the same count.
+    expect(countKeeping(latestIds(40), 'latest-30', 30)).toBe(30);
+  });
+
+  it('leaves the count as it is after a reset (no last row remembered) — a fresh start stays at 15', () => {
+    expect(countKeeping(['new-1', ...latestIds(40)], null, 15)).toBe(15);
+    expect(countKeeping([], null, 15)).toBe(15);
   });
 });

@@ -75,10 +75,32 @@ function show(address: string, page: React.ReactNode, path: string, qc = new Que
   );
   return qc;
 }
+const squash = (s: string | null) => (s ?? '').replace(/\s+/g, ' ');
+const isSrOnly = (el: Element) => (el as HTMLElement).style.position === 'absolute' && (el as HTMLElement).style.width === '1px';
+/** An event's date tile inside a row (hidden from screen readers — the words beside it say the date): what it reads and its look. */
+const tileIn = (row: Element, size = 36) => {
+  const el = [...row.querySelectorAll<HTMLElement>('span[aria-hidden]')].find(s => s.style.width === `${size}px`)!;
+  const day = el.lastElementChild as HTMLElement;
+  return {
+    reads: [...el.children].map(c => c.textContent).join(' '),
+    background: el.style.background, outlined: el.style.border.startsWith('1px solid'), dayStruck: day.style.textDecoration === 'line-through',
+    dayColour: day.style.color,
+  };
+};
+/** The four looks of a date tile (design: event rows). */
+const TILE = {
+  upcoming: { background: 'rgb(241, 245, 249)', outlined: false, dayStruck: false },
+  today: { background: 'rgb(245, 243, 255)', outlined: false, dayStruck: false },
+  off: { background: 'rgb(255, 255, 255)', outlined: true, dayStruck: true },
+  ended: { background: 'rgb(255, 255, 255)', outlined: true, dayStruck: false },
+};
 const rowOf = (e: BoardEvent, endedOn?: string) => {
   const r = render(<EventRow e={e} t={STAFF_THEME} divider={false} onOpen={() => {}} endedOn={endedOn} />);
-  const text = (r.container.textContent ?? '').replace(/\s+/g, ' ');
-  return { text, r, struck: [...r.container.querySelectorAll('del')].map(d => d.textContent) };
+  const text = squash(r.container.textContent);
+  // What's on screen: the text without the parts only screen readers hear.
+  const copy = r.container.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('span').forEach(s => { if (isSrOnly(s)) s.remove(); });
+  return { text, shown: squash(copy.textContent), r, tile: tileIn(r.container), struck: [...r.container.querySelectorAll('del')].map(d => d.textContent) };
 };
 
 beforeEach(() => {
@@ -94,37 +116,71 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('School events — a row on the board and in Past notices', () => {
-  it('shows an upcoming event’s day, time and place with its countdown — the event’s date, never when it was posted — unread', () => {
-    const { text } = rowOf(ev('Sports day'));
-    expect(text).toContain('Sat 12 Dec · 9:00 AM – 12:00 PM · Hall');
-    expect(text).toContain('Events');
-    expect(text).toContain('· In 11 days');
-    expect(text).toContain('Unread.');
-    expect(text).not.toContain('Changed');
+  it('shows an upcoming event as Home does — its date tile, the title, then “In 11 days · Sat, 9:00 AM” — with no place, no Events name, unread (AC-EV-17)', () => {
+    const { shown, text, tile } = rowOf(ev('Sports day'));
+    expect(tile).toMatchObject({ reads: 'DEC 12', ...TILE.upcoming });
+    expect(shown).toBe('DEC12Sports dayIn 11 days· Sat, 9:00 AM');
+    expect(shown).not.toMatch(/Hall|Events|12:00 PM|Changed/);
+    // A screen reader hears that it's unread, that it's an event, then its title and the date in full.
+    expect(text).toContain('Unread. Event. Sports day, Saturday 12 December 2026');
   });
 
   it('says “On now · Day 2 of 3” on a later day of a several-day event, and Changed once its date or place moved', () => {
-    expect(rowOf(ev('Book week', { firstDay: '2026-11-30', lastDay: '2026-12-02', phase: 'ON', changed: true })).text)
-      .toMatch(/Changed.*On now · Day 2 of 3/);
+    const { shown, tile } = rowOf(ev('Book week', { firstDay: '2026-11-30', lastDay: '2026-12-02', phase: 'ON', changed: true }));
+    // Changed sits beside the countdown, in words; the tile shows the first day, violet while it's on.
+    expect(shown).toMatch(/On now · Day 2 of 3\s*Changed$/);
+    expect(tile).toMatchObject({ reads: 'NOV 30', ...TILE.today });
+    const later = rowOf(ev('Sports day', { changed: true, seen: true }));
+    expect(later.shown).toMatch(/In 11 days· Sat, 9:00 AM\s*Changed$/);
+    expect(later.text).toMatch(/^DEC12Event\. Sports day/);
   });
 
-  it('shows a postponed event as “Was” its date struck out, with the reason or “New date to come.” — no countdown, no Changed, one “Was” (AC-EV-11)', () => {
+  it('shows a postponed event as Postponed first, with the reason or “New date to come.”, then “Was” its date struck out — its tile struck too, no countdown, no Changed (AC-EV-11, AC-EV-27)', () => {
     const withReason = rowOf(ev('Sports day', { status: 'POSTPONED', phase: 'POSTPONED', reason: 'Haze', changed: true }));
-    expect(withReason.text).toContain('Was Sat 12 Dec · Haze');
+    expect(withReason.shown).toMatch(/^DEC12Sports day\s*Postponed· HazeWas Sat 12 Dec$/);
     expect(withReason.struck).toEqual(['Sat 12 Dec']);
-    expect(withReason.text).toContain('Postponed');
+    expect(withReason.tile).toMatchObject({ reads: 'DEC 12', ...TILE.off });
     expect(withReason.text).not.toMatch(/In 11 days|Changed/);
     expect(withReason.text.match(/Was/g)).toHaveLength(1);
     withReason.r.unmount();
-    expect(rowOf(ev('Sports day', { status: 'POSTPONED', phase: 'POSTPONED' })).text).toContain('Was Sat 12 Dec · New date to come.');
+    expect(rowOf(ev('Sports day', { status: 'POSTPONED', phase: 'POSTPONED' })).shown).toMatch(/Postponed· New date to come\.Was Sat 12 Dec$/);
   });
 
-  it('shows a cancelled event as Cancelled with the reason and its date struck out (AC-EV-13)', () => {
-    const { text, struck } = rowOf(ev('Sports day', { status: 'CANCELLED', phase: 'CANCELLED', reason: 'Rain' }));
-    expect(text).toContain('Was Sat 12 Dec · Rain');
+  it('shows a cancelled event as Cancelled first with the reason, then “Was” its date struck out — its tile struck, no countdown (AC-EV-13, AC-EV-27)', () => {
+    const { shown, struck, tile, r } = rowOf(ev('Sports day', { status: 'CANCELLED', phase: 'CANCELLED', reason: 'Rain' }));
+    expect(shown).toMatch(/^DEC12Sports day\s*Cancelled· RainWas Sat 12 Dec$/);
     expect(struck).toEqual(['Sat 12 Dec']);
-    expect(text).toContain('Cancelled');
-    expect(text).not.toContain('In 11 days');
+    expect(tile).toMatchObject(TILE.off);
+    expect(shown).not.toContain('In 11 days');
+    r.unmount();
+    // With no reason given: just Cancelled — never “New date to come.”
+    expect(rowOf(ev('Sports day', { status: 'CANCELLED', phase: 'CANCELLED' })).shown).toMatch(/^DEC12Sports day\s*CancelledWas Sat 12 Dec$/);
+  });
+
+  it('reads “Today · 3:00 PM”, “Tomorrow · 10:00 AM” and “Today · until Fri” under date tiles of their first day — violet on the day (AC-EV-27)', () => {
+    const today = rowOf(ev('Assembly', { firstDay: '2026-12-01', lastDay: '2026-12-01', startMinute: 900, endMinute: null, phase: 'ON' }));
+    expect(today.shown).toBe('DEC1AssemblyToday· 3:00 PM');
+    expect(today.tile).toMatchObject({ reads: 'DEC 1', ...TILE.today });
+    today.r.unmount();
+    const tomorrow = rowOf(ev('Fire drill', { firstDay: '2026-12-02', lastDay: '2026-12-02', startMinute: 600, endMinute: null }));
+    expect(tomorrow.shown).toBe('DEC2Fire drillTomorrow· 10:00 AM');
+    expect(tomorrow.tile).toMatchObject({ reads: 'DEC 2', ...TILE.upcoming });
+    tomorrow.r.unmount();
+    const week = rowOf(ev('Book week', { firstDay: '2026-12-01', lastDay: '2026-12-04', startMinute: null, endMinute: null, phase: 'ON' }));
+    expect(week.shown).toBe('DEC1Book weekToday· until Fri');
+    expect(week.tile).toMatchObject({ reads: 'DEC 1', ...TILE.today });
+    expect(week.text).toContain('Book week, Tuesday 1 – Friday 4 December 2026');
+  });
+
+  it('shows the date tile outlined and grey with “Ended” in Past notices, and on the board for an event that ended while it stayed open (AC-EV-27)', () => {
+    const past = rowOf(ev('Book fair', { firstDay: '2026-11-26', lastDay: '2026-11-28', phase: 'PAST', seen: true }), '2026-11-28');
+    expect(past.shown).toBe('NOV26Book fairEnded Sat 28 Nov');
+    expect(past.tile).toMatchObject({ reads: 'NOV 26', ...TILE.ended });
+    past.r.unmount();
+    // Still on the board from yesterday (until its next refresh): never a countdown — ended on its last day.
+    const stale = rowOf(ev('Open day', { firstDay: '2026-11-30', lastDay: '2026-11-30', phase: 'UPCOMING', seen: true, changed: true }));
+    expect(stale.shown).toBe('NOV30Open dayEnded Mon 30 Nov');
+    expect(stale.tile).toMatchObject(TILE.ended);
   });
 
   it('in Past notices says when it ended — never a countdown or Changed — and a cancelled one stays Cancelled (AC-EV-14, AC-EV-16)', () => {
@@ -144,6 +200,24 @@ describe('School events — on the board and in Past notices', () => {
     show('/teachers/t-me/notices', <TeacherNoticesPage />, '/teachers/:id/notices');
     fireEvent.click(await screen.findByRole('button', { name: /Sports day/ }));
     expect(await screen.findByText('EVENT Sports day')).toBeTruthy();
+  });
+
+  it('shows each of two events with its date tile, title and countdown with time — not the Events name — while notice rows stay as they were (AC-EV-17)', async () => {
+    fake.fetchBoard.mockResolvedValue([
+      ev('Sports day'), notice('Staff meeting'), ev('Concert', { firstDay: '2026-12-03', lastDay: '2026-12-03', startMinute: 600, seen: true }),
+    ]);
+    show('/teachers/t-me/notices', <TeacherNoticesPage />, '/teachers/:id/notices');
+    const sports = await screen.findByRole('button', { name: /Sports day/ });
+    const concert = screen.getByRole('button', { name: /Concert/ });
+    expect(tileIn(sports).reads).toBe('DEC 12');
+    expect(sports.textContent).toContain('In 11 days· Sat, 9:00 AM');
+    expect(tileIn(concert).reads).toBe('DEC 3');
+    expect(concert.textContent).toContain('In 2 days· Thu, 10:00 AM');
+    for (const row of [sports, concert]) expect(row.textContent).not.toMatch(/Events|Hall/);
+    // A notice row keeps its category tile and “General · <when>” line, and has no date tile.
+    const meeting = screen.getByRole('button', { name: /Staff meeting/ });
+    expect(meeting.textContent).toMatch(/General · /);
+    expect([...meeting.querySelectorAll<HTMLElement>('span[aria-hidden]')].some(s => s.style.width === '36px' && /^[A-Z]{3}$/.test(s.firstElementChild?.textContent ?? ''))).toBe(false);
   });
 
   it('shows the events and the Events notices on the Events filter, and nothing else (AC-EV-17)', async () => {
@@ -386,6 +460,17 @@ describe('School events — Home’s Coming up', () => {
     expect(await line('3rd 9:00')).toContain('Today· 9:00 AM');
     const onDay = (await screen.findByRole('link', { name: /^3rd 9:00,/ })).querySelector('span[aria-hidden]') as HTMLElement;
     expect(onDay.style.background).toBe('rgb(245, 243, 255)');
+  });
+
+  it('draws Home’s date tile as before — 44 px, month over day, grey ahead and violet on the day — the same tile as the board’s', async () => {
+    card([item('Assembly', '2026-12-01', { startMinute: 900 }), item('Sports day', '2026-12-12')]);
+    const ahead = tileIn(await screen.findByRole('link', { name: /^Sports day,/ }), 44);
+    expect(ahead).toMatchObject({ reads: 'DEC 12', ...TILE.upcoming, dayColour: 'rgb(15, 23, 42)' });
+    const onDay = tileIn(screen.getByRole('link', { name: /^Assembly,/ }), 44);
+    expect(onDay).toMatchObject({ reads: 'DEC 1', ...TILE.today, dayColour: 'rgb(124, 58, 237)' });
+    const tile = (await screen.findByRole('link', { name: /^Sports day,/ })).querySelector('span[aria-hidden]') as HTMLElement;
+    expect([tile.style.height, tile.style.borderRadius, (tile.lastElementChild as HTMLElement).style.fontSize]).toEqual(['44px', '12px', '18px']);
+    expect(await line('Assembly')).toContain('Today· 3:00 PM');
   });
 
   it('marks a changed event, opens each event from Home, and “See all” opens the board on Events', async () => {

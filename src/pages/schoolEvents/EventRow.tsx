@@ -3,19 +3,18 @@ import { faBan, faChevronRight, faClockRotateLeft, faHourglassHalf } from '@fort
 import type { BoardEvent } from '../../api/staffNotices.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
-import CategoryTile from '../staffNotices/CategoryTile.js';
 import type { NoticeTheme } from '../staffNotices/NoticeParts.js';
-import { countdownLabel, isEventDay, shortDatesLabel, timesLabel } from './eventDisplay.js';
+import EventDateTile, { type DateTileTone } from './EventDateTile.js';
+import { countdownDetail, countdownLabel, isEventDay, longDatesLabel, shortDatesLabel } from './eventDisplay.js';
 
-// A school event on the staff Notices board and in Past notices (design spec F; BR-EV-22): the same frame as a notice
-// row — unread dot, the Events tile, the title — then the event's DATE (never a posted time, so "Today" always means the
-// event day), and its status and countdown. Postponed / Cancelled show the old date struck out and the reason.
+// A school event on the staff Notices board and in Past notices (design: event rows; BR-EV-22): Home's Coming up look in
+// the board's row frame — unread dot, the date tile (so an event is told from a notice at a glance), the title, then the
+// countdown and time ("Today · 3:00 PM"). Postponed / Cancelled say so first, with the reason, then the old date struck
+// out; their tile is outlined with the day struck. Past notices: "Ended <date>". The place stays on the event's page.
 
 const AMBER = '#b45309';
 const RED = '#b91c1c';
-
-/** "Sat 13 Dec · 9:00 AM · Hall, Branch A". */
-const whenLine = (e: BoardEvent, today: string) => [shortDatesLabel(e, today), timesLabel(e), e.place].filter(Boolean).join(' · ');
+const MUTED = '#64748b';
 
 export default function EventRow({ e, t, onOpen, divider, endedOn }: {
   e: BoardEvent; t: NoticeTheme; onOpen: () => void; divider: boolean;
@@ -26,6 +25,11 @@ export default function EventRow({ e, t, onOpen, divider, endedOn }: {
   const unread = !e.seen;
   const stopped = e.status === 'POSTPONED' || e.status === 'CANCELLED';
   const countdown = !stopped && !endedOn ? countdownLabel(e, today) : null;
+  // Ended while the board stayed open past midnight (until its next refresh): shown as ended on its last day.
+  const ended = endedOn ?? (!stopped && !countdown ? e.lastDay : undefined);
+  const onDay = !!countdown && isEventDay(e, today);
+  const tone: DateTileTone = stopped ? 'off' : ended ? 'ended' : onDay ? 'today' : 'upcoming';
+  const more = countdown ? countdownDetail(e, countdown) : '';
   return (
     <button type="button" onClick={onOpen} className="tap" style={{
       display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', padding: '12px 14px 12px 6px', minHeight: 44,
@@ -35,23 +39,32 @@ export default function EventRow({ e, t, onOpen, divider, endedOn }: {
       <span aria-hidden style={{ width: 16, flexShrink: 0, display: 'flex', justifyContent: 'center', alignSelf: 'flex-start', paddingTop: 14 }}>
         {unread && <span style={{ width: 8, height: 8, borderRadius: '50%', background: t.accent }} />}
       </span>
-      {e.category && <span style={{ alignSelf: 'flex-start', marginRight: 4 }}><CategoryTile color={e.category.color} icon={e.category.icon} size={36} /></span>}
+      <span style={{ alignSelf: 'flex-start', marginRight: 4 }}><EventDateTile day={e.firstDay} size={36} tone={tone} /></span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        {unread && <span style={SR_ONLY}>Unread. </span>}
+        <span style={SR_ONLY}>{unread ? 'Unread. ' : ''}Event. </span>
         <span style={{ display: 'block', fontSize: 15, fontWeight: unread ? 800 : 600, color: unread ? t.strong : t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.title}</span>
-        <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#475569', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-          {stopped
-            ? <>Was <del>{shortDatesLabel(e, today)}</del> · <span style={{ fontWeight: 400 }}>{e.reason || (e.status === 'POSTPONED' ? 'New date to come.' : '')}</span></>
-            : whenLine(e, today)}
+        {!stopped && <span style={SR_ONLY}>, {longDatesLabel(e)}</span>}
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: stopped ? 'nowrap' : 'wrap', marginTop: 2, fontSize: 13, minWidth: 0 }}>
+          {stopped ? (
+            <>
+              <span style={{ flexShrink: 0, fontWeight: 700, color: e.status === 'CANCELLED' ? RED : AMBER }}>
+                <FontAwesomeIcon icon={e.status === 'CANCELLED' ? faBan : faHourglassHalf} style={{ fontSize: 11 }} /> {e.status === 'CANCELLED' ? 'Cancelled' : 'Postponed'}
+              </span>
+              {(e.reason || e.status === 'POSTPONED') && (
+                <span style={{ color: MUTED, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>· {e.reason || 'New date to come.'}</span>
+              )}
+            </>
+          ) : ended ? (
+            <span style={{ fontWeight: 600, color: MUTED }}>Ended {shortDatesLabel({ firstDay: ended, lastDay: ended }, today)}</span>
+          ) : (
+            <>
+              <span style={{ fontWeight: 700, color: onDay ? t.accent : MUTED }}>{countdown}</span>
+              {more && <span style={{ color: MUTED }}>· {more}</span>}
+              {e.changed && <span style={{ fontSize: 12, fontWeight: 700, color: AMBER }}><FontAwesomeIcon icon={faClockRotateLeft} style={{ fontSize: 11 }} /> Changed</span>}
+            </>
+          )}
         </span>
-        <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontSize: 12, color: t.muted, marginTop: 4 }}>
-          <span>{e.category?.name ?? 'Events'}</span>
-          {e.status === 'CANCELLED' && <span style={{ color: RED, fontWeight: 700 }}>· <FontAwesomeIcon icon={faBan} style={{ fontSize: 11 }} /> Cancelled</span>}
-          {e.status === 'POSTPONED' && <span style={{ color: AMBER, fontWeight: 700 }}>· <FontAwesomeIcon icon={faHourglassHalf} style={{ fontSize: 11 }} /> Postponed</span>}
-          {!stopped && !endedOn && e.changed && <span style={{ color: AMBER, fontWeight: 700 }}>· <FontAwesomeIcon icon={faClockRotateLeft} style={{ fontSize: 11 }} /> Changed</span>}
-          {endedOn && e.status !== 'CANCELLED' && <span>· Ended {shortDatesLabel({ firstDay: endedOn, lastDay: endedOn }, today)}</span>}
-          {countdown && <span style={{ fontWeight: 700, color: isEventDay(e, today) ? t.accent : t.muted }}>· {countdown}</span>}
-        </span>
+        {stopped && <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: MUTED }}>Was <del>{shortDatesLabel(e, today)}</del></span>}
       </span>
       <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 13, color: '#94a3b8', flexShrink: 0 }} />
     </button>
