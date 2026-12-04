@@ -1,4 +1,5 @@
 import { MODULE_LABELS, type ModuleKey } from '../../constants/authModules.js';
+import type { FunctionLine } from './accessRoleForm.js';
 
 // Edit access → the live result of the choices on the page: their roles, the
 // modules they'll open (with what each covers) and any extra functions.
@@ -10,8 +11,8 @@ export default function AccessSummary({ roleNames, modules, includes, functions,
   modules: ModuleKey[];
   /** What each module opens on its own (from the roles catalog). */
   includes: Partial<Record<ModuleKey, string[]>>;
-  /** Labels of the extra functions their roles grant. */
-  functions: string[];
+  /** The extra functions their roles grant — an included one after what brings it ("· with …"). */
+  functions: FunctionLine[];
   isAdmin: boolean;
 }) {
   return (
@@ -41,7 +42,7 @@ export default function AccessSummary({ roleNames, modules, includes, functions,
           <div style={s.label}>Extra functions</div>
           {functions.length === 0 ? <p style={s.muted}>None.</p> : (
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: C.sub, lineHeight: 1.6 }}>
-              {functions.map(f => <li key={f}>{f}</li>)}
+              {functions.map(f => <li key={f.label}>{f.label}{f.withLabel && <span style={{ color: '#64748b' }}> · with {f.withLabel}</span>}</li>)}
             </ul>
           )}
         </>

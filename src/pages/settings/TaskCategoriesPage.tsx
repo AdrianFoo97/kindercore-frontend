@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronRight, faPen, faPlus } from '@fortawesome/free-solid-svg-icons';
-import { isStaleRefusal } from '../../api/client.js';
+import { faChevronDown, faChevronRight, faPen, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { ApiError, isStaleRefusal } from '../../api/client.js';
 import {
   TASK_CATEGORIES_KEY, createTaskCategory, deleteTaskCategory, fetchTaskCategories, invalidateTaskData, reorderTaskCategories, updateTaskCategory,
 } from '../../api/taskCategories.js';
@@ -52,7 +52,11 @@ export default function TaskCategoriesPage() {
   const save = useMutation({
     mutationFn: async (d: TaskCategoryDraft): Promise<void> => { if (editing) await updateTaskCategory(editing.id, d); else await createTaskCategory(d); },
     onSuccess: async () => { await invalidateTaskData(qc); showToast(editing ? 'Saved' : 'Category added'); setEditing(undefined); },
-    onError: e => showToast(e instanceof Error && e.message ? e.message : 'Couldn’t save the category.', 'error'),
+    onError: e => {
+      showToast(e instanceof Error && e.message ? e.message : 'Couldn’t save the category.', 'error');
+      // The list changed meanwhile: refresh so the name check is current; the category itself gone (404) — close.
+      if (isStaleRefusal(e)) { void invalidateTaskData(qc); if (e instanceof ApiError && e.status === 404) setEditing(undefined); }
+    },
   });
 
   /** Delete — after the pop-up closes. Tasks that use it move to the category picked here, in the same step (BR-TCAT-13). */
@@ -182,10 +186,13 @@ function MoveTasksTo({ names, others, onPick }: { names: string[]; others: TaskC
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: C.text }}>
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         Move {names.length === 1 ? 'it' : 'them'} to
-        <span className="frame" style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 10px', border: `1px solid ${C.border}`, borderRadius: 8, background: '#fff', boxSizing: 'border-box' }}>
-          <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: target.color }} />
-          <select className="in-frame" value={to} onChange={e => { setTo(e.target.value); onPick(e.target.value); }}
-            style={{ border: 'none', background: 'transparent', fontSize: 13, fontFamily: 'inherit', color: C.text, height: 34 }}>
+        {/* Hugs the chosen text (§4) — a native select is as wide as its longest option and would drop to its own line. */}
+        <span className="frame" style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 10px', border: `1px solid ${C.border}`, borderRadius: 8, background: '#fff', boxSizing: 'border-box', maxWidth: '100%' }}>
+          <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: target.color, flexShrink: 0 }} />
+          <span style={{ fontSize: 13, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{target.name}</span>
+          <FontAwesomeIcon icon={faChevronDown} style={{ fontSize: 10, color: C.muted }} />
+          <select value={to} onChange={e => { setTo(e.target.value); onPick(e.target.value); }} aria-label={`Move ${names.length === 1 ? 'it' : 'them'} to`}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, fontSize: 16, cursor: 'pointer' }}>
             {others.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
         </span>

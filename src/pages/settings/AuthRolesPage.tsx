@@ -8,7 +8,7 @@ import { MODULE_LABELS } from '../../constants/authModules.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useDeleteDialog } from '../../components/common/DeleteDialog.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
-import { groupByArea, usageLine } from './accessRoleForm.js';
+import { functionLines, groupByArea, usageLine, type FunctionIncludes } from './accessRoleForm.js';
 
 // Settings → Team & access → Access roles. Built-in roles (defined in code,
 // copy-only) grouped by area, then the roles this centre built itself. Every
@@ -53,7 +53,7 @@ export default function AuthRolesPage() {
   };
 
   const card = (role: AuthRoleRecord) => (
-    <RoleCard key={role.id} role={role} functionLabel={functionLabel} includes={catalog?.moduleIncludes}
+    <RoleCard key={role.id} role={role} functionLabel={functionLabel} functionIncludes={catalog?.functionIncludes} includes={catalog?.moduleIncludes}
       onCopy={() => navigate(`/settings/auth-roles/new?copy=${encodeURIComponent(role.id)}`)}
       onEdit={() => navigate(`/settings/auth-roles/${role.id}/edit`)}
       onDelete={() => onDelete(role)} />
@@ -93,7 +93,9 @@ export default function AuthRolesPage() {
   );
 }
 
-function RoleCard({ role, functionLabel, includes, onCopy, onEdit, onDelete }: {
+function RoleCard({ role, functionLabel, functionIncludes, includes, onCopy, onEdit, onDelete }: {
+  /** Which functions bring others with them — an included one is listed after its bringer. */
+  functionIncludes?: FunctionIncludes;
   role: AuthRoleRecord; functionLabel: Map<string, string>; includes?: Record<string, string[]>;
   onCopy: () => void; onEdit: () => void; onDelete: () => void;
 }) {
@@ -132,7 +134,7 @@ function RoleCard({ role, functionLabel, includes, onCopy, onEdit, onDelete }: {
       <div style={s.detailLabel}>Extra functions</div>
       {role.views.length === 0
         ? <div style={{ fontSize: 13, color: C.muted }}>None</div>
-        : <ul style={s.list}>{role.views.map(v => <li key={v}>{functionLabel.get(v) ?? v}</li>)}</ul>}
+        : <ul style={s.list}>{functionLines(role.views, functionIncludes, v => functionLabel.get(v) ?? v).map(l => <li key={l.label}>{l.label}{l.withLabel && <span style={{ color: '#64748b' }}> · with {l.withLabel}</span>}</li>)}</ul>}
 
       <div style={{ marginTop: 12, fontSize: 12, color: C.muted }}>{usageLine(role.peopleCount, role.positionCount)}</div>
     </div>

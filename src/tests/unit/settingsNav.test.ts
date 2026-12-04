@@ -129,4 +129,20 @@ describe('Settings navigation', () => {
     expect(keys(['TOOLS'])).toContain('task-categories');
     expect(keys(['OPERATION', 'HR', 'FINANCE'])).not.toContain('task-categories');
   });
+
+  it('has an Event stages page for those who plan school events — not for trackers, other Operation staff or anyone without Operation — found by “stage” (BR-EV-56, AC-EV-52)', () => {
+    const items = SETTINGS_GROUPS.flatMap(g => g.items);
+    expect(items.find(i => i.key === 'event-stages')).toMatchObject({ label: 'Event stages', to: '/settings/event-stages' });
+    expect(itemForPath('/settings/event-stages')?.key).toBe('event-stages');
+    expect(searchSettings('stage').map(r => r.item.key)).toContain('event-stages');
+    expect(searchSettings('person in charge').map(r => r.item.key)).toContain('event-stages');
+    const as = (modules: string[], views: string[]) => visibleGroups(false, SETTINGS_GROUPS, { isAdmin: false, hasAnyModule: modules.length > 0, hasModule: (m: string) => modules.includes(m), hasView: (v: string) => views.includes(v) })
+      .flatMap(g => g.items.map(i => i.key));
+    expect(as(['OPERATION'], ['OPERATION_EVENTS_MANAGE'])).toContain('event-stages');
+    expect(as(['OPERATION'], ['OPERATION_EVENTS_TRACK'])).not.toContain('event-stages');
+    expect(as(['OPERATION'], [])).not.toContain('event-stages');
+    expect(as(['HR'], ['OPERATION_EVENTS_MANAGE'])).not.toContain('event-stages');
+    expect(visibleGroups(false, SETTINGS_GROUPS, { isAdmin: true, hasAnyModule: true, hasModule: () => true, hasView: () => true }).flatMap(g => g.items.map(i => i.key))).toContain('event-stages');
+  });
+
 });

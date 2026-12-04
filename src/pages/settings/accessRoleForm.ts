@@ -75,3 +75,34 @@ export function sameIds(a: string[], b: string[]): boolean {
   const sa = new Set(a), sb = new Set(b);
   return sa.size === sb.size && [...sa].every(x => sb.has(x));
 }
+
+/** Which functions bring others with them (from the roles catalog; ADR 0026): Plan school events → Track upcoming. */
+export type FunctionIncludes = Record<string, string[]>;
+
+/**
+ * Functions shown as included by another that's ticked (key → the bringer's label). What's shown = what's ticked plus
+ * what that brings in; what's saved = only what's ticked (the server adds the included ones). One level only.
+ */
+export function includedBy(chosen: string[], includes: FunctionIncludes | undefined, catalog: AccessFunction[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const key of chosen) {
+    const bringer = catalog.find(f => f.key === key);
+    for (const inc of includes?.[key] ?? []) if (!out.has(inc)) out.set(inc, bringer?.label ?? key);
+  }
+  return out;
+}
+
+/**
+ * A role's functions as words, each included one listed once right after what brings it ("Track upcoming school events ·
+ * with Plan school events"), so a role never reads as granting less than it does (user, 2026-12-04).
+ */
+export interface FunctionLine { label: string; /** The function that brings this one in, if it's included rather than granted. */ withLabel?: string }
+export function functionLines(keys: string[], includes: FunctionIncludes | undefined, labelOf: (key: string) => string): FunctionLine[] {
+  const shown = new Set(keys);
+  const out: FunctionLine[] = [];
+  for (const key of keys) {
+    out.push({ label: labelOf(key) });
+    for (const inc of includes?.[key] ?? []) if (!shown.has(inc)) { shown.add(inc); out.push({ label: labelOf(inc), withLabel: labelOf(key) }); }
+  }
+  return out;
+}

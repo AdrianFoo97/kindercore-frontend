@@ -10,7 +10,7 @@ import { useGoBack } from '../../hooks/useGoBack.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import AccessRolesPicker from './AccessRolesPicker.js';
 import AccessSummary from './AccessSummary.js';
-import { combinedFunctions, combinedModules } from './accessRoleForm.js';
+import { combinedFunctions, combinedModules, functionLines } from './accessRoleForm.js';
 import { inviteEmailProblem } from './inviteForm.js';
 
 // Settings → Team members → Invite (/settings/users/invite). Same shape as
@@ -146,7 +146,7 @@ export default function InviteMemberPage() {
             roleNames={roleIds.map(r => roles.find(x => x.id === r)?.name).filter((n): n is string => !!n)}
             modules={combinedModules(roles, roleIds, ALL_MODULE_KEYS)}
             includes={catalog?.moduleIncludes ?? {}}
-            functions={combinedFunctions(roles, roleIds).map(k => functionLabel.get(k) ?? k)}
+            functions={functionLines(combinedFunctions(roles, roleIds), catalog?.functionIncludes, k => functionLabel.get(k) ?? k)}
             isAdmin={isAdmin}
           />
           <div style={{ borderTop: `1px solid ${C.border}`, marginTop: 16, paddingTop: 16 }}>{actions}</div>

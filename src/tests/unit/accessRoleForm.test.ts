@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { combinedFunctions, combinedModules, groupByArea, sameIds, positionRoleFor, searchRoles, toggleFunction, toggleModule, usageLine, type AccessFunction } from '../../pages/settings/accessRoleForm.js';
+import { combinedFunctions, combinedModules, functionLines, groupByArea, includedBy, sameIds, positionRoleFor, searchRoles, toggleFunction, toggleModule, usageLine, type AccessFunction } from '../../pages/settings/accessRoleForm.js';
 
 const CATALOG: AccessFunction[] = [
   { key: 'OPERATION_SOP_APPROVE', module: 'OPERATION', label: 'Approve guides', description: '' },
@@ -53,5 +53,37 @@ describe('Access role editor', () => {
     expect(combinedFunctions(roles, ['a', 'b'])).toEqual(['X', 'Y']);
     expect(sameIds(['a', 'b'], ['b', 'a'])).toBe(true);
     expect(sameIds(['a'], ['a', 'b'])).toBe(false);
+  });
+});
+
+describe('Access roles — a function that brings another with it (ADR 0026)', () => {
+  const EVENTS: AccessFunction[] = [
+    { key: 'OPERATION_EVENTS_MANAGE', module: 'OPERATION', label: 'Plan school events', description: '' },
+    { key: 'OPERATION_EVENTS_TRACK', module: 'OPERATION', label: 'Track upcoming school events', description: '' },
+    { key: 'OPERATION_SOP_APPROVE', module: 'OPERATION', label: 'Approve guides', description: '' },
+  ];
+  const INCLUDES = { OPERATION_EVENTS_MANAGE: ['OPERATION_EVENTS_TRACK'] };
+  const label = (k: string) => EVENTS.find(f => f.key === k)?.label ?? k;
+
+  it('shows Track as included — by “Plan school events” — only while Plan is ticked, and never when nothing is included', () => {
+    expect([...includedBy(['OPERATION_EVENTS_MANAGE'], INCLUDES, EVENTS)]).toEqual([['OPERATION_EVENTS_TRACK', 'Plan school events']]);
+    expect([...includedBy(['OPERATION_SOP_APPROVE'], INCLUDES, EVENTS)]).toEqual([]);
+    expect([...includedBy(['OPERATION_EVENTS_MANAGE'], undefined, EVENTS)]).toEqual([]);
+  });
+
+  it('keeps what is saved to what is ticked — the included function is shown, never added to the grants', () => {
+    const g = toggleFunction({ modules: ['OPERATION'], functions: [] }, EVENTS[0]);
+    expect(g.functions).toEqual(['OPERATION_EVENTS_MANAGE']);
+  });
+
+  it('lists a role’s functions with an included one right after what brings it — “Track upcoming school events · with Plan school events” — and once only', () => {
+    expect(functionLines(['OPERATION_EVENTS_MANAGE', 'OPERATION_SOP_APPROVE'], INCLUDES, label)).toEqual([
+      { label: 'Plan school events' }, { label: 'Track upcoming school events', withLabel: 'Plan school events' }, { label: 'Approve guides' },
+    ]);
+    // Ticked on its own as well: listed once, as granted.
+    expect(functionLines(['OPERATION_EVENTS_TRACK', 'OPERATION_EVENTS_MANAGE'], INCLUDES, label)).toEqual([
+      { label: 'Track upcoming school events' }, { label: 'Plan school events' },
+    ]);
+    expect(functionLines(['OPERATION_EVENTS_MANAGE'], undefined, label)).toEqual([{ label: 'Plan school events' }]);
   });
 });

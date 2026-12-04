@@ -125,5 +125,15 @@ export const eventConflictOf = (e: unknown): EventConflict | null =>
 export interface EventStageOption { id: string; name: string; sortOrder: number; eventCount?: number }
 export const eventStagesKey = ['school-events', 'stages'] as const;
 export const fetchEventStages = () => apiFetch<{ stages: EventStageOption[] }>('/api/school-event-stages');
+// Settings → Event stages (BR-EV-39): planners keep the list. A delete moves its live events to `moveTo` in the same step.
+const STAGES = '/api/school-event-stages';
+export const createEventStage = (name: string) => apiFetch<{ id: string }>(STAGES, json('POST', { name }));
+export const renameEventStage = (id: string, name: string) => apiFetch<{ ok: true }>(`${STAGES}/${encodeURIComponent(id)}`, json('PUT', { name }));
+export const reorderEventStages = (orderedIds: string[]) => apiFetch<{ ok: true }>(`${STAGES}/reorder`, json('POST', { orderedIds }));
+export const deleteEventStage = (id: string, moveTo?: string) =>
+  apiFetch<{ moved: number }>(`${STAGES}/${encodeURIComponent(id)}${moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : ''}`, { method: 'DELETE' });
+/** Settings switch "The person in charge may move the stage" (BR-EV-41) — on unless stored false. */
+export const IN_CHARGE_MOVES_STAGE_SETTING = 'school_events_in_charge_moves_stage';
+export const inChargeMovesStage = (stored: unknown) => stored !== false && stored !== 'false';
 /** Move an event to another stage (BR-EV-41) — quiet: no bell, no Changed mark. */
 export const moveEventStage = (id: string, stageId: string) => apiFetch<void>(`${at(id)}/stage`, json('POST', { stageId }));

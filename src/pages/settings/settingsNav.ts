@@ -1,6 +1,6 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
-  faThumbtack, faBookOpen, faBoxesStacked, faBuilding, faChalkboard, faBook, faBullseye, faChalkboardUser, faGift, faTags, faCalendarDays, faClipboardCheck, faClockRotateLeft, faCoins,
+  faThumbtack, faBarsProgress, faBookOpen, faBoxesStacked, faBuilding, faChalkboard, faBook, faBullseye, faChalkboardUser, faGift, faTags, faCalendarDays, faClipboardCheck, faClockRotateLeft, faCoins,
   faFileImport, faBullhorn, faGears, faRobot, faGraduationCap, faIdBadge, faLayerGroup, faUserTie, faListCheck, faMessage, faMoneyBillTrendUp, faPlug, faReceipt, faTrash,
   faStarHalfStroke, faRankingStar, faSitemap, faUserCheck, faUserPlus, faUserShield, faUsers, faMugHot } from '@fortawesome/free-solid-svg-icons';
 
@@ -183,6 +183,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { key: 'how-to-guides', label: 'How-to guides', to: '/settings/how-to-guides', icon: faBook,
         alsoAt: ['/settings/sop-categories', '/settings/sop-sections'],
         description: 'Categories and sections for organising guides.', keywords: ['sop', 'guides', 'categories', 'sections'] },
+      // School events' preparation stages and who may move them (BR-EV-39, 41) — planners only.
+      { key: 'event-stages', label: 'Event stages', to: '/settings/event-stages', icon: faBarsProgress,
+        description: 'Preparation stages for school events, and who may move them.', keywords: ['school events', 'stage', 'planning', 'progress', 'person in charge'] },
     ],
   },
   {
@@ -230,6 +233,8 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   finance: only('ANALYSIS'), 'operating-cost': only('FINANCE'),
   classes: only('TOOLS'), subjects: only('TOOLS'), 'task-categories': only('TOOLS'),
   'how-to-guides': only('OPERATION', 'OPERATION_SOP_APPROVE'),
+  // Planning school events includes keeping their stages (ADR 0026) — trackers read the names where they move a stage.
+  'event-stages': only('OPERATION', 'OPERATION_EVENTS_MANAGE'),
   // Whoever may post staff notices (an HR function, ADR 0019) sets how long new ones show.
   'staff-notices': only('HR', 'HR_NOTICES_POST'),
   'notice-categories': only('HR', 'HR_NOTICES_POST'),

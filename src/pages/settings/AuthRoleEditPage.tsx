@@ -9,7 +9,7 @@ import {
 import { MODULE_LABELS, type ModuleKey } from '../../constants/authModules.js';
 import { useToast } from '../../components/common/Toast.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
-import { toggleFunction, toggleModule, type RoleGrants } from './accessRoleForm.js';
+import { includedBy, toggleFunction, toggleModule, type RoleGrants } from './accessRoleForm.js';
 
 // Add / edit one of the centre's own access roles: name, description, and
 // which modules it opens — each with the functions inside that module.
@@ -115,7 +115,7 @@ export default function AuthRoleEditPage() {
         <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>Tick a module to open it, then any functions inside it.</div>
         {modules.map(m => (
           <ModuleBlock key={m} module={m} ticked={grants.modules.includes(m)} includes={catalog?.moduleIncludes?.[m] ?? []}
-            functions={functions.filter(f => f.module === m)} chosen={grants.functions}
+            functions={functions.filter(f => f.module === m)} chosen={grants.functions} included={includedBy(grants.functions, catalog?.functionIncludes, functions)}
             onModule={() => setGrants(g => toggleModule(g, m, functions))}
             onFunction={f => setGrants(g => toggleFunction(g, f))} />
         ))}
@@ -133,9 +133,11 @@ export default function AuthRoleEditPage() {
   );
 }
 
-function ModuleBlock({ module, ticked, includes, functions, chosen, onModule, onFunction }: {
+function ModuleBlock({ module, ticked, includes, functions, chosen, included, onModule, onFunction }: {
   module: ModuleKey; ticked: boolean; includes: string[]; functions: { key: string; module: ModuleKey; label: string; description: string }[];
-  chosen: string[]; onModule: () => void; onFunction: (f: { key: string; module: ModuleKey; label: string; description: string }) => void;
+  chosen: string[];
+  /** Functions another ticked one brings in (key → its label) — shown ticked and fixed, never saved (ADR 0026). */
+  included: Map<string, string>; onModule: () => void; onFunction: (f: { key: string; module: ModuleKey; label: string; description: string }) => void;
 }) {
   return (
     <div style={{ borderTop: `1px solid ${C.divider}`, marginTop: 16, paddingTop: 16 }}>
@@ -148,16 +150,25 @@ function ModuleBlock({ module, ticked, includes, functions, chosen, onModule, on
       )}
       {functions.length > 0 && (
         <div style={{ marginLeft: 30, marginTop: 4 }}>
-          {functions.map(f => (
-            <label key={f.key} style={{ ...s.checkRow, alignItems: 'flex-start', cursor: ticked ? 'pointer' : 'default', opacity: ticked ? 1 : 0.55 }}>
-              <input type="checkbox" checked={chosen.includes(f.key)} disabled={!ticked} onChange={() => onFunction(f)}
-                style={{ ...s.checkbox, marginTop: 2, cursor: ticked ? 'pointer' : 'default' }} />
-              <span>
-                <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: C.text }}>{f.label}</span>
-                <span style={{ display: 'block', fontSize: 12, color: C.sub, lineHeight: 1.5 }}>{f.description}</span>
-              </span>
-            </label>
-          ))}
+          {functions.map(f => {
+            // Included by another ticked function: ticked and fixed, full opacity (it IS on), with the badge and why.
+            const via = !chosen.includes(f.key) ? included.get(f.key) : undefined;
+            const live = ticked && !via;
+            return (
+              <label key={f.key} style={{ ...s.checkRow, alignItems: 'flex-start', cursor: live ? 'pointer' : 'default', opacity: ticked ? 1 : 0.55 }}>
+                <input type="checkbox" checked={chosen.includes(f.key) || !!via} disabled={!live} onChange={() => onFunction(f)}
+                  aria-describedby={via ? `via-${f.key}` : undefined} style={{ ...s.checkbox, marginTop: 2, cursor: live ? 'pointer' : 'default' }} />
+                <span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, fontWeight: 600, color: C.text }}>
+                    {f.label}
+                    {via && <span style={{ fontSize: 11, fontWeight: 700, color: '#475569', background: '#f1f5f9', borderRadius: 999, padding: '2px 8px' }}>Included</span>}
+                  </span>
+                  <span style={{ display: 'block', fontSize: 12, color: C.sub, lineHeight: 1.5 }}>{f.description}</span>
+                  {via && <span id={`via-${f.key}`} style={{ display: 'block', fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>Comes with {via}.</span>}
+                </span>
+              </label>
+            );
+          })}
         </div>
       )}
     </div>

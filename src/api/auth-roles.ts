@@ -32,7 +32,7 @@ export function fetchAuthRoles() {
 
 /** The modules and functions a role can grant (only functions the app really checks). */
 export function fetchAuthRoleCatalog() {
-  return apiFetch<{ modules: ModuleKey[]; functions: AccessFunction[]; moduleIncludes: Record<ModuleKey, string[]> }>('/api/auth-roles/catalog');
+  return apiFetch<{ modules: ModuleKey[]; functions: AccessFunction[]; moduleIncludes: Record<ModuleKey, string[]>; functionIncludes?: Record<string, string[]> }>('/api/auth-roles/catalog');
 }
 
 export function createAuthRole(payload: UpsertAuthRolePayload) {

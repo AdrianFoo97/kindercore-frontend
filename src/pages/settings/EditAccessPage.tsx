@@ -16,7 +16,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import AccessRolesPicker from './AccessRolesPicker.js';
 import AccessSummary from './AccessSummary.js';
 import { memberActivity } from './memberActivity.js';
-import { combinedFunctions, combinedModules, positionRoleFor, sameIds } from './accessRoleForm.js';
+import { combinedFunctions, combinedModules, functionLines, positionRoleFor, sameIds } from './accessRoleForm.js';
 
 // Settings → Team members → a person → Edit access (/settings/users/:id/access).
 // Left: who they are, their staff record (its position may bring a role) and
@@ -145,7 +145,7 @@ export default function EditAccessPage() {
       roleNames={roleNames}
       modules={combinedModules(roles, effectiveIds, ALL_MODULE_KEYS)}
       includes={catalog?.moduleIncludes ?? {}}
-      functions={combinedFunctions(roles, effectiveIds).map(k => functionLabel.get(k) ?? k)}
+      functions={functionLines(combinedFunctions(roles, effectiveIds), catalog?.functionIncludes, k => functionLabel.get(k) ?? k)}
       isAdmin={isAdmin}
     />
   );

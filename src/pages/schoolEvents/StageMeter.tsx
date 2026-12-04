@@ -15,6 +15,20 @@ const MAX_SEGMENTS = 6;
 /** The colour of the stage at place `at` (1 = first) in the list. */
 export const stageColour = (at: number) => STAGE_COLOURS[(at - 1) % STAGE_COLOURS.length];
 
+/**
+ * The bars alone: one 10×4 segment per stage, filled up to `at` in that stage's colour — what Settings → Event stages
+ * shows beside each stage, so the list carries the colours seen on the events pages. More than six: "3/8".
+ */
+export function StageBars({ at, of }: { at: number; of: number }) {
+  if (of > MAX_SEGMENTS) return <span aria-hidden style={{ fontSize: 12, color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>{at}/{of}</span>;
+  const colour = stageColour(at);
+  return (
+    <span aria-hidden style={{ display: 'inline-flex', gap: 2, flexShrink: 0 }}>
+      {Array.from({ length: of }, (_, i) => <span key={i} style={{ width: 10, height: 4, borderRadius: 2, background: i < at ? colour : '#e2e8f0' }} />)}
+    </span>
+  );
+}
+
 export default function StageMeter({ stage, position }: {
   stage: string;
   /** Where it is in the list — null once past ("Completed") or when it isn't in the list any more. */

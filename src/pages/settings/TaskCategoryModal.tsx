@@ -46,8 +46,9 @@ export default function TaskCategoryModal({ category, categories, colorGroup, us
   return (
     <FormModal title={category ? 'Edit category' : 'New category'} onClose={onClose} width={480}
       primary={{
-        label: busy ? 'Saving…' : category ? 'Save' : 'Add category', busy, onClick: () => onSave({ ...draft }),
-        disabled: !!problem || (!!category && !dirty), hint: problem ?? (category && !dirty ? 'Nothing changed yet' : undefined),
+        // Save is on whenever the form is valid; with nothing changed it just closes (user's rule, 2026-12-03).
+        label: busy ? 'Saving…' : category ? 'Save' : 'Add category', busy, onClick: () => (category && !dirty ? onClose() : onSave({ ...draft })),
+        disabled: !!problem, hint: problem ?? undefined,
       }}
       destructive={category && onDelete ? { label: 'Delete category', onClick: onDelete } : undefined}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

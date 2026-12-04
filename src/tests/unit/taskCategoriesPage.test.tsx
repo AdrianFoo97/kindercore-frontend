@@ -133,14 +133,21 @@ describe('Settings → Task categories — the New category pop-up', () => {
 describe('Settings → Task categories — the Edit category pop-up', () => {
   const BREAK = FIVE[3];
 
-  it('keeps Save off with “Nothing changed yet” until something changes, and lists the tasks that use it', () => {
-    modal({ category: BREAK, usedBy: ['Lunch', 'Tea break'] });
+  it('keeps Save on while the form is valid — with nothing changed it just closes, saving nothing — and lists the tasks that use it (user’s rule, 2026-12-03)', () => {
+    const onClose = vi.fn();
+    const p = modal({ category: BREAK, usedBy: ['Lunch', 'Tea break'], onClose });
     expect(screen.getByRole('dialog', { name: 'Edit category' })).toBeTruthy();
-    expect(saveButton().disabled).toBe(true);
-    expect(saveButton().title).toBe('Nothing changed yet');
     expect(screen.getByText('Lunch, Tea break')).toBeTruthy();
-    fireEvent.click(screen.getByRole('switch', { name: /New tasks count as working time/ }));
     expect(saveButton().disabled).toBe(false);
+    expect(saveButton().title).not.toBe('Nothing changed yet');
+    expect(screen.queryByText('Nothing changed yet')).toBeNull();
+    fireEvent.click(saveButton());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(p.onSave).not.toHaveBeenCalled();
+    // A change is saved.
+    fireEvent.click(screen.getByRole('switch', { name: /New tasks count as working time/ }));
+    fireEvent.click(saveButton());
+    expect(p.onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'Break', newTasksUseWorkTime: true }));
   });
 
   it('says quietly when a subject has the same colour, and still lets it be saved', () => {
@@ -268,6 +275,41 @@ describe('Settings → Task categories — the page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add category' }));
     await waitFor(() => expect(api.createTaskCategory).toHaveBeenCalledWith(expect.objectContaining({ name: 'Training', newTasksUseWorkTime: true })));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('when a save is refused because the list changed, refreshes the lists and keeps the pop-up — and closes it when the category itself is gone (404)', async () => {
+    api.updateTaskCategory.mockRejectedValueOnce(new ApiError('There’s already a category called “Admin”.', 409));
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Other' }));
+    let d = screen.getByRole('dialog', { name: 'Edit category' });
+    fireEvent.change(within(d).getByRole('textbox', { name: 'Name' }), { target: { value: 'Admin 2' } });
+    fireEvent.click(within(d).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.invalidateTaskData).toHaveBeenCalled());
+    expect(screen.getByRole('dialog', { name: 'Edit category' })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit category' })).getByRole('button', { name: /Cancel|Close/ }));
+
+    api.invalidateTaskData.mockClear();
+    api.updateTaskCategory.mockRejectedValueOnce(new ApiError('This category was deleted meanwhile.', 404));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Other' }));
+    d = screen.getByRole('dialog', { name: 'Edit category' });
+    fireEvent.change(within(d).getByRole('textbox', { name: 'Name' }), { target: { value: 'Misc' } });
+    fireEvent.click(within(d).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull());
+    expect(api.invalidateTaskData).toHaveBeenCalled();
+  });
+
+  it('shows the chosen category’s name in the “Move them to” field, which hugs it — the select is an invisible layer on top', async () => {
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Duty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete category' }));
+    const moveTo = screen.getByRole('combobox', { name: 'Move them to' }) as HTMLSelectElement;
+    const frame = moveTo.parentElement!;
+    expect(frame.style.display).toBe('inline-flex');
+    expect(moveTo.style.opacity).toBe('0');
+    expect(moveTo.style.position).toBe('absolute');
+    expect(frame.textContent).toContain(moveTo.selectedOptions[0].textContent!);
+    fireEvent.change(moveTo, { target: { value: 'break' } });
+    expect(frame.textContent).toContain('Break');
   });
 
   it('without Tools access shows the list read-only: no Add, no edit, no reordering', async () => {

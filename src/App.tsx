@@ -49,6 +49,7 @@ import OperatingCostMainCategoriesPage from './pages/settings/OperatingCostMainC
 import SettingsOperatingCostPage from './pages/settings/SettingsOperatingCostPage.js';
 import TimetableSettingsPage from './pages/settings/TimetableSettingsPage.js';
 import TaskCategoriesPage from './pages/settings/TaskCategoriesPage.js';
+import EventStagesPage from './pages/settings/EventStagesPage.js';
 import EditTeacherPage from './pages/settings/EditTeacherPage.js';
 import EmployeeSalaryPage from './pages/settings/EmployeeSalaryPage.js';
 import SettingsHrPage from './pages/settings/SettingsHrPage.js';
@@ -415,6 +416,7 @@ export default function App() {
             <Route path="/settings/timetable/tasks" element={<Navigate to="/settings/task-categories" replace />} />
             <Route path="/settings/timetable/:type" element={<ErrorBoundary><TimetableSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/task-categories" element={<ErrorBoundary><TaskCategoriesPage /></ErrorBoundary>} />
+            <Route path="/settings/event-stages" element={<ErrorBoundary><EventStagesPage /></ErrorBoundary>} />
             <Route path="/settings/test/reset-leads" element={<ErrorBoundary><TestToolsPage key="reset-leads" tool="reset-leads" /></ErrorBoundary>} />
             <Route path="/settings/test/reset-students" element={<ErrorBoundary><TestToolsPage key="reset-students" tool="reset-students" /></ErrorBoundary>} />
             <Route path="/settings/test/reset-candidates" element={<ErrorBoundary><TestToolsPage key="reset-candidates" tool="reset-candidates" /></ErrorBoundary>} />

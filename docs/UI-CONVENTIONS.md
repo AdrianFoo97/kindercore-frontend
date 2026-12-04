@@ -82,6 +82,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Search a list | `SearchBar`; pick from many → `SearchSelect` | |
 | Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips |
 | Who something is for (staff audience) | `pages/staffNotices/AudienceField.tsx` — the notice form and the school-event form | "Who it’s for": Everyone / Some staff `SegmentedControl`, then Branches (only with more than one) and Departments as `MultiSearchSelect`s, then the live count (`faUsers` + "3 staff", dimmed while it recounts). The caller runs the count query. Zero staff: notices red, blocking ("No staff match. Choose another branch or department."); `emptyAllowed` (events, BR-EV-8) grey `faCircleInfo`, not blocking ("No staff match yet, so nobody would be told. You can still save."). On a pop-up tab already named "Who it’s for" (the event pop-ups) the visible heading is left out — the segmented control keeps it as its `ariaLabel` (`heading={false}`) |
+| Who a staff member reports to | `pages/settings/ReportsToField.tsx` (*agreed 2026-12-04, not built yet* — lifted from `EditTeacherPage`'s Reporting card) — the staff record, `/teachers/new`, `candidates/HireDetailsModal` (Confirm & hire, Approve & add to staff); rules in `orgStructure.ts` (`personReportsToProblem`, `suggestedManagers`; `staff-records.md` BR-STAFF-4..17) | Three values: **unanswered** (`''`), a person, **`NOBODY`** — never the empty option standing for Nobody. Label "Reports to" ("Reports to *" in the hire pop-up). Select (`SearchSelect` past ~15): a disabled placeholder **"Choose who they report to"** it starts on (never pre-filled) · "Nobody — top of the organisation" (only for a Management position) · the allowed current staff A–Z · a last disabled option naming the rule ("Only people above Junior EI in its line: Supervisor, Principal"; no position: "Only Management staff, until a position is chosen"). Under it the **suggestions**: "Their position reports to Supervisor: [Use Aisyah] [Use Siti]" (`#eef2ff`, `1px #c7d2fe`, `#5a67d8` 13 px 600, 32 px / 44 phone; one click, never applied by themselves; hidden once one is chosen). A choice the rules no longer allow stays chosen — "Aisyah (needs changing)" — with the reason in red 13 px under it; a manager who has left reads "Siti (has left)" + "**Needs changing — Siti has left.** Choose a current manager." No department marked Management and nobody to choose → the amber note "No department is marked Management, so nobody can be at the top." + "Mark one in Departments" (`faArrowUpRightFromSquare`, new tab, refetch on return, only for people who may open it). The form's add / save button stays off until it's answered and allowed, the reason as its tooltip **and** in words |
 | An on / off setting in a form | `FormSwitch` (`components/common/FormRow.tsx`) | Title + one-line hint; `trailing` on a phone (switch at the right); `accent` = the surface's accent (violet in the staff app, indigo default) |
 | A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
 | Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
@@ -117,6 +118,31 @@ with a class, never your own override:
   desktop, counts only when above 0; on a phone, where the labels would be cut off, a native select pill ("Current (3) ▾").
   A rarely opened audit view (Deleted notices) is not a segment — a quiet row after the list ("Deleted notices 2 ›"), with
   "← All notices" to come back.
+  **Records that need fixing** (the staff list, HRMS → Staff `/teachers` — *agreed 2026-12-04, not built yet*;
+  `staff-records.md` BR-STAFF-15, 16): an amber **banner** above the list in the shape of the "2 new staff waiting for
+  approval" one (`#fffbeb`, `1px #fde68a`): `faUserTie`, "**4 staff** need a manager", "Show them →" at the right — only
+  above 0 (current staff outside Management with no manager, or whose manager has left). "Show them" filters
+  (`?needs=manager`, in the address); the banner then reads "Showing the 4 staff who need a manager" + "Show all"; filtered
+  to nothing "Everyone has a manager." + "Show all". Never a status-select option (that's employment status). Each such row
+  gets a **badge** after the name in the shape of "STARTS · DEC 4", amber (`#fffbeb` / `#b45309`, `faCircleExclamation`):
+  "NEEDS A MANAGER" / "MANAGER HAS LEFT"; the row opens the record on its Operations tab (`?tab=operations`). Phone: the
+  banner full width, the badge under the name.
+- **Choosing who a new staff member reports to** (*agreed 2026-12-04, not built yet*; BR-STAFF-4..17) — `ReportsToField`
+  (§4) on every way of adding staff:
+  - *`/teachers/new`*: the Reporting card shows for new staff too, **on the Operations tab** (where it is on every record;
+    user's choice). The add button — renamed **"Add staff member"** (user's choice) — stays off with the reason as its
+    tooltip, and beside it the amber pointer "Choose who they report to" (`goToReportsTo`) jumps to the field, from every
+    tab with the footer.
+  - *`HireDetailsModal`* (Confirm & hire, Approve & add to staff): on step 1 "Hire details", **right after Position** (the
+    choices depend on it), before Level / Employment type / Join date; until a position is picked the select is disabled
+    with "Choose a position first". Next (and the step-2 tab) stays off until phone, position, join date and Reports to are
+    answered, the reason as a 12 px `#64748b` line at the footer's left. A server refusal (not allowed, has left, no such
+    person) goes back to step 1 with the server's words in red under the field; nothing is made.
+  - *A manager who has left*: their reports' records show "Siti (has left)" + "Needs changing — Siti has left." and Save waits
+    (the same pointer); the saved line never changes by itself. On the leaver's record, entering a resignation date while
+    they have direct reports shows the amber note right under the date, before Save (no dialog, Save keeps its label):
+    "**2 staff report to Siti:** Aisyah, Mei. Once Siti has left they'll show Needs changing — choose their new manager on
+    their records." (up to 3 names, then "and 2 more"); the save goes ahead.
 - **A managers' list of dated things, by year** (built: `schoolEvents/SchoolEventsPage.tsx` `page`; BR-EV-31, 43, 44;
   ADR 0026). **Two pages, not a segmented control** (user, 2026-12-03), both under Operation → Planning (Navbar, Title Case):
   **"Event Planning"** `/operations/school-events/planning` (planners, `PLAN_EVENTS_VIEW`) — title "Event planning" +
@@ -274,10 +300,49 @@ with a class, never your own override:
   chevron, rows don't open, Add hides, the button reads "Done". Each move saves at once; on failure the order goes back with the toast
   "Couldn't save the order." No "drag to reorder" caption — the handle's tooltip says it ("Drag to reorder"). Loading: one
   200 px card with the spinner (`ListLoading`), so the page barely moves when the list arrives.
+  **An item that other things sit on** (task categories → tasks, event stages → events): deleting it moves them in the same
+  step — `DeleteDialog` with `actionLabel` "Move and delete" and an `extra` "Move them to [▾]" on one line (a framed select
+  **that hugs the chosen text**, §4 — the target's mark, its name, `faChevronDown`, the real select invisible on top; never
+  a native select as wide as its longest option, which drops to its own line with the arrow far right — *today both
+  `MoveTasksTo` and `MoveEventsTo` are native, fix pending*) + one 12 px `#64748b` line on what the move does. The last
+  item can't go: the blocked state with `blockedHint` ("It’s the only …, and every … needs one. Add another … first."). A
+  409 (the page was out of date) → toast the server's words, refetch, close.
+  **Event stages** (agreed with the user 2026-12-04 — built: `settings/EventStagesPage.tsx`, `EventStageModal`;
+  BR-EV-39..42, 56; server `/api/school-event-stages`): this pattern, as Task categories.
+  - Count row "4 stages" + "+ Add stage". The mark is the stage's **bars** as on the events pages — `StageBars({ at, of })`
+    exported from `schoolEvents/StageMeter.tsx` (10×4 segments, gap 2, filled to `at` in `stageColour(at)`, rest `#e2e8f0`,
+    `aria-hidden`; more than six stages → "7/8" 12 px `#64748b`) in a fixed 70 px slot; reordering recolours them as you drag
+    (colour follows position). Count "3 events" / "1 event" / "No events" (`eventCount`, live events only).
+  - Under the card one 12 px `#64748b` line (user's choice — not a greyed "Completed" row): "After the last stage, an event
+    shows Completed on its own once it has ended."
+  - 24 below, a card (white, `1px #e2e8f0`, radius 12, padding 16) with a `FormSwitch` "The person in charge may move the
+    stage" · "From the staff app, once the event is confirmed and they're in its audience." (`trailing` on a phone). Saves at
+    once (`patchSetting(IN_CHARGE_MOVES_STAGE_SETTING, …)`; on unless `false`), disabled while saving, toast "Saved"; a failure
+    puts it back with a 13 px red line "Couldn’t save the setting. Try again."; settings that didn't load → "Couldn’t load this
+    setting. Retry", never the default shown as saved.
+  - Pop-up "New stage" / "Edit stage", `FormModal` 480: Name (`FormRow`; 60 max, unique, and "“Completed” is shown on its own
+    once an event has ended — pick another name.") and, editing, "Used by" ("3 events"). Primary "Add stage" / "Save" — on
+    whenever valid; unchanged just closes. `destructive` "Delete stage". Toasts "Stage added", "Saved", "Stage deleted".
+  - Delete: the only stage → blocked ("It’s the only stage, and every event is on one. Add another stage first."); none on it →
+    "Delete “Venue preparation”?" · "No event is on it now." · "Delete"; events on it → "2 events are on it." + "Move them to
+    [bars + name ▾]", **suggesting the stage just before it** (the next one for the first stage; user's choice) + "Each
+    event’s history records the move. Staff aren’t told." · "Move and delete" (`DELETE …/:id?moveTo=`).
+  - States: `ListLoading` "Loading stages"; "Couldn’t load the stages. Retry". Phone: rows bars · name · count · chevron,
+    "Reorder" mode, the pop-up a sheet.
 - **A settings list whose items have more than a name** (e.g. Company → Branches: name, address, opening hours) *(new, BR-BRANCH build)*:
   rows are read-only summaries with a pencil; "Add branch" (card header) and the pencil open a `FormModal` ("New branch" ·
   "Add" / "Edit branch" · "Done"). The pop-up only changes the list on screen; the list still saves as one with the card's
   Cancel / Save. No inline multi-field row edits (they can't hold days and times, and leave a half edit open when Save is pressed).
+- **A function that brings another with it** (Settings → Access roles, `settings/AuthRoleEditPage.tsx` `ModuleBlock`; the
+  catalog's `functionIncludes`, e.g. Plan school events → Track upcoming school events; agreed 2026-12-04 — built; `functionLines` in `accessRoleForm.ts` for the summaries):
+  shown = what's ticked + everything that brings in; **saved = only what's ticked** (the server adds the rest). The included
+  row keeps full opacity (it is on), its checkbox ticked and disabled (`cursor: default`), an **"Included"** badge after the
+  label (11 px 700 `#475569` on `#f1f5f9`, radius 999, `2px 8px`) and under the description a 12 px `#64748b` line "Comes
+  with Plan school events." (`aria-describedby`) — the badge and line carry it, never the grey tick alone. Unticking the
+  bringer puts the included one back to its own state. Helper `includedBy(chosen, includes)` in `accessRoleForm.ts`.
+  **Wherever a role's functions are summed up** (`AuthRolesPage` "Extra functions", `AccessSummary`; user's choice) an
+  included function is listed once, right after its bringer: "Track upcoming school events · with Plan school events" (the
+  suffix `#64748b`) — a role never reads as granting less than it does.
 - **A settings pop-up made of one-control rows** (the Planner's task pop-up; the Details pop-ups adopt it when next touched):
   **label-left on desktop** — a 120 px label column (13 px, 500, `#475569`, left-aligned, centred on the first 36 px control
   line), 16 px to the control; rows 16 apart, 24 before a switch. Text inputs fill the control column; selects take their
@@ -614,6 +679,9 @@ Order: **loading → error → empty → content.**
 - **Settings** (`/settings/*`) — config set once, rarely changed (thresholds, templates, catalogs, year rollover). Add the page
   to `pages/settings/settingsNav.ts` (group, description, keywords, `alsoAt`) and route it inside the `SettingsLayout` block in
   `App.tsx`. Earning rules and the reward catalog are templates → Settings; *granting* and *fulfilling* → HRMS.
+  The Operations group ends with **Event stages** (`/settings/event-stages`, `faBarsProgress`, after How-to guides;
+  `SETTINGS_ACCESS['event-stages'] = only('OPERATION', 'OPERATION_EVENTS_MANAGE')` — planners and Admins; trackers don't see
+  it).
   Team & access (users, roles, access log, year rollover) is a Settings group. A settings page embedded as a tab (e.g. under
   Payroll) drops its own inner max-width box when `embedded`.
 - **Staff app** pages live under `/teachers/:id/…` (bottom-nav tabs: `home`, `timetable`, `notices` and the Guides library;
