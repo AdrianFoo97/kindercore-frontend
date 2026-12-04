@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faCalendarDays, faClock, faClockRotateLeft, faHourglassHalf, faLocationDot, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faCalendarDays, faClock, faClockRotateLeft, faLocationDot, faUser } from '@fortawesome/free-solid-svg-icons';
 import { ApiError } from '../../api/client.js';
 import { fetchStaffEvent, markEventSeen, staffEventKey, type StaffEvent } from '../../api/schoolEvents.js';
 import { noticeBoardKey, noticeUnreadKey, pastNoticesKey, type BoardItem } from '../../api/staffNotices.js';
@@ -18,7 +18,7 @@ import { countdownLabel, isEventDay, longDatesLabel, shortDatesLabel, timesLabel
 
 // Staff app → one school event (design spec G; BR-EV-13, 16, 18, 22, 23): one reading card on the violet wash — the
 // Events tile and status, the title, the date with its countdown, the time, place and person in charge, each changed
-// fact with what it was ("Was" struck out), Postponed / Cancelled bands with the reason, then the details. No footer or
+// fact with what it was ("Was" struck out), a Cancelled band with the reason, then the details. No footer or
 // menu (managing is on the desktop). Opening it marks it seen — for the version on screen; a change meanwhile reloads it.
 
 export default function TeacherEventPage() {
@@ -81,7 +81,7 @@ function EventCard({ e }: { e: StaffEvent }) {
   /** The reading size — as the notice page: 17 on a phone, 15 wider. */
   const size = isMobile ? 17 : 15;
   const today = todayInMalaysia();
-  const stopped = e.status === 'POSTPONED' || e.status === 'CANCELLED';
+  const stopped = e.status === 'CANCELLED';
   const past = e.phase === 'PAST';
   const countdown = !stopped && !past ? countdownLabel(e, today) : null;
   const was = e.changedFrom;
@@ -95,16 +95,15 @@ function EventCard({ e }: { e: StaffEvent }) {
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
         {e.category && <><CategoryTile color={e.category.color} icon={e.category.icon} size={28} /><span style={{ fontSize: 14, fontWeight: 700, color: '#334155' }}>{e.category.name}</span></>}
         {e.status === 'CANCELLED' && <StatusPill icon={faBan} label="Cancelled" fg="#b91c1c" bg="#fef2f2" />}
-        {e.status === 'POSTPONED' && <StatusPill icon={faHourglassHalf} label="Postponed" fg="#b45309" bg="#fffbeb" />}
         {!stopped && !past && was && <StatusPill icon={faClockRotateLeft} label="Changed" fg="#b45309" bg="#fffbeb" />}
         {past && e.status !== 'CANCELLED' && <StatusPill icon={faClock} label={`Ended ${shortDatesLabel({ firstDay: e.lastDay, lastDay: e.lastDay }, today)}`} fg="#475569" bg="#f1f5f9" />}
       </div>
       <h1 style={{ margin: '12px 0 0', fontSize: 22, fontWeight: 800, color: T.strong, overflowWrap: 'anywhere' }}>{e.title}</h1>
 
       {stopped && (
-        <div style={{ marginTop: 12, padding: '12px 16px', borderRadius: 12, background: e.status === 'CANCELLED' ? '#fef2f2' : '#fffbeb', color: e.status === 'CANCELLED' ? '#991b1b' : '#78350f', fontSize: 14, lineHeight: 1.5 }}>
-          <FontAwesomeIcon icon={e.status === 'CANCELLED' ? faBan : faHourglassHalf} style={{ marginRight: 6, color: e.status === 'CANCELLED' ? '#b91c1c' : '#b45309' }} />
-          <strong>{e.status === 'CANCELLED' ? 'Cancelled.' : 'Postponed. New date to come.'}</strong>{e.reason ? ` ${e.reason}` : ''}
+        <div style={{ marginTop: 12, padding: '12px 16px', borderRadius: 12, background: '#fef2f2', color: '#991b1b', fontSize: 14, lineHeight: 1.5 }}>
+          <FontAwesomeIcon icon={faBan} style={{ marginRight: 6, color: '#b91c1c' }} />
+          <strong>Cancelled.</strong>{e.reason ? ` ${e.reason}` : ''}
         </div>
       )}
 

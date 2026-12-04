@@ -1,4 +1,4 @@
-import type { EventInput, EventWhen } from '../../api/schoolEvents.js';
+import type { EventInput, EventPhase, EventStatus, EventWhen } from '../../api/schoolEvents.js';
 
 // School events — what the screens say (design spec, school-events.md BR-EV-5..7, 26, 27). Pure, unit-tested; every day is
 // a Malaysian 'YYYY-MM-DD' the caller passes (todayInMalaysia), so nothing here reads the clock. The server checks every
@@ -83,6 +83,44 @@ export function countdownDetail(e: Pick<EventWhen, 'firstDay' | 'lastDay' | 'sta
   return e.startMinute !== null ? `${dow(e.firstDay)}, ${timeLabel(e.startMinute)}` : DAYS[parts(e.firstDay).dow];
 }
 
+/** "November", or "November 2027" when it isn't `today`'s year — a month-only event's when (BR-EV-34). */
+export function monthLabel(month: string, today: string): string {
+  const name = MONTHS[Number(month.slice(5, 7)) - 1];
+  return month.slice(0, 4) === today.slice(0, 4) ? name : `${name} ${month.slice(0, 4)}`;
+}
+
+/** A whole month 'YYYY-MM' — the form holds a half-chosen one ('2027-??') until both selects are set; only a whole one is sent. */
+export const isWholeMonth = (month: string | null | undefined): month is string => /^\d{4}-(0[1-9]|1[0-2])$/.test(month ?? '');
+
+/** "November 2027" — the month with its year, always (the event page's When). */
+export const monthYearLabel = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+
+/** Whole calendar months from `today`'s month to `month` ('YYYY-MM'). */
+const monthsTo = (month: string, today: string) =>
+  (Number(month.slice(0, 4)) - Number(today.slice(0, 4))) * 12 + Number(month.slice(5, 7)) - Number(today.slice(5, 7));
+
+/** "This month", "Next month", "In 3 months". */
+const monthsLabel = (n: number) => (n <= 0 ? 'This month' : n === 1 ? 'Next month' : `In ${n} months`);
+
+/** Up to this many days away, the year view counts days; further, calendar months (design: year view countdown). */
+export const PLAN_DAYS_MAX = 60;
+
+/**
+ * The managers' list countdown (BR-EV-44; design): "Not confirmed in time" (overdue), "Ended"
+ * (past), nothing (cancelled); a month-only event in calendar months; a dated one as BR-EV-27 while within 60 days, then
+ * in calendar months ("In 12 months", never "In 374 days").
+ */
+export function planCountdown(e: { status: EventStatus; phase: EventPhase; overdue: boolean; month: string | null; firstDay: string | null; lastDay: string | null }, today: string): string | null {
+  if (e.status === 'CANCELLED') return null;
+  if (e.overdue) return 'Not confirmed in time';
+  if (e.phase === 'PAST') return 'Ended';
+  if (e.month) return monthsLabel(monthsTo(e.month, today));
+  if (!e.firstDay || !e.lastDay) return null;
+  if (daysBetween(today, e.firstDay) > PLAN_DAYS_MAX) return monthsLabel(monthsTo(e.firstDay.slice(0, 7), today));
+  const label = countdownLabel({ firstDay: e.firstDay, lastDay: e.lastDay }, today);
+  return label?.startsWith('On now') ? 'On now' : label;
+}
+
 /** Is the countdown the event's own day(s) — shown in the accent colour? */
 export const isEventDay = (e: Pick<EventWhen, 'firstDay' | 'lastDay'>, today: string) => e.firstDay <= today && today <= e.lastDay;
 
@@ -93,11 +131,12 @@ export interface FormProblem { tone: ProblemTone; text: string; field: 'title' |
  * Why Save stays off (design spec C; the server's eventInputProblem says the same). Grey = still missing, red = wrong.
  * What was typed is never changed. `started`: a Confirmed event on now — its first day is locked.
  */
-export function eventFormProblem(f: EventInput, opts: { today: string; started: boolean; datesChanged: boolean; timesOn?: boolean }): FormProblem | null {
+export function eventFormProblem(f: EventInput, opts: { today: string; started: boolean; datesChanged: boolean; timesOn?: boolean; placeRequired?: boolean; confirming?: boolean }): FormProblem | null {
   // Same order as the server's eventInputProblem, so the first reason shown is the one it would give.
   const title = f.title.trim();
   if (!title) return { tone: 'missing', text: 'Add a name.', field: 'title' };
   if (title.length > EVENT_TITLE_MAX) return { tone: 'wrong', text: `Keep the name to ${EVENT_TITLE_MAX} characters (now ${title.length}).`, field: 'title' };
+  if (f.month !== null) return monthFormProblem(f, opts);
   if (!f.firstDay) return { tone: 'missing', text: 'Choose the date.', field: 'dates' };
   if (!f.lastDay) return { tone: 'missing', text: 'Choose the last day.', field: 'dates' };
   if (f.lastDay < f.firstDay) return { tone: 'wrong', text: 'The last day can’t be before the first.', field: 'dates' };
@@ -105,13 +144,31 @@ export function eventFormProblem(f: EventInput, opts: { today: string; started: 
   if (opts.timesOn && f.startMinute === null && f.endMinute === null) return { tone: 'missing', text: 'Choose a start time.', field: 'times' };
   if (f.endMinute !== null && f.startMinute === null) return { tone: 'wrong', text: 'Add a start time, or clear the end time.', field: 'times' };
   if (f.startMinute !== null && f.endMinute !== null && f.endMinute <= f.startMinute) return { tone: 'wrong', text: 'The end time must be after the start.', field: 'times' };
+  const rest = restProblem(f, opts);
+  if (rest) return rest;
+  if (opts.started && f.lastDay < opts.today) return { tone: 'wrong', text: 'The last day can’t be before today.', field: 'dates' };
+  if (!opts.started && opts.datesChanged && f.firstDay < opts.today) return { tone: 'wrong', text: 'The date can’t be before today.', field: 'dates' };
+  return null;
+}
+
+/** A month-only event's problem (BR-EV-34, 7): a month, not before this month (when it changed); no times. */
+function monthFormProblem(f: EventInput, opts: { today: string; datesChanged: boolean; placeRequired?: boolean; confirming?: boolean }): FormProblem | null {
+  if (!isWholeMonth(f.month)) return { tone: 'missing', text: 'Choose the month.', field: 'dates' };
+  const rest = restProblem(f, opts);
+  if (rest) return rest;
+  if (opts.datesChanged && f.month! < opts.today.slice(0, 7)) return { tone: 'wrong', text: `${monthLabel(f.month!, opts.today)} has passed. Pick this month or later.`, field: 'dates' };
+  return null;
+}
+
+/** The place, the text and the audience — the same for a month or dates. A confirmed event keeps its place (BR-EV-11). */
+function restProblem(f: EventInput, opts: { placeRequired?: boolean; confirming?: boolean }): FormProblem | null {
   const place = f.place?.trim() ?? '';
   if (place.length > EVENT_PLACE_MAX) return { tone: 'wrong', text: `Keep the place to ${EVENT_PLACE_MAX} characters (now ${place.length}).`, field: 'place' };
+  // The server's words: "Add the place to confirm." while confirming; a confirmed event keeps the one it has.
+  if (!place && opts.placeRequired) return { tone: 'missing', text: opts.confirming ? 'Add the place to confirm.' : 'A confirmed event needs a place.', field: 'place' };
   const body = f.body ?? '';
   if (body.length > EVENT_TEXT_MAX) return { tone: 'wrong', text: `Keep the details to ${EVENT_TEXT_MAX.toLocaleString('en-US')} characters (now ${body.length.toLocaleString('en-US')}).`, field: 'body' };
   if (!f.audience.everyone && !f.audience.branchIds.length && !f.audience.departmentIds.length) return { tone: 'missing', text: 'Choose a branch or a department.', field: 'audience' };
-  if (opts.started && f.lastDay < opts.today) return { tone: 'wrong', text: 'The last day can’t be before today.', field: 'dates' };
-  if (!opts.started && opts.datesChanged && f.firstDay < opts.today) return { tone: 'wrong', text: 'The date can’t be before today.', field: 'dates' };
   return null;
 }
 
@@ -128,12 +185,6 @@ export function remindersLeftLabel(firstDay: string, today: string): string | nu
   if (toStart > 7) return 'reminders 7 days and 1 day before';
   if (toStart > 1) return 'a reminder the day before';
   return null;
-}
-
-/** A postpone reason's problem (optional, up to 500 once trimmed), or null — as the server's postponeReasonProblem. */
-export function postponeReasonProblem(reason: string): { tone: ProblemTone; text: string } | null {
-  const n = reason.trim().length;
-  return n > EVENT_REASON_MAX ? { tone: 'wrong', text: `Keep the reason to ${EVENT_REASON_MAX} characters (now ${n}).` } : null;
 }
 
 /** A cancel reason's problem (required; staff see it), or null. */

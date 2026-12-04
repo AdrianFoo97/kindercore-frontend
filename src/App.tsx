@@ -180,7 +180,7 @@ import SchoolEventsPage from './pages/schoolEvents/SchoolEventsPage.js';
 import SchoolEventFormPage from './pages/schoolEvents/SchoolEventFormPage.js';
 import SchoolEventDetailPage from './pages/schoolEvents/SchoolEventDetailPage.js';
 import TeacherEventPage from './pages/schoolEvents/TeacherEventPage.js';
-import { MANAGE_EVENTS_VIEW } from './api/schoolEvents.js';
+import { PLAN_EVENTS_VIEW, TRACK_EVENTS_VIEW } from './api/schoolEvents.js';
 import MySuggestionPage from './pages/operations/MySuggestionPage.js';
 import CandidatesPage from './pages/CandidatesPage.js';
 import ImportCandidatesPage from './pages/candidates/ImportCandidatesPage.js';
@@ -560,10 +560,13 @@ export default function App() {
           <Route path="/operations/incidents/:id" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><IncidentDetailPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/incidents/:id/edit" element={<RequireModule module={MODULES.OPERATION}><RequireView view="OPERATION_INCIDENT_MANAGE"><ErrorBoundary><IncidentFormPage /></ErrorBoundary></RequireView></RequireModule>} />
           {/* School events (ADR 0022): managers only — same guard as the Navbar link and the API. */}
-          <Route path="/operations/school-events" element={<RequireModule module={MODULES.OPERATION}><RequireView view={MANAGE_EVENTS_VIEW}><ErrorBoundary><SchoolEventsPage /></ErrorBoundary></RequireView></RequireModule>} />
-          <Route path="/operations/school-events/new" element={<RequireModule module={MODULES.OPERATION}><RequireView view={MANAGE_EVENTS_VIEW}><ErrorBoundary><SchoolEventFormPage /></ErrorBoundary></RequireView></RequireModule>} />
-          <Route path="/operations/school-events/:eventId" element={<RequireModule module={MODULES.OPERATION}><RequireView view={MANAGE_EVENTS_VIEW}><ErrorBoundary><SchoolEventDetailPage /></ErrorBoundary></RequireView></RequireModule>} />
-          <Route path="/operations/school-events/:eventId/edit" element={<RequireModule module={MODULES.OPERATION}><RequireView view={MANAGE_EVENTS_VIEW}><ErrorBoundary><SchoolEventFormPage /></ErrorBoundary></RequireView></RequireModule>} />
+          {/* School events (ADR 0026): Upcoming Events and an event's page for trackers (planners included); Event
+              Planning, add and edit for planners only — anyone else gets No access, as the server answers 403. */}
+          <Route path="/operations/school-events" element={<RequireModule module={MODULES.OPERATION}><RequireView view={TRACK_EVENTS_VIEW}><ErrorBoundary><SchoolEventsPage page="upcoming" /></ErrorBoundary></RequireView></RequireModule>} />
+          <Route path="/operations/school-events/planning" element={<RequireModule module={MODULES.OPERATION}><RequireView view={PLAN_EVENTS_VIEW}><ErrorBoundary><SchoolEventsPage key="planning" page="planning" /></ErrorBoundary></RequireView></RequireModule>} />
+          <Route path="/operations/school-events/new" element={<RequireModule module={MODULES.OPERATION}><RequireView view={PLAN_EVENTS_VIEW}><ErrorBoundary><SchoolEventFormPage /></ErrorBoundary></RequireView></RequireModule>} />
+          <Route path="/operations/school-events/:eventId" element={<RequireModule module={MODULES.OPERATION}><RequireView view={TRACK_EVENTS_VIEW}><ErrorBoundary><SchoolEventDetailPage /></ErrorBoundary></RequireView></RequireModule>} />
+          <Route path="/operations/school-events/:eventId/edit" element={<RequireModule module={MODULES.OPERATION}><RequireView view={PLAN_EVENTS_VIEW}><ErrorBoundary><SchoolEventFormPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/operations/shopping-list" element={<RequireModule module={MODULES.OPERATION}><RequireView view="OPERATION_PURCHASE_MANAGE"><ErrorBoundary><ShoppingListPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/operations/facilities" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><FacilityIssuesPage /></ErrorBoundary></RequireModule>} />
           <Route path="/tools/bug-reports" element={<RequireModule module={MODULES.TOOLS}><ErrorBoundary><BugReportsPage /></ErrorBoundary></RequireModule>} />

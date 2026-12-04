@@ -1,5 +1,5 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faChevronRight, faClockRotateLeft, faHourglassHalf } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faChevronRight, faClockRotateLeft } from '@fortawesome/free-solid-svg-icons';
 import type { BoardEvent } from '../../api/staffNotices.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
@@ -9,7 +9,7 @@ import { countdownDetail, countdownLabel, isEventDay, longDatesLabel, shortDates
 
 // A school event on the staff Notices board and in Past notices (design: event rows; BR-EV-22): Home's Coming up look in
 // the board's row frame — unread dot, the date tile (so an event is told from a notice at a glance), the title, then the
-// countdown and time ("Today · 3:00 PM"). Postponed / Cancelled say so first, with the reason, then the old date struck
+// countdown and time ("Today · 3:00 PM"). Cancelled says so first, with the reason, then the old date struck
 // out; their tile is outlined with the day struck. Past notices: "Ended <date>". The place stays on the event's page.
 
 const AMBER = '#b45309';
@@ -23,7 +23,7 @@ export default function EventRow({ e, t, onOpen, divider, endedOn }: {
 }) {
   const today = todayInMalaysia();
   const unread = !e.seen;
-  const stopped = e.status === 'POSTPONED' || e.status === 'CANCELLED';
+  const stopped = e.status === 'CANCELLED';
   const countdown = !stopped && !endedOn ? countdownLabel(e, today) : null;
   // Ended while the board stayed open past midnight (until its next refresh): shown as ended on its last day.
   const ended = endedOn ?? (!stopped && !countdown ? e.lastDay : undefined);
@@ -47,11 +47,11 @@ export default function EventRow({ e, t, onOpen, divider, endedOn }: {
         <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: stopped ? 'nowrap' : 'wrap', marginTop: 2, fontSize: 13, minWidth: 0 }}>
           {stopped ? (
             <>
-              <span style={{ flexShrink: 0, fontWeight: 700, color: e.status === 'CANCELLED' ? RED : AMBER }}>
-                <FontAwesomeIcon icon={e.status === 'CANCELLED' ? faBan : faHourglassHalf} style={{ fontSize: 11 }} /> {e.status === 'CANCELLED' ? 'Cancelled' : 'Postponed'}
+              <span style={{ flexShrink: 0, fontWeight: 700, color: RED }}>
+                <FontAwesomeIcon icon={faBan} style={{ fontSize: 11 }} /> Cancelled
               </span>
-              {(e.reason || e.status === 'POSTPONED') && (
-                <span style={{ color: MUTED, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>· {e.reason || 'New date to come.'}</span>
+              {e.reason && (
+                <span style={{ color: MUTED, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>· {e.reason}</span>
               )}
             </>
           ) : ended ? (

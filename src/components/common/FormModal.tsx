@@ -55,9 +55,14 @@ interface Props {
    */
   tabs?: { items: FormModalTab[]; value: string; onChange: (key: string) => void };
   /** Why the main action is off, in words (a phone has no tooltip): desktop just above the footer, phone under the tabs. Pass it only when the problem isn't already shown beside its field. */
-  problemText?: string | null;
+  problemText?: React.ReactNode;
   /** 'info': the next step, not a mistake (e.g. a brand-new form's empty name) — grey with an info icon, not announced. */
   problemTone?: 'error' | 'info';
+  /**
+   * What the main action will do, beside it (e.g. "3 staff are told now.") — info, not a problem. Desktop: the footer's
+   * leading slot, so the buttons never move. Phone: the strip under the header, while no problem takes it.
+   */
+  notice?: React.ReactNode;
 }
 
 export interface FormModalTab { key: string; label: string; problem?: boolean; content: React.ReactNode }
@@ -66,7 +71,7 @@ const SWIPE_CLOSE_PX = 90;
 const INDIGO = '#5a67d8';
 const DANGER = '#b91c1c';
 
-export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error' }: Props) {
+export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice }: Props) {
   const { isMobile } = useIsMobile();
   const [dragY, setDragY] = useState(0);
   const dragStart = useRef<number | null>(null);
@@ -74,11 +79,25 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
   const canSubmit = !!primary && !primary.busy && !primary.disabled;
 
   const requestClose = onClose;
+  const dialog = useRef<HTMLDivElement>(null);
+  // Focus goes into the pop-up when it opens (its first field, unless something inside already took it) and back to
+  // where it was when it closes — a keyboard user is never left behind the overlay.
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    const box = dialog.current;
+    if (box && !box.contains(document.activeElement)) {
+      if (isMobile) box.focus();
+      else (box.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')
+        ?? box.querySelector<HTMLElement>('button:not([disabled])'))?.focus();
+    }
+    return () => { if (before && document.contains(before)) before.focus(); };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Escape closes the innermost thing: a popover inside the form that handled it (preventDefault) keeps the form open.
-      if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); requestClose(); }
+      // Not while the main action is working (as ConfirmDialog) — the answer would land on a closed pop-up.
+      if (e.key === 'Escape' && !e.defaultPrevented && !primary?.busy) { e.preventDefault(); requestClose(); }
       // Return = the main action, except inside a multi-line field, on a focused button,
       // or in a field that already used Return itself (e.g. "add the next point").
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -103,6 +122,8 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
   // Phone, and pop-ups without tabs: a strip under the header (outside the scroll), only while there's a problem.
   const problemLine = problemText ? (
     <div role={problemRole} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: isMobile ? '12px 16px 0' : '8px 24px 0', fontSize: 12, color: problemColor }}>{problemContent}</div>
+  ) : isMobile && notice ? (
+    <div role="status" style={{ padding: '12px 16px 0', fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>
   ) : null;
   // With tabs: every pane in one grid cell, only the chosen one visible — the body is as tall as the tallest pane.
   const body = tabs ? (
@@ -129,7 +150,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
     return createPortal(
       <>
         <div role="presentation" style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.4)', zIndex: 1000, animation: 'kcFade 180ms ease-out' }} />
-        <div role="dialog" aria-modal="true" aria-label={title} style={{
+        <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} style={{ outline: 'none',
           position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1001, background: '#fff',
           borderRadius: '16px 16px 0 0', maxHeight: 'calc(100dvh - 40px)', ...(tabs ? { height: 'calc(100dvh - 40px)' } : {}), display: 'flex', flexDirection: 'column',
           boxShadow: '0 -8px 30px rgba(15,23,42,0.18)', paddingBottom: 'env(safe-area-inset-bottom)',
@@ -174,7 +195,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
       // no room), so switching tabs never moves it under the pointer.
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
     }}>
-      <div role="dialog" aria-modal="true" aria-label={title} style={{
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} style={{ outline: 'none',
         background: '#fff', borderRadius: 14, width: `min(${width}px, 100%)`, maxHeight: 'calc(100vh - 32px)',
         display: 'flex', flexDirection: 'column', boxShadow: '0 24px 60px rgba(15,23,42,0.25)', overflow: 'hidden',
       }}>
@@ -196,7 +217,8 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
           <div style={{ padding: 24, overflowY: 'auto' }}>{children}</div>
         )}
         {/* macOS: Cancel leading, main action trailing (the Return-key default). */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '16px 24px', borderTop: '1px solid #e2e8f0', background: '#fafbfc' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, padding: '16px 24px', borderTop: '1px solid #e2e8f0', background: '#fafbfc' }}>
+          {notice && !destructive && <div role="status" style={{ marginRight: 'auto', flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>}
           {destructive && <button type="button" onClick={destructive.onClick} disabled={destructive.disabled} style={{ ...modalBtn.cancel, border: 'none', background: 'none', color: DANGER, padding: '8px 8px', marginRight: 'auto', ...(destructive.disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}>{destructive.label}</button>}
           <button type="button" onClick={requestClose} style={modalBtn.cancel}>{cancelText}</button>
           {secondary && <button type="button" onClick={secondary.onClick} style={{ ...modalBtn.cancel, ...(destructive ? {} : { marginLeft: 'auto' }) }}>{secondary.label}</button>}

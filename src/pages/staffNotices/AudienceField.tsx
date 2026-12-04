@@ -11,17 +11,20 @@ export interface Audience { everyone: boolean; branchIds: string[]; departmentId
 
 export const someStaffEmpty = (a: Audience) => !a.everyone && !a.branchIds.length && !a.departmentIds.length;
 
-export default function AudienceField({ idPrefix, accent, labelStyle, audience, onChange, branches, departments, count, emptyAllowed = false }: {
+export default function AudienceField({ idPrefix, accent, labelStyle, audience, onChange, branches, departments, count, emptyAllowed = false, heading = true }: {
   idPrefix: string; accent: string; labelStyle: React.CSSProperties; audience: Audience; onChange: (patch: Partial<Audience>) => void;
   branches: { id: string; name: string }[]; departments: { departmentId: string; name: string }[];
   /** The live count: the number, and whether it's an older one shown while it recounts. */
   count: { value: number | null; stale: boolean; fetching: boolean };
   emptyAllowed?: boolean;
+  /** Show the "Who it’s for" label (off inside a tab of that name). */
+  heading?: boolean;
 }) {
   const empty = someStaffEmpty(audience);
   return (
     <div>
-      <span style={labelStyle}>Who it’s for</span>
+      {/* Off inside a tab already named "Who it's for" — the control keeps the name for screen readers. */}
+      {heading && <span style={labelStyle}>Who it’s for</span>}
       <SegmentedControl ariaLabel="Who it’s for" accent={accent} value={audience.everyone ? 'all' : 'some'}
         segments={[{ key: 'all', label: 'Everyone' }, { key: 'some', label: 'Some staff' }]}
         onChange={k => onChange({ everyone: k === 'all' })} />

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  cancelReasonProblem, countdownDetail, countdownLabel, dayOfMonth, eventFormProblem, hhmmOf, isEventDay, longDatesLabel, minuteOf, monthAbbr,
-  postponeReasonProblem, remindersLeftLabel,
+  cancelReasonProblem, countdownDetail, countdownLabel, dayOfMonth, eventFormProblem, hhmmOf, isEventDay, isWholeMonth, longDatesLabel, minuteOf, monthAbbr,
+  monthLabel, planCountdown, remindersLeftLabel,
   shortDatesLabel, timeLabel, timesLabel,
 } from '../../pages/schoolEvents/eventDisplay';
 import type { EventInput } from '../../api/schoolEvents';
@@ -15,7 +15,7 @@ const TODAY = '2026-12-01';
 /** Sports day on Saturday 12 December, 9 AM to noon, in the Hall, for everyone. */
 const ok: EventInput = {
   title: 'Sports day', body: 'Bring hats.', place: 'Hall', firstDay: '2026-12-12', lastDay: '2026-12-12', startMinute: 540, endMinute: 720,
-  audience: { everyone: true, branchIds: [], departmentIds: [] }, inChargeTeacherId: null,
+  audience: { everyone: true, branchIds: [], departmentIds: [] }, inChargeTeacherId: null, month: null,
 };
 const adding = { today: TODAY, started: false, datesChanged: true, timesOn: true };
 const problem = (over: Partial<EventInput>, opts: Partial<typeof adding> = {}) => eventFormProblem({ ...ok, ...over }, { ...adding, ...opts });
@@ -136,15 +136,48 @@ describe('School events — dates and times in words', () => {
     expect(at('2026-12-12')).toBeNull(); // the day itself
   });
 
-  it('wants a cancel reason of at most 500 characters once trimmed; a postpone reason may be left out (BR-EV-16, 18)', () => {
+  it('wants a cancel reason of at most 500 characters once trimmed (BR-EV-18)', () => {
     expect(cancelReasonProblem('')).toEqual({ tone: 'missing', text: 'Add a reason.' });
     expect(cancelReasonProblem('   ')).toEqual({ tone: 'missing', text: 'Add a reason.' });
     expect(cancelReasonProblem(` ${'x'.repeat(500)} `)).toBeNull();
     expect(cancelReasonProblem('x'.repeat(501))).toEqual({ tone: 'wrong', text: 'Keep the reason to 500 characters (now 501).' });
-    expect(postponeReasonProblem('')).toBeNull();
-    expect(postponeReasonProblem('   ')).toBeNull();
-    expect(postponeReasonProblem(` ${'x'.repeat(500)} `)).toBeNull();
-    expect(postponeReasonProblem('x'.repeat(501))).toEqual({ tone: 'wrong', text: 'Keep the reason to 500 characters (now 501).' });
+  });
+});
+
+describe('School events — a month instead of dates, and what Confirm still needs', () => {
+  const byMonth = (month: string | null, over: Partial<EventInput> = {}) =>
+    eventFormProblem({ ...ok, firstDay: '', lastDay: '', startMinute: null, endMinute: null, month: month as string, ...over }, { ...adding, timesOn: false });
+
+  it('takes a whole month only — a half-chosen one asks for the month; a month gone by is refused once changed (BR-EV-7, 34)', () => {
+    expect([isWholeMonth('2027-11'), isWholeMonth('2027-??'), isWholeMonth('2027-13'), isWholeMonth(null)]).toEqual([true, false, false, false]);
+    expect(byMonth('2027-??')).toEqual({ tone: 'missing', text: 'Choose the month.', field: 'dates' });
+    expect(byMonth('2026-12')).toBeNull();
+    expect(byMonth('2027-11')).toBeNull();
+    expect(byMonth('2026-11')).toEqual({ tone: 'wrong', text: 'November has passed. Pick this month or later.', field: 'dates' });
+    expect(eventFormProblem({ ...ok, firstDay: '', lastDay: '', month: '2026-11' }, { ...adding, datesChanged: false })).toBeNull();
+  });
+
+  it('asks for the place only while confirming — “Add the place to confirm.” — and lets a plan be saved with none (BR-EV-11, 58)', () => {
+    expect(problem({ place: null })).toBeNull();
+    expect(problem({ place: '  ' }, { placeRequired: true, confirming: true } as never)).toEqual({ tone: 'missing', text: 'Add the place to confirm.', field: 'place' });
+    expect(problem({ place: null }, { placeRequired: true } as never)).toEqual({ tone: 'missing', text: 'A confirmed event needs a place.', field: 'place' });
+    expect(problem({ place: 'Hall' }, { placeRequired: true, confirming: true } as never)).toBeNull();
+  });
+
+  it('names a month alone in this year and with its year otherwise', () => {
+    expect([monthLabel('2026-11', TODAY), monthLabel('2027-11', TODAY), monthLabel('2027-01', '2027-01-05')]).toEqual(['November', 'November 2027', 'January']);
+  });
+
+  it('counts a plan down in months beyond 60 days and in days nearer — “Not confirmed in time”, “Ended”, and nothing once cancelled (BR-EV-38, 44)', () => {
+    const e = (over: Partial<Parameters<typeof planCountdown>[0]>) => planCountdown({ status: 'PLANNING', phase: 'PLANNING', overdue: false, month: null, firstDay: null, lastDay: null, ...over }, TODAY);
+    expect(e({ month: '2026-12' })).toBe('This month');
+    expect(e({ month: '2027-01' })).toBe('Next month');
+    expect(e({ month: '2027-03' })).toBe('In 3 months');
+    expect(e({ firstDay: '2026-12-12', lastDay: '2026-12-12' })).toBe('In 11 days');
+    expect(e({ firstDay: '2027-12-12', lastDay: '2027-12-12' })).toBe('In 12 months');
+    expect(e({ month: '2026-11', overdue: true })).toBe('Not confirmed in time');
+    expect(e({ status: 'CONFIRMED', phase: 'PAST', firstDay: '2026-11-20', lastDay: '2026-11-20' })).toBe('Ended');
+    expect(e({ status: 'CANCELLED', phase: 'CANCELLED', firstDay: '2026-12-12', lastDay: '2026-12-12' })).toBeNull();
   });
 });
 

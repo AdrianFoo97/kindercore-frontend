@@ -239,7 +239,7 @@ export function NoticeText({ text, t, size = 17 }: { text: string; t: NoticeThem
 /** A small status label — icon + word, never colour alone. */
 export function StatusPill({ icon, label, fg, bg }: { icon: IconDefinition; label: string; fg: string; bg: string }) {
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 24, padding: '0 10px', borderRadius: 999, background: bg, color: fg, fontSize: 12, fontWeight: 700 }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 24, padding: '0 10px', borderRadius: 999, background: bg, color: fg, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>
       <FontAwesomeIcon icon={icon} style={{ fontSize: 11 }} />{label}
     </span>
   );

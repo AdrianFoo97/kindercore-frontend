@@ -46,7 +46,7 @@ export interface BoardNews { type: 'SCHOOL_NEWS'; id: string; title: string; bod
 /** A school event, as itself, in the built-in Events category (BR-EV-22): what staff were told and its status. */
 export interface BoardEvent {
   type: 'EVENT'; id: string; title: string; at: string; pinned: false; waiting: false; seen: boolean; category: NoticeCategoryTag;
-  status: 'CONFIRMED' | 'POSTPONED' | 'CANCELLED'; phase: 'UPCOMING' | 'ON' | 'POSTPONED' | 'CANCELLED' | 'PAST';
+  status: 'CONFIRMED' | 'CANCELLED'; phase: 'UPCOMING' | 'ON' | 'CANCELLED' | 'PAST';
   firstDay: string; lastDay: string; startMinute: number | null; endMinute: number | null; place: string | null;
   changed: boolean; changedFrom: { firstDay: string; lastDay: string; startMinute: number | null; endMinute: number | null; place: string | null } | null;
   reason: string | null;

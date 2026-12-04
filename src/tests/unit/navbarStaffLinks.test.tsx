@@ -159,25 +159,36 @@ describe('Top bar — a staff member’s own links', () => {
   });
 });
 
-describe('Top bar — Operation → Planning → School Events', () => {
+describe('Top bar — Operation → Planning → Event Planning and Upcoming Events', () => {
   const operation = () => screen.getByRole('button', { name: /Operation/ });
 
-  it('lists School Events under Planning in the Operation menu for someone who manages events, and lights Operation on its pages', () => {
+  it('lists Event Planning and Upcoming Events under Planning in the Operation menu for someone who plans events, and lights Operation on their pages (AC-EV-47)', () => {
     perms.views = new Set(['OPERATION_EVENTS_MANAGE']);
     const r = openAt('/operations/school-events/e1/edit');
     expect(operation().style.background).toContain('0.18');
     fireEvent.click(operation());
-    expect(screen.getByRole('link', { name: 'School Events' }).getAttribute('href')).toBe('/operations/school-events');
+    expect(screen.getByRole('link', { name: 'Event Planning' }).getAttribute('href')).toBe('/operations/school-events/planning');
+    expect(screen.getByRole('link', { name: 'Upcoming Events' }).getAttribute('href')).toBe('/operations/school-events');
+    expect(screen.queryByRole('link', { name: 'School Events' })).toBeNull();
     expect(screen.getByText('Planning')).toBeTruthy();
     r.unmount();
     openAt('/teachers/t-me');
     expect(operation().style.background).not.toContain('0.18');
   });
 
-  it('leaves School Events — and an empty Planning heading — out for someone without “Manage school events”', () => {
+  it('lists only Upcoming Events for someone who only tracks events — a Supervisor or an Operations Manager (AC-EV-46, AC-EV-48)', () => {
+    perms.views = new Set(['OPERATION_EVENTS_TRACK']);
     openAt('/teachers/t-me');
     fireEvent.click(operation());
-    expect(screen.queryByRole('link', { name: 'School Events' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Upcoming Events' }).getAttribute('href')).toBe('/operations/school-events');
+    expect(screen.queryByRole('link', { name: 'Event Planning' })).toBeNull();
+  });
+
+  it('leaves both pages — and an empty Planning heading — out for someone with neither function (AC-EV-48)', () => {
+    openAt('/teachers/t-me');
+    fireEvent.click(operation());
+    expect(screen.queryByRole('link', { name: 'Event Planning' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Upcoming Events' })).toBeNull();
     expect(screen.queryByText('Planning')).toBeNull();
   });
 });

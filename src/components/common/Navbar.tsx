@@ -18,7 +18,7 @@ import FormLinksModal from './FormLinksModal.js';
 import NotificationBell from './NotificationBell.js';
 import { teacherNavMatch } from './TeacherMobileNav.js';
 import { fetchUnread, noticeUnreadKey } from '../../api/staffNotices.js';
-import { MANAGE_EVENTS_VIEW } from '../../api/schoolEvents.js';
+import { PLAN_EVENTS_VIEW, TRACK_EVENTS_VIEW } from '../../api/schoolEvents.js';
 import { badgeText } from './notificationDisplay.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { useSettingsGroups } from '../../pages/settings/useSettingsAccess.js';
@@ -543,7 +543,9 @@ export default function Navbar() {
             const showGuides = showLibrary || canReviewGuides;
             const showPlanner = allowModule(MODULES.TOOLS);
             const canManagePurchases = hasView('OPERATION_PURCHASE_MANAGE');
-            const canManageEvents = hasView(MANAGE_EVENTS_VIEW);
+            // Two pages (ADR 0026): planners see both, trackers Upcoming Events only.
+            const canPlanEvents = hasView(PLAN_EVENTS_VIEW);
+            const canTrackEvents = hasView(TRACK_EVENTS_VIEW) || canPlanEvents;
             const linkStyle = ({ isActive }: { isActive: boolean }) => ({ ...mPanelItem, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, ...(isActive ? (mobile ? mLinkActive : styles.panelItemActive) : {}) });
             return (
               <div style={mPanel}>
@@ -598,8 +600,8 @@ export default function Navbar() {
 
                 {/* Day-to-day planning. The page (and its API) is still
                     granted by the Tools module, so the link follows that. */}
-                {(showPlanner || canManageEvents) && <NavSectionDivider />}
-                {(showPlanner || canManageEvents) && <NavSectionLabel label="Planning" mobile={mobile} />}
+                {(showPlanner || canTrackEvents) && <NavSectionDivider />}
+                {(showPlanner || canTrackEvents) && <NavSectionLabel label="Planning" mobile={mobile} />}
                 {showPlanner && (
                   // Opens full screen in its own tab — the timetable needs the whole window.
                   <NavLink to="/tools/operations-planner" onClick={closeAll} className={mobile ? '' : 'nav-drop-item'} style={linkStyle}>
@@ -607,11 +609,17 @@ export default function Navbar() {
                     Planner
                   </NavLink>
                 )}
-                {/* School events (ADR 0022) — same guard as its routes. */}
-                {canManageEvents && (
-                  <NavLink to="/operations/school-events" onClick={closeAll} className={mobile ? '' : 'nav-drop-item'} style={linkStyle}>
+                {/* School events (ADR 0026) — the same guards as their routes. */}
+                {canPlanEvents && (
+                  <NavLink to="/operations/school-events/planning" onClick={closeAll} className={mobile ? '' : 'nav-drop-item'} style={linkStyle}>
+                    <FontAwesomeIcon icon={faCalendarDays} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
+                    Event Planning
+                  </NavLink>
+                )}
+                {canTrackEvents && (
+                  <NavLink to="/operations/school-events" end onClick={closeAll} className={mobile ? '' : 'nav-drop-item'} style={linkStyle}>
                     <FontAwesomeIcon icon={faCalendarCheck} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
-                    School Events
+                    Upcoming Events
                   </NavLink>
                 )}
               </div>

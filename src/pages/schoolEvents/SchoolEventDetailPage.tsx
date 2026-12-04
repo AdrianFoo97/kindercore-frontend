@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faArrowLeft, faArrowRight, faBan, faBell, faCircleCheck, faCircleExclamation, faEllipsisVertical, faHourglassHalf, faPen, faPlus, faRotateLeft, faTrash,
+  faArrowLeft, faArrowRight, faBan, faBell, faCircleCheck, faCircleExclamation, faHourglassHalf, faPen, faPlus, faRotateLeft, faTrash,
   type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons';
 import {
-  cancelEvent, confirmEvent, deleteEvent, eventConflictOf, eventHistoryKey, eventKey, fetchEventHistory, fetchManagedEvent,
-  invalidateSchoolEvents, postponeEvent, type EventAudience, type EventHistoryEntry, type ManagedEvent,
+  cancelEvent, datedWhen, deleteEvent, eventConflictOf, eventHistoryKey, eventKey, fetchEventHistory, fetchManagedEvent,
+  invalidateSchoolEvents, type EventAudience, type EventHistoryEntry, type ManagedEvent,
 } from '../../api/schoolEvents.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import DeleteDialog from '../../components/common/DeleteDialog.js';
@@ -20,16 +20,21 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { ADMIN_THEME as T, NoticeText, StateCard, cardStyle, eyebrow } from '../staffNotices/NoticeParts.js';
 import { dateTimeLabel, dayLabel } from '../staffNotices/noticeDisplay.js';
-import { ClashBox, EVENTS_PATH, EventStatusPill, eventPath, useAudienceLabel } from './EventParts.js';
+import { ClashBox, EVENTS_PATH, EventStatusPill, PLANNING_PATH, useAudienceLabel } from './EventParts.js';
+import MoreMenu from './MoreMenu.js';
+import StageMeter from './StageMeter.js';
+import StageStepper from './StageStepper.js';
+import { ConfirmEventModal, EditEventModal } from './EventPopups.js';
 import {
-  EVENT_REASON_MAX, cancelReasonProblem, countdownLabel, postponeReasonProblem, isEventDay, longDatesLabel, remindersLeftLabel, shortDatesLabel, timesLabel,
+  EVENT_REASON_MAX, cancelReasonProblem, countdownLabel, isEventDay, longDatesLabel, monthLabel, monthYearLabel, planCountdown,
+  shortDatesLabel, timesLabel,
 } from './eventDisplay.js';
 
 // One school event, for managers (design spec D): status, when and where, who it's for, clashes, the actions its status
-// allows (Planning: Edit + Confirm…, Delete…; Confirmed: Edit, Postpone…, Cancel event…; Postponed: Edit + Confirm…,
-// Cancel event…; Cancelled and past: none) and its history. The server checks every action again.
+// allows (Planning: Edit + Confirm…, Delete…; Confirmed: Edit, Cancel event…; Cancelled and past: none) and its
+// history. The server checks every action again.
 
-type Asking = 'confirm' | 'postpone' | 'cancel' | 'delete' | null;
+type Asking = 'confirm' | 'edit' | 'cancel' | 'delete' | null;
 
 export default function SchoolEventDetailPage() {
   const { eventId = '' } = useParams<{ eventId: string }>();
@@ -60,7 +65,19 @@ function EventDetail({ e }: { e: ManagedEvent }) {
   const { isMobile } = useIsMobile();
   const forLabel = useAudienceLabel();
   const today = todayInMalaysia();
-  const [asking, setAsking] = useState<Asking>(null);
+  // ?ask=confirm|cancel (an old Confirm link, the list's "Cancel event…"): open straight on that pop-up, when it's allowed.
+  const [params, setParams] = useSearchParams();
+  const [asking, setAsking] = useState<Asking>(() => {
+    const ask = params.get('ask');
+    return ask === 'confirm' && e.status === 'PLANNING' ? 'confirm' : ask === 'cancel' && e.canCancel ? 'cancel' : null;
+  });
+  // Read once, then off the address — a reload or Back doesn't open it again.
+  useEffect(() => {
+    if (!params.has('ask')) return;
+    const next = new URLSearchParams(params);
+    next.delete('ask');
+    setParams(next, { replace: true });
+  }, [params, setParams]);
   const [reason, setReason] = useState('');
 
   const close = () => { setAsking(null); setReason(''); };
@@ -71,27 +88,32 @@ function EventDetail({ e }: { e: ManagedEvent }) {
     showToast(c ? `${c.updatedByName ?? 'Someone'} changed this event — check it and try again.` : err instanceof Error ? err.message : 'Couldn’t save.', 'error');
     void invalidateSchoolEvents(qc);
   };
-  const confirm = useMutation({ mutationFn: () => confirmEvent(e.id, e.version), onSuccess: () => done(e.status === 'POSTPONED' ? 'Event back on' : 'Event confirmed'), onError: fail });
-  const postpone = useMutation({ mutationFn: () => postponeEvent(e.id, reason.trim() || null), onSuccess: () => done('Event postponed'), onError: fail });
   const cancel = useMutation({ mutationFn: () => cancelEvent(e.id, reason.trim()), onSuccess: () => done('Event cancelled'), onError: fail });
   // DeleteDialog closes itself when this resolves; on a refusal we close it and say why.
   const remove = async () => {
-    try { await deleteEvent(e.id); showToast('Event deleted'); void invalidateSchoolEvents(qc); navigate(EVENTS_PATH, { replace: true }); }
+    try { await deleteEvent(e.id); showToast('Event deleted'); void invalidateSchoolEvents(qc); navigate(PLANNING_PATH, { replace: true }); }
     catch (err) { fail(err); }
   };
 
   const times = timesLabel(e);
-  const countdown = e.phase === 'UPCOMING' || e.phase === 'ON' || (e.status === 'PLANNING' && e.firstDay >= today) ? countdownLabel(e, today) : null;
-  const datePassed = (e.status === 'PLANNING' || e.status === 'POSTPONED') && e.firstDay < today;
+  // A month-only event (BR-EV-34) has no days: its month stands in for them, counted in months (BR-EV-44).
+  const dated = datedWhen(e);
+  const countdown = dated
+    ? (e.phase === 'UPCOMING' || e.phase === 'ON' || (e.status === 'PLANNING' && dated.firstDay >= today) ? countdownLabel(dated, today) : null)
+    : e.overdue ? null : planCountdown(e, today);
   const people = `${e.audienceCount} staff`;
-  const reminders = remindersLeftLabel(e.firstDay, today);
-  const whenLine = `${shortDatesLabel(e, today)}${times ? ` · ${times}` : ''}${e.place ? ` · ${e.place}` : ''}`;
-  const reasonProblem = asking === 'cancel' ? cancelReasonProblem(reason) : postponeReasonProblem(reason);
+  const whenText = dated ? shortDatesLabel(dated, today) : e.month ? monthLabel(e.month, today) : '';
+  const whenLine = `${whenText}${times ? ` · ${times}` : ''}${e.place ? ` · ${e.place}` : ''}`;
+  const reasonProblem = asking === 'cancel' ? cancelReasonProblem(reason) : null;
 
-  const primary = e.canConfirm || (e.status === 'POSTPONED' || e.status === 'PLANNING') ? (
-    <button type="button" onClick={() => e.canConfirm && setAsking('confirm')} aria-disabled={!e.canConfirm}
-      title={e.canConfirm ? undefined : 'The date has passed. Edit it to confirm.'} style={btn(true, !e.canConfirm, isMobile)}>Confirm…</button>
+  // Planning → Confirmed (user, 2026-12-03: three statuses — no Share step; staff see an event once it's confirmed).
+  // A Planning event's Confirm opens the Confirm pop-up: what staff will see, then one press tells them (BR-EV-58).
+  const planning = e.status === 'PLANNING';
+  const primary = planning ? (
+    <button type="button" onClick={() => setAsking('confirm')} style={btn(true, false, isMobile)}>Confirm…</button>
   ) : null;
+  // The stage moves here while the event is live (BR-EV-40, 41); past shows Completed, cancelled none.
+  const live = e.status !== 'CANCELLED' && e.phase !== 'PAST';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -107,10 +129,15 @@ function EventDetail({ e }: { e: ManagedEvent }) {
               {e.title} <span style={{ verticalAlign: 'middle' }}><EventStatusPill status={e.status} phase={e.phase} lastDay={e.lastDay} today={today} /></span>
             </h1>
             <div style={{ fontSize: 13, color: T.muted, marginTop: 6, fontVariantNumeric: 'tabular-nums' }}>
-              {whenLine}{countdown && <> · <span style={{ fontWeight: 700, color: isEventDay(e, today) ? T.accent : '#334155' }}>{countdown}</span></>}
+              {whenLine}{countdown && <> · <span style={{ fontWeight: 700, color: dated && isEventDay(dated, today) ? T.accent : '#334155' }}>{countdown}</span></>}
             </div>
-            {e.status === 'PLANNING' && <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Not shown to staff until confirmed.</div>}
-            {datePassed && <div style={{ fontSize: 13, fontWeight: 600, color: '#b45309', marginTop: 6 }}><FontAwesomeIcon icon={faCircleExclamation} /> The date has passed. Edit it to confirm.</div>}
+            {e.status === 'PLANNING' && <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Only planners see it.</div>}
+            {e.overdue && (
+              <div style={{ fontSize: 13, fontWeight: 600, color: '#b45309', marginTop: 6 }}>
+                <FontAwesomeIcon icon={faCircleExclamation} /> Not confirmed in time.{' '}
+                Change the date to confirm it.
+              </div>
+            )}
           </div>
           {!isMobile && <Actions e={e} primary={primary} onAsk={setAsking} />}
         </div>
@@ -120,37 +147,23 @@ function EventDetail({ e }: { e: ManagedEvent }) {
       <ClashBox clashes={e.clashes} today={today} note={e.status === 'CONFIRMED' ? undefined : 'You can still confirm.'} />
 
       <div style={{ ...cardStyle(T), padding: isMobile ? 16 : 24 }}>
-        <Fact label="When">{longDatesLabel(e)}{times ? `, ${times}` : ''}</Fact>
+        <Fact label="When">{dated ? longDatesLabel(dated) : e.month ? `${monthYearLabel(e.month)} · month only` : ''}{times ? `, ${times}` : ''}</Fact>
         {e.place && <Fact label="Where">{e.place}</Fact>}
         <Fact label="For">{forLabel(e.audience)} · {e.audienceCount === 0 ? <span style={{ color: '#b45309' }}>no staff match yet</span> : people}</Fact>
         {e.inCharge && <Fact label="In charge">{e.inCharge.name}{e.inCharge.left ? ' (has left)' : ''}</Fact>}
-        {e.status === 'POSTPONED' && <Fact label="Postponed">{e.reason || 'New date to come.'}</Fact>}
+        {e.stage && (
+          <Fact label="Stage">
+            {live ? <StageStepper eventId={e.id} stageId={e.stageId} stage={e.stage} position={null} />
+              : <StageMeter stage={e.stage} position={null} />}
+          </Fact>
+        )}
         {e.body && <div style={{ borderTop: `1px solid ${T.border}`, marginTop: 12, paddingTop: 12 }}><NoticeText text={e.body} t={T} size={15} /></div>}
       </div>
 
       <section><div style={eyebrow(T)}>History</div><History eventId={e.id} /></section>
 
-      {asking === 'confirm' && (
-        <ConfirmDialog title={e.status === 'POSTPONED' ? `Put “${e.title}” back on?` : `Confirm “${e.title}”?`} confirmLabel="Confirm" loading={confirm.isPending}
-          message={<>
-            <div>{whenLine}</div>
-            <div style={{ marginTop: 8 }}>
-              {e.audienceCount === 0 ? 'It matches no staff yet, so nobody is told now.'
-                : <>{e.status === 'POSTPONED' ? <><strong>{people}</strong> are told it’s back on, with the new date.</> : <>Will be shown to <strong>{people}</strong>. They get a bell now</>}
-                  {reminders ? `${e.status === 'POSTPONED' ? ' They get' : ' and'} ${reminders}.` : '.'}</>}
-            </div>
-            {e.clashes.length > 0 && <div style={{ marginTop: 8, color: '#b45309' }}><FontAwesomeIcon icon={faCircleExclamation} /> Same day as {e.clashes.map(c => c.title).join(', ')}.</div>}
-          </>}
-          onConfirm={() => confirm.mutate()} onCancel={close} />
-      )}
-      {asking === 'postpone' && (
-        <ConfirmDialog title={`Postpone “${e.title}”?`} confirmLabel="Postpone" loading={postpone.isPending} disabled={!!reasonProblem}
-          message={<>
-            <div>{people} are told now. It comes off their Home and reminders stop. Set the new date later.</div>
-            <ReasonField label="Reason (optional)" value={reason} onChange={setReason} problem={reasonProblem} />
-          </>}
-          onConfirm={() => postpone.mutate()} onCancel={close} />
-      )}
+      {asking === 'edit' && <EditEventModal eventId={e.id} onClose={() => { close(); void invalidateSchoolEvents(qc); }} />}
+      {asking === 'confirm' && <ConfirmEventModal eventId={e.id} title={e.title} onClose={() => { close(); void invalidateSchoolEvents(qc); }} />}
       {asking === 'cancel' && (
         <ConfirmDialog title={`Cancel “${e.title}”?`} confirmLabel="Cancel event" cancelLabel="Keep event" destructive loading={cancel.isPending} disabled={!!reasonProblem}
           message={<>
@@ -173,51 +186,16 @@ const btn = (filled: boolean, off: boolean, mobile: boolean): React.CSSPropertie
 });
 
 function Actions({ e, primary, onAsk, mobile = false }: { e: ManagedEvent; primary: React.ReactNode; onAsk: (a: Asking) => void; mobile?: boolean }) {
-  const navigate = useNavigate();
   const items: { icon: IconDefinition; label: string; onClick: () => void; danger?: boolean; gap?: boolean }[] = [
-    ...(e.canPostpone ? [{ icon: faHourglassHalf, label: 'Postpone…', onClick: () => onAsk('postpone') }] : []),
-    ...(e.canCancel ? [{ icon: faBan, label: 'Cancel event…', onClick: () => onAsk('cancel'), danger: true, gap: e.canPostpone }] : []),
+    ...(e.canCancel ? [{ icon: faBan, label: 'Cancel event…', onClick: () => onAsk('cancel'), danger: true }] : []),
     ...(e.canDelete ? [{ icon: faTrash, label: 'Delete…', onClick: () => onAsk('delete'), danger: true }] : []),
   ];
   if (!e.canEdit && !primary && !items.length) return null;
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexDirection: mobile ? 'row-reverse' : 'row', width: mobile ? '100%' : undefined }}>
       {items.length > 0 && <MoreMenu items={items} />}
-      {e.canEdit && <button type="button" onClick={() => navigate(`${eventPath(e.id)}/edit`)} style={btn(false, false, mobile)}>Edit</button>}
+      {e.canEdit && <button type="button" onClick={() => onAsk('edit')} style={btn(false, false, mobile)}>Edit…</button>}
       {primary}
-    </div>
-  );
-}
-
-function MoreMenu({ items }: { items: { icon: IconDefinition; label: string; onClick: () => void; danger?: boolean; gap?: boolean }[] }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (ev: PointerEvent) => { if (!box.current?.contains(ev.target as Node)) setOpen(false); };
-    const escape = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
-  }, [open]);
-  return (
-    <div ref={box} style={{ position: 'relative' }}>
-      <button type="button" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)} style={{
-        width: 36, height: 36, borderRadius: 8, border: `1px solid ${T.border}`, background: '#fff', color: '#334155', fontSize: 15, cursor: 'pointer',
-      }}><FontAwesomeIcon icon={faEllipsisVertical} /></button>
-      {open && (
-        <div role="menu" style={{ position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 200, background: '#fff', border: `1px solid ${T.border}`, borderRadius: 12, boxShadow: '0 8px 24px rgba(15,23,42,0.14)', zIndex: 60, padding: 4 }}>
-          {items.map(it => (
-            <div key={it.label}>
-              {it.gap && <div style={{ height: 1, background: T.border, margin: '4px 0' }} />}
-              <button type="button" role="menuitem" onClick={() => { setOpen(false); it.onClick(); }} style={{
-                display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 44, padding: '0 12px', border: 'none', borderRadius: 8,
-                background: 'transparent', color: it.danger ? '#b91c1c' : '#334155', fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left',
-              }}><FontAwesomeIcon icon={it.icon} style={{ width: 14, color: it.danger ? '#b91c1c' : T.accent }} />{it.label}</button>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -255,6 +233,9 @@ const KIND_LOOK: Record<string, { icon: IconDefinition; verb: string }> = {
   ADDED: { icon: faPlus, verb: 'Added' }, EDITED: { icon: faPen, verb: 'Changed' }, CHANGED: { icon: faPen, verb: 'Changed' },
   CONFIRMED: { icon: faCircleCheck, verb: 'Confirmed' }, BACK_ON: { icon: faRotateLeft, verb: 'Back on, confirmed' },
   POSTPONED: { icon: faHourglassHalf, verb: 'Postponed' }, CANCELLED: { icon: faBan, verb: 'Cancelled' }, REMINDED: { icon: faBell, verb: 'Reminder sent' },
+  // Old lines from before the statuses were simplified (ADR 0025) keep their look; the move itself reads plainly.
+  STATUS_SIMPLIFIED: { icon: faRotateLeft, verb: 'Status updated' },
+  STAGE: { icon: faArrowRight, verb: 'Stage moved' }, NOTES_CHANGED: { icon: faPen, verb: 'Notes changed' }, COPIED: { icon: faPlus, verb: 'Copied from last year' },
 };
 
 function History({ eventId }: { eventId: string }) {
@@ -270,17 +251,21 @@ function History({ eventId }: { eventId: string }) {
 
 function HistoryRow({ h, divider }: { h: EventHistoryEntry; divider: boolean }) {
   const forLabel = useAudienceLabel();
-  const look = KIND_LOOK[h.kind] ?? { icon: faPen, verb: h.kind };
+  // A kind this screen doesn't know yet still reads as words, never the raw kind.
+  const look = KIND_LOOK[h.kind] ?? { icon: faPen, verb: 'Updated' };
   const d = (h.detail ?? {}) as Record<string, { from?: unknown; to?: unknown } | unknown>;
   const reason = typeof d.reason === 'string' ? d.reason : null;
   const told = typeof d.told === 'number' ? d.told : null;
   const lines: { label: string; from: string; to: string }[] = [];
   const pair = (k: string) => d[k] as { from: unknown; to: unknown } | undefined;
-  const days = (v: unknown) => (Array.isArray(v) ? shortDatesLabel({ firstDay: String(v[0]), lastDay: String(v[1]) }, todayInMalaysia()) : '');
+  // A side is [firstDay, lastDay], or { month } for a month-only event (never its stored days).
+  const days = (v: unknown) => (Array.isArray(v) ? shortDatesLabel({ firstDay: String(v[0]), lastDay: String(v[1]) }, todayInMalaysia())
+    : v && typeof v === 'object' && 'month' in v ? monthLabel(String((v as { month: unknown }).month), todayInMalaysia()) : '');
   const mins = (v: unknown) => (Array.isArray(v) ? timesLabel({ startMinute: v[0] as number | null, endMinute: v[1] as number | null }) ?? 'No times' : '');
   if (pair('dates')) lines.push({ label: 'Date', from: days(pair('dates')!.from), to: days(pair('dates')!.to) });
   if (pair('times')) lines.push({ label: 'Time', from: mins(pair('times')!.from), to: mins(pair('times')!.to) });
   if (pair('place')) lines.push({ label: 'Place', from: String(pair('place')!.from ?? 'No place'), to: String(pair('place')!.to ?? 'No place') });
+  if (h.kind === 'STAGE') lines.push({ label: 'Stage', from: String(pair('stage')?.from ?? d.from ?? 'None'), to: String(pair('stage')?.to ?? d.to ?? '') });
   if (pair('audience')) lines.push({ label: 'For', from: forLabel(pair('audience')!.from as EventAudience), to: forLabel(pair('audience')!.to as EventAudience) });
   return (
     <div style={{ display: 'flex', gap: 10, padding: '10px 14px', borderTop: divider ? `1px solid ${T.border}` : 'none', fontSize: 13, color: '#334155' }}>

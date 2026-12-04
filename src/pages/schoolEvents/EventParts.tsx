@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faArrowUpRightFromSquare, faBan, faCircleCheck, faCircleExclamation, faClock, faHourglassHalf, faPen, faTriangleExclamation,
+  faArrowUpRightFromSquare, faBan, faCircleCheck, faCircleExclamation, faClock, faEyeSlash, faTriangleExclamation,
 } from '@fortawesome/free-solid-svg-icons';
 import type { EventAudience, EventClash, EventPhase, EventStatus } from '../../api/schoolEvents.js';
 import { fetchDepartments } from '../../api/salary.js';
@@ -16,14 +16,18 @@ import { shortDatesLabel } from './eventDisplay.js';
 // Pieces the school-events screens share (design spec B–D): the status pill, the audience label, the clash list.
 
 export const EVENTS_PATH = '/operations/school-events';
+/** Event Planning — planners only (ADR 0026); Upcoming Events keeps EVENTS_PATH (the event pages sit under it). */
+export const PLANNING_PATH = '/operations/school-events/planning';
 export const eventPath = (id: string) => `${EVENTS_PATH}/${id}`;
 
-/** The status pill — always icon + word (design spec D). Past shows "Ended <date>". */
-export function EventStatusPill({ status, phase, lastDay, today }: { status: EventStatus; phase: EventPhase; lastDay: string; today: string }) {
+/**
+ * The status pill — always icon + word (design spec D; year planning). Past shows "Ended <date>". Planning: the eye-slash
+ * says what matters to a manager now — staff can't see it.
+ */
+export function EventStatusPill({ status, phase, lastDay, today }: { status: EventStatus; phase: EventPhase; lastDay: string | null; today: string }) {
   if (status === 'CANCELLED') return <StatusPill icon={faBan} label="Cancelled" fg="#b91c1c" bg="#fef2f2" />;
-  if (phase === 'PAST') return <StatusPill icon={faClock} label={`Ended ${shortDatesLabel({ firstDay: lastDay, lastDay }, today)}`} fg="#475569" bg="#f1f5f9" />;
-  if (status === 'PLANNING') return <StatusPill icon={faPen} label="Planning" fg="#475569" bg="#f1f5f9" />;
-  if (status === 'POSTPONED') return <StatusPill icon={faHourglassHalf} label="Postponed" fg="#b45309" bg="#fffbeb" />;
+  if (phase === 'PAST' && lastDay) return <StatusPill icon={faClock} label={`Ended ${shortDatesLabel({ firstDay: lastDay, lastDay }, today)}`} fg="#475569" bg="#f1f5f9" />;
+  if (status === 'PLANNING') return <span title="Only planners see it"><StatusPill icon={faEyeSlash} label="Planning" fg="#475569" bg="#f8fafc" /></span>;
   return <StatusPill icon={faCircleCheck} label="Confirmed" fg="#047857" bg="#ecfdf5" />;
 }
 
@@ -46,7 +50,7 @@ export function ClashMark({ clashes }: { clashes: EventClash[] }) {
   );
 }
 
-const STATUS_WORD: Record<EventStatus, string> = { PLANNING: 'Planning', CONFIRMED: 'Confirmed', POSTPONED: 'Postponed', CANCELLED: 'Cancelled' };
+const STATUS_WORD: Record<EventStatus, string> = { PLANNING: 'Planning', CONFIRMED: 'Confirmed', CANCELLED: 'Cancelled' };
 
 /** The amber clash box (form and detail): each other event, opening in a new tab so a form isn't lost. */
 export function ClashBox({ clashes, today, dimmed = false, note }: {

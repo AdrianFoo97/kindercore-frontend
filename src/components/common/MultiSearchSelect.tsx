@@ -78,7 +78,8 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive(a => Math.min(a + 1, shown.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
     else if (e.key === 'Enter' && open && shown[active]) { e.preventDefault(); toggle(shown[active].value); }
-    else if (e.key === 'Escape') { setOpen(false); setQuery(''); }
+    // An open list takes Escape for itself, so a pop-up it sits in stays open (FormModal skips a handled Escape).
+    else if (e.key === 'Escape') { if (open) e.preventDefault(); setOpen(false); setQuery(''); }
   };
   const names = options.filter(o => picked.has(o.value)).map(o => o.label);
   const row = (selected: boolean, highlighted: boolean): React.CSSProperties => ({

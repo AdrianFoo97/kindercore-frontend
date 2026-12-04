@@ -10,11 +10,12 @@ export const PILL_HEIGHT = 36;
 const PILL_SHADOW = '0 1px 2px rgba(15, 23, 42, 0.04)';
 
 // Shared hover/focus styles for all pill filter controls. Consumers should
-// include <FilterPillStyles /> once at the top of their page.
+// include <FilterPillStyles /> once at the top of their page. Hover tints the
+// background and border only — never a growing shadow (house rule).
 export function FilterPillStyles() {
   return (
     <style>{`
-      .pill-select:not(.pill-select--disabled):hover { background: #f8fafc; border-color: #cbd5e1; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important; }
+      .pill-select:not(.pill-select--disabled):hover { background: #f8fafc; border-color: #cbd5e1; }
       .pill-select:not(.pill-select--disabled):focus-within { border-color: ${C.primary}; box-shadow: 0 0 0 3px rgba(90, 103, 216, 0.15) !important; }
     `}</style>
   );
@@ -25,7 +26,8 @@ export interface PillOption {
   label: string;
 }
 
-export function PillSelect({ icon, value, onChange, options, disabled }: { icon?: IconDefinition; value: string; onChange: (v: string) => void; options: PillOption[]; disabled?: boolean }) {
+/** `height`: 44 on a phone (tap target); `grow`: takes the room left in a one-line toolbar; `label`: its accessible name. */
+export function PillSelect({ icon, value, onChange, options, disabled, height = PILL_HEIGHT, grow = false, label }: { icon?: IconDefinition; value: string; onChange: (v: string) => void; options: PillOption[]; disabled?: boolean; height?: number; grow?: boolean; label?: string }) {
   const selected = options.find(o => o.value === value);
   return (
     <div
@@ -34,7 +36,8 @@ export function PillSelect({ icon, value, onChange, options, disabled }: { icon?
         position: 'relative',
         display: 'inline-flex',
         alignItems: 'center',
-        height: PILL_HEIGHT,
+        height,
+        ...(grow ? { flex: 1, minWidth: 0 } : {}),
         background: disabled ? '#f8fafc' : C.card,
         border: `1px solid ${C.border}`,
         borderRadius: 9,
@@ -44,7 +47,7 @@ export function PillSelect({ icon, value, onChange, options, disabled }: { icon?
         cursor: disabled ? 'default' : 'pointer',
         opacity: disabled ? 0.55 : 1,
         transition: 'background 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s',
-        minWidth: icon ? 104 : 128,
+        ...(grow ? {} : { minWidth: icon ? 104 : 128 }),
       }}
     >
       {icon && <FontAwesomeIcon icon={icon} style={{ fontSize: 12, color: C.muted }} />}
@@ -61,6 +64,7 @@ export function PillSelect({ icon, value, onChange, options, disabled }: { icon?
       <FontAwesomeIcon icon={faChevronDown} style={{ fontSize: 10, color: C.muted, marginLeft: 2 }} />
       <select
         value={value}
+        aria-label={label}
         onChange={e => onChange(e.target.value)}
         disabled={disabled}
         style={{

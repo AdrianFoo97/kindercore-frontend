@@ -66,11 +66,11 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 |---|---|---|
 | Confirm a hard-to-undo action | `ConfirmDialog` | Verb button ("Withdraw"), exactly "Cancel" — never `window.confirm()`. `message` may hold a field (a reason): `disabled` keeps the button off until it's valid, with the reason under the field; Return in a text box is a new line, never the confirm. **One exception to "Cancel"** — when the action itself is a cancel, the dismiss button would sit beside its twin: cancelling a school event reads "Keep event" / **"Cancel event"** (red, `cancelLabel="Keep event"`) |
 | Delete something | `DeleteDialog` / `useDeleteDialog()` | Destructive red, not the default. Title `Delete “Name”?` + one line of consequence, button "Delete". Any dependency → the *blocked* state: title `Can’t delete “Name”`, no Delete. Look up dependencies before opening it; the button that opens it reads "Checking…" (disabled) meanwhile, and the pop-up it sits in closes only once the answer is in. A refusal with no list (e.g. the last category) passes `blocked: true` + `blockedHint` — never a made-up "1 category" row. **Blocked because it's on timetables** (`places` + `intro` + `blockedAction`; rows from `pages/planner/plannedWhere.ts` `deletePlaces` / `deleteHint` — BR-PLAN-34; BR-LIST-22/26 reuse it): intro "It’s planned on these timetables:", rows `Published “Term 2”` · `Scheduled “Term 3” · 1 Jan` · `Working copy` · `Draft “Term 2 v2”` with the count right-aligned ("12 times", tabular), in that order, grouped under branch names (headings only when more than one branch; the branch on screen first); the first 5 rows, then "Show all 14". The hint says how to clear them. When one place can be fixed from where you are (the editor's own week), `blockedAction` makes that jump the filled button ("Show in this week") with "Close" beside it; otherwise "Close" alone |
-| A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog *(BR-PLAN-36 — not in the code yet)*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6 |
+| A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Escape closes the innermost thing: an open list inside it (`SearchSelect`, `MultiSearchSelect`, a menu) calls `preventDefault()` on its Escape so only the list closes, never the half-filled form. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog — built as a quiet line (12 px, `role="status"`; Confirm event, §6): desktop the footer's leading slot (not shown with `destructive`), phone the strip under the header / tabs, which a `problemText` takes while there is one. The amber warning form of §6 (BR-PLAN-36) is *not in the code yet*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6 |
 | "Saved" / "Request withdrawn" | `useToast().showToast(…)` | Under 4 words; anything needing action is a banner, not a toast |
 | Loading | `LoadingSpinner` | Page / section / `inline` |
 | A long list that grows as you scroll | `LoadMoreSentinel` (`components/common/LoadMoreSentinel.tsx`, `onReach`) at the end of the rows — the Notices board, Past notices, the SOP library | Fires 200 px before the end; give it `key={count}` so it fires again if the new rows still don't fill the screen. No "Load more" button, no spinner when the rows are already loaded. Only under the rows — never under an error card |
-| An event's date (month over day) | `schoolEvents/EventDateTile.tsx` (`day`, `size` 36 / 44, `tone`) — Home's Coming up (44) and the board / Past notices rows (36) | `upcoming` `#f1f5f9`, month 11 px 800 `#475569`, day 800 `#0f172a` · `today` `#f5f3ff`, both violet · `off` (postponed / cancelled) white, `1px #e2e8f0`, `#64748b`, the day struck through · `ended` the same outline, not struck. `aria-hidden` — the row says the date in words |
+| An event's date (month over day) | `schoolEvents/EventDateTile.tsx` (`day`, `size` 36 / 44, `tone`) — Home's Coming up (44) and the board / Past notices rows (36) | `upcoming` `#f1f5f9`, month 11 px 800 `#475569`, day 800 `#0f172a` · `today` `#f5f3ff`, both violet · `off` (cancelled) white, `1px #e2e8f0`, `#64748b`, the day struck through · `ended` the same outline, not struck. `aria-hidden` — the row says the date in words |
 | One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title |
 | One choice inside a Planner pop-up ("Any / Only these", "Any number / A set number") | `pages/planner/Segmented.tsx` `Segmented` | Chosen = raised white + bold. Fixed, short sets only. In a label-left row (§5) it hugs its options (`fit`); full width on a phone |
 | Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart |
@@ -78,9 +78,10 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | A choice a rule rules out, in a native select (why isn't X here?) | `<optgroup>` per group, built — Settings → Positions "Reports to" (`settings/PositionsPage.tsx` `reportsTo`; reasons from `settings/orgStructure.ts` `blockedChoices`) | Greyed out with the reason, **never just missing**. A whole group ruled out → one `<optgroup disabled label="Academic · not Management">` holding its items (reason after a `·`, 2–3 words, in the label — not on every item). One item ruled out in an open group → a disabled option with the reason in brackets: "Principal (already reports to this line)". Order: the empty choice ("Nobody — top of its line") → the saved value if the rules now refuse it, "(needs changing)" → its own group (a flat list, no labels, when no other group shows) → the other groups, open or ruled out, in their Settings order. A rule that hides a whole kind of choice says so as the **last, disabled option** — "Only the head, Supervisor, reports outside Academic" — no full stop, never a tooltip |
 | An item's colour (subject, task category, notice category, teacher, placeholder) | `ItemColorField` (`components/common/ItemColorField.tsx`; `color`, `onChange`, `sharedWith`, `isMobile`) — used by the task and notice category pop-ups; older colour fields adopt it when touched | Set by the system, never a grid or a hex box (`item-colours.md`). 24 px circle (inset `1px rgba(15,23,42,0.08)` ring) · "Change colour" text button (accent, 13 px 600; 44 px on a phone). `onChange` = the caller's next unused colour in its group (`utils/freeColor.ts` `changedColor`). Shared with another item in its group → one quiet line under it, 12 px `#64748b` (`sharedColorText`): "Malay has this colour too." / "A and B have…" / "A, B and 3 more have…" — never a warning, Save stays on |
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
+| A list page's toolbar controls (year, month, view, a filter that's on / off) | `components/common/FilterPill.tsx` — `PillSelect` (a styled native select, optional icon), `PillToggle` (2–3 views), `PILL_HEIGHT` 36; include `<FilterPillStyles />` once | Operating costs, the Analysis pages, School events. One height, border and radius for every control in a toolbar — never a bare checkbox or native select beside them. Hover = background `#f8fafc` + border `#cbd5e1` only — **no shadow growth** (house rule); focus = border `#5a67d8` + 3 px soft ring |
 | Search a list | `SearchBar`; pick from many → `SearchSelect` | |
 | Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips |
-| Who something is for (staff audience) | `pages/staffNotices/AudienceField.tsx` — the notice form and the school-event form | "Who it’s for": Everyone / Some staff `SegmentedControl`, then Branches (only with more than one) and Departments as `MultiSearchSelect`s, then the live count (`faUsers` + "3 staff", dimmed while it recounts). The caller runs the count query. Zero staff: notices red, blocking ("No staff match. Choose another branch or department."); `emptyAllowed` (events, BR-EV-8) grey `faCircleInfo`, not blocking ("No staff match yet, so nobody would be told. You can still save.") |
+| Who something is for (staff audience) | `pages/staffNotices/AudienceField.tsx` — the notice form and the school-event form | "Who it’s for": Everyone / Some staff `SegmentedControl`, then Branches (only with more than one) and Departments as `MultiSearchSelect`s, then the live count (`faUsers` + "3 staff", dimmed while it recounts). The caller runs the count query. Zero staff: notices red, blocking ("No staff match. Choose another branch or department."); `emptyAllowed` (events, BR-EV-8) grey `faCircleInfo`, not blocking ("No staff match yet, so nobody would be told. You can still save."). On a pop-up tab already named "Who it’s for" (the event pop-ups) the visible heading is left out — the segmented control keeps it as its `ariaLabel` (`heading={false}`) |
 | An on / off setting in a form | `FormSwitch` (`components/common/FormRow.tsx`) | Title + one-line hint; `trailing` on a phone (switch at the right); `accent` = the surface's accent (violet in the staff app, indigo default) |
 | A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
 | Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
@@ -116,32 +117,142 @@ with a class, never your own override:
   desktop, counts only when above 0; on a phone, where the labels would be cut off, a native select pill ("Current (3) ▾").
   A rarely opened audit view (Deleted notices) is not a segment — a quiet row after the list ("Deleted notices 2 ›"), with
   "← All notices" to come back.
-- **A managers' list of dated things** (built: Operation → School events, `schoolEvents/SchoolEventsPage.tsx`; BR-EV-31):
-  groups, not segments — **Planning** first (what needs the manager next; one caveat caption "Not shown to staff until
-  confirmed."), then **Upcoming** (Confirmed, Postponed last); a group with nothing is left out. Each group is an eyebrow +
-  one card holding a real table with `table-layout: fixed` and shared column widths, so the groups' columns line up:
-  Event (title link 13 px 700; second line 12 px `#64748b`: place · clash mark) · Date ("Sat 12 – Mon 14 Dec", the year only
-  when not this year; the time under it) · For (the audience label; amber "No staff match") · **Starts**, right-aligned,
-  tabular ("In 12 days" / "Tomorrow" / "Today" / "On now" in the accent on the day itself; a Postponed pill; amber "Date
-  passed" on a Planning event). Past and cancelled sit behind the quiet row after the list ("Past and cancelled 14 ›"), opening
-  `?view=past` as a new history entry (Back works) with "← All events"; Outcome column "Ended" / a Cancelled pill; 50 rows,
-  then "Show 50 more". Phone: one card per group, rows = title + Starts on the right, date · time, For · clash. A **clash
-  mark** (BR-EV-12) is amber `faCircleExclamation` + "Clashes with Sports day" / "Clashes with 2 events" (names in the
-  tooltip) — a warning, never red.
+- **A managers' list of dated things, by year** (built: `schoolEvents/SchoolEventsPage.tsx` `page`; BR-EV-31, 43, 44;
+  ADR 0026). **Two pages, not a segmented control** (user, 2026-12-03), both under Operation → Planning (Navbar, Title Case):
+  **"Event Planning"** `/operations/school-events/planning` (planners, `PLAN_EVENTS_VIEW`) — title "Event planning" +
+  "Add event"; and **"Upcoming Events"** `/operations/school-events` (trackers and planners) — title "Upcoming events", no
+  add. An old `?view=planning` link redirects to Event Planning.
+  **The two pages are one skeleton** (redesign agreed by the user 2026-12-03 — built; `WhenCell`, `PairLink`, `joinEmpty`
+  in the same file):
+  - *Frame*: content max-width **1040**. Title row: title 24 px 800 left; at its right a quiet link to the other
+    page (13 px 700 accent: "Event planning ›" on Upcoming, planners only · "Upcoming events ›" on Planning), then Planning's
+    "+ Add event" (filled); 16 below it, the card.
+  - *Toolbar = the card's header bar* (user agreed 2026-12-03 — built: `toolbar`, `YearPill`, `TogglePill`, `pill()`):
+    the first row inside the table card, `display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom:
+    1px solid #e2e8f0; background: #fff`; left the year + the page's filter, right (`margin-left: auto`) **Collapse all /
+    Expand all** (only with 2+ months that have events). Every control in it has the **pill look** of
+    `components/common/FilterPill.tsx` (`PillSelect`): `PILL_HEIGHT` 36, white, `1px #e2e8f0`, radius 9, `0 1px 2px
+    rgba(15,23,42,.04)`, 13 px 600; hover background `#f8fafc` + border `#cbd5e1` (no shadow change); focus border `#5a67d8`
+    + 3 px `rgba(90,103,216,.15)` ring.
+    - **Year stepper** (`?year=`): one pill, `overflow: hidden` — ‹ button 32 wide · "2026" (13 px 700 `#0f172a`,
+      tabular, padding `0 12px`, min-width 56, a `1px #e2e8f0` hairline each side, `aria-live="polite"`) · › button;
+      chevrons 11 px `#64748b`, hover `#f1f5f9`. When another year is shown, a quiet **"This year"** text button (13 px 600
+      accent) right after it jumps back (user agreed).
+    - **Show cancelled** (Upcoming; user agreed — replaces the checkbox): a toggle pill, `<button aria-pressed>`, off to
+      start, kept in the address (`?cancelled=1`). Off: `faBan` 11 px `#64748b` + "Show cancelled" `#475569`. On:
+      `#eef2ff`, border `#5a67d8`, `faCheck` 11 px + text `#4338ca`.
+    - **Months** (Planning; user, 2026-12-03: "need a checkbox to select multiple months" — built,
+      `schoolEvents/MonthsFilter.tsx`; lives by its page until a second toolbar needs a pill multi-select, then it moves
+      into `FilterPill.tsx`): a pill button (the `PillSelect` look, ▾) opening a popover under it — 288 px (phone: the
+      toolbar's full width, 16 gutters), white, `1px #e2e8f0`, radius 8, `0 8px 24px rgba(15,23,42,.12)`, padding 4,
+      max-height `min(400px, room below)`, scrolls. Inside: two **preset rows** — **Active months** (this month on, plus any
+      earlier month still holding an event not confirmed in time; the default; not offered for a past year) and **All
+      months** — ✓ in a 16 px slot on the one the list equals; a hairline; then the **12 months in two columns** (Jan–Jun |
+      Jul–Dec), rows 32 px (44 phone): a 16 px tick box (radius 4, `1.5px #cbd5e1`; on = `#5a67d8` + white `faCheck`, name
+      600), the month 13 px, its event count right-aligned 12 px `#64748b` tabular (blank at 0). Real checkboxes in labels;
+      presets are buttons with `aria-pressed`.
+      **The boxes always show the months being listed** (user's choice): under a preset its months are ticked; ticking edits
+      that set; a set equal to a preset shows that preset's ✓. Unticking the last month goes back to Active months (All
+      months in a past year) — never an empty list. Changes apply as you tick, the popover stays open; it closes on an
+      outside click or Escape (focus back to the pill). One popover at a time.
+      **Pill text**: "Active months" / "All months"; "April"; "April, May"; a run of 3+ "March – May"; else "5 months"; the
+      full list as `title`. **Address**: absent = Active months, `?months=all`, `?months=03,04,05` (sorted, 2 digits; an old
+      `?months=03` is a set of one); a year change goes back to Active months. Chosen months with nothing are the usual
+      empty-month lines; when none of them has an event, the in-card empty state "Nothing planned in these months." (one
+      month: "Nothing planned in April.") + "Show all months".
+    - **Collapse all**: the same pill, `faAnglesUp` / `faAnglesDown` 11 px `#64748b` + 13 px 600 `#334155`.
+    The Past view's bar: "← Upcoming events" (text link) + the year stepper.
+  - *Table*: one card, one real table, `table-layout: fixed`, shared widths (`COLUMN_WIDTH`) so the months line up. Header row
+    36 px, white, 12 px **600** `#64748b`, sentence case, `1px #e2e8f0` under it. Cells `12px 16px`, rows ≥ 56 px, hover tint.
+  - *Month band* (lighter — user agreed): 36 px, `#f1f5f9`, `1px #e2e8f0` on top (no `2px #cbd5e1` rule); chevron 11 px
+    `#64748b`, name 13 px 700 `#0f172a`, " · This month" accent, the count 12 px 400 `#64748b` 8 after the name; the whole band
+    one button that folds the month. **A run of empty months is one slim line** (user agreed), not a band each: "January –
+    May · Nothing planned" (one month: "July · Nothing planned"), 36 px, white, 13 px `#64748b`, not a button. Planning still
+    accounts for all twelve months.
+  - *When column* (replaces separate Date and Starts): 200 px, two lines, never wrapping, tabular. **Upcoming leads with the
+    countdown** (line 1, 13 px 700 `#334155`; "Today" / "On now" accent; "Tomorrow"; "In 12 days"; whole months past 60
+    days) and the date + start time under it (12 px `#64748b`, "Thu 3 Dec · 10:00 AM" — the full range is on the event's
+    page). **Planning leads with the date**
+    (line 1, 13 px `#334155`, + the start time: "Sat 19 Dec · 10:00 AM"; a month-only event the **"No date yet"** pill —
+    `1px dashed #94a3b8`, `#475569` 12 px 600, `faCalendarDays`) and the countdown under it (12 px `#64748b`, accent on the
+    day, amber `faCircleExclamation` "Not confirmed in time"). Dates "Sat 12 – Mon 14 Dec", the year only when not the year
+    shown.
+  - *Columns*: **Upcoming** When 200 · Event · Stage 240 · actions **176**. **Planning** When 200 · Event · Status 140 ·
+    actions **240** — wide enough for their buttons plus the cell padding, so nothing spills past the card and ⋯ sits at the
+    same x on every row. **Past** When · Event · Status **170** (fits "Ended Wed 2 Dec") ·
+    Stage · actions; When = the date, then the time, never struck (the Status says Cancelled). Event = title link 13 px 700
+    + a 12 px `#64748b` line (place · clash mark).
+  - *Stage* (`StageMeter`): bars in the stage's colour, then the name **in `#334155`** 13 px 600 (user agreed: colour on the
+    bars only — a crimson or orange name read as a problem), **one line**, ellipsis, the full name as `title` and as
+    screen-reader text "Stage 3 of 4: Student preparation & material readiness".
+  - *Row actions* (right-aligned; the row itself doesn't open; ⋯ always last, 28 px, so it lines up down the column):
+    Upcoming **Next stage** + ⋯; Planning **Set date** (outline, accent text, `faCalendarDays`) + **Confirm** (filled, no "…")
+    + ⋯ on a Planning row — **a Confirmed row shows ⋯ only** (user agreed; the green Confirmed pill says why). ⋯ = Edit… (planners) · Open event · Cancel event… (red, after a separator, Confirmed
+    only, planners).
+  - *Cancelled rows on Upcoming* ("Show cancelled"): When line 1 the red Cancelled pill, line 2 the date struck out; title
+    `#64748b`; no stage; ⋯ only; after the live rows of their month.
+  - *States* — the card and its toolbar are always drawn (so the year and filters stay usable); loading, error and empty
+    take the card's body under the bar, in place of the table: loading = a 200 px body with the spinner after 250 ms (the
+    page doesn't jump — `<LoadingSpinner inline />` centred in a 200 px box, never the full-area spinner); error "Couldn’t load events.
+    Retry" / "Couldn’t load the 2026 plan. Retry"; empty Upcoming "Nothing coming up in 2026." (+ "Go to Event planning" for
+    planners; the Past and cancelled row still shows, as the empty card's last row); empty Planning "Nothing planned for 2026." + "Add event"; Active months
+    with nothing "Nothing planned from December on." + "Show all months".
+  - *Past and cancelled* (Upcoming only): **the card's last row** (user agreed — built, `pastRow`): 44 px, `#fafbfc`, `border-top: 1px solid #e2e8f0`, "Past and cancelled" 13 px 600 `#334155`, the count `#64748b`
+    tabular, then a chevron; `?view=past`, Back works. That view: 50 rows then "Show 50 more"; title "Past and cancelled
+    events".
+  - *Phone*: title row (Planning's "+ Add", 44 px); under the list the Past and cancelled box (a separate box — there's no
+    table card), then the other-page link as a 44 px text link, last; the toolbar stays above
+    the month cards, 8 apart, every control 44 high, `flexWrap: wrap` — one row whenever it fits; when it can't
+    (Upcoming with 2+ months: 145 + ~139 + 44 + gaps = 344 px > 328), Collapse drops to a second line, still at the right
+    (`margin-left: auto`); the year and the filter never split — the year stepper (chevrons 44 wide; when
+    another year is shown, tapping the year goes back to this year — `aria-label` "2027, back to this year" — instead of a
+    "This year" button; the year then reads in the accent, no hairlines), then Upcoming's Show cancelled pill (the full
+    words at every width — "Cancelled" alone reads like a status) or Planning's months pill (`flex: 1; minWidth: 0`) and
+    Collapse all as a 44 px icon-only pill (`aria-label` / `title`). Month = the eyebrow heading + one card with
+    hairline rows; the empty-month run is one eyebrow line with the whole run ("JANUARY – MAY Nothing planned"). Each row one link with a chevron, no row buttons (Set date / Confirm are on the event's page):
+    line 1 title + at the right the countdown (Upcoming) or the status word with its icon (Planning); line 2 date · time or
+    "No date yet" (Planning adds "· In 16 days" / amber "Not confirmed in time"); line 3 the stage — bars + name, one line
+    (Upcoming; bars replace "3/4"); line 4 the clash mark.
+  A **clash mark** (BR-EV-12, `EventParts.tsx` `ClashMark`) is amber `faCircleExclamation` + "Clashes with Sports day" /
+  "Clashes with 2 events" (names in the tooltip) — a warning, never red.
+  **Set date, Confirm and Edit open pop-ups, never pages** (user, 2026-12-03 — built: `schoolEvents/EventPopups.tsx`
+  `SetDateModal` / `ConfirmEventModal` / `EditEventModal`, the fields shared with the add page from `eventDraft.tsx`): the
+  list stays where it was (scroll, folded months). **When** is a `SegmentedControl` **Month only · Exact dates** (month first
+  — the plan starts as a month; only while Planning), then the date(s) or month with the hint under the date field
+  ("Planned for June." — the year added when it isn't this year), the clash mark.
+  - *Set date*: `FormModal` 480 "Set date", the event's name as its subtitle, only the when + optional times — Save, toast
+    "Date saved". **Save is on whenever the form is valid** (user, 2026-12-03: "why cannot save"); with nothing changed it
+    just closes — no request, no toast. Same for Edit.
+  - *Confirm*: §6 "An action that needs a few fields, then tells people".
+  - *Edit* ("Edit…" in the rows' ⋯ on both pages and on the event page): `FormModal` 560 "Edit event", the same three tabs
+    and Basics order as Confirm (Name · When · Place · Times | Person in charge · Details | Who it’s for); every field
+    optional while Planning. On a **Confirmed** event a save that changes the date, time or place tells staff, so it says so
+    first — the `notice` with an **amber `faBell`** ("3 staff are told about the change.") and the button **"Save and tell
+    staff"** (desktop; in the phone sheet's title bar it stays "Save" — the strip under the tabs says who's told); a new
+    audience only: "Anyone new to the audience is told it’s on.", button "Save". Toast "Saved" / "Saved — staff told".
+  All three open at once and load the event inside, in the shape of the loaded pop-up (spinner after the usual delay;
+  "Couldn’t load the event. Retry"; "Already confirmed." / "This event was cancelled." / "A past event can’t be changed."
+  with Close). A date already past shows its red reason under the field the moment the pop-up opens. Someone else saved
+  first (409): the amber box on Basics keeps only this person's changes ("Confirm again to keep yours, or use their
+  version"); if they confirmed or cancelled it meanwhile, the pop-up becomes one line ("Aisyah confirmed this event on 3 Dec,
+  10:02 AM.") + Close.
+  Adding stays a page (`/operations/school-events/new`): a **new** event asks only for the name + when (+ optional times).
 - **A managers' detail page with a status lifecycle** (built: `schoolEvents/SchoolEventDetailPage.tsx`; the shape of
   `StaffNoticeAdminDetailPage`): Back link → title 24 px 800 with the **status pill** beside it → one meta line (dates · time
-  · place · countdown) → any caveat ("Not shown to staff until confirmed.", or amber "The date has passed. Edit it to
-  confirm.") → the clash box → one card of label-left facts (When / Where / For "Everyone · 3 staff" / In charge / Postponed
-  reason), the details text under a hairline → History. Actions top-right follow the status — the filled one only when
-  something waits (Planning and Postponed: Edit + **Confirm…**; Confirmed: Edit alone); rare and destructive ones in the ⋯
-  (Postpone…, separator, Cancel event… red; Delete… red, Planning only). A refused primary stays visible, `aria-disabled`,
+  · place · countdown) → any caveat (12 px "Only managers see it." on Planning; amber `faCircleExclamation` "Not confirmed
+  in time. Change the date to confirm it.") → the clash box → one card of label-left facts (When / Where / For "Everyone · 3 staff" / In charge / Stage),
+  the details text under a hairline → History. Actions top-right follow the status — the filled one only when
+  something waits (Planning: ⋯ · Edit… · **Confirm…**, which open the Edit and Confirm pop-ups; Confirmed: ⋯ · Edit…); rare and
+  destructive ones in the ⋯ (Cancel event… red, Confirmed only; Delete… red, Planning only). A refused primary stays visible, `aria-disabled`,
   with the reason in words on the page. Cancelled: a red band on top ("Cancelled by Admin on 1 Dec: reason."), no actions.
   Phone: the actions get their own row under the meta — primary `flex: 1` (44 px), Edit, ⋯.
   **History rows**: icon (`#64748b`) + **verb** by name (· "3 staff told" · ": reason") · time; a change lists each field
-  "Place Hall → Field" (12 px `#64748b`, `faArrowRight`).
-  **Status pills** (`EventParts.tsx` `EventStatusPill`, on `StatusPill`): Planning `#f1f5f9` / `#475569` `faPen` · Confirmed
-  `#ecfdf5` / `#047857` `faCircleCheck` · Postponed `#fffbeb` / `#b45309` `faHourglassHalf` · Cancelled `#fef2f2` / `#b91c1c`
-  `faBan` · "Ended 14 Dec" `#f1f5f9` / `#475569` `faClock`.
+  "Place Hall → Field" (12 px `#64748b`, `faArrowRight`). Every kind has a verb in `KIND_LOOK` — never the raw kind
+  ("STAGE"); a stage move reads **"Stage moved"** + the line "Stage Initial planning → Program design".
+  **Status pills** (`EventParts.tsx` `EventStatusPill`, on `StatusPill`): Planning `#f8fafc` / `#475569` `faEyeSlash` (tooltip
+  "Only managers see it") · Confirmed `#ecfdf5` / `#047857` `faCircleCheck` · Cancelled `#fef2f2` / `#b91c1c` `faBan` ·
+  "Ended 14 Dec" `#f1f5f9` / `#475569` `faClock`. Three statuses only — Tentative and Postponed are gone (user, 2026-12-03;
+  old dev data migrated); an old "Postponed" history row still reads as such.
   **The clash box** (`ClashBox`, form and detail): amber notice, `faTriangleExclamation`, bold "Same day as another event" /
   "Same day as 2 other events", one link per event ("Sports day · Sat 12 – Mon 14 Dec · Planning", new tab so a form isn't
   lost), then one plain line that it doesn't block.
@@ -273,9 +384,8 @@ with a class, never your own override:
   name, no preview, no place (the place is on the event's page). Under the title one 13 px line, as Home's Coming up: the
   countdown 700 ("In 13 days" `#64748b`; "Today" / "On now · Day 2 of 3" in the accent, with the tile in `today`) · its
   detail `#64748b` ("Sat, 9:00 AM", "3:00 PM", "until Fri", "Thu – Sat" — `eventDisplay.ts` `countdownDetail`), then amber
-  `faClockRotateLeft` "Changed" (12 px 700). **Postponed / Cancelled** replace the countdown with the word and its icon
-  (amber `faHourglassHalf` / red `faBan`, 700) · the reason ("New date to come." when a postponement has none; ellipsis), then
-  a line "Was ~~Sat 13 Dec~~" — and the tile turns `off` (outlined, day struck), so it never reads as a date still on.
+  `faClockRotateLeft` "Changed" (12 px 700). **Cancelled** replaces the countdown with the word and its icon (red `faBan`,
+  700) · the reason (ellipsis), then a line "Was ~~Sat 13 Dec~~" — and the tile turns `off` (outlined, day struck), so it never reads as a date still on.
   **Ended** (Past notices, or an event that ended while the board stayed open past midnight): tile `ended`, the line
   "Ended Sat 13 Dec" (600 `#64748b`), no countdown. Screen readers hear "Event." and the full date. The Events filter shows
   events and Events notices; empty: "No events or notices in Events."
@@ -317,10 +427,9 @@ with a class, never your own override:
   width the ⋯ sits at the card's top right: in the top row (category and pills), or in the title row when that row is
   empty — never in a row of its own.
   *A school event's reading view* (built — `schoolEvents/TeacherEventPage.tsx`, `/teachers/:id/notices/events/:eventId`): the
-  same one card. Top row: Events tile (28) + name, then the pill that applies (Changed amber `faClockRotateLeft` · Postponed
-  amber `faHourglassHalf` · Cancelled red `faBan` · "Ended 14 Dec" neutral `faClock`) → title 22 px 800 → for Postponed /
-  Cancelled a tinted band with no border (radius 12, `#fffbeb` / `#fef2f2`, icon in the status colour): bold "Postponed. New
-  date to come." / "Cancelled." + the reason → the facts, icon-led (`faCalendarDays`, `faClock`, `faLocationDot`, `faUser`
+  same one card. Top row: Events tile (28) + name, then the pill that applies (Changed amber `faClockRotateLeft` · Cancelled
+  red `faBan` · "Ended 14 Dec" neutral `faClock`) → title 22 px 800 → for Cancelled a tinted band with no border (radius 12,
+  `#fef2f2`, red `faBan`): bold "Cancelled." + the reason → the facts, icon-led (`faCalendarDays`, `faClock`, `faLocationDot`, `faUser`
   "Ask Aisyah"; 14 px `#64748b` icons, 8 apart), at the reading size (17 px phone, 15 wider), each with its "Was" line when it
   changed; under the date its countdown (13 px 700, accent on the day). A stopped event shows only its struck-out date. A
   fact with no value is left out. Then a hairline and the details (`NoticeText`). No footer, no ⋯ — managing is on the
@@ -421,6 +530,22 @@ Order: **loading → error → empty → content.**
   and rename the button ("Save anyway"). No second dialog. If the check itself fails: "Couldn’t check the timetable. Retry",
   and the button still reads "Save anyway". When the Save is on the page, not in a pop-up (e.g. Company → Branches), the same
   notice sits just above that Save, one per Save, listing every consequence together *(new, BR-BRANCH-10/11)*.
+- **An action that needs a few fields, then tells people** (the Confirm event pop-up, BR-EV-11 / UC-EV-2 — built:
+  `schoolEvents/EventPopups.tsx` `ConfirmEventModal`, 560, from the Planning row and the event page's Confirm…): **one
+  `FormModal`, one press** — never a form page and then a `ConfirmDialog`, never a dialog from the pop-up. The
+  pop-up asks only what the action needs plus what staff will read, in tabs (§5 "A pop-up too long for one view"): **Basics**
+  (Name, When, Place — the fields confirming needs — then the optional Times last, so the required ones are never below the
+  pane's scroll) · **Details** (Person in charge, Details) · **Who it’s for**. The primary is
+  the action's verb ("Confirm" → "Confirming…"), off until valid. What it causes is the `notice` beside it, in the
+  **info tone** — no box, `faBell` `#64748b`, 12 px: bold `#334155` "3 staff are told now." + `#64748b` "Reminders 7 days and 1
+  day before." (none: "No staff match yet, so nobody is told."; nothing at all until the first count is in, or while "Some
+  staff" has nothing chosen — never a dimmed placeholder sentence); desktop at the footer's leading edge, phone in the strip
+  under the tabs (a problem line takes the strip while there is one). **A problem on another tab names the tab**: the line
+  ends with a text link to it ("A confirmed event needs a place. Go to Basics"). The loading shell is the same pop-up — same
+  title, tabs and footer (Cancel + Confirm off), body at its final height — so nothing jumps when the event arrives.
+  A 409 (someone saved first) keeps what was typed and says so on Basics with the pop-up's own verb ("Confirm again to keep
+  yours, or use their version"); if the other manager already confirmed it, the pop-up becomes "Aisyah confirmed this event
+  on 3 Dec." + Close. Done: the pop-up closes, toast "Event confirmed".
 - **A save whose effect the person chooses** (edit a notice that asks for confirmation — built, `NoticeFormPage.tsx`): a 2-row radio group
   just above the Save ("Keep the 9 confirmations" / "Ask everyone to confirm again", each with a one-line caption), the safe
   one chosen by default; the button's label follows the choice ("Save" / "Save and ask again"). No second dialog.
@@ -483,8 +608,9 @@ Order: **loading → error → empty → content.**
   `/settings/staff-notices`; "Notice categories" at `/settings/notice-categories` (built), its own page — the ordered
   list pattern of Task categories, so the page keeps one filled button).
 - **Operation** (`/operations/*`, Navbar "Operation" menu) — running the school day to day, grouped Guides · Incidents ·
-  Facilities · **Planning**. Planning holds **Planner** (Tools module) and **School Events** (`/operations/school-events`,
-  `faCalendarCheck`, function "Manage school events"); its heading shows when either item does.
+  Facilities · **Planning**. Planning holds **Planner** (Tools module), **Event Planning** (`/operations/school-events/planning`,
+  `faCalendarDays`, `OPERATION_EVENTS_MANAGE`) and **Upcoming Events** (`/operations/school-events`, `faCalendarCheck`,
+  `OPERATION_EVENTS_TRACK` or the planners' view); its heading shows when any item does.
 - **Settings** (`/settings/*`) — config set once, rarely changed (thresholds, templates, catalogs, year rollover). Add the page
   to `pages/settings/settingsNav.ts` (group, description, keywords, `alsoAt`) and route it inside the `SettingsLayout` block in
   `App.tsx`. Earning rules and the reward catalog are templates → Settings; *granting* and *fulfilling* → HRMS.

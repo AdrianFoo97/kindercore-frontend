@@ -135,17 +135,6 @@ describe('School events — a row on the board and in Past notices', () => {
     expect(later.text).toMatch(/^DEC12Event\. Sports day/);
   });
 
-  it('shows a postponed event as Postponed first, with the reason or “New date to come.”, then “Was” its date struck out — its tile struck too, no countdown, no Changed (AC-EV-11, AC-EV-27)', () => {
-    const withReason = rowOf(ev('Sports day', { status: 'POSTPONED', phase: 'POSTPONED', reason: 'Haze', changed: true }));
-    expect(withReason.shown).toMatch(/^DEC12Sports day\s*Postponed· HazeWas Sat 12 Dec$/);
-    expect(withReason.struck).toEqual(['Sat 12 Dec']);
-    expect(withReason.tile).toMatchObject({ reads: 'DEC 12', ...TILE.off });
-    expect(withReason.text).not.toMatch(/In 11 days|Changed/);
-    expect(withReason.text.match(/Was/g)).toHaveLength(1);
-    withReason.r.unmount();
-    expect(rowOf(ev('Sports day', { status: 'POSTPONED', phase: 'POSTPONED' })).shown).toMatch(/Postponed· New date to come\.Was Sat 12 Dec$/);
-  });
-
   it('shows a cancelled event as Cancelled first with the reason, then “Was” its date struck out — its tile struck, no countdown (AC-EV-13, AC-EV-27)', () => {
     const { shown, struck, tile, r } = rowOf(ev('Sports day', { status: 'CANCELLED', phase: 'CANCELLED', reason: 'Rain' }));
     expect(shown).toMatch(/^DEC12Sports day\s*Cancelled· RainWas Sat 12 Dec$/);
@@ -304,14 +293,15 @@ describe('School events — the event’s own page in the staff app', () => {
     expect([...document.querySelectorAll('del')].map(d => d.textContent)).toEqual(['Hall']);
   });
 
-  it('shows a Postponed or Cancelled band with the reason, the date struck out, and no countdown or Changed (AC-EV-11, AC-EV-13)', async () => {
-    fake.fetchStaffEvent.mockResolvedValueOnce(staffEvent({ status: 'POSTPONED', phase: 'POSTPONED', reason: 'Haze', changedFrom: { firstDay: '2026-12-05', lastDay: '2026-12-05', startMinute: 540, endMinute: 720, place: 'Hall' } }));
+  it('shows a Cancelled band with the reason, the date struck out, and no countdown or Changed — even after a change of date (AC-EV-13)', async () => {
+    fake.fetchStaffEvent.mockResolvedValueOnce(staffEvent({ status: 'CANCELLED', phase: 'CANCELLED', reason: 'Haze: new date to come', changedFrom: { firstDay: '2026-12-05', lastDay: '2026-12-05', startMinute: 540, endMinute: 720, place: 'Hall' } }));
     open();
-    expect(await screen.findByText('Postponed. New date to come.')).toBeTruthy();
-    expect(document.body.textContent).toContain('Postponed. New date to come. Haze');
+    expect(await screen.findByText('Cancelled.')).toBeTruthy();
+    expect(document.body.textContent).toContain('Cancelled. Haze: new date to come');
     expect([...document.querySelectorAll('del')].map(d => d.textContent)).toEqual(['Saturday 12 December 2026']);
     expect(screen.queryByText('Changed')).toBeNull();
     expect(screen.queryByText('In 11 days')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Postponed|New date to come./);
   });
 
   it('shows a cancelled event’s band with the reason', async () => {
