@@ -250,3 +250,61 @@ export function peopleTree<S extends OrgPerson>(people: S[]): PersonNode<S>[] {
 export function teamSize(node: PersonNode): number {
   return node.children.reduce((n, c) => n + 1 + teamSize(c), 0);
 }
+
+// ── Who a person reports to (staff-records.md Part B; ADR 0027) — the twin of the server's reportsToProblem / managerIssue,
+// with the same words. The field's value: '' = not answered, NOBODY = top of the organisation, else a staff id. ──────
+
+export const NOBODY = 'NOBODY';
+/** A staff member as the reporting rule sees them; `left` = no longer current. */
+export interface LinePerson { id: string; name: string; positionId: string | null; reportsToTeacherId?: string | null; left: boolean }
+
+/** Has someone left by `today` ('YYYY-MM-DD', Malaysia)? They're current through their last working day, as at sign-in. */
+export const leftBy = (resignedAt: string | null | undefined, today: string) => !!resignedAt && resignedAt.slice(0, 10) < today;
+
+/** The field's value as the server takes it: undefined = not answered, null = Nobody, else the id. */
+export const reportsToAnswer = (value: string): string | null | undefined => (value === '' ? undefined : value === NOBODY ? null : value);
+
+/** Why this answer can't be saved, or null — as the server's rule (same order, same words). */
+export function reportsToProblem(
+  self: { id: string | null; positionId: string | null }, answer: string | null | undefined,
+  staff: LinePerson[], positions: RankedPosition[], management: Set<string>,
+): string | null {
+  if (answer === undefined) return 'Choose who they report to.';
+  const selfPos = positions.find(p => p.positionId === self.positionId) ?? null;
+  const selfInManagement = !!selfPos?.departmentId && management.has(selfPos.departmentId);
+  if (answer === null) {
+    if (!management.size) return 'Mark your Management department in Settings → Departments first — only its staff can report to nobody.';
+    return selfInManagement ? null : 'Only staff in a Management department can report to nobody — choose who they report to.';
+  }
+  const mgr = staff.find(p => p.id === answer);
+  if (!mgr) return 'That staff member doesn’t exist — choose again.';
+  if (self.id && answer === self.id) return 'Someone can’t report to themselves';
+  if (self.id) {
+    // Walking up from the manager (with this change in place) must never reach this person.
+    const reportsTo = new Map(staff.map(p => [p.id, p.id === self.id ? answer : p.reportsToTeacherId ?? null]));
+    const seen = new Set<string>([answer]);
+    let next = reportsTo.get(answer) ?? null;
+    while (next && !seen.has(next)) {
+      if (next === self.id) return 'That would make a loop — they already report (directly or further up) to this person';
+      seen.add(next);
+      next = reportsTo.get(next) ?? null;
+    }
+  }
+  if (mgr.left) return `Needs changing — ${mgr.name} has left.`;
+  if (!self.positionId) return null;
+  return personReportsToProblem(self.positionId, mgr.positionId, true, positions, management);
+}
+
+/** May this person be chosen (current, allowed by the line)? The picker's list — never someone who has left. */
+export const managerAllowed = (self: { id: string | null; positionId: string | null }, p: LinePerson, staff: LinePerson[], positions: RankedPosition[], management: Set<string>) =>
+  p.id !== self.id && !p.left && reportsToProblem(self, p.id, staff, positions, management) === null;
+
+/** Is this person's position in a Management department (only they may report to nobody)? */
+export function inManagement(positionId: string | null, positions: RankedPosition[], management: Set<string>): boolean {
+  const p = positions.find(x => x.positionId === positionId);
+  return !!p?.departmentId && management.has(p.departmentId);
+}
+
+/** Their current direct reports, A–Z — the leaver warning (BR-STAFF-16). */
+export const directReportsOf = (staff: LinePerson[], id: string) =>
+  staff.filter(p => p.reportsToTeacherId === id && !p.left).map(p => p.name).sort((a, b) => a.localeCompare(b));

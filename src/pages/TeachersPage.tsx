@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faLink, faPlus, faSearch } from '@fortawesome/free-solid-svg-icons';
@@ -8,10 +8,12 @@ import { fetchTeachersWithSalary, fetchPositions, fetchDepartments } from '../ap
 import { useToast } from '../components/common/Toast.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { TeacherRow, TeacherCard } from './teachers/TeacherRow.js';
+import type { RecordSection } from './teachers/ActionMenu.js';
 import { TeachersToolbar, TeachersTabKey, TeachersGroupKey } from './teachers/TeachersToolbar.js';
 import { ResignDialog } from './teachers/ResignDialog.js';
 import { HeaderStats } from './teachers/HeaderStats.js';
 import { PendingJoinersNotice } from './teachers/PendingJoinersNotice.js';
+import { NeedsManagerNotice } from './teachers/NeedsManagerNotice.js';
 import { copyLink } from '../utils/shareLink.js';
 import { joinFormUrl } from '../api/staffJoins.js';
 import { startStaffOnboarding } from '../api/staffOnboarding.js';
@@ -147,8 +149,14 @@ export default function TeachersPage() {
     };
   }, [teachers, counts.active, today]);
 
+  // "Needs a manager" (BR-STAFF-15): the server flags each row it can (HR only); the filter is kept in the address.
+  const [params, setParams] = useSearchParams();
+  const needsManager = params.get('needs') === 'manager';
+  const setNeedsManager = (on: boolean) => { const next = new URLSearchParams(params); if (on) next.set('needs', 'manager'); else next.delete('needs'); setParams(next, { replace: true }); };
+  const needingManager = (teachers as any[]).filter(t => !!t.managerIssue).length;
   const filteredTeachers = useMemo(() => {
     let list = (teachers as any[]).filter(t => t.isActive || !!t.resignedAt);
+    if (needsManager) return list.filter(t => !!t.managerIssue);
     if (tab === 'active') {
       list = list.filter(t => !t.resignedAt || new Date(t.resignedAt) > today);
     } else if (tab === 'inactive') {
@@ -159,7 +167,7 @@ export default function TeachersPage() {
       list = list.filter(t => t.name.toLowerCase().includes(q));
     }
     return list;
-  }, [teachers, search, tab, today]);
+  }, [teachers, search, tab, today, needsManager]);
 
   // Groups teachers by their position's department, in department
   // sortOrder, with unassigned/no-department teachers trailing in their
@@ -216,19 +224,12 @@ export default function TeachersPage() {
   const rowProps = (t: any) => ({
     position: t.positionId ? posMap.get(t.positionId) : null,
     salary: salaryMap.get(t.id),
-    onEdit: () => navigate(`/teachers/${t.id}`),
-    onCareer: () => navigate(`/teachers/${t.id}/career`),
-    onAppraisal: () => navigate(`/teachers/${t.id}/appraisal`),
-    onCompensation: seesPay ? () => navigate(`/teachers/${t.id}/compensation`) : undefined,
+    // Flagged rows open on Operations, where Reports to is.
+    onEdit: () => navigate(t.managerIssue ? `/teachers/${t.id}?tab=operations` : `/teachers/${t.id}`),
+    onSection: (section: RecordSection) => navigate(`/teachers/${t.id}?tab=${section}`),
     onResign: () => setResignTarget(t),
     onStartOnboarding: wholeSchool ? () => startOnboardingFor(t) : undefined,
     showPay: seesPay,
-    // Dev-only entries — the teacher-facing mobile hubs are
-    // works-in-progress. Vite's `import.meta.env.DEV` is true under `npm
-    // run dev` and false in production builds, so these entries are
-    // invisible to admins on the live app.
-    onMyCompensationDev: import.meta.env.DEV ? () => navigate(`/teachers/${t.id}/my-compensation`) : undefined,
-    onMyCareerDev: import.meta.env.DEV ? () => navigate(`/teachers/${t.id}/my-career`) : undefined,
   });
 
   if (isLoading) {
@@ -260,6 +261,7 @@ export default function TeachersPage() {
         </div>
 
         {wholeSchool && <PendingJoinersNotice />}
+        <NeedsManagerNotice count={needingManager} filtered={needsManager} onShow={setNeedsManager} />
 
         {/* Summary */}
         <HeaderStats stats={headerStats} compact={isMobile} />
@@ -290,7 +292,7 @@ export default function TeachersPage() {
                 className="tp-add-btn"
                 style={s.addBtn}
               >
-                <FontAwesomeIcon icon={faPlus} style={{ fontSize: 11 }} /> Add Teacher
+                <FontAwesomeIcon icon={faPlus} style={{ fontSize: 11 }} /> Add staff member
               </button>
             </>
           )}
@@ -306,7 +308,7 @@ export default function TeachersPage() {
               />
             </div>
             <div style={s.emptyTitle}>
-              {search ? 'No teachers match your search' : 'No teachers yet'}
+              {needsManager ? 'Everyone has a manager.' : search ? 'No teachers match your search' : 'No teachers yet'}
             </div>
             <div style={s.emptySub}>
               {search ? 'Try a different search term.' : wholeSchool ? 'Add your first teacher to get started.' : 'Nobody reports to you yet.'}

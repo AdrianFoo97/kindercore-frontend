@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCoins, faSackDollar } from '@fortawesome/free-solid-svg-icons';
+import { faCoins, faMedal, faSackDollar } from '@fortawesome/free-solid-svg-icons';
+import IncrementSettingCard from './IncrementSettingCard.js';
 import EmployeeSalaryPage from './EmployeeSalaryPage.js';
 import AllowancesPage from './AllowancesPage.js';
 
@@ -11,15 +12,17 @@ const C = {
 // Settings → Compensation & Benefits → Payroll: salary bands and allowances.
 // Points & rewards and career missions have their own settings pages
 // (Compensation & Benefits, and Training & Development).
-type TabKey = 'salary' | 'allowances';
+type TabKey = 'salary' | 'allowances' | 'seniority';
 
 const TABS: { key: TabKey; label: string; icon: any }[] = [
   { key: 'salary', label: 'Salary', icon: faCoins },
   { key: 'allowances', label: 'Allowances', icon: faSackDollar },
+  { key: 'seniority', label: 'Seniority Wages', icon: faMedal },
 ];
 
 export default function SettingsHrPage() {
-  const [tab, setTab] = useState<TabKey>('salary');
+  // ?tab=seniority opens straight on a tab (links from the staff record and Increments due).
+  const [tab, setTab] = useState<TabKey>(() => { const t = new URLSearchParams(window.location.search).get('tab'); return TABS.some(x => x.key === t) ? t as TabKey : 'salary'; });
 
   return (
     <div className="m-pad" style={s.page}>
@@ -44,6 +47,7 @@ export default function SettingsHrPage() {
         <div style={s.content}>
           {tab === 'salary' && <EmployeeSalaryPage embedded />}
           {tab === 'allowances' && <AllowancesPage />}
+          {tab === 'seniority' && <IncrementSettingCard />}
         </div>
       </div>
     </div>

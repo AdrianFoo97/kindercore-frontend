@@ -1,11 +1,11 @@
 import React, { memo } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faTriangleExclamation, faCakeCandles } from '@fortawesome/free-solid-svg-icons';
+import { faTriangleExclamation, faCakeCandles, faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { TP_C, TP_RADIUS } from './tokens.js';
 import {
   minutesToTime, fmtRM, computeDailyHours, formatResignedDate, hexAlpha,
 } from './helpers.js';
-import { ActionMenu } from './ActionMenu.js';
+import { ActionMenu, type RecordSection } from './ActionMenu.js';
 
 // Loose teacher shape — the planner Teacher type is used broadly as `any` in
 // this module. Row-specific fields are documented here.
@@ -13,6 +13,8 @@ interface TeacherLike {
   id: string;
   name: string;
   color: string;
+  /** Set by the server for HR (BR-STAFF-15, 16): no manager, or the manager has left. */
+  managerIssue?: { kind: 'NONE' } | { kind: 'LEFT'; managerId: string; managerName: string } | null;
   isActive: boolean;
   resignedAt?: string | null;
   createdAt?: string | null;
@@ -47,21 +49,13 @@ interface TeacherRowProps {
   position: PositionLike | null | undefined;
   salary: SalaryLike | undefined;
   onEdit: () => void;
-  onCareer: () => void;
-  onAppraisal: () => void;
-  /** Omit to hide Compensation (people who can’t see pay). */
-  onCompensation?: () => void;
   onResign: () => void;
   /** Staff page → ⋯ → Create Onboarding Tasks. Omit to hide. */
   onStartOnboarding?: () => void;
   /** False for people who can’t see pay: no salary shown, and a blank salary isn’t “incomplete”. */
   showPay?: boolean;
-  /** Optional dev-only handler — forwarded to ActionMenu so the
-   *  "My Compensation (Dev)" entry only renders when the page
-   *  supplies it (gated by env in TeachersPage). */
-  onMyCompensationDev?: () => void;
-  /** Same env-gated pattern, for the teacher-facing career hub. */
-  onMyCareerDev?: () => void;
+  /** Staff list ⋯ → a section of the staff record (Operations, Career History, Salary, Appraisals). */
+  onSection?: (section: RecordSection) => void;
 }
 
 /**
@@ -98,24 +92,19 @@ function deriveRow(t: TeacherLike, pos: PositionLike | null | undefined, sal: Sa
   // not just on the exact date).
   const dobDate = t.dob ? new Date(t.dob) : null;
   const isBirthdayMonth = !!dobDate && dobDate.getMonth() === new Date().getMonth();
-  const careerDisabledReason = !pos
-    ? 'Assign a position first to unlock career and compensation.'
-    : pos.inCareerProgression === false
-      ? `${pos.name} is not on the career progression track — these actions don't apply.`
-      : undefined;
   return {
     initial, hasSalary, resignedDate, isFutureResign, isCurrentlyActive, hasNotStartedYet, incomplete,
-    workDaysCount, dailyHours, isPartTime, isBirthdayMonth, careerDisabledReason,
+    workDaysCount, dailyHours, isPartTime, isBirthdayMonth,
   };
 }
 
 export const TeacherRow = memo(function TeacherRow({
   teacher: t, position: pos, salary: sal,
-  onEdit, onCareer, onAppraisal, onCompensation, onResign, onStartOnboarding, onMyCompensationDev, onMyCareerDev, showPay = true,
+  onEdit, onSection, onResign, onStartOnboarding, showPay = true,
 }: TeacherRowProps) {
   const {
     initial, hasSalary, resignedDate, isFutureResign, isCurrentlyActive, hasNotStartedYet, incomplete,
-    workDaysCount, dailyHours, isPartTime, isBirthdayMonth, careerDisabledReason,
+    workDaysCount, dailyHours, isPartTime, isBirthdayMonth,
   } = deriveRow(t, pos, sal, showPay);
 
   return (
@@ -134,6 +123,7 @@ export const TeacherRow = memo(function TeacherRow({
               {incomplete && <IncompleteChip />}
               {hasNotStartedYet && <StartsChip date={t.createdAt!} />}
               {resignedDate && <ResignedChip date={t.resignedAt!} isFuture={isFutureResign} />}
+              {t.managerIssue && <ManagerChip issue={t.managerIssue} />}
             </div>
           </div>
         </div>
@@ -191,15 +181,11 @@ export const TeacherRow = memo(function TeacherRow({
         >
           <ActionMenu
             onEdit={onEdit}
-            onCareer={onCareer}
-            onAppraisal={onAppraisal}
-            onCompensation={onCompensation}
             onResign={isCurrentlyActive ? onResign : undefined}
             onStartOnboarding={isCurrentlyActive ? onStartOnboarding : undefined}
             onboardingInProgress={t.onboardingCompleted === false}
-            careerDisabledReason={careerDisabledReason}
-            onMyCompensationDev={onMyCompensationDev}
-            onMyCareerDev={onMyCareerDev}
+            onSection={onSection}
+            showPay={showPay}
           />
         </div>
       </td>
@@ -214,11 +200,11 @@ export const TeacherRow = memo(function TeacherRow({
  */
 export const TeacherCard = memo(function TeacherCard({
   teacher: t, position: pos, salary: sal,
-  onEdit, onCareer, onAppraisal, onCompensation, onResign, onStartOnboarding, onMyCompensationDev, onMyCareerDev, showPay = true,
+  onEdit, onSection, onResign, onStartOnboarding, showPay = true,
 }: TeacherRowProps) {
   const {
     initial, hasSalary, resignedDate, isFutureResign, isCurrentlyActive, hasNotStartedYet, incomplete,
-    workDaysCount, dailyHours, isPartTime, isBirthdayMonth, careerDisabledReason,
+    workDaysCount, dailyHours, isPartTime, isBirthdayMonth,
   } = deriveRow(t, pos, sal, showPay);
   const hoursLabel = dailyHours != null ? dailyHours.toFixed(1).replace(/\.0$/, '') : null;
 
@@ -254,13 +240,14 @@ export const TeacherCard = memo(function TeacherCard({
           </div>
         )}
         {/* Flags */}
-        {(isBirthdayMonth || incomplete || hasNotStartedYet || resignedDate || isPartTime) && (
+        {(isBirthdayMonth || incomplete || hasNotStartedYet || resignedDate || isPartTime || t.managerIssue) && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
             {isPartTime && <span style={styles.partTimeChip}>Part-time</span>}
             {isBirthdayMonth && <BirthdayIcon date={t.dob!} />}
             {incomplete && <IncompleteChip />}
             {hasNotStartedYet && <StartsChip date={t.createdAt!} />}
             {resignedDate && <ResignedChip date={t.resignedAt!} isFuture={isFutureResign} />}
+            {t.managerIssue && <ManagerChip issue={t.managerIssue} />}
           </div>
         )}
       </div>
@@ -268,15 +255,11 @@ export const TeacherCard = memo(function TeacherCard({
       <div onClick={e => e.stopPropagation()} style={{ flexShrink: 0, marginRight: -6 }}>
         <ActionMenu
           onEdit={onEdit}
-          onCareer={onCareer}
-          onAppraisal={onAppraisal}
-          onCompensation={onCompensation}
           onResign={isCurrentlyActive ? onResign : undefined}
           onStartOnboarding={isCurrentlyActive ? onStartOnboarding : undefined}
           onboardingInProgress={t.onboardingCompleted === false}
-          careerDisabledReason={careerDisabledReason}
-          onMyCompensationDev={onMyCompensationDev}
-          onMyCareerDev={onMyCareerDev}
+          onSection={onSection}
+          showPay={showPay}
         />
       </div>
     </div>
@@ -343,6 +326,19 @@ function IncompleteChip() {
     >
       <FontAwesomeIcon icon={faTriangleExclamation} style={{ fontSize: 9 }} />
       Incomplete
+    </span>
+  );
+}
+
+/** "Needs a manager" / "Manager has left" (staff-records.md BR-STAFF-15, 16) — amber, with an icon and words. */
+function ManagerChip({ issue }: { issue: { kind: 'NONE' } | { kind: 'LEFT'; managerName: string } }) {
+  return (
+    <span title={issue.kind === 'LEFT' ? `${issue.managerName} has left — choose a current manager` : 'Choose who they report to'} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', fontSize: 11, fontWeight: 700, borderRadius: TP_RADIUS.chip,
+      background: '#fffbeb', color: '#b45309', textTransform: 'uppercase' as const, letterSpacing: '0.04em', whiteSpace: 'nowrap',
+    }}>
+      <FontAwesomeIcon icon={faCircleExclamation} style={{ fontSize: 10 }} />
+      {issue.kind === 'LEFT' ? 'Manager has left' : 'Needs a manager'}
     </span>
   );
 }

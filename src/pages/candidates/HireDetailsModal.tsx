@@ -9,6 +9,11 @@ import { useToast } from '../../components/common/Toast.js';
 import { C } from './theme.js';
 import { ISM } from './modalStyles.js';
 import { TIME_CHOICES } from '../../utils/timeChoices.js';
+import { fetchTeachers } from '../../api/planner.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { todayInMalaysia } from '../../utils/malaysiaDate.js';
+import ReportsToField from '../settings/ReportsToField.js';
+import { leftBy, managementFrom, reportsToAnswer, reportsToProblem, type LinePerson } from '../settings/orgStructure.js';
 
 // "Confirm & hire" / "Approve & add to staff": collects position, salary,
 // statutory contributions, allowances and schedule, then hands them to
@@ -66,6 +71,11 @@ export function HireDetailsModal(props: {
 
   const [phone, setPhone] = useState(person.phone ?? '');
   const [positionId, setPositionId] = useState('');
+  // Who they report to — answered here, right after Position (BR-STAFF-4); never pre-filled.
+  const [reportsTo, setReportsTo] = useState('');
+  const [reportsServerProblem, setReportsServerProblem] = useState<string | null>(null);
+  const { data: staffRows = [], refetch: refetchStaff } = useQuery({ queryKey: ['planner-teachers'], queryFn: fetchTeachers });
+  const { isMobile } = useIsMobile();
   const [level, setLevel] = useState(0);
   const [employmentType, setEmploymentType] = useState<'full-time' | 'part-time'>(person.employmentType ?? 'full-time');
   const [joinDate, setJoinDate] = useState(person.startDate?.slice(0, 10) ?? new Date().toISOString().slice(0, 10));
@@ -147,7 +157,16 @@ export function HireDetailsModal(props: {
     ? hourlyRate * monthlyHours + totalAllowances
     : null;
 
-  const step1Valid = phone.trim().length > 0 && positionId.length > 0 && joinDate.length > 0;
+  const today = todayInMalaysia();
+  const management = managementFrom(departmentList as { departmentId: string; isManagement?: boolean }[]);
+  const ranked = allPositions as unknown as { positionId: string; departmentId: string | null; titleWeight: number; reportsToPositionId?: string | null; name?: string }[];
+  const linePeople: LinePerson[] = (staffRows as { id: string; name: string; positionId?: string | null; reportsToTeacherId?: string | null; resignedAt?: string | null; isActive?: boolean }[])
+    .map(t => ({ id: t.id, name: t.name, positionId: t.positionId ?? null, reportsToTeacherId: t.reportsToTeacherId ?? null, left: t.isActive === false || leftBy(t.resignedAt, today) }));
+  const self = { id: null, positionId: positionId || null };
+  const reportsProblem = positionId ? reportsToProblem(self, reportsToAnswer(reportsTo), linePeople, ranked, management) : 'Choose a position first.';
+  const step1Valid = phone.trim().length > 0 && positionId.length > 0 && joinDate.length > 0 && !reportsProblem;
+  // Why Next is off, in words (a phone has no tooltip).
+  const step1Reason = !phone.trim() ? 'Add their phone number.' : !positionId ? 'Choose their position.' : !joinDate ? 'Choose their join date.' : reportsProblem;
   const canConfirm = !saving
     && step1Valid
     && (salaryType !== 'fixed' || fixedSalaryAmount > 0)
@@ -160,6 +179,7 @@ export function HireDetailsModal(props: {
       await onConfirm({
         phone: phone.trim(),
         positionId,
+        reportsToTeacherId: reportsToAnswer(reportsTo),
         level,
         employmentType,
         joinDate,
@@ -177,7 +197,11 @@ export function HireDetailsModal(props: {
       showToast(`${person.name} added to staff`);
       onDone();
     } catch (e: any) {
-      setError(e?.message ?? 'Could not add to staff.');
+      // Hire answers { error }, Approve { message } — take whichever carries the reason.
+      const msg: string = (typeof e?.body?.error === 'string' && e.body.error) || e?.message || 'Could not add to staff.';
+      // A refusal about Reports to goes back to step 1, under the field; the staff list was out of date — refetch it.
+      if (/report|Management|has left|doesn’t exist/i.test(msg)) { setReportsServerProblem(msg); setStep(1); void refetchStaff(); }
+      else setError(msg);
     } finally {
       setSaving(false);
     }
@@ -261,6 +285,9 @@ export function HireDetailsModal(props: {
                   <span style={{ fontSize: 11, color: C.mutedSoft }}>Applied for "{person.desiredPosition}"</span>
                 )}
               </label>
+
+              <ReportsToField value={reportsTo} onChange={v => { setReportsTo(v); setReportsServerProblem(null); }} self={self} staff={linePeople}
+                positions={ranked as never} management={management} mobile={isMobile} variant="modal" serverProblem={reportsServerProblem} />
 
               <div style={{ display: 'flex', gap: 12 }}>
                 <label style={{ display: 'flex', flexDirection: 'column' as const, gap: 6, width: 80 }}>
@@ -452,11 +479,13 @@ export function HireDetailsModal(props: {
           <button onClick={step === 1 ? onClose : () => setStep(1)} style={ISM.cancelBtn}>
             {step === 1 ? 'Cancel' : 'Back'}
           </button>
-          <div style={{ flex: 1 }} />
+          {step === 1 && !step1Valid && step1Reason
+            ? <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: '#64748b', padding: '0 8px' }}>{step1Reason}</div>
+            : <div style={{ flex: 1 }} />}
           {step === 1 ? (
             <button
               onClick={() => step1Valid && setStep(2)}
-              disabled={!step1Valid}
+              disabled={!step1Valid} title={step1Reason ?? undefined}
               style={{ ...ISM.saveBtn, opacity: step1Valid ? 1 : 0.6, cursor: step1Valid ? 'pointer' : 'default' }}
             >
               Next

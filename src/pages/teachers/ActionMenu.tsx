@@ -2,32 +2,21 @@ import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faEllipsisVertical, faRightFromBracket, faPenToSquare, faChartLine, faClipboardCheck,
-  faSackDollar, faMobileScreen, faListCheck,
+  faEllipsisVertical, faRightFromBracket, faPenToSquare, faListCheck, faCalendarDays, faBriefcase, faCoins, faStar,
 } from '@fortawesome/free-solid-svg-icons';
 import { TP_C } from './tokens.js';
 
+/** The staff record's sections besides Personal (Edit) — each opens the record on that section. */
+export type RecordSection = 'operations' | 'career' | 'salary' | 'appraisals';
+
 interface ActionMenuProps {
   onEdit: () => void;
-  onCareer: () => void;
-  onAppraisal: () => void;
-  /** Omit to hide Compensation (people who can’t see pay). */
-  onCompensation?: () => void;
+  /** Opens the staff record on one section. Omit to hide those entries. */
+  onSection?: (section: RecordSection) => void;
+  /** False hides Salary (people who can’t see pay). */
+  showPay?: boolean;
   /** Omit to hide the Resign entry (e.g. for already-resigned teachers). */
   onResign?: () => void;
-  /** When set, Career Path / Compensation are rendered as
-   *  disabled (greyed out, non-clickable) with this string as a native
-   *  tooltip on each item. Used for non-career-progression positions
-   *  (Staff etc.) where those flows don't apply. */
-  careerDisabledReason?: string;
-  /** Dev-only experimental link to the teacher-facing mobile
-   *  compensation page. Omit to hide the entry. The caller is
-   *  responsible for gating this (e.g. `import.meta.env.DEV`) so the
-   *  menu only sees the prop when the entry should render. */
-  onMyCompensationDev?: () => void;
-  /** Dev-only experimental link to the teacher-facing mobile career
-   *  hub. Same gating contract as `onMyCompensationDev`. */
-  onMyCareerDev?: () => void;
   /** "Create Onboarding Tasks" — omit to hide (e.g. resigned staff). */
   onStartOnboarding?: () => void;
   /** Shown greyed out while they're already on HR → Onboarding. */
@@ -39,9 +28,15 @@ const MENU_GAP = 4;
 const VIEWPORT_MARGIN = 8;
 
 export function ActionMenu({
-  onEdit, onCareer, onAppraisal, onCompensation, onResign, careerDisabledReason, onMyCompensationDev, onMyCareerDev,
+  onEdit, onSection, showPay = true, onResign,
   onStartOnboarding, onboardingInProgress,
 }: ActionMenuProps) {
+  const sections: { key: RecordSection; label: string; icon: typeof faStar }[] = [
+    { key: 'operations', label: 'Operations', icon: faCalendarDays },
+    { key: 'career', label: 'Career History', icon: faBriefcase },
+    ...(showPay ? [{ key: 'salary' as RecordSection, label: 'Salary', icon: faCoins }] : []),
+    { key: 'appraisals', label: 'Appraisals', icon: faStar },
+  ];
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -99,25 +94,13 @@ export function ActionMenu({
           >
             <FontAwesomeIcon icon={faPenToSquare} style={{ fontSize: 11, width: 14 }} /> Edit
           </button>
-          <MenuItem
-            icon={faChartLine}
-            label="Career Path"
-            disabledReason={careerDisabledReason}
-            onClick={() => { setOpen(false); onCareer(); }}
-          />
-          {/* Every staff member can be appraised, whatever their position. */}
-          <MenuItem
-            icon={faClipboardCheck}
-            label="Appraisal"
-            onClick={() => { setOpen(false); onAppraisal(); }}
-          />
-          {onCompensation && (
-            <MenuItem
-              icon={faSackDollar}
-              label="Compensation"
-              disabledReason={careerDisabledReason}
-              onClick={() => { setOpen(false); onCompensation(); }}
-            />
+          {onSection && (
+            <>
+              {sections.map(x => (
+                <MenuItem key={x.key} icon={x.icon} label={x.label} onClick={() => { setOpen(false); onSection(x.key); }} />
+              ))}
+              <div style={styles.divider} />
+            </>
           )}
           {onStartOnboarding && (
             <>
@@ -129,37 +112,6 @@ export function ActionMenu({
                 onClick={() => { setOpen(false); onStartOnboarding(); }}
               />
             </>
-          )}
-          {(onMyCompensationDev || onMyCareerDev) && (
-            <div style={styles.divider} />
-          )}
-          {onMyCareerDev && (
-            <button
-              type="button"
-              className="tp-menu-item"
-              style={styles.menuItem}
-              onClick={(e) => { e.stopPropagation(); setOpen(false); onMyCareerDev(); }}
-            >
-              <FontAwesomeIcon icon={faMobileScreen} style={{ fontSize: 11, width: 14 }} />
-              <span style={{ flex: 1 }}>My Career</span>
-              <span style={styles.devTag}>Dev</span>
-            </button>
-          )}
-          {onMyCompensationDev && (
-            <button
-              type="button"
-              className="tp-menu-item"
-              style={styles.menuItem}
-              onClick={(e) => { e.stopPropagation(); setOpen(false); onMyCompensationDev(); }}
-            >
-              <FontAwesomeIcon icon={faMobileScreen} style={{ fontSize: 11, width: 14 }} />
-              <span style={{ flex: 1 }}>My Compensation</span>
-              {/* Dev tag — small slate pill that calls out this entry as an
-                  in-development surface so admins don't mistake it for a
-                  production feature. The whole entry is hidden in
-                  production builds via the parent's env gate. */}
-              <span style={styles.devTag}>Dev</span>
-            </button>
           )}
           {onResign && (
             <>
@@ -180,7 +132,7 @@ export function ActionMenu({
   );
 }
 
-// Shared row renderer for the Career / Appraisal / Compensation items.
+// Shared row renderer for the record sections and Create Onboarding Tasks.
 // Renders disabled (greyed, non-clickable) when `disabledReason` is set
 // and exposes the reason as a native title tooltip on hover.
 function MenuItem({
@@ -256,19 +208,6 @@ const styles: Record<string, React.CSSProperties> = {
     color: TP_C.mutedMore,
     cursor: 'default',
     opacity: 0.55,
-  },
-  devTag: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    padding: '1px 6px',
-    borderRadius: 999,
-    background: TP_C.subtle,
-    color: TP_C.muted,
-    border: `1px solid ${TP_C.borderSoft}`,
-    fontSize: 10,
-    fontWeight: 800,
-    textTransform: 'uppercase' as const,
-    letterSpacing: '0.06em',
   },
   divider: {
     height: 1,

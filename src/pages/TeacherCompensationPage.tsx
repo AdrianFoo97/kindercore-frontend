@@ -910,6 +910,8 @@ export function MonthlySalaryBreakdown({ compact = false }: { compact?: boolean 
   // sum. Chips are then split by character (guaranteed vs confirmed-
   // when-met) so the structure of the pay packet is visible at a
   // glance.
+  // Basic Salary stays first; everything under it runs highest to lowest (RM 0 lines sink to the bottom).
+  lines.splice(1, lines.length - 1, ...lines.slice(1).sort((a, b) => b.amount - a.amount));
   const monthlyTotal = lines.reduce((acc, l) => acc + l.amount, 0);
   const guaranteedLines = lines.filter(l => l.status === 'guaranteed');
   const confirmedLines = lines.filter(l => l.status === 'confirmed-when-met');

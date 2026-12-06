@@ -1,14 +1,16 @@
 import { useState, useEffect, useMemo, Fragment } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faUser, faCalendarDays, faBriefcase, faPlus, faTrash, faCoins, faPen, faStar, faArrowUp, faChevronLeft, faRoad, faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faPlus, faTrash, faPen, faStar, faArrowUp, faChevronLeft, faRoad, faCircleExclamation, faCheck, faArrowsUpDown } from '@fortawesome/free-solid-svg-icons';
 import {
   fetchTeachers, createTeacher, updateTeacher,
   fetchClassrooms, fetchSubjects,
 } from '../../api/planner.js';
 import { fetchPositions, fetchLevelIncentives, fetchDepartments } from '../../api/salary.js';
-import { managementFrom, personReportsToProblem, suggestedManagers } from './orgStructure.js';
+import { NOBODY, directReportsOf, inManagement, leftBy, managementFrom, reportsToAnswer, reportsToProblem, type LinePerson } from './orgStructure.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
+import ReportsToField from './ReportsToField.js';
 import { fetchCareerRecords, createCareerRecord, updateCareerRecord, deleteCareerRecord } from '../../api/career.js';
 import { useStaffAccess } from '../teachers/staffAccess.js';
 import { fetchAllowanceTypes, fetchTeacherAllowances, upsertTeacherAllowances } from '../../api/allowance.js';
@@ -20,6 +22,10 @@ import { allowedToSave, choiceOn, subjectChoices, toggleChoice } from './teacher
 import { defaultLunch, lunchProblem } from '../../utils/lunchBreak.js';
 import { fetchSettings } from '../../api/settings.js';
 import { TIME_CHOICES } from '../../utils/timeChoices.js';
+import { todayInMalaysia } from '../../utils/malaysiaDate.js';
+import { confirmationProblem, durationLabel, soFarLabel } from './staffDates.js';
+import SeniorityWagesCard from './SeniorityWagesCard.js';
+import { fetchSeniority, seniorityKey } from '../../api/seniority.js';
 
 const C = {
   primary: '#5a67d8', primaryLight: '#eef0fa', card: '#fff', text: '#1e293b',
@@ -59,6 +65,7 @@ function randomUnusedHexColor(usedColors: string[]): string {
 }
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 type Tab = 'personal' | 'operations' | 'career' | 'salary' | 'appraisals';
+const SECTION_LABELS: Record<Tab, string> = { personal: 'Personal', operations: 'Operations', career: 'Career History', salary: 'Salary', appraisals: 'Appraisals' };
 
 /** 450 → "7 h 30 min". */
 const hoursLabel = (m: number) => { const h = Math.floor(Math.max(0, m) / 60), r = Math.max(0, m) % 60; return [h ? `${h} h` : '', r ? `${r} min` : '', !h && !r ? '0 h' : ''].filter(Boolean).join(' '); };
@@ -84,7 +91,7 @@ export default function EditTeacherPage() {
   const isNew = id === 'new';
   // Without “See pay & salaries”: no Salary tab, no pay fields, no position/level
   // changes (they set the salary) — the server refuses them too.
-  const { seesPay } = useStaffAccess();
+  const { seesPay, wholeSchool } = useStaffAccess();
 
   const { data: teachers = [] } = useQuery({ queryKey: ['planner-teachers'], queryFn: fetchTeachers });
   const { data: classrooms = [] } = useQuery({ queryKey: ['planner-classrooms'], queryFn: fetchClassrooms });
@@ -94,6 +101,7 @@ export default function EditTeacherPage() {
   const { data: allPositions = [] } = useQuery({ queryKey: ['salary-positions'], queryFn: fetchPositions });
   const { data: departmentList = [] } = useQuery({ queryKey: ['departments'], queryFn: fetchDepartments });
   const { data: allIncentives = [] } = useQuery({ queryKey: ['salary-incentives'], queryFn: fetchLevelIncentives });
+  const { data: seniority } = useQuery({ queryKey: seniorityKey(id ?? ''), queryFn: () => fetchSeniority(id!), enabled: !!id && !isNew && seesPay });
   const { data: careerHistory = [] } = useQuery({
     queryKey: ['career-records', id],
     queryFn: () => fetchCareerRecords(id!),
@@ -109,13 +117,23 @@ export default function EditTeacherPage() {
 
   const teacher = useMemo(() => isNew ? null : teachers.find((t: any) => t.id === id), [teachers, id, isNew]);
 
-  const [tab, setTab] = useState<Tab>('personal');
+  // Opens on the tab the address names (a "Needs a manager" row opens Operations, where Reports to is).
+  // One section at a time, picked from the Staff list's ⋯ menu (?tab=); no tab strip. Personal is the default.
+  // A new staff member gets Personal and Operations together — both are needed to add someone (Reports to is on
+  // Operations). Switching section keeps unsaved edits: it's the same page, only the address changes.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const asked = searchParams.get('tab') as Tab | null;
+  const tab: Tab = asked && asked in SECTION_LABELS && !(asked === 'salary' && !seesPay) && !(asked === 'appraisals' && isNew) ? asked : 'personal';
+  const setTab = (t: Tab) => setSearchParams(t === 'personal' ? {} : { tab: t });
+  const show = (t: Tab) => (isNew ? t === 'personal' || t === 'operations' : tab === t);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [dob, setDob] = useState('');
   const [color, setColor] = useState(PRESET_COLORS[0]);
   const [resignedAt, setResignedAt] = useState('');
   const [joinedAt, setJoinedAt] = useState('');
+  // The confirmation date — the end of probation (staff-records.md §14); optional.
+  const [confirmedAt, setConfirmedAt] = useState('');
   const [employmentType, setEmploymentType] = useState('full-time');
   const [allowedSubjectIds, setAllowedSubjectIds] = useState<string[]>([]);
   // Branches they work at — the Planner offers them only there (null = not loaded yet, keep as saved).
@@ -134,6 +152,8 @@ export default function EditTeacherPage() {
   const [lunchText, setLunchText] = useState('');
   const [workDays, setWorkDays] = useState<number[]>([0, 1, 2, 3, 4]);
   const [reportsToTeacherId, setReportsToTeacherId] = useState('');
+  /** The record was saved with no manager — for a Management person that's "Nobody" (BR-STAFF-7), shown as such. */
+  const [savedNoManager, setSavedNoManager] = useState(false);
   const [positionId, setPositionId] = useState<string>('');
   const [level, setLevel] = useState(0);
   const [allowanceDrafts, setAllowanceDrafts] = useState<Record<string, number>>({});
@@ -177,6 +197,7 @@ export default function EditTeacherPage() {
       setColor(teacher.color || PRESET_COLORS[0]);
       setResignedAt(teacher.resignedAt ? teacher.resignedAt.slice(0, 10) : '');
       setJoinedAt(teacher.createdAt ? teacher.createdAt.slice(0, 10) : '');
+      setConfirmedAt(teacher.confirmedAt ? teacher.confirmedAt.slice(0, 10) : '');
       setEmploymentType(teacher.employmentType ?? 'full-time');
       setAllowedSubjectIds(teacher.allowedSubjectIds || []);
       setBranchIds(teacher.branchIds ?? []);
@@ -187,6 +208,7 @@ export default function EditTeacherPage() {
       setLunchText(teacher.lunchBreakMinutes != null ? String(teacher.lunchBreakMinutes) : '');
       setWorkDays(teacher.workDays || [0, 1, 2, 3, 4]);
       setReportsToTeacherId(teacher.reportsToTeacherId ?? '');
+      setSavedNoManager(!teacher.reportsToTeacherId);
       setPositionId(teacher.positionId ?? '');
       setLevel(teacher.level ?? 0);
       setSalaryType((teacher.salaryType as any) ?? (teacher.isFixedSalary ? 'fixed' : 'formula'));
@@ -288,22 +310,24 @@ export default function EditTeacherPage() {
 
   // Possible managers: current staff (not this person, not someone who's left), A–Z.
   // The person already chosen stays listed even if they've since left.
-  const todayIso = new Date().toISOString().slice(0, 10);
-  // …and only those the rule allows: higher-ranked in their own department, or anyone in Management.
+  const { isMobile } = useIsMobile();
+  const todayMy = todayInMalaysia();
+  const confirmProblem = confirmationProblem(confirmedAt || null, joinedAt || null, resignedAt || null, todayMy);
+  // Who they report to (staff-records.md Part B; ADR 0027): the one rule (orgStructure — the server's twin), on new staff
+  // and edits alike. Current staff only; who has left is worked out by the Malaysian day, as at sign-in.
   const management = managementFrom(departmentList as { departmentId: string; isManagement?: boolean }[]);
-  const ranked = (allPositions as { positionId: string; departmentId: string | null; titleWeight: number }[]);
-  const managerOk = (t: { positionId?: string | null }) => personReportsToProblem(positionId || null, t.positionId ?? null, true, ranked, management) === null;
-  const reportsToOptions = (teachers as { id: string; name: string; resignedAt?: string | null; positionId?: string | null }[])
-    .filter(t => t.id !== id && (t.id === reportsToTeacherId || !t.resignedAt || t.resignedAt.slice(0, 10) >= todayIso))
-    .filter(t => t.id === reportsToTeacherId || managerOk(t))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  // Must be filled (only Management staff report to nobody) and allowed — Save waits, saying why.
-  const chosenManager = (teachers as { id: string; positionId?: string | null }[]).find(t => t.id === reportsToTeacherId);
+  const ranked = allPositions as { positionId: string; departmentId: string | null; titleWeight: number; reportsToPositionId?: string | null; name?: string }[];
+  const linePeople: LinePerson[] = (teachers as { id: string; name: string; positionId?: string | null; reportsToTeacherId?: string | null; resignedAt?: string | null; isActive?: boolean }[])
+    .map(t => ({ id: t.id, name: t.name, positionId: t.positionId ?? null, reportsToTeacherId: t.reportsToTeacherId ?? null, left: t.isActive === false || leftBy(t.resignedAt, todayMy) }));
+  const self = { id: isNew ? null : (id ?? null), positionId: positionId || null };
+  // A Management person saved with no manager opens on "Nobody"; anyone else with none opens unanswered (and flagged).
+  const reportsValue = reportsToTeacherId === '' && !isNew && savedNoManager && inManagement(self.positionId, ranked, management) ? NOBODY : reportsToTeacherId;
+  const reportsToIssue = reportsToProblem(self, reportsToAnswer(reportsValue), linePeople, ranked, management);
   // Everyone has working hours — the planner and time-left figures depend on them.
   const hoursIssue = workStartMinute === '' || workEndMinute === '' ? 'Set their working hours (Schedule → Start and End).'
     : ownLunch && lunchProblem(lunchText) ? `Lunch break: ${lunchProblem(lunchText)}` : null;
-  const reportsToIssue = isNew ? null : personReportsToProblem(positionId || null, chosenManager?.positionId ?? null, !!reportsToTeacherId, ranked, management);
-  const nobodyAllowed = personReportsToProblem(positionId || null, null, false, ranked, management) === null;
+  // Leaving with people under them: say so before the save (BR-STAFF-16) — nothing is moved for you.
+  const leaverReports = !isNew && id && resignedAt ? directReportsOf(linePeople, id) : [];
 
   /** Open the Operations tab and put the cursor on Reports to. */
   const goToReportsTo = () => {
@@ -321,6 +345,7 @@ export default function EditTeacherPage() {
       // derived from resignedAt vs today.
       resignedAt: resignedAt || null,
       createdAt: joinedAt || null,
+      confirmedAt: confirmedAt || null,
       allowedSubjectIds: allowedSubjectIds.length > 0 ? allowedToSave(allowedSubjectIds, subjects as any[], branchIds ?? []) : undefined,
       ...(branchIds !== null ? { branchIds } : {}),
       allowedClassroomIds: allowedClassroomIds.length > 0 ? allowedClassroomIds : undefined,
@@ -329,7 +354,8 @@ export default function EditTeacherPage() {
       workDays: workDays.length > 0 ? workDays : undefined,
       lunchBreakMinutes: ownLunch ? Number(lunchText) : null,
       // New staff: left out (the record doesn't exist yet to point a manager at).
-      ...(isNew ? {} : { reportsToTeacherId: reportsToTeacherId || null }),
+      // '' isn't sent (not answered — the button waits); Nobody goes as null.
+      ...(reportsValue === '' ? {} : { reportsToTeacherId: reportsToAnswer(reportsValue) }),
       // Pay is only sent by people who can see it (the record they loaded has none).
       ...(seesPay ? {
         positionId: positionId || null, level,
@@ -430,10 +456,16 @@ export default function EditTeacherPage() {
     return <div className="m-pad" style={s.page}><div style={s.inner}><p style={{ color: C.muted, textAlign: 'center', marginTop: 60 }}>Teacher not found.</p></div></div>;
   }
 
-  // Salary breakdown
-  const pos = allPositions.find(p => p.positionId === positionId);
+  // Salary breakdown — from the career record in effect today, the same rule payroll and My Pay use, so this page
+  // can't show a different salary from what's paid. No record yet (or none started) → the staff row's position/level.
+  const payCareer = [...careerHistory]
+    .sort((a, b) => new Date(b.effectiveDate).getTime() - new Date(a.effectiveDate).getTime())
+    .find(r => new Date(r.effectiveDate) <= new Date());
+  const payPositionId = payCareer?.positionId ?? positionId;
+  const payLevel = payCareer?.level ?? level;
+  const pos = allPositions.find(p => p.positionId === payPositionId);
   const basic = pos?.basicSalary ?? 0;
-  const inc = allIncentives.find(i => i.positionId === positionId && i.level === level);
+  const inc = allIncentives.find(i => i.positionId === payPositionId && i.level === payLevel);
   const levelInc = inc?.amount ?? 0;
   // Hourly calculation: hourlyRate × net hours/day (minus 1h lunch if 6+h) × days/week × 4.33
   const rawHoursPerDay = (workStartMinute !== '' && workEndMinute !== '') ? (Number(workEndMinute) - Number(workStartMinute)) / 60 : 0;
@@ -441,11 +473,13 @@ export default function EditTeacherPage() {
   const monthlyHours = hoursPerDay * workDays.length * 4.33;
   const hourlyBasic = hourlyRate * monthlyHours;
 
+  // Seniority wages this month (an allowance — basic never changes; staff-records.md §15).
+  const seniorityNow = seniority?.monthlyNow ?? 0;
   const totalSalary = salaryType === 'hourly'
-    ? hourlyBasic + totalAllowances
+    ? hourlyBasic + totalAllowances + seniorityNow
     : salaryType === 'fixed'
-    ? fixedSalaryAmount + totalAllowances
-    : (positionId ? basic + levelInc + totalAllowances : 0);
+    ? fixedSalaryAmount + totalAllowances + seniorityNow
+    : (payPositionId ? basic + levelInc + totalAllowances + seniorityNow : 0);
 
   // Computed profit-share weight from current career record or position
   const calculatedWeight = useMemo(() => {
@@ -485,18 +519,9 @@ export default function EditTeacherPage() {
     return groups;
   }, [allPositions, departmentList]);
 
-  const TABS: { key: Tab; label: string; icon: any }[] = [
-    { key: 'personal', label: 'Personal', icon: faUser },
-    { key: 'operations', label: 'Operations', icon: faCalendarDays },
-    { key: 'career', label: 'Career', icon: faBriefcase },
-    ...(seesPay ? [{ key: 'salary' as Tab, label: 'Salary', icon: faCoins }] : []),
-    // Every staff member can be appraised, whatever their position.
-    ...(isNew ? [] : [{ key: 'appraisals' as Tab, label: 'Appraisals', icon: faStar }]),
-  ];
-
   return (
     <div className="m-pad" style={s.page}>
-      <style>{`.et-tab:not(.et-tab-active):hover { color: ${C.text} !important; border-bottom-color: #cbd5e1 !important; } .et-tabs::-webkit-scrollbar { display: none; } .et-del-career:hover { color: #ef4444 !important; background: #fef2f2 !important; } .et-fix-btn:hover { background: #fef3c7 !important; } .et-back-btn:hover { background: #f1f5f9 !important; color: ${C.text} !important; border-color: #cbd5e1 !important; }`}</style>
+      <style>{`.et-del-career:hover { color: #ef4444 !important; background: #fef2f2 !important; } .et-fix-btn:hover { background: #fef3c7 !important; } .et-back-btn:hover { background: #f1f5f9 !important; color: ${C.text} !important; border-color: #cbd5e1 !important; }`}</style>
       <div style={s.inner}>
         {/* Back + breadcrumb */}
         <div style={s.breadcrumb}>
@@ -505,36 +530,26 @@ export default function EditTeacherPage() {
           </button>
           <span onClick={() => navigate('/teachers')} style={s.breadcrumbLink}>Teachers</span>
           <span style={{ color: C.muted, fontSize: 11 }}>/</span>
-          <span style={{ fontSize: 13, color: C.sub, fontWeight: 500 }}>{isNew ? 'New' : teacher?.name ?? '...'}</span>
+          {!isNew && tab !== 'personal' ? (
+            <>
+              <span onClick={() => setTab('personal')} style={s.breadcrumbLink}>{teacher?.name ?? '...'}</span>
+              <span style={{ color: C.muted, fontSize: 11 }}>/</span>
+              <span style={{ fontSize: 13, color: C.sub, fontWeight: 500 }}>{SECTION_LABELS[tab]}</span>
+            </>
+          ) : (
+            <span style={{ fontSize: 13, color: C.sub, fontWeight: 500 }}>{isNew ? 'New' : teacher?.name ?? '...'}</span>
+          )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
           <span style={{ width: 14, height: 14, borderRadius: '50%', background: color, flexShrink: 0 }} />
           <h1 style={s.heading}>{isNew ? 'New Teacher' : teacher?.name ?? 'Teacher'}</h1>
         </div>
 
-        {/* Layout: tab bar on top, content full width underneath */}
         <div style={s.layout}>
-          {/* Tab bar — sticks under the page top while scrolling a long tab;
-              slides sideways on a phone rather than wrapping. */}
-          <div role="tablist" className="et-tabs" style={s.tabNav}>
-            {TABS.map(t => (
-              <button key={t.key} type="button" role="tab" aria-selected={tab === t.key}
-                className={`et-tab${tab === t.key ? ' et-tab-active' : ''}`} onClick={() => setTab(t.key)}
-                style={{ ...s.tabBtn, ...(tab === t.key ? s.tabBtnActive : {}) }}>
-                <FontAwesomeIcon icon={t.icon} style={{ fontSize: 12 }} />
-                {t.label}
-                {/* Where Save is waiting on something: a marker on that tab, with words for screen readers. */}
-                {t.key === 'operations' && reportsToIssue && (
-                  <FontAwesomeIcon icon={faCircleExclamation} title="Needs attention" aria-label="needs attention" style={{ fontSize: 11, color: '#b45309' }} />
-                )}
-              </button>
-            ))}
-          </div>
-
           {/* Content */}
           <div style={s.content}>
             {/* ── Personal ── */}
-            {tab === 'personal' && (
+            {show('personal') && (
               <>
                 <div style={s.card}>
                   <h2 style={s.sectionTitle}>Basic Information</h2>
@@ -651,11 +666,24 @@ export default function EditTeacherPage() {
                       <input style={s.input} type="date" value={joinedAt} onChange={e => setJoinedAt(e.target.value)} />
                     </div>
                     <div style={{ width: 150 }}>
+                      <label style={s.label} htmlFor="et-confirmed">Confirmation Date</label>
+                      <input id="et-confirmed" style={s.input} type="date" max={todayMy} value={confirmedAt} onChange={e => setConfirmedAt(e.target.value)} />
+                      {/* Optional; never before the join date, after the last working day or in the future (BR-STAFF-21, 22). */}
+                      {confirmProblem && <div role="status" style={{ fontSize: 12, color: '#b91c1c', marginTop: 4, maxWidth: 220, lineHeight: 1.4 }}>{confirmProblem}</div>}
+                    </div>
+                    <div style={{ width: 150 }}>
                       <label style={s.label}>Last Working Day</label>
                       <input style={s.input} type="date" value={resignedAt} onChange={e => setResignedAt(e.target.value)} />
                       {resignedAt && (
                         <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4, maxWidth: 220, lineHeight: 1.4 }}>
                           They can sign in until the end of this day, then not at all.
+                        </div>
+                      )}
+                      {leaverReports.length > 0 && (
+                        <div role="status" style={{ marginTop: 8, maxWidth: 300, padding: '8px 10px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a', fontSize: 12, color: '#78350f', lineHeight: 1.5 }}>
+                          <FontAwesomeIcon icon={faCircleExclamation} style={{ color: '#b45309', marginRight: 6 }} />
+                          <strong>{leaverReports.length} staff report to {name || 'them'}:</strong> {leaverReports.length <= 3 ? leaverReports.join(', ') : `${leaverReports.slice(0, 3).join(', ')} and ${leaverReports.length - 3} more`}.
+                          {' '}Once {name || 'they'} {name ? 'has' : 'have'} left they’ll show Needs changing — choose their new manager on their records.
                         </div>
                       )}
                     </div>
@@ -772,38 +800,17 @@ export default function EditTeacherPage() {
             )}
 
             {/* ── Operations ── */}
-            {tab === 'operations' && (
+            {show('operations') && (
               <>
-                {!isNew && (
-                  <div style={s.card}>
-                    <h2 style={s.sectionTitle}>Reporting</h2>
-                    <label style={s.label} htmlFor="et-reports-to">Reports to</label>
-                    <select id="et-reports-to" style={{ ...s.input, maxWidth: 320 }} value={reportsToTeacherId} onChange={e => setReportsToTeacherId(e.target.value)}>
-                      <option value="">{nobodyAllowed ? 'Nobody — top of the organisation' : 'Pick who they report to…'}</option>
-                      {reportsToOptions.map(t => <option key={t.id} value={t.id}>{t.name}{managerOk(t) ? '' : ' (needs changing)'}</option>)}
-                    </select>
-                    {reportsToIssue && <div role="status" style={{ fontSize: 13, color: '#b91c1c', marginTop: 6 }}>{reportsToIssue}</div>}
-                    {/* Suggested from the organisational structure (their position's reporting line) — picked by a click, never set for you. */}
-                    {(() => {
-                      const { position, people } = suggestedManagers(positionId || null, allPositions, reportsToOptions.map(t => ({ ...t, positionId: (t as { positionId?: string | null }).positionId ?? null })), id);
-                      if (!position || people.length === 0 || people.some(x => x.id === reportsToTeacherId)) return null;
-                      return (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 13, color: C.text }}>
-                          <span>Their position reports to {position.name}:</span>
-                          {people.map(x => (
-                            <button key={x.id} type="button" onClick={() => setReportsToTeacherId(x.id)}
-                              style={{ minHeight: 32, padding: '0 10px', borderRadius: 8, border: '1px solid #c7d2fe', background: '#eef2ff', color: '#5a67d8', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
-                              Use {x.name}
-                            </button>
-                          ))}
-                        </div>
-                      );
-                    })()}
-                    <div style={{ fontSize: 12, color: C.muted, marginTop: 6, lineHeight: 1.5 }}>
-                      Appraisal steps set to “their own team” go to the people they report to.
-                    </div>
+                {/* Reporting — on new staff too (BR-STAFF-4): answered before they can be added. */}
+                <div style={s.card}>
+                  <h2 style={s.sectionTitle}>Reporting</h2>
+                  <ReportsToField value={reportsValue} onChange={setReportsToTeacherId} self={self} staff={linePeople}
+                    positions={ranked as never} management={management} mobile={isMobile} />
+                  <div style={{ fontSize: 12, color: C.muted, marginTop: 6, lineHeight: 1.5 }}>
+                    Appraisal steps set to “their own team” go to the people they report to.
                   </div>
-                )}
+                </div>
 
                 <div style={s.card}>
                   <h2 style={s.sectionTitle}>Schedule</h2>
@@ -923,7 +930,7 @@ export default function EditTeacherPage() {
             )}
 
             {/* ── Career & Salary ── */}
-            {tab === 'career' && (
+            {show('career') && (
               <>
                 {isFixedSalary ? (
                   <div style={s.card}>
@@ -1004,7 +1011,48 @@ export default function EditTeacherPage() {
                           </div>
                         </div>
                       )}
-                      {careerHistory.map((rec: any, idx: number) => {
+                      {(() => {
+                        // Every dot, newest first: the career records, and the confirmation date's own "Confirmed" dot placed
+                        // by date — above a record on the same day (BR-STAFF-24). Between each two dots, the time from the
+                        // older to the newer (BR-STAFF-25, 26); the newest also says how long so far (BR-STAFF-27).
+                        const recDays: string[] = careerHistory.map((r: any) => String(r.effectiveDate).slice(0, 10));
+                        const confirmedDay = confirmedAt && !confirmProblem ? confirmedAt : null;
+                        const at = confirmedDay ? recDays.findIndex(d => d <= confirmedDay) : -1;
+                        const confirmedPos = confirmedDay ? (at === -1 ? recDays.length : at) : -1;
+                        const dotDays = confirmedDay ? [...recDays.slice(0, confirmedPos), confirmedDay, ...recDays.slice(confirmedPos)] : recDays;
+                        const posOf = (i: number) => (confirmedPos !== -1 && i >= confirmedPos ? i + 1 : i);
+                        const gap = (pos: number) => (pos < dotDays.length - 1 ? (
+                          <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#64748b' }}>
+                            <FontAwesomeIcon icon={faArrowsUpDown} style={{ fontSize: 10 }} />{durationLabel(dotDays[pos + 1], dotDays[pos])}
+                          </div>
+                        ) : null);
+                        const soFar = soFarLabel(dotDays[0] ?? todayMy, todayMy, resignedAt || null);
+                        const confirmedRow = confirmedDay && (() => {
+                          const cd = new Date(confirmedDay);
+                          return (
+                            <div style={{ display: 'flex', gap: 0 }}>
+                              <div style={{ width: 80, flexShrink: 0, textAlign: 'right', paddingRight: 14, paddingTop: 2 }}>
+                                <div style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>{cd.toLocaleDateString('en-MY', { day: 'numeric', month: 'short' })}</div>
+                                <div style={{ fontSize: 10, color: C.muted }}>{cd.getFullYear()}</div>
+                              </div>
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 24, flexShrink: 0 }}>
+                                <div aria-hidden style={{ width: 14, height: 14, borderRadius: '50%', flexShrink: 0, marginTop: 2, background: '#047857', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                  <FontAwesomeIcon icon={faCheck} style={{ fontSize: 8, color: '#fff' }} />
+                                </div>
+                                {confirmedPos < dotDays.length - 1 && <div style={{ width: 2, flex: 1, background: '#f1f5f9', minHeight: 32 }} />}
+                              </div>
+                              <div style={{ flex: 1, paddingLeft: 14, paddingBottom: 28 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <span style={{ fontSize: 13, fontWeight: 600, color: '#047857' }}>Confirmed</span>
+                                  <span style={{ fontSize: 12, color: '#64748b' }}>End of probation</span>
+                                  {confirmedPos === 0 && <span style={{ fontSize: 11.5, color: '#64748b' }}>· {soFar}</span>}
+                                </div>
+                                {gap(confirmedPos)}
+                              </div>
+                            </div>
+                          );
+                        })();
+                        return <>{careerHistory.map((rec: any, idx: number) => {
                         const recPos = allPositions.find(p => p.positionId === rec.positionId);
                         const isCurrent = idx === 0 && !showCareerForm;
                         const prevRec = careerHistory[idx + 1];
@@ -1013,7 +1061,9 @@ export default function EditTeacherPage() {
                         const d = new Date(rec.effectiveDate);
                         const isEditingThis = editingCareerRecId === rec.id;
                         return (
-                          <div key={rec.id} style={{ display: 'flex', gap: 0 }}>
+                          <Fragment key={rec.id}>
+                          {idx === confirmedPos && confirmedRow}
+                          <div style={{ display: 'flex', gap: 0 }}>
                             {/* Date — left side */}
                             <div style={{ width: 80, flexShrink: 0, textAlign: 'right', paddingRight: 14, paddingTop: 2 }}>
                               <div style={{ fontSize: 12, fontWeight: 600, color: isCurrent ? C.text : C.muted }}>{d.toLocaleDateString('en-MY', { day: 'numeric', month: 'short' })}</div>
@@ -1029,7 +1079,7 @@ export default function EditTeacherPage() {
                                 border: isCurrent ? `2px solid ${C.primary}` : isTitlePromotion ? `2px solid #f59e0b` : `2px solid ${C.border}`,
                                 boxShadow: isCurrent ? '0 0 0 3px rgba(90, 103, 216, 0.15)' : isTitlePromotion ? '0 0 0 3px rgba(245, 158, 11, 0.15)' : 'none',
                               }} />
-                              {idx < careerHistory.length - 1 && <div style={{ width: 2, flex: 1, background: '#f1f5f9', minHeight: 32 }} />}
+                              {posOf(idx) < dotDays.length - 1 && <div style={{ width: 2, flex: 1, background: '#f1f5f9', minHeight: 32 }} />}
                             </div>
                             {/* Content — right side */}
                             <div style={{ flex: 1, paddingLeft: 14, paddingBottom: 28 }}>
@@ -1078,6 +1128,7 @@ export default function EditTeacherPage() {
                                       </span>
                                     )}
                                     {isCurrent && <span style={{ fontSize: 10, fontWeight: 700, color: C.primary, background: C.primaryLight, padding: '2px 7px', borderRadius: 4, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Current</span>}
+                                    {posOf(idx) === 0 && <span style={{ fontSize: 11.5, color: '#64748b' }}>· {soFar}</span>}
                                   </div>
                                   {seesPay && <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                                     <button onClick={() => startEditCareer(rec)} className="et-del-career" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '4px 6px', fontSize: 11, borderRadius: 4 }} title="Edit">
@@ -1089,10 +1140,13 @@ export default function EditTeacherPage() {
                                   </div>}
                                 </div>
                               )}
+                              {!isEditingThis && gap(posOf(idx))}
                             </div>
                           </div>
+                          </Fragment>
                         );
-                      })}
+                      })}{confirmedPos === careerHistory.length && confirmedRow}</>;
+                      })()}
                     </div>
                   )}
                 </div>}
@@ -1101,7 +1155,7 @@ export default function EditTeacherPage() {
             )}
 
             {/* ── Salary ── */}
-            {tab === 'salary' && (
+            {show('salary') && (
               <>
                 {/* Salary hero */}
                 {totalSalary > 0 && (
@@ -1122,9 +1176,9 @@ export default function EditTeacherPage() {
                             <div style={{ fontWeight: 600 }}>Fixed Salary</div>
                             {totalAllowances > 0 && <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>{fixedSalaryAmount.toLocaleString()} + {totalAllowances.toLocaleString()} allowances</div>}
                           </>
-                        ) : positionId ? (
+                        ) : payPositionId ? (
                           <>
-                            <div>{pos?.name} — Level {level}</div>
+                            <div>{pos?.name} — Level {payLevel}</div>
                             <div style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>Basic + Incentive + Allowances</div>
                           </>
                         ) : null}
@@ -1156,7 +1210,7 @@ export default function EditTeacherPage() {
                                 amount={isLevelAllowance(parent.name) ? levelInc : (children.length > 0 ? childrenSum : getAmt(parent.id))}
                                 disabled={isLevelAllowance(parent.name) || children.length > 0}
                                 isLevel={isLevelAllowance(parent.name)}
-                                level={level}
+                                level={payLevel}
                                 onChange={v => setAmt(parent.id, v)}
                               />
                               {children.map(child => (
@@ -1170,7 +1224,7 @@ export default function EditTeacherPage() {
                                     amount={getAmt(child.id)}
                                     disabled={false}
                                     isLevel={false}
-                                    level={level}
+                                    level={payLevel}
                                     onChange={v => setAmt(child.id, v)}
                                   />
                                 </div>
@@ -1181,6 +1235,7 @@ export default function EditTeacherPage() {
                     </div>
                   )}
                 </div>
+                {!isNew && id && <SeniorityWagesCard teacherId={id} data={seniority} canAdd={seesPay} canCorrect={seesPay && wholeSchool} mobile={isMobile} />}
                 {/* Salary Breakdown */}
                 {totalSalary > 0 && (
                   <div style={s.card}>
@@ -1190,15 +1245,16 @@ export default function EditTeacherPage() {
                         <Row label={`Hourly (RM ${hourlyRate} × ${monthlyHours.toFixed(0)} hrs)`} value={hourlyBasic} />
                       ) : isFixedSalary ? (
                         <Row label="Fixed Salary" value={fixedSalaryAmount} />
-                      ) : positionId ? (
+                      ) : payPositionId ? (
                         <>
                           <Row label={`Basic Salary (${pos?.positionId})`} value={basic} />
-                          <Row label={`Level ${level} Incentive`} value={levelInc} />
+                          <Row label={`Level ${payLevel} Incentive`} value={levelInc} />
                         </>
                       ) : null}
                       {visibleAllowTypes.map(at => (
                         getAmt(at.id) > 0 ? <Row key={at.id} label={at.name} value={getAmt(at.id)} /> : null
                       ))}
+                      {seniorityNow > 0 && <Row label="Seniority Wages" value={Math.round(seniorityNow * 100) / 100} />}
                       <div style={{ borderTop: `2px solid ${C.border}`, paddingTop: 10, marginTop: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontWeight: 700, color: C.text, fontSize: 14 }}>Total</span>
                         <span style={{ fontWeight: 800, fontSize: 18, color: C.green }}>RM {totalSalary.toLocaleString()}</span>
@@ -1209,10 +1265,10 @@ export default function EditTeacherPage() {
               </>
             )}
 
-            {tab === 'appraisals' && id && <AppraisalTab teacherId={id} />}
+            {show('appraisals') && id && <AppraisalTab teacherId={id} />}
 
             {/* Actions per tab */}
-            {(tab === 'personal' || tab === 'operations') && (
+            {(show('personal') || show('operations')) && (
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
                 <button onClick={() => navigate('/teachers')} style={s.cancelBtn}>Cancel</button>
                 {/* Save waits on Reports to — a short pointer that takes you there (the reason sits under the field). */}
@@ -1223,13 +1279,13 @@ export default function EditTeacherPage() {
                     Choose who they report to
                   </button>
                 )}
-                <button onClick={handleSave} disabled={saving || !name.trim() || !!reportsToIssue || !!hoursIssue} title={reportsToIssue ?? hoursIssue ?? undefined}
-                  style={{ ...s.saveBtn, opacity: saving || !name.trim() || reportsToIssue || hoursIssue ? 0.6 : 1, cursor: saving || !name.trim() || reportsToIssue || hoursIssue ? 'default' : 'pointer' }}>
-                  {saving ? 'Saving…' : isNew ? 'Add Teacher' : 'Save Changes'}
+                <button onClick={handleSave} disabled={saving || !name.trim() || !!reportsToIssue || !!hoursIssue || !!confirmProblem} title={confirmProblem ?? reportsToIssue ?? hoursIssue ?? undefined}
+                  style={{ ...s.saveBtn, opacity: saving || !name.trim() || reportsToIssue || hoursIssue || confirmProblem ? 0.6 : 1, cursor: saving || !name.trim() || reportsToIssue || hoursIssue || confirmProblem ? 'default' : 'pointer' }}>
+                  {saving ? 'Saving…' : isNew ? 'Add staff member' : 'Save Changes'}
                 </button>
               </div>
             )}
-            {tab === 'salary' && !isNew && (
+            {show('salary') && !isNew && (
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
                 <button onClick={handleSaveAllowancesOnly} disabled={allowanceSaving} style={{ ...s.saveBtn, opacity: allowanceSaving ? 0.6 : 1 }}>
                   {allowanceSaving ? 'Saving…' : 'Save Allowances'}
@@ -1320,21 +1376,6 @@ const s: Record<string, React.CSSProperties> = {
 
   // Layout
   layout: { display: 'flex', flexDirection: 'column' as const, gap: 20 },
-  tabNav: {
-    display: 'flex', gap: 4, overflowX: 'auto' as const, scrollbarWidth: 'none' as const,
-    borderBottom: `1px solid ${C.border}`, position: 'sticky' as const, top: 0, zIndex: 5,
-    background: '#f8fafc', margin: '0 -4px', padding: '0 4px',
-  },
-  tabBtn: {
-    display: 'flex', alignItems: 'center', gap: 8, padding: '12px 14px', fontSize: 13.5, fontWeight: 600,
-    // Longhands only — mixing `border`/`borderBottom` with `borderBottomColor`
-    // lets React drop the colour when the active tab changes (renders black).
-    color: C.muted, background: 'none', borderStyle: 'none none solid', borderWidth: '0 0 2px',
-    borderColor: 'transparent', marginBottom: -1,
-    cursor: 'pointer', whiteSpace: 'nowrap' as const, flexShrink: 0, fontFamily: 'inherit',
-    transition: 'color 0.1s, border-color 0.1s',
-  },
-  tabBtnActive: { color: C.primary, borderColor: `transparent transparent ${C.primary}` },
   content: { flex: 1, minWidth: 0 },
 
   // Cards

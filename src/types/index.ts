@@ -406,6 +406,8 @@ export interface Teacher {
   dob: string | null;
   employmentType: string | null;
   resignedAt: string | null;
+  /** The day probation ended and they were confirmed (staff-records.md BR-STAFF-19), or null. */
+  confirmedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

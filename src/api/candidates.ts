@@ -247,6 +247,8 @@ export function updateCandidate(id: string, patch: UpdateCandidateInput) {
 export interface HireCandidateInput {
   phone: string;
   positionId: string;
+  /** Who they report to (staff-records.md BR-STAFF-4): a staff id, or null = Nobody (Management only). Required. */
+  reportsToTeacherId?: string | null;
   level: number;
   employmentType: 'full-time' | 'part-time';
   joinDate: string;
