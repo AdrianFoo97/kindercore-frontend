@@ -1,3 +1,4 @@
+import { cpus } from 'node:os';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
@@ -44,5 +45,9 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/tests/setup.ts',
+    // At most 4 test files at once. The default (one per CPU, less one) ran 13 on the dev laptop beside Docker, and the
+    // tests that render a whole page went past the 5 s limit. Measured: 4 takes no longer overall than 7.
+    maxWorkers: Math.max(1, Math.min(4, cpus().length - 1)),
+    minWorkers: 1,
   },
 });
