@@ -2,7 +2,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faBug, faBullhorn, faCalendarCheck, faCartShopping, faChalkboardUser, faChartLine, faChartPie, faClipboardCheck,
   faClipboardList, faCoins, faFileLines, faGears, faGift, faIdCard, faInbox, faLightbulb, faListCheck,
-  faMoneyBillTrendUp, faReceipt, faScrewdriverWrench, faStar, faTriangleExclamation, faUserPlus, faUsers,
+  faMoneyBillTrendUp, faReceipt, faScrewdriverWrench, faStar, faTableCells, faTriangleExclamation, faUserPlus, faUsers,
 } from '@fortawesome/free-solid-svg-icons';
 import { MODULES, type ModuleKey, type ViewKey } from '../../constants/authModules.js';
 
@@ -49,7 +49,7 @@ export const MANAGER_AREA_GROUPS: ManagerAreaGroup[] = [
   { heading: 'Performance Management', areas: [
     { label: 'Appraisals', path: '/hr/appraisals', icon: faStar, module: MODULES.HR },
     { label: 'Appraisal Schedule', path: '/hr/appraisal-schedule', icon: faCalendarCheck, module: MODULES.HR },
-    { label: 'Appraisal Analysis', path: '/hr/appraisal-analysis', icon: faChartLine, module: MODULES.HR },
+    { label: 'Talent Matrix', path: '/hr/appraisal-analysis', icon: faTableCells, module: MODULES.HR },
     { label: 'Practice Observations', path: '/hr/sop-observations', icon: faClipboardCheck, module: MODULES.HR },
   ] },
   { heading: 'Finance', areas: [

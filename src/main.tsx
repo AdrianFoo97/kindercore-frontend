@@ -89,6 +89,9 @@ globalStyle.textContent = `
     border-color: #93c5fd !important;
     box-shadow: 0 0 0 3px rgba(59,130,246,0.1) !important;
   }
+  /* A field with a problem: aria-invalid="true" (with aria-describedby on its reason) — red, at rest and while typing. */
+  :is(input, select, textarea)[aria-invalid="true"], :is(input, select, textarea)[aria-invalid="true"]:hover { border-color: #b91c1c !important; }
+  :is(input, select, textarea)[aria-invalid="true"]:focus { border-color: #b91c1c !important; box-shadow: 0 0 0 3px rgba(185,28,28,0.12) !important; }
   /* A field that reads as plain text until clicked, like a Google Docs title (the Planner's timetable name):
      no box at rest or on hover — the box above appears only while typing. */
   :is(input, select).bare-input:not(:focus) {
@@ -159,6 +162,10 @@ globalStyle.textContent = `
     /* The same 24px between the title and the page's content. (Titles inside a
        header row with a button get their spacing from that row instead.) */
     .settings-frame > * > * > h1 { margin-bottom: 24px !important; }
+  }
+  /* Settings titles on a phone: 20px (the browser default is ~32px, so long names broke over two huge lines). */
+  @media (max-width: 767px) {
+    .settings-frame h1 { font-size: 20px !important; font-weight: 700 !important; line-height: 1.3 !important; margin: 0 0 16px !important; }
   }
   /* Back buttons are a phone thing — on the desktop web view people use the
      browser's back, the breadcrumb or the nav. Page-level back buttons carry

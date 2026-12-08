@@ -2,7 +2,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faThumbtack, faBarsProgress, faBookOpen, faBoxesStacked, faBuilding, faChalkboard, faBook, faBullseye, faChalkboardUser, faGift, faTags, faCalendarDays, faClipboardCheck, faClockRotateLeft, faCoins,
   faFileImport, faBullhorn, faGears, faRobot, faGraduationCap, faIdBadge, faLayerGroup, faUserTie, faListCheck, faMessage, faMoneyBillTrendUp, faPlug, faReceipt, faTrash,
-  faStarHalfStroke, faRankingStar, faSitemap, faUserCheck, faUserPlus, faUserShield, faUsers, faMugHot } from '@fortawesome/free-solid-svg-icons';
+  faStarHalfStroke, faRankingStar, faTableCells, faSitemap, faUserCheck, faUserPlus, faUserShield, faUsers, faMugHot } from '@fortawesome/free-solid-svg-icons';
 
 // Settings navigation — the ONE list behind the Settings home page, the
 // sidebar on every settings page and settings search. Grouped by what the
@@ -124,6 +124,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         description: 'Named rating levels that appraisal criteria pick from.', keywords: ['appraisals', 'rating', 'scale', 'levels', 'rubric'] },
       { key: 'score-bands', label: 'Score bands', to: '/settings/score-bands', icon: faRankingStar,
         description: 'What appraisal scores are called and their colours — and the marks for High Performer and Performer.', keywords: ['appraisals', 'score', 'band', 'grade', 'outstanding', 'satisfactory', 'threshold', 'high performer', 'performer', 'tier', 'benefits', 'compensation'] },
+      { key: 'talent-matrix', label: 'Talent matrix', to: '/settings/talent-matrix', icon: faTableCells,
+        description: 'Which appraisal sections count as Performance and Values, the cut-offs and the nine box names.', keywords: ['appraisals', 'talent', 'matrix', 'nine box', '9 box', 'performance', 'values', 'cut-off'] },
       { key: 'practice-observations', label: 'Practice observations', to: '/settings/practice-observations', icon: faChalkboardUser,
         description: 'How observation steps are marked — pass / fail or levels — and what passes.', keywords: ['sop', 'observation', 'training', 'certify', 'pass', 'fail', 'level', 'rating', 'marking'] },
     ],
@@ -227,7 +229,7 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   // missions and points) is in HRMS, so no HR page shows for them here.
   'org-chart': HR_ALL, 'points-rewards': HR_ALL, 'career-missions': HR_ALL, 'mission-categories': HR_ALL,
   recruitment: HR_ALL, 'staff-onboarding': HR_ALL,
-  'appraisal-forms': HR_ALL, 'scoring-forms': HR_ALL, 'rating-scales': HR_ALL, 'score-bands': HR_ALL, 'practice-observations': HR_ALL,
+  'appraisal-forms': HR_ALL, 'scoring-forms': HR_ALL, 'rating-scales': HR_ALL, 'score-bands': HR_ALL, 'talent-matrix': HR_ALL, 'practice-observations': HR_ALL,
   positions: HR_PAY, payroll: HR_PAY,
   // Finance targets drive the Profit Sharing / Annual Bonus reports (Analysis).
   finance: only('ANALYSIS'), 'operating-cost': only('FINANCE'),

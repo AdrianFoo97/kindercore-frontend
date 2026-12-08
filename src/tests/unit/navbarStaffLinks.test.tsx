@@ -192,3 +192,15 @@ describe('Top bar — Operation → Planning → Event Planning and Upcoming Eve
     expect(screen.queryByText('Planning')).toBeNull();
   });
 });
+
+describe('Top bar — HRMS → Performance Management', () => {
+  it('lists the Talent matrix (not “Appraisal analysis”) for someone with the HR module, opening the matrix’s address', () => {
+    perms.modules = new Set(['HR']);
+    openAt('/hr/appraisals');
+    fireEvent.click(screen.getByRole('button', { name: /HRMS/ }));
+    const matrix = screen.getByRole('link', { name: 'Talent matrix' });
+    expect(matrix.getAttribute('href')).toBe('/hr/appraisal-analysis');
+    expect(matrix.querySelector('svg')?.getAttribute('data-icon')).toBe('table-cells');
+    expect(screen.queryByRole('link', { name: /Appraisal analysis/i })).toBeNull();
+  });
+});

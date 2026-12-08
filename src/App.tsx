@@ -160,6 +160,8 @@ import AccessLogPage from './pages/admin/AccessLogPage.js';
 import SettingsLayout from './pages/settings/SettingsLayout.js';
 import TitledSettingsPage from './pages/settings/TitledSettingsPage.js';
 import ScoreBandsPage from './pages/settings/ScoreBandsPage.js';
+import TalentMatrixPage from './pages/settings/TalentMatrixPage.js';
+import TalentMatrixFormPage from './pages/settings/TalentMatrixFormPage.js';
 import SchoolNewsSettingsPage from './pages/settings/SchoolNewsSettingsPage.js';
 import WorkingDaySettingsPage from './pages/settings/WorkingDaySettingsPage.js';
 import StaffNoticesSettingsPage from './pages/settings/StaffNoticesSettingsPage.js';
@@ -408,6 +410,8 @@ export default function App() {
             <Route path="/settings/org-structure" element={<OrgStructureRedirect />} />
             <Route path="/settings/rating-scales" element={<ErrorBoundary><RatingScalesPage /></ErrorBoundary>} />
             <Route path="/settings/score-bands" element={<ErrorBoundary><ScoreBandsPage /></ErrorBoundary>} />
+            <Route path="/settings/talent-matrix" element={<ErrorBoundary><TalentMatrixPage /></ErrorBoundary>} />
+            <Route path="/settings/talent-matrix/forms/:familyId" element={<ErrorBoundary><TalentMatrixFormPage /></ErrorBoundary>} />
             <Route path="/settings/practice-observations" element={<ErrorBoundary><PracticeObservationSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/rating-scales/:id" element={<ErrorBoundary><RatingScalePage /></ErrorBoundary>} />
             <Route path="/settings/scoring-forms" element={<ErrorBoundary><ScoringFormsPage /></ErrorBoundary>} />

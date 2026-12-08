@@ -100,13 +100,13 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
         value={open ? query : pickedLabel(names)} placeholder={open && names.length ? `${names.length} picked — type to find more` : placeholder}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={e => { setQuery(e.target.value); setOpen(true); }} onKeyDown={onKey}
         style={{
-          width: '100%', boxSizing: 'border-box', padding: '8px 64px 8px 12px', minHeight: isMobile ? 44 : 40, fontSize: isMobile ? 16 : 14,
+          width: '100%', boxSizing: 'border-box', padding: `8px ${isMobile && values.length ? 72 : 64}px 8px 12px`, minHeight: isMobile ? 44 : 40, fontSize: isMobile ? 16 : 14,
           color: COLORS.text, background: '#fff', border: `1px solid ${COLORS.border}`, borderRadius: 8, fontFamily: 'inherit', cursor: 'text',
         }} />
       <span style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', display: 'flex', alignItems: 'center', gap: 4 }}>
         {values.length > 0 && (
           <button type="button" aria-label="Clear" title="Clear" onClick={() => { onChange([]); setQuery(''); }}
-            style={{ width: 28, height: 28, border: 'none', background: 'none', color: COLORS.muted, cursor: 'pointer', borderRadius: 6 }}>
+            style={{ width: isMobile ? 44 : 28, height: isMobile ? 44 : 28, border: 'none', background: 'none', color: COLORS.muted, cursor: 'pointer', borderRadius: 6 }}>
             <FontAwesomeIcon icon={faXmark} />
           </button>
         )}
@@ -130,8 +130,11 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
               onMouseDown={e => { e.preventDefault(); toggle(o.value); }} onMouseEnter={() => setActive(i)}
               style={row(picked.has(o.value), i === active)}>
               {tick(picked.has(o.value))}
-              <span>{o.label}</span>
-              {o.hint && <span style={{ fontSize: 13, color: COLORS.muted, fontWeight: 400 }}>{o.hint}</span>}
+              {/* When it doesn't fit, the hint drops whole under the name — never broken in half. */}
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 }}>
+                <span>{o.label}</span>
+                {o.hint && <span style={{ fontSize: 13, color: COLORS.muted, fontWeight: 400, whiteSpace: 'nowrap' }}>{o.hint}</span>}
+              </span>
             </li>
           ))}
         </ul>

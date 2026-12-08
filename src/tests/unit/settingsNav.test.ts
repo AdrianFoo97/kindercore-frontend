@@ -32,6 +32,8 @@ describe('Settings navigation', () => {
     expect(itemForPath('/settings/hr')?.key).toBe('payroll');
     expect(itemForPath('/settings/employee-salary/positions/P1/edit')?.key).toBe('positions');
     expect(itemForPath('/settings/appraisal-forms/abc')?.key).toBe('appraisal-forms');
+    // A form's own Talent matrix page is guarded like the main one (AC-AA-1): whole-school HR only.
+    expect(itemForPath('/settings/talent-matrix/forms/abc')?.key).toBe('talent-matrix');
     expect(itemForPath('/settings/points-rewards/edit/rule/r1')?.key).toBe('points-rewards');
     expect(itemForPath('/settings/mission-categories')?.key).toBe('mission-categories');
     expect(itemForPath('/settings/auth-roles/r1/views')?.key).toBe('roles');
@@ -54,10 +56,11 @@ describe('Settings navigation', () => {
   it('finds a setting by any word in its name, description, group or keywords, in any order', () => {
     expect(searchSettings('reward').map(r => r.item.key)).toEqual(['points-rewards']);
     expect(searchSettings('WHATSAPP').map(r => r.item.key)).toEqual(['messages']);
-    // Appraisals have their own group, Performance Management; "appraisals" or "performance" finds all three parts.
+    // Appraisals have their own group, Performance Management; "appraisals" or "performance" finds all its parts (Talent matrix included).
     expect(searchSettings('people appraisal').map(r => r.item.key)).toEqual(['appraisal-forms']);
-    expect(searchSettings('appraisals').map(r => r.item.key)).toEqual(['appraisal-forms', 'scoring-forms', 'rating-scales', 'score-bands']);
-    expect(searchSettings('performance').map(r => r.item.key)).toEqual(['appraisal-forms', 'scoring-forms', 'rating-scales', 'score-bands', 'practice-observations']);
+    expect(searchSettings('appraisals').map(r => r.item.key)).toEqual(['appraisal-forms', 'scoring-forms', 'rating-scales', 'score-bands', 'talent-matrix']);
+    expect(searchSettings('performance').map(r => r.item.key)).toEqual(['appraisal-forms', 'scoring-forms', 'rating-scales', 'score-bands', 'talent-matrix', 'practice-observations']);
+    expect(searchSettings('nine box').map(r => r.item.key)).toEqual(['talent-matrix']);
     expect(searchSettings('rubric').map(r => r.item.key)).toEqual(['rating-scales']);
     expect(searchSettings('   ')).toEqual([]);
     expect(searchSettings('nothing like this')).toEqual([]);

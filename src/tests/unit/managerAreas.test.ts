@@ -37,6 +37,13 @@ describe('Manager view — the areas', () => {
     expect(headings(access(['HR'], ['HR_SEE_ALL_STAFF']))).toEqual(['Team', 'Recruitment & Hiring', 'Performance Management']);
   });
 
+  it('lists Appraisals, Appraisal Schedule, Talent Matrix and Practice Observations under Performance Management, the Talent Matrix opening the matrix', () => {
+    const perf = visibleManagerGroups(access(['HR'])).find(g => g.heading === 'Performance Management')!;
+    expect(perf.areas.map(a => a.label)).toEqual(['Appraisals', 'Appraisal Schedule', 'Talent Matrix', 'Practice Observations']);
+    const matrix = perf.areas.find(a => a.label === 'Talent Matrix')!;
+    expect([matrix.path, matrix.icon.iconName]).toEqual(['/hr/appraisal-analysis', 'table-cells']);
+  });
+
   it('shows Settings only to someone with a settings page', () => {
     expect(labels(access([], [], true))).toEqual(['Settings']);
     expect(labels(access([]))).toEqual([]);

@@ -13,6 +13,7 @@
 - Every change works at phone width; Back goes where the person came from.
 - Buttons stay disabled until the form is valid; never silently change what the user typed.
 - No "what this page is" subtitle under a title.
+- Never hide a filter or picker because it has 0–1 choices — show it (one choice: still pickable; none: disabled) with a visible reason (user, 2026-12-06; §6).
 
 ## 1. Two audiences, two looks
 
@@ -72,20 +73,21 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | A long list that grows as you scroll | `LoadMoreSentinel` (`components/common/LoadMoreSentinel.tsx`, `onReach`) at the end of the rows — the Notices board, Past notices, the SOP library | Fires 200 px before the end; give it `key={count}` so it fires again if the new rows still don't fill the screen. No "Load more" button, no spinner when the rows are already loaded. Only under the rows — never under an error card |
 | An event's date (month over day) | `schoolEvents/EventDateTile.tsx` (`day`, `size` 36 / 44, `tone`) — Home's Coming up (44) and the board / Past notices rows (36) | `upcoming` `#f1f5f9`, month 11 px 800 `#475569`, day 800 `#0f172a` · `today` `#f5f3ff`, both violet · `off` (cancelled) white, `1px #e2e8f0`, `#64748b`, the day struck through · `ended` the same outline, not struck. `aria-hidden` — the row says the date in words |
 | One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title |
-| One choice inside a Planner pop-up ("Any / Only these", "Any number / A set number") | `pages/planner/Segmented.tsx` `Segmented` | Chosen = raised white + bold. Fixed, short sets only. In a label-left row (§5) it hugs its options (`fit`); full width on a phone |
+| One choice from a fixed, short set inside a form — a Planner pop-up ("Any / Only these", "Any number / A set number"), a settings row (Settings → Talent matrix: each section "Performance · Values · Not counted") | `components/common/Segmented.tsx` `Segmented` (a `radiogroup`; `pages/planner/Segmented.tsx` re-exports it for the Planner) | Chosen = raised white + bold. Fixed, short sets only — a list that can grow is a select. In a label-left row (§5) it hugs its options (`fit`); on a phone full width with `height={44}`, under its label |
 | Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart |
 | Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it; an item with an icon and a colour shows its 24 px tile instead (the notice form's Category, `staffNotices/NoticeFormPage.tsx`, with the category's starting values as a 12 px caption under it on a new notice). E.g. the task pop-up's Category (`planner/EditTaskModal.tsx`, from Settings → Task categories, in list order). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
 | A choice a rule rules out, in a native select (why isn't X here?) | `<optgroup>` per group, built — Settings → Positions "Reports to" (`settings/PositionsPage.tsx` `reportsTo`; reasons from `settings/orgStructure.ts` `blockedChoices`) | Greyed out with the reason, **never just missing**. A whole group ruled out → one `<optgroup disabled label="Academic · not Management">` holding its items (reason after a `·`, 2–3 words, in the label — not on every item). One item ruled out in an open group → a disabled option with the reason in brackets: "Principal (already reports to this line)". Order: the empty choice ("Nobody — top of its line") → the saved value if the rules now refuse it, "(needs changing)" → its own group (a flat list, no labels, when no other group shows) → the other groups, open or ruled out, in their Settings order. A rule that hides a whole kind of choice says so as the **last, disabled option** — "Only the head, Supervisor, reports outside Academic" — no full stop, never a tooltip |
 | An item's colour (subject, task category, notice category, teacher, placeholder) | `ItemColorField` (`components/common/ItemColorField.tsx`; `color`, `onChange`, `sharedWith`, `isMobile`) — used by the task and notice category pop-ups; older colour fields adopt it when touched | Set by the system, never a grid or a hex box (`item-colours.md`). 24 px circle (inset `1px rgba(15,23,42,0.08)` ring) · "Change colour" text button (accent, 13 px 600; 44 px on a phone). `onChange` = the caller's next unused colour in its group (`utils/freeColor.ts` `changedColor`). Shared with another item in its group → one quiet line under it, 12 px `#64748b` (`sharedColorText`): "Malay has this colour too." / "A and B have…" / "A, B and 3 more have…" — never a warning, Save stays on |
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
-| A list page's toolbar controls (year, month, view, a filter that's on / off) | `components/common/FilterPill.tsx` — `PillSelect` (a styled native select, optional icon), `PillToggle` (2–3 views), `PILL_HEIGHT` 36; include `<FilterPillStyles />` once | Operating costs, the Analysis pages, School events. One height, border and radius for every control in a toolbar — never a bare checkbox or native select beside them. Hover = background `#f8fafc` + border `#cbd5e1` only — **no shadow growth** (house rule); focus = border `#5a67d8` + 3 px soft ring |
+| A list page's toolbar controls (year, month, view, a filter that's on / off) | `components/common/FilterPill.tsx` — `PillSelect` (a styled native select, optional icon), `PillToggle` (2–3 views), `PILL_HEIGHT` 36; include `<FilterPillStyles />` once | Operating costs, the Analysis pages, School events. A list of presets plus a list that grows (the Talent matrix's period) is one `PillSelect` with an `<optgroup>` for the growing part (built: `PillOption.group` — consecutive options with the same `group` share one `<optgroup>`), never a toggle + a second pill. One height, border and radius for every control in a toolbar — never a bare checkbox or native select beside them. Hover = background `#f8fafc` + border `#cbd5e1` only — **no shadow growth** (house rule); focus = border `#5a67d8` + 3 px soft ring. **Disabled** (`disabled`; built 2026-12-06 — no fade, as opacity would take a shown value under 4.5:1): background `#f8fafc`, border `#e2e8f0`, no shadow, no opacity; text `#64748b` 13 px 600 (still readable — it may show a value, e.g. the one form); icon and chevron `#94a3b8`; no hover, no focus ring, `cursor: default`, not a tab stop; same size and place as when on. `title` / `describedBy` props carry the reason (§6 "0–1 choices"). In a filter bar (built): `prefix`, `clearValue` (applied look + ✕) and `PillOption.short` (the closed text, "All") — "A filter bar" below |
 | Search a list | `SearchBar`; pick from many → `SearchSelect` | |
-| Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips |
-| Who something is for (staff audience) | `pages/staffNotices/AudienceField.tsx` — the notice form and the school-event form | "Who it’s for": Everyone / Some staff `SegmentedControl`, then Branches (only with more than one) and Departments as `MultiSearchSelect`s, then the live count (`faUsers` + "3 staff", dimmed while it recounts). The caller runs the count query. Zero staff: notices red, blocking ("No staff match. Choose another branch or department."); `emptyAllowed` (events, BR-EV-8) grey `faCircleInfo`, not blocking ("No staff match yet, so nobody would be told. You can still save."). On a pop-up tab already named "Who it’s for" (the event pop-ups) the visible heading is left out — the segmented control keeps it as its `ariaLabel` (`heading={false}`) |
+| Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips. A form field only (Clear is 44 px on a phone). A row's hint drops whole under the name, never wrapping beside it. A qualifier lives in the label *or* the hint, never both ("Old form (retired)", not "Old form (retired) retired"). In a filter bar use `FilterMultiPill` (next row) |
+| Pick several in a filter bar | `components/common/FilterMultiPill.tsx` (built 2026-12-06: the Talent matrix's Forms and Staff) | A button trigger with the `PillSelect` filter-bar look ("Staff  All" / "Staff  Aisyah" / "Staff  3 selected" — `selectedLabel`; names as the trigger's tooltip) and a popover under it (§4 "A filter bar"). Props: `prefix`, `emptyText` (closed text with nothing ticked: "All", "None"), `allLabel` (a first row meaning no filter — "All staff", ticked while nothing is picked, clicking it clears), `clearable` (applied look + ✕; filters only — never Forms), `closedLabel`, `searchPlaceholder`, `noMatches`, `disabled` + `title` + `describedBy`. A search field from 8 options; "Select all shown (n)" only while searching. Nothing is `required` — every tick can come off |
+| Who something is for (staff audience) | `pages/staffNotices/AudienceField.tsx` — the notice form and the school-event form | "Who it’s for": Everyone / Some staff `SegmentedControl`, then Branches (only with more than one — *breaks the 0–1 choices rule (§6); fix when touched*) and Departments as `MultiSearchSelect`s, then the live count (`faUsers` + "3 staff", dimmed while it recounts). The caller runs the count query. Zero staff: notices red, blocking ("No staff match. Choose another branch or department."); `emptyAllowed` (events, BR-EV-8) grey `faCircleInfo`, not blocking ("No staff match yet, so nobody would be told. You can still save."). On a pop-up tab already named "Who it’s for" (the event pop-ups) the visible heading is left out — the segmented control keeps it as its `ariaLabel` (`heading={false}`) |
 | Who a staff member reports to | `pages/settings/ReportsToField.tsx` (*agreed 2026-12-04, not built yet* — lifted from `EditTeacherPage`'s Reporting card) — the staff record, `/teachers/new`, `candidates/HireDetailsModal` (Confirm & hire, Approve & add to staff); rules in `orgStructure.ts` (`personReportsToProblem`, `suggestedManagers`; `staff-records.md` BR-STAFF-4..17) | Three values: **unanswered** (`''`), a person, **`NOBODY`** — never the empty option standing for Nobody. Label "Reports to" ("Reports to *" in the hire pop-up). Select (`SearchSelect` past ~15): a disabled placeholder **"Choose who they report to"** it starts on (never pre-filled) · "Nobody — top of the organisation" (only for a Management position) · the allowed current staff A–Z · a last disabled option naming the rule ("Only people above Junior EI in its line: Supervisor, Principal"; no position: "Only Management staff, until a position is chosen"). Under it the **suggestions**: "Their position reports to Supervisor: [Use Aisyah] [Use Siti]" (`#eef2ff`, `1px #c7d2fe`, `#5a67d8` 13 px 600, 32 px / 44 phone; one click, never applied by themselves; hidden once one is chosen). A choice the rules no longer allow stays chosen — "Aisyah (needs changing)" — with the reason in red 13 px under it; a manager who has left reads "Siti (has left)" + "**Needs changing — Siti has left.** Choose a current manager." No department marked Management and nobody to choose → the amber note "No department is marked Management, so nobody can be at the top." + "Mark one in Departments" (`faArrowUpRightFromSquare`, new tab, refetch on return, only for people who may open it). The form's add / save button stays off until it's answered and allowed, the reason as its tooltip **and** in words |
 | An on / off setting in a form | `FormSwitch` (`components/common/FormRow.tsx`) | Title + one-line hint; `trailing` on a phone (switch at the right); `accent` = the surface's accent (violet in the staff app, indigo default) |
 | A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
-| Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
+| Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch — *breaks the 0–1 choices rule (§6); fix when touched*. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
 | Photos on a form / record | `AttachmentPicker` / `PrivateAttachments` | Private files fetched with the login |
 | Staff-app page chrome | `TeacherTopBar` (title + back), `TeacherMobileNav` (tabs), `TeacherFab` (main "+") | New staff page → add to `TEACHER_SURFACE` (App.tsx), `TEACHER_PATH` (TeacherMobileNav) and a title in `teacherTopBar()` |
 | A note before acting (Settings) | `SettingsNote` | Only caveats — never a "what this page is" subtitle |
@@ -95,7 +97,10 @@ A new shared component goes in `components/common/` only after 2–3 real uses w
 "Component sharing"). Until then it lives next to its page.
 
 **Field borders** (`main.tsx`): every `input` / `select` / `textarea` gets the app-wide box — `1px #e2e8f0`, `#cbd5e1` on
-hover, `#93c5fd` + a 3 px soft-blue ring on focus — with `!important`, so an inline `border: 'none'` does nothing. Opt out
+hover, `#93c5fd` + a 3 px soft-blue ring on focus — with `!important`, so an inline `border: 'none'` does nothing (nor an
+inline red border). **A field with a problem** sets `aria-invalid="true"` (+ `aria-describedby` on its reason line): the app
+rule makes it `#b91c1c` at rest and on hover, and `#b91c1c` + a 3 px `rgba(185,28,28,.12)` ring on focus — never a red
+`border` style of your own (e.g. Settings → Talent matrix's cut-offs and box names). Opt out
 with a class, never your own override:
 - `className="bare-input"` (input / select) — reads as plain text until clicked: no box at rest or on hover, the standard
   focus box while typing. A hover cue, if any, is a background tint. E.g. the Planner title, the Details pop-up's title picker.
@@ -108,6 +113,36 @@ with a class, never your own override:
   chosen name as text + an FA `faChevronDown` right after it, and lay the real `<select className="in-frame">` over the whole
   frame, invisible (`position: absolute; inset: 0; opacity: 0; font-size: 16px` — no iOS zoom). Clicks, the system list
   and the keyboard still work. E.g. `BranchPicker`.
+- **A filter bar** (built 2026-12-06 — first the Talent matrix, `analysisUi.tsx` `AnalysisToolbar`; user: "improve the
+  dropbox ui"; Stripe's filter bar). Pills **hug their text** — never a fixed width, never `grow` on desktop — so the chevron sits right after
+  the value. Anatomy, left to right: [✕ when applied] · **prefix** (13 px 500 `#64748b`, e.g. "Branch") · 4 · **value**
+  (13 px 500 `#1e293b`; max 220 px, "…", the full text as the tooltip) · 6 · `faChevronDown` 10 px `#64748b`. Padding
+  `0 10px 0 12px`; 36 px, radius 9, `1px #e2e8f0`, white, the pill shadow. Phone: 44 px, text 15 px, padding
+  `0 12px 0 14px`, the pill at most the row's width (the value takes the "…"). **No icons** in a filter bar — the prefix
+  names the pill (an icon stays only on a lone pill, e.g. a year picker). Two kinds:
+  - *A choice* (what's plotted — Form, Period): prefix + value, never an applied look, never ✕. Forms can be all
+    unticked (user, 2026-12-06): it then reads "Form  None".
+  - *A filter* (off by default — Branch, Position, Staff): off reads "All" (the open list still says "All branches");
+    **applied** = the value in 600 `#4338ca` + a leading ✕ (`faCircleXmark` 12 px `#64748b`, a 28 × 28 button — 44 × 44
+    on a phone — `aria-label` "Clear branch filter", `title` "Clear") that resets just that filter. No tint, no border
+    change — the value and the ✕ say it, not colour alone.
+  - Several picked (Forms, Staff): one → the name; more → "**3 selected**" (prefix "Forms" for 2+ forms), names as the tooltip.
+  - Hover `#f8fafc` + border `#cbd5e1`; the same while its list is open. Disabled as in §4 `FilterPill` (prefix and value
+    both `#64748b`, no ✕).
+  - **Layout:** one row that wraps, by meaning in two groups — *what's plotted* (Form · Period) then *who* (Branch ·
+    Position · Staff): 8 inside a group, 16 between groups, 8 between wrapped rows; a group that wraps starts at the
+    left edge. Phone: the same wrapping, 8 everywhere (as built: Form / Period / Branch · Position · Staff; a set
+    filter's ✕ can push Staff to a fourth row).
+  - **Open lists:** a single choice stays a native `<select>` laid invisibly over the pill (`font-size: 16px` — no iOS
+    zoom): the system menu on a Mac, the picker on iOS, type-ahead for free. Several-pick (`FilterMultiPill`, §4 table)
+    opens a popover under a **button** trigger that keeps showing the pill: 4 below it, left-aligned,
+    `max(pill width, 280)` to 360 wide (phone: the screen less 16 a side), radius 10, `1px #e2e8f0`, `0 8px 24px
+    rgba(15,23,42,.12)`, max 320 tall. A filter's list starts with its **"All …" row** ("All staff": ticked while nothing
+    is picked; clicking it clears — user, 2026-12-06), under a hairline. A search field tops it from 8 options (36 px —
+    44 phone — `faMagnifyingGlass` 12 `#64748b`, placeholder "Search staff", 13 px — 16 phone — a hairline `#e2e8f0`
+    under it), focused on open on desktop, not on a phone; **"Select all shown (n)"** appears only while searching.
+    Rows 13 px / 32 high (15 px / 44 phone), checkbox 14, hint 1 px smaller in `#64748b`. Escape or a click outside
+    closes it and focus returns to the pill.
 
 ## 5. Page patterns
 
@@ -283,6 +318,18 @@ with a class, never your own override:
   "Same day as 2 other events", one link per event ("Sports day · Sat 12 – Mon 14 Dec · Planning", new tab so a form isn't
   lost), then one plain line that it doesn't block.
 - **Settings page:** inside `SettingsLayout`, listed in `settingsNav.ts`; title only (24 px, no breadcrumb, no subtitle).
+  **Fixed parts first, a growing list last** (first Settings → Talent matrix, §5 "A named grid"): sections of a known
+  size go on top; a list that grows (forms, branches…) goes last, one row per item with a one-line summary. *Built
+  2026-12-06 (user):* each row is a drill-in link (trailing ›) to the item's own page with its own Save — the page's
+  Save covers only its own fields, never the items'. Items that need action are named in an amber `SettingsNote` at the
+  top whose link opens the item (one) or jumps to the list (several). Leaving a page with unsaved changes through its
+  own links asks first (`ConfirmDialog` "Leave without saving?" · "Leave"); the tab, `beforeunload`.
+- **A settings detail page** (an item of a settings list — Appraisal forms, Rating scales, Talent matrix forms): routed
+  under the list's path, so the sidebar highlight and access follow (`itemForPath` prefix) — no `settingsNav` item. Above
+  the title the parent's name as a link (13 px `#64748b`), after a `.back-btn` `faChevronLeft` on a phone (hidden on desktop by
+  `main.tsx`; `useGoBack(parentPath)`); no `SettingsBreadcrumb`. Title = the item's name + its status pill. On a phone
+  the back button and the parent's name are **one 44 px button** ("‹ Talent matrix"; built in `TalentMatrixFormPage`;
+  `AppraisalFormEditPage` still has a 32 px box + a 13 px link, fix when touched). While the item loads, no title (never the parent's name standing in for it).
 - **An ordered settings list saved item by item** (built: Settings → Operations → Task categories, Settings → Employee
   Relations → Notice categories; shared parts in `pages/settings/orderedList/` — `useListReorder`, `DragHandle`,
   `ReorderArrows`, `ListLoading`, `ReorderAnnouncer`, `openRowProps`, `listRow` / `listCard`; the older How-to guide /
@@ -433,7 +480,8 @@ with a class, never your own override:
   The board's filter is a **pill beside the title** (as Timetable's whose-view): a hug-the-text native select, 44 px, radius
   999 — "All categories" quiet (white, `1px #e2e8f0`, `#475569` 600); a chosen category active (`#f5f3ff`, `1px #7c3aed`,
   `#7c3aed` 700, its tile at 20 px before the name, max 60 % of the row, ellipsis). Kept in the address (`?category=`, replace),
-  so Back from a notice keeps it and entering the tab (bare address) resets it. Hidden while the board is empty. Opened with
+  so Back from a notice keeps it and entering the tab (bare address) resets it. Hidden while the board is empty
+  (*breaks the 0–1 choices rule, §6; fix when touched*). Opened with
   `?category=`, the board shows its skeleton until the category list is in — never a flash of the unfiltered board; if the
   list can't load, the filter is dropped and the whole board shows (never a skeleton that doesn't end).
   **A filter never hides a confirmation silently:** notices waiting for this person in other categories → an amber banner under
@@ -576,6 +624,161 @@ with a class, never your own override:
     tooltip ("4 blocks break a rule — fix them to publish"); the count chip beside the title is the way to fix it. If the
     server refuses anyway: a `ConfirmDialog` "Can’t publish “Term 2” yet" · "Cancel" / "Go to the first".
 - **Charts:** follow the `dataviz` skill — one colour per series, legend for ≥ 2 series, a table view, hover tooltip.
+- **A named grid of score bands** (built: HRMS → Talent matrix, `/hr/appraisal-analysis`, `appraisals/analysis/TalentMatrixView.tsx`;
+  its settings `settings/TalentMatrixPage.tsx`; helpers `talentMatrix.ts`; `appraisal-analysis.md` Part B):
+  - *The page* (user, 2026-12-06 — the "Two sections" X–Y view is removed; built): the matrix is the only appraisal
+    analysis, so there is no view switch. Title **"Talent matrix"** (Navbar and the Manage areas list too, `faTableCells`).
+    **No "Settings ›" link** (user, 2026-12-06: "settings should not show here"; built).
+    The setup is reached from Settings → Talent matrix only; the in-context fixes stay — "Check section tags" in the
+    not-placed line and the not-set-up card's "Set up Talent matrix". The title row is the title alone; under it, 16,
+    the pill toolbar — filters only, no links in it.
+  - *Form* (*agreed and built 2026-12-06*; user: tick one or more appraisal forms (families), no "All"; a person
+    appraised on two ticked forms has **one place per form**, so they can be in two boxes; box counts count places;
+    "not appraised" covers only people on the ticked forms — scheduled for or appraised on them): a `FilterMultiPill`,
+    prefix "Form" ("Forms" with 2+ ticked), no ✕ (a choice, not a filter), no "All" row — instead a **"Select all"**
+    row at the top (`selectAll`; user, 2026-12-06; built): ticks every form, ticked when all are, and clicking it then
+    unticks them all ("Form  None"); only with 2+ forms and not while searching. Options: the set-up forms in
+    Settings → Talent matrix's order, retired ones last, labelled "… (retired)" — the same words in the list, the
+    closed label and the list's form line; no separate hint. Closed: one ticked → its name; more → **"Forms  3
+    selected"**, names as the tooltip. Default: the first set-up form. Address `forms=` familyIds, comma-separated;
+    absent, or none of them set up → the default (rewritten, replace).
+    **None ticked** (user, 2026-12-06: "allow no appraisal to be checked … then nothing to show"; BR-AA-57/58): every
+    tick can come off; the pill reads **"Form  None"**, the address keeps `forms=none` (reload and Back return to it),
+    nothing is re-ticked by itself. **The grid stays** (user, 2026-12-06 — built): the nine named boxes with the bands,
+    every count 0, no names; under it, in the not-placed line's place, one line (`faCircleInfo` `#64748b` + 13 px
+    `#475569`) **"No form is ticked. Tick one or more forms to see staff on the matrix."**; **no people list**. No
+    button: the Form pill right above is the action. Branch, Position and Staff are disabled with **no** reason line
+    under the bar (the line under the grid says why).
+    **Toolbar** (built 2026-12-06): always all five pills, §4 "A filter bar" — hugging, prefixed, one wrapping row in two
+    groups (Form · Period | Branch · Position · Staff ≈ 800 px, one row at 900 until a long value wraps it); Branch /
+    Position / Staff have the applied look and ✕. **Few choices** (§6, BR-AA-61; `talentMatrix.ts`
+    `filterAvailability`; user, 2026-12-06: "if only 1 teacher, it should be enabled as well, just that only 1 teacher
+    can be selected"): **one** choice stays enabled and pickable (Position lists "All positions" and the one there is);
+    only **none** is disabled. For 0 or 1 the reason goes on one line 8 under the bar (`faCircleInfo` + 12 px
+    `#64748b`, wraps; desktop and phone alike), sentences in pill order:
+    Form, 1 form — "Only one form is set up for the matrix." · Branch, 1 branch — "The school has one branch."; 0 — "No
+    branches are set up." · Staff (and Position with it), 1 person — "Only Test Teacher is on this form."; 0 — "No one is
+    on this form yet." ("these forms" with 2+ ticked) — one sentence for both pills · Position alone (2+ people): all
+    have the one position — "Everyone’s position is Assistant EI."; none has one — "No one on this form has a position."
+    (one position but someone without one is a real choice). Disabled Branch / Position / Staff read "Branch  All",
+    "Position  All", "Staff  All". No line when every pill has 2+ choices;
+    none while the matrix (or, for Branch, the settings) first loads or has failed; while another period or set of
+    forms loads, the last answer's pills and line stay (nothing flickers).
+    A form change keeps branch, position, staff and box (the boxes are shared); a month none of the ticked forms
+    has → Latest appraisal.
+    **Places, with 2+ forms ticked:** a box's count and its names count places — a person twice in one box is written
+    once, "Aisyah (2)"; `aria-label` says "3 places" (one form: "people"). The info line under the grid starts with
+    "2 staff are placed twice, once per form." when anyone is. The list: one row per place (key person + form), a
+    muted 12 px `#64748b` line under the name with the form ("Junior Teacher Appraisal", "… (retired)") on desktop and
+    on the phone card (under the name, above the box line); a person's rows stay together (then Settings order); "Open
+    appraisal" opens that place's appraisal; "average of 3" stays (per form). One form ticked: no form line.
+    **Wording:** a form is never named in running text — the pill shows it. Not placed counts *people* with no place
+    at all; the not-appraised reason: one form "**on this form**", several "**on any of these forms**" — "2 haven’t
+    been appraised on this form in the last 12 months" / "… on any of these forms in Nov 2026", named "Aisyah — not
+    appraised on this form in Nov 2026", alone "Not appraised on any of these forms in Nov 2026."; month empty title
+    "No one was appraised on this form in Nov 2026." / "… on these forms …". The "on a form not set up for the matrix"
+    reason no longer shows. The staff filter lists the ticked forms' people, each once; a pick shows all their places.
+  - *Period* (*agreed and built 2026-12-06*; user: "pick which month's appraisals to see"): **one `PillSelect`**
+    (`prefix="Period"`, hugging "Period  Latest appraisal") replaces the `PillToggle` — Stripe's date-range pattern, and with a third choice
+    the toggle would push the toolbar to two rows on desktop and cut its labels on a phone. Options: **Latest appraisal**
+    (the default) · **12-month average** · then `<optgroup label="One month">` the months with completed appraisals on the
+    ticked forms that the viewer may see, newest first, worded **"Nov 2026"** (the list's month format). The pill shows the choice ("Nov 2026").
+    The *who* group after it is its own group, so a new value only shifts it sideways. No months → no optgroup. Address: `period` absent = latest
+    · `year` · `2026-11`; a month not in the list → Latest appraisal (address rewritten, replace). Box, branch,
+    position and staff picks survive a period change. **A month in view:** each person is placed by their appraisal of
+    that month only. The list drops the **Appraisal** column (every row would say the same month; a phone card's third
+    line drops "· Nov 2026"). The not-appraised reason names the month, after the form words above
+    (`talentMatrix.ts` `notAppraisedPhrase`): "2 haven’t been appraised on this form in Nov 2026" / "1 hasn’t …", named
+    "Aisyah — not appraised on any of these forms in Nov 2026"; the other reason keeps its words. Nobody placed: if
+    everyone left out has the not-appraised reason, the title is **"No one was appraised on this form in Nov 2026."**
+    ("… on these forms …") with no not-placed line under it (it would repeat the title); otherwise **"No one is placed
+    for Nov 2026."** + the not-placed line; "Clear filters" under either when a filter is on. A staff pick keeps its
+    titles ("Aisyah isn’t on the matrix.") — the reason under it carries the month.
+  - *Staff filter* (user, 2026-12-06 — built, `analysisUi.tsx` `AnalysisToolbar`): a `FilterMultiPill`,
+    "Staff  All" / "Staff  Aisyah" / "Staff  4 selected", applied look + ✕; its list starts with "All staff"; search
+    from 8 people; always shown (one person: pickable; none: disabled — toolbar above); options =
+    everyone in your scope, placed or not, A–Z, position as the hint (+ "· not placed"); never narrowed by Branch /
+    Position, so a pick never vanishes — the filters combine (AND). Address `staff=` ids, comma-separated; picks no longer
+    in the data are ignored. Grid and list follow it like any filter; "Clear filters" clears it too. While it's
+    on, the not-placed line names the picked people who aren't placed, A–Z, with their reason ("Not placed: Aisyah — not
+    appraised in the last 12 months · …") and drops "You aren't included". When no pick is placed, the card's title says
+    so ("Aisyah isn’t on the matrix." / "None of these 3 staff are on the matrix.") and the line under it drops what the
+    title already said — one person: just the reason ("Not appraised on this form in the last 12 months."); several: the names
+    without "Not placed:", A–Z; "Clear filters" on its own line under it (44 px on a phone).
+  - *Bands as exact ranges* — never "60 to 80" (which side is 80?): `rowRanges` / `colRanges` give "0–59", "60–79",
+    "80–100" — **whole numbers only** (user, 2026-12-06 — built): scores show as whole numbers ("73", never "73.0"),
+    cut-offs take whole numbers only (else "Use whole numbers." under the axis's fields), so the range is exact. The word over the range: 12 px 600
+    `#334155` / 12 px `#64748b` tabular (11 px on a phone). Settings words cut-offs as "Middle from" / "High from".
+  - *Grid*: 3 × 3 neutral boxes (white, `1px #e2e8f0`, radius 8; no colour per box — the names are the school's); axis titles
+    11 px 700 uppercase `#334155`, Performance rotated on the left, Values under the columns, no arrows. Columns `16px · 88px
+    (48 phone) · 3 × 1fr`, gap 8 (4 phone). Box: name 13 px 700 (2 lines max) + count 20 px 700 tabular (`#64748b` at 0) + up
+    to 3 names A–Z and "and 4 more"; phone: name 12 px + count 17 px only. It fits at 360 px.
+  - *Picking*: a box with people is a `button aria-pressed`; picked = `#eef2ff`, a 2 px accent ring (border + inset shadow, so
+    nothing moves), name `#4338ca` with `faCheck` — never colour alone; an empty box is not a button. **No group pills**
+    on the view (user, 2026-12-06 — removed; boxes sharing a name just show the same name), and **no "9 groups: …" line**
+    under Settings' box names (2026-12-07 — *to remove*, `TalentMatrixPage.tsx`: the names are right above it). The pick and filters live in the address (replace), so Back from a row restores them.
+  - *Who's left out is said*: one `faCircleInfo` line under the grid with a count per reason, following the filters; a fixing
+    link only for those who may fix it.
+  - *Its settings* — **two pages** (built 2026-12-06 — `TalentMatrixPage.tsx`, `TalentMatrixFormPage.tsx`, shared `talentMatrixUi.tsx`; user: "should this be in their own page?" → the list stays on
+    the main page, each form opens its own page; replaces the inline-opening rows built earlier the same day).
+    Weights come from the API's `forms[].weights`, shares from `talentMatrix.ts` `sharesOf`.
+    - **Settings → Talent matrix** (`/settings/talent-matrix`): title → amber note (only when a live form needs tags)
+      → the info note → **Cut-offs** → **Box names** (inputs laid out as the matrix; phone: three eyebrow groups of
+      three labelled fields) → **their Save row** (16 under Box names: "Last changed by Aisyah on 3 Dec 2026, 10:42 AM"
+      left, Discard, Save — **cut-offs and box names only**, so it sits under what it saves) → **Section tags**
+      (`id="section-tags"`) last.
+      - *Amber note* (`SettingsNote tone="warning"`, above the info note), live forms only, from the **saved** tags
+        (it never moves while you work): one form "**Demo Teacher Appraisal** is new and not counted yet." / "**KPI
+        Form** has 2 new sections, not counted yet." / "**KPI Form** has no Values section, so its staff can’t be
+        placed." + the link **"Tag sections"**, which opens that form's page · 2+ "**3 forms** need section tags." +
+        **"Show them"**, which scrolls to the list and focuses the first of them. 13 px 600 accent; 44 px tall on a phone.
+      - *A form = one link row* (drill-in, Apple's list row) in one card, hairlines between, the server's order (the
+        view's Form pill uses it): a `<Link>`, 48 px (56 phone), padding `0 16px`, white, hover `#f8fafc` only under
+        `@media (hover: hover)`, focus ring `2px #5a67d8` inset. Name 13 px 600 `#0f172a` · Draft pill · amber badge
+        ("New form, not counted yet" / "2 new sections") · the **summary** right-aligned, 12 px `#64748b`, one line,
+        "…" + `title` ("Performance: KPI, Lesson · Values: Core Values"; nothing tagged "Not counted"; one axis
+        "Performance: KPI" + 8 + amber `faCircleExclamation` "No Values section", `nowrap`) · 12 · a **trailing**
+        `faChevronRight` 12 px `#94a3b8` (decorative, as iOS). The summary and badges read the saved tags. Phone: name (15 px) and pills on
+        line 1, the summary under it (13 px, wraps), the chevron at the right, centred.
+      - *Retired*: one fold button after the live rows — leading `faChevronRight` (90° open), "Retired forms" 13 px
+        500 `#475569` + the count 12 px `#64748b`, closed; open, their link rows indented 32 (no Retired pill — the
+        heading says it). Not in the amber note.
+      - *No forms*: "No appraisal forms yet." + "Add an appraisal form" inside the card. *No search* (add a `SearchBar`
+        only if schools pass ~15 forms).
+      - *Leaving with unsaved cut-offs or names* through a form row or "Tag sections": `ConfirmDialog` "Leave without
+        saving?" · "Your cut-off and box name changes aren’t saved." · "Cancel" / **"Leave"** (`destructive`, not the
+        default). Closing or reloading the tab: the browser's own `beforeunload` warning.
+    - **A form's tags** (`/settings/talent-matrix/forms/:familyId`; one per form family; the Settings sidebar keeps
+      Talent matrix highlighted by its path prefix — no `settingsNav` item):
+      - *Header*, as the other settings detail pages (`AppraisalFormEditPage`): above the title the parent link
+        "Talent matrix" (13 px `#64748b`), after a `.back-btn` `faChevronLeft` on a phone (`useGoBack` with
+        `/settings/talent-matrix` as the fallback) — no `SettingsBreadcrumb`. Title = the form's name (h1) + its pill
+        beside it ("Draft" / "Retired"; none when live) + "New form, not counted yet" (amber) when no name has a saved
+        tag — then no per-section New badges (BR-AA-15). One info note: "Changes apply to everyone on this form at once,
+        past months included."
+      - *Sections*: one card, rows split by hairlines, 52 px, padding `0 24px` (phone `12px 16px`): name 13 px 500
+        `#334155` · 8 · weight "30%" (12 px 500 `#64748b`, tabular, the newest version's) · "New, not counted yet" badge
+        · `Segmented` right (`fit`, 32). Phone: name + weight over a full-width 44 px `Segmented`. Older-only names under a
+        32 px subheading row **"Only in older versions"** (the eyebrow: 11 px 800 uppercase `#64748b`, `#f8fafc`, hairline
+        above).
+      - *How it's scored*, the card's last part (hairline above, padding `12px 24px 16px`): a share line per axis with
+        2+ sections — `faCircleInfo` + 12 px `#64748b` "Performance score: KPI 60% · Lesson 40%, by section weight."; all
+        at 0% → amber "Performance sections all weigh 0%, so it can’t be scored."; one axis only → the amber box "No
+        Values section yet, so staff on this form can’t be placed." Lines follow the draft (they're under the pointer,
+        nothing above moves).
+      - *Footer* (below the card, 24 above): left "Last changed by Aisyah on 3 Dec 2026, 10:42 AM" (this form's tags;
+        "Not saved yet" before its first save) · Discard (only after an edit) · **Save** (always on — every combination
+        is valid; unchanged with no new names → just "Saved"; new names → saved as Not counted). Saving: "Saving…",
+        disabled; done: toast "Saved", stay on the page; failed: the server's words in red beside it, Save on. Phone:
+        Save full width, Discard as text under it, the line last.
+      - *Leaving with unsaved tags* (Back, the parent link): `ConfirmDialog` "Leave without saving?" · "Your changes to
+        Demo Teacher Appraisal’s tags aren’t saved." · "Cancel" / **"Leave"** (`destructive`); the tab: `beforeunload`.
+        (Navbar and sidebar links aren't caught — `BrowserRouter` has no blocker; the same as other settings pages.)
+      - *States*: loading — the parent link and a 200 px card with the delayed spinner, no title; error "Couldn’t load this form’s tags." + Retry; unknown or legacy
+        `familyId` — "This form isn’t on the Talent matrix." + "Back to Talent matrix". A 409 (saved meanwhile) adds
+        "Reload" beside the red line (built).
+    - *Links in*: "Check section tags" (the view's not-placed line) opens the form's page when one form is ticked, else
+      `/settings/talent-matrix#section-tags`; the not-set-up card's "Tag sections" opens `#section-tags`.
 
 ## 6. States — design all of them
 
@@ -620,7 +823,23 @@ Order: **loading → error → empty → content.**
   version the form started from with theirs) + a "Show their version" disclosure (read-only, inline). The primary becomes
   "Save anyway" (sends the new version), with a quiet "Use their version" (loads theirs into the form). Gone on the next
   successful save. Deleted meanwhile (404): a red notice "This notice was deleted while you were editing." and Save off.
-- **Disabled controls:** `cursor: default` (never `not-allowed`), opacity ~0.35–0.5, with a tooltip saying why.
+- **Disabled controls:** `cursor: default` (never `not-allowed`), opacity ~0.35–0.5, with a tooltip saying why. A
+  control that still shows a value (a filter pill) greys instead of fading, so the value stays readable (§4 `FilterPill`).
+- **A filter or picker with 0–1 choices is never hidden** (user's rule, 2026-12-06: "don't hide it because there's
+  nothing. it should always show with explanation" — a hidden Staff pill read as a broken feature). It stays where it
+  always is. With **one** choice it stays **enabled** — that one can be picked (user, 2026-12-06: "if only 1 teacher, it
+  should be enabled as well, just that only 1 teacher can be selected"); only **none** disables it. For 0 or 1 it says
+  why **in words on the screen** — a tooltip alone isn't enough (a phone has none). When the whole view is empty for
+  another reason the page explains (e.g. the Talent matrix with no form ticked), the controls it empties are disabled
+  with no reason line — the empty state says it once. The reason names the thing: "Only Test Teacher is on this form.", "No
+  one is on this form yet.", "The school has one branch." — never "No options". A toolbar puts its reasons on **one
+  quiet line under it** (`faCircleInfo` + 12 px `#64748b`, sentences in the controls' order, each said once); a form
+  field puts it under the field. The control also carries the reason as its `title` (on the wrapper — a disabled
+  input fires no mouse events); a disabled one also `aria-describedby` the line. A filter whose control is disabled is off (a stale value
+  in the address is ignored). Until the data that decides it has loaded, it's disabled with no reason (never a flash of
+  "No one…"). Not covered: a setting another setting turns off (§5 "A pop-up too long for one view") — that's about a
+  choice already made, not choices running out. *Still hiding (fix when touched):* `BranchPicker` with one branch,
+  `AudienceField`'s Branches with one, the Notices board's category filter on an empty board.
 - **Forms:** a visible label per field; Save / Add / Next stay disabled until the form is valid; never silently change
   what the user typed — keep it, flag it, block saving with the reason.
   The reason must be **visible**, not only a tooltip (a phone has none): under its field when the field is on screen. In a
@@ -682,6 +901,10 @@ Order: **loading → error → empty → content.**
   The Operations group ends with **Event stages** (`/settings/event-stages`, `faBarsProgress`, after How-to guides;
   `SETTINGS_ACCESS['event-stages'] = only('OPERATION', 'OPERATION_EVENTS_MANAGE')` — planners and Admins; trackers don't see
   it).
+  A view's setup stays in Settings even when the view is the only place it's used — never an edit mode or setup panel
+  on the view itself. It is reached from Settings only: **no "Settings ›" link on the view** (the user declined it on
+  the Talent matrix, 2026-12-06). A link that fixes a specific problem the view shows ("Check section tags", a
+  not-set-up card's "Set up …" button) is fine, for those who may edit.
   Team & access (users, roles, access log, year rollover) is a Settings group. A settings page embedded as a tab (e.g. under
   Payroll) drops its own inner max-width box when `embedded`.
 - **Staff app** pages live under `/teachers/:id/…` (bottom-nav tabs: `home`, `timetable`, `notices` and the Guides library;
