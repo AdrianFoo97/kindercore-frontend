@@ -16,7 +16,7 @@ export function MyAppraisalTasksCard({ teacherId, sectionLabelStyle }: { teacher
   if (tasks.length === 0) return null;
   return (
     <>
-      <div style={sectionLabelStyle}>Appraisals</div>
+      <h2 style={sectionLabelStyle}>Appraisals</h2>
       <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 18, overflow: 'hidden', marginBottom: 26, boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
         {tasks.map((t, i) => (
           <Link key={t.id} to={`/appraisals/${t.id}?app=teacher`} style={{

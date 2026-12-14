@@ -14,6 +14,9 @@ import { fetchPackages, fetchPackageYears } from '../api/packages.js';
 import { createStudent } from '../api/students.js';
 import { Lead, LeadStatus, LeadsResponse, Package } from '../types/index.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
+import { suggestedFirstDay } from './leads/firstDay.js';
+import { todayInMalaysia } from '../utils/malaysiaDate.js';
+import AnnounceToStaff, { useAnnounceChoice } from '../components/students/AnnounceToStaff.js';
 import { PipelineNav, ACTIVE_STAGES, CLOSED_STAGES, type PipelineStage, type StatsData } from './leads/PipelineNav.js';
 import { useDeleteDialog } from '../components/common/DeleteDialog.js';
 import { useToast } from '../components/common/Toast.js';
@@ -2132,16 +2135,11 @@ function EditModal({ lead, lostReasons, onClose, onSaved }: {
 // ── Enrollment Modal ────────────────────────────────────────────────────────────
 
 function EnrollmentModal({ lead, onClose, onEnrolled }: { lead: Lead; onClose: () => void; onEnrolled: () => void }) {
-  const todayStr = new Date().toISOString().split('T')[0];
   const [selectedProgramme, setSelectedProgramme] = useState('');
   const [selectedAge, setSelectedAge] = useState<number | ''>('');
-  const [paymentDate, setPaymentDate] = useState(todayStr);
-  const [startDate, setStartDate] = useState(() => {
-    const ref = lead.appointmentStart ?? lead.submittedAt;
-    const base = ref ? new Date(ref) : new Date();
-    base.setDate(base.getDate() + 7);
-    return base.toISOString().split('T')[0];
-  });
+  const [paymentDate, setPaymentDate] = useState(todayInMalaysia);
+  const [startDate, setStartDate] = useState(() => suggestedFirstDay(lead, todayInMalaysia()));
+  const announceChoice = useAnnounceChoice(startDate);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -2183,7 +2181,7 @@ function EnrollmentModal({ lead, onClose, onEnrolled }: { lead: Lead; onClose: (
     if (!availableYears.includes(enrolmentYear)) { setError(`No packages available for ${enrolmentYear}`); return; }
     setSubmitting(true); setError('');
     try {
-      await createStudent({ leadId: lead.id, enrolmentYear, enrolmentMonth, packageId: selectedPackageId, enrolledAt: new Date(paymentDate).toISOString(), startDate, notes: notes || undefined });
+      await createStudent({ leadId: lead.id, enrolmentYear, enrolmentMonth, packageId: selectedPackageId, enrolledAt: new Date(paymentDate).toISOString(), startDate, notes: notes || undefined, announce: announceChoice.announce });
       onEnrolled(); onClose();
     } catch (err: unknown) { setError(err instanceof Error ? err.message : 'Enrollment failed'); }
     finally { setSubmitting(false); }
@@ -2191,7 +2189,7 @@ function EnrollmentModal({ lead, onClose, onEnrolled }: { lead: Lead; onClose: (
 
   return (
     <div style={mo.backdrop}>
-      <div style={mo.card} onClick={e => e.stopPropagation()}>
+      <div style={{ ...mo.card, maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
         <div style={mo.header}>
           <h2 style={mo.title}>Enroll Student</h2>
           <button onClick={onClose} style={mo.closeBtn}><FontAwesomeIcon icon={faXmark} /></button>
@@ -2227,6 +2225,7 @@ function EnrollmentModal({ lead, onClose, onEnrolled }: { lead: Lead; onClose: (
               </div>
             )}
           <label style={mo.label}>Notes<textarea style={{ ...mo.input, height: 72, resize: 'vertical' }} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional notes…" /></label>
+          <AnnounceToStaff choice={announceChoice} />
         </div>
         {error && <p style={{ color: '#e53e3e', fontSize: 13, marginTop: 12 }}>{error}</p>}
         <div style={mo.footer}>

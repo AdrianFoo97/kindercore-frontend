@@ -13,6 +13,8 @@ import { useDeleteDialog } from '../components/common/DeleteDialog.js';
 import { Student, Enrollment, Package } from '../types/index.js';
 import WithdrawDialog from '../components/students/WithdrawDialog.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import AnnounceToStaff, { useAnnounceChoice } from '../components/students/AnnounceToStaff.js';
+import { firstDayProblem } from '../components/students/announceRules.js';
 
 // ── Design tokens (mirrors EditTeacherPage) ─────────────────────────────
 const C = {
@@ -109,6 +111,7 @@ export default function EditStudentPage() {
   const [packageId, setPackageId] = useState('');
   const [paymentDate, setPaymentDate] = useState('');
   const [startDate, setStartDate] = useState('');
+  const announceChoice = useAnnounceChoice(startDate || paymentDate);
   const [notes, setNotes] = useState('');
   const [feeOverridden, setFeeOverridden] = useState(false);
   const [monthlyFee, setMonthlyFee] = useState(0);
@@ -349,6 +352,8 @@ export default function EditStudentPage() {
       if (!childName.trim()) { setError('Child name is required'); return; }
       if (!dob) { setError('Date of birth is required'); return; }
       if (!packageId) { setError('Please pick a package'); return; }
+      const dayProblem = firstDayProblem(startDate);
+      if (dayProblem) { setError(dayProblem); setTab('dates'); return; }
     } else if (!student) {
       return;
     }
@@ -368,6 +373,7 @@ export default function EditStudentPage() {
           notes: notes || null,
           monthlyFee,
           feeOverridden,
+          announce: announceChoice.announce,
         });
         invalidateStudentDerived();
         showToast(`Sibling ${childName.trim()} created`);
@@ -929,6 +935,7 @@ export default function EditStudentPage() {
                       placeholder="Optional notes…"
                     />
                   </div>
+                  {isCreateSibling && <div style={{ marginTop: 16 }}><AnnounceToStaff choice={announceChoice} /></div>}
                 </div>
               )}
 

@@ -6,12 +6,12 @@ import { faArrowDown, faArrowUp, faCheck, faChevronRight, faCircleInfo, faTableC
 import { fetchTalentMatrix, talentMatrixKey, type MatrixPoint, type NotPlaced, type NotPlacedReason, type TalentMatrixData } from '../../../api/appraisalAnalysis.js';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import { ADMIN as p } from '../runTheme.js';
-import { AnalysisToolbar, FORMS_NONE, Card, Problem, axisTitle, linkBtn, validStaffIds, type AnalysisFilters, type PickablePerson } from './analysisUi.js';
+import { AnalysisToolbar, BoxNumber, FORMS_NONE, Card, Problem, axisTitle, linkBtn, validStaffIds, type AnalysisFilters, type PickablePerson } from './analysisUi.js';
 import { useDelayedFlag } from '../../../hooks/useDelayedFlag.js';
 import { MAIN_PATH, TAGS_ID, formPath } from '../../settings/talentMatrixUi.js';
-import { COL_WORDS, MONTHS, ROW_WORDS, colRanges, filterAvailability, filterPoints, isMonthPeriod, monthLabel, notAppraisedPhrase, positionsIn, rowRanges } from './talentMatrix.js';
+import { BOX_NUMBERS, COL_WORDS, MONTHS, ROW_WORDS, colRanges, filterAvailability, filterPoints, isMonthPeriod, monthLabel, notAppraisedPhrase, positionsIn, rowRanges } from './talentMatrix.js';
 
-// HRMS → Talent matrix (appraisal-analysis.md Part B, BR-AA-31..60; ADR 0029): the staff you may see on the ticked
+// Analysis → Talent matrix (appraisal-analysis.md Part B, BR-AA-31..60; ADR 0029): the staff you may see on the ticked
 // appraisal forms — never yourself — on a 3 × 3 grid, Performance up and Values across, in boxes HR named in Settings →
 // Talent matrix. One place per person per ticked form (never mixed), for the latest appraisal, the 12-month average or
 // one month. The box always comes from the server; this draws it. Branch, position and staff filters combine; picking a
@@ -179,9 +179,10 @@ function Matrix({ data, f, staffIds, isMobile }: { data: TalentMatrixData; f: An
     )
     : <NotPlacedLine {...lineProps} lead={lead} />;
 
+  const counted = (n: number) => `${n} ${multiForm ? (n === 1 ? 'place' : 'places') : (n === 1 ? 'person' : 'people')}`;
   const listTitle = f.box != null
-    ? { name: setting.boxes[f.box], count: inBox(f.box).length, sub: `${ROW_WORDS[Math.floor(f.box / 3)]} performance · ${COL_WORDS[f.box % 3].toLowerCase()} values` }
-    : { name: 'All boxes', count: points.length, sub: null };
+    ? { box: f.box, name: setting.boxes[f.box], count: counted(inBox(f.box).length), sub: `${ROW_WORDS[Math.floor(f.box / 3)]} performance · ${COL_WORDS[f.box % 3].toLowerCase()} values` }
+    : { box: null, name: 'All boxes', count: counted(points.length), sub: null };
   const listed = pickedBoxes ? points.filter(pt => pickedBoxes.includes(pt.box)) : points;
 
   return (
@@ -201,12 +202,13 @@ function Matrix({ data, f, staffIds, isMobile }: { data: TalentMatrixData; f: An
             const r = Math.floor(i / 3), c = i % 3;
             const people = inBox(i);
             const on = !!pickedBoxes?.includes(i);
-            const unit = multiForm ? (people.length === 1 ? 'place' : 'places') : (people.length === 1 ? 'person' : 'people');
-            const label = `${name}: ${people.length} ${unit}. ${ROW_WORDS[r]} performance ${rows[r]}, ${COL_WORDS[c].toLowerCase()} values ${cols[c]}.`;
+            const label = `Box ${BOX_NUMBERS[i]}, ${name}: ${counted(people.length)}. ${ROW_WORDS[r]} performance ${rows[r]}, ${COL_WORDS[c].toLowerCase()} values ${cols[c]}.`;
             const body = (
               <>
-                <span style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 }}>
-                  <span title={name} style={{ fontSize: isMobile ? 12 : 13, fontWeight: 700, color: on ? PICKED : p.text, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', textAlign: 'left' }}>
+                {isMobile && <BoxNumber box={i} size={16} picked={on} />}
+                <span style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                  {!isMobile && <BoxNumber box={i} picked={on} />}
+                  <span title={name} style={{ flex: 1, minWidth: 0, fontSize: isMobile ? 12 : 13, fontWeight: 700, color: on ? PICKED : p.text, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', textAlign: 'left' }}>
                     {on && <FontAwesomeIcon icon={faCheck} style={{ fontSize: 11, marginRight: 4 }} />}{name}
                   </span>
                   {!isMobile && <span style={{ fontSize: 20, fontWeight: 700, color: people.length ? p.text : p.muted, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{people.length}</span>}
@@ -291,7 +293,7 @@ function NotPlacedLine({ people, named, phrase, tagsLink, titled = false, lead =
 }
 
 function PeopleList({ points, boxes, title, filtered, onClear, formOf, monthMode, yearMode, isMobile, onOpen }: {
-  points: MatrixPoint[]; boxes: string[]; title: { name: string; count: number; sub: string | null }; onClear?: () => void;
+  points: MatrixPoint[]; boxes: string[]; title: { box: number | null; name: string; count: string; sub: string | null }; onClear?: () => void;
   /** A branch, position or staff filter is on — the empty message says so. */
   filtered: boolean;
   /** The form a place comes from, shown under the name — null with one form ticked. */
@@ -314,7 +316,10 @@ function PeopleList({ points, boxes, title, filtered, onClear, formOf, monthMode
   const head = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, padding: isMobile ? '6px 16px' : '0 16px', borderBottom: `1px solid ${p.border}` }}>
       <span style={{ flex: isMobile ? 1 : undefined, minWidth: 0 }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: p.text, whiteSpace: 'nowrap' }}>{title.name} <span style={{ fontVariantNumeric: 'tabular-nums' }}>{title.count}</span></span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: p.text, whiteSpace: isMobile ? undefined : 'nowrap' }}>
+          {title.box != null && <BoxNumber box={title.box} />}
+          <span>{title.name} <span style={{ fontWeight: 400, color: p.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>· {title.count}</span></span>
+        </span>
         {title.sub && <span style={{ display: isMobile ? 'block' : 'inline', marginLeft: isMobile ? 0 : 8, fontSize: 12, color: p.muted }}>{title.sub}</span>}
       </span>
       {!isMobile && <span style={{ flex: 1 }} />}
@@ -340,7 +345,7 @@ function PeopleList({ points, boxes, title, filtered, onClear, formOf, monthMode
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: p.text }}>{pt.name}</span>
                   {formLine(pt)}
-                  <span style={{ display: 'block', fontSize: 13, color: p.muted }}>{boxes[pt.box]}{pt.position ? ` · ${pt.position}` : ''}</span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 13, color: p.muted }}><BoxNumber box={pt.box} /><span>{boxes[pt.box]}{pt.position ? ` · ${pt.position}` : ''}</span></span>
                   <span style={{ display: 'block', fontSize: 13, color: p.muted, fontVariantNumeric: 'tabular-nums' }}>Performance {pt.performance} · Values {pt.values}{monthMode ? '' : ` · ${month(pt)}`}{yearMode && pt.count > 1 ? ` · average of ${pt.count}` : ''}</span>
                 </span>
                 <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: '#94a3b8' }} />
@@ -352,7 +357,7 @@ function PeopleList({ points, boxes, title, filtered, onClear, formOf, monthMode
     );
   }
   const th: React.CSSProperties = { textAlign: 'left', height: 36, padding: '0 12px', fontSize: 12, fontWeight: 600, color: p.muted, borderBottom: `1px solid ${p.border}`, whiteSpace: 'nowrap' };
-  const td: React.CSSProperties = { padding: '10px 12px', fontSize: 13, color: p.text, borderBottom: `1px solid ${p.border}`, fontVariantNumeric: 'tabular-nums', verticalAlign: 'top' };
+  const td: React.CSSProperties = { padding: '10px 12px', fontSize: 13, color: p.text, borderBottom: `1px solid ${p.border}`, fontVariantNumeric: 'tabular-nums', verticalAlign: 'middle' };
   const sortTh = (key: SortKey, label: string, right: boolean, width?: number) => (
     <th style={{ ...th, textAlign: right ? 'right' : 'left', width }} aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
       <button type="button" onClick={() => setSort(s => ({ key, desc: s.key === key ? !s.desc : key !== 'name' }))}
@@ -373,7 +378,7 @@ function PeopleList({ points, boxes, title, filtered, onClear, formOf, monthMode
               <td style={{ ...td, color: p.muted }}>{pt.position ?? '—'}</td>
               <td style={{ ...td, textAlign: 'right' }}>{pt.performance}</td>
               <td style={{ ...td, textAlign: 'right' }}>{pt.values}</td>
-              <td style={td}>{boxes[pt.box]}</td>
+              <td style={td}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><BoxNumber box={pt.box} />{boxes[pt.box]}</span></td>
               {!monthMode && <td style={td}>{month(pt)}{yearMode && pt.count > 1 && <div style={{ fontSize: 12, color: p.muted }}>average of {pt.count}</div>}</td>}
               <td style={{ ...td, textAlign: 'right', padding: '4px 12px' }}><button type="button" onClick={() => onOpen(pt)} style={linkBtn}>Open appraisal</button></td>
             </tr>

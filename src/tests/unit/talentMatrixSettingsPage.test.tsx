@@ -13,7 +13,12 @@ import { MATRIX_SETTING_KEY, talentMatrixKey, type MatrixForm, type MatrixSettin
 // "Leave without saving?". Each form's own page is talentMatrixFormPage.test.tsx. jsdom has no scrollIntoView: recorded.
 
 const NINE = ['Wild dog', 'Top middle', '明星', 'Middle low', 'Bull', 'Middle high', 'Dog', 'Bottom middle', 'Rabbit'];
-const BOX_LABELS = ['High', 'Middle', 'Low'].flatMap(r => ['low', 'middle', 'high'].map(c => `${r} performance, ${c} values`));
+/** Each box field as it's read out, in box order — its rank (BR-AA-65: 1 is the best), then where it is on the grid. */
+const BOX_LABELS = [
+  'Box 6: high performance, low values', 'Box 3: high performance, middle values', 'Box 1: high performance, high values',
+  'Box 8: middle performance, low values', 'Box 4: middle performance, middle values', 'Box 2: middle performance, high values',
+  'Box 9: low performance, low values', 'Box 7: low performance, middle values', 'Box 5: low performance, high values',
+];
 const EI: MatrixForm = { familyId: 'fa', name: 'Monthly EI appraisal', status: 'ACTIVE', sections: ['KPI', 'Core Values', 'Teamwork'], olderOnly: [], weights: { KPI: 40, 'Core Values': 40, Teamwork: 20 } };
 const DRAFT: MatrixForm = { familyId: 'f d/1', name: 'Drivers draft', status: 'DRAFT', sections: ['Safety', 'Attitude'], olderOnly: [], weights: { Safety: 50, Attitude: 50 } };
 const OLD: MatrixForm = { familyId: 'fb', name: 'Assistant appraisal', status: 'RETIRED', sections: ['Results', 'Core Values'], olderOnly: [], weights: { Results: 50, 'Core Values': 50 } };
@@ -122,6 +127,32 @@ describe('Settings → Talent matrix — a fresh school', () => {
     type(box(8), NINE[8]);
     expect(saveBtn()).toBeEnabled();
     expect(screen.queryByText(/still blank/)).toBeNull();
+  });
+
+  it('already numbers the nine boxes as a ranking, 1 the best — inside each blank field, on a computer and on a phone — with Save still off, and naming boxes or moving a cut-off changes no number (AC-AA-61, 62)', async () => {
+    /** The number shown in a box's field (hidden from screen readers — the field's own name says it). */
+    const numberIn = (i: number) => {
+      const tag = box(i).parentElement!.querySelector('[aria-hidden]')!;
+      return tag.textContent!.replace('Box ', '');
+    };
+    const numbers = () => BOX_LABELS.map((_, i) => numberIn(i));
+    const RANKED = ['6', '3', '1', '8', '4', '2', '9', '7', '5'];
+    for (const mobile of [false, true]) {
+      fake.mobile = mobile;
+      const r = await loaded();
+      expect(numbers(), `phone ${mobile}`).toEqual(RANKED);
+      expect(screen.getAllByPlaceholderText('Box name').map(el => [el.getAttribute('aria-label'), (el as HTMLInputElement).value])).toEqual(BOX_LABELS.map(l => [l, '']));
+      expect(saveBtn()).toBeDisabled();
+      expect(screen.getByText('Name all nine boxes (9 still blank).')).toBeInTheDocument();
+      nameAll([...NINE].reverse());
+      type(cut(0, 'High from'), '90');
+      expect(numbers(), `phone ${mobile}`).toEqual(RANKED);
+      fireEvent.click(saveBtn());
+      await waitFor(() => expect(sent()).toHaveLength(mobile ? 2 : 1));
+      expect(sent()[mobile ? 1 : 0].boxes).toEqual([...NINE].reverse()); // the number is never part of the saved name
+      fake.view = fresh();
+      r.unmount();
+    }
   });
 
   it('shows the score range of each row and column under the cut-offs, in whole numbers — 62 and 80 read “Low 0–61 · Middle 62–79 · High 80–100” (AC-AA-34)', async () => {

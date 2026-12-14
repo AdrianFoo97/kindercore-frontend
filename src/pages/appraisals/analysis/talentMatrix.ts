@@ -7,6 +7,12 @@ import type { CutOffs, MatrixAxis, MatrixForm, MatrixSettingView } from '../../.
 export const BOX_NAME_MAX = 40;
 export const ROW_WORDS = ['High', 'Middle', 'Low'] as const;
 export const COL_WORDS = ['Low', 'Middle', 'High'] as const;
+/** Each box's rank, in box order, for decisions about people (BR-AA-65): 1 is the best (high on both), 9 is low on both. */
+export const BOX_NUMBERS = [
+  6, 3, 1, // high Performance: low → high Values
+  8, 4, 2, // middle
+  9, 7, 5, // low
+] as const;
 
 const fmt = (n: number) => (Math.round(n * 10) / 10).toString();
 

@@ -10,10 +10,10 @@ import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import SettingsNote from './SettingsNote.js';
 import { ADMIN as p } from '../appraisals/runTheme.js';
-import { axisTitle, linkBtn } from '../appraisals/analysis/analysisUi.js';
+import { BoxNumber, axisTitle, linkBtn } from '../appraisals/analysis/analysisUi.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import {
-  BOX_NAME_MAX, COL_WORDS, ROW_WORDS, anyTagsSaved, colRanges, cutOffProblem, formState, gridDraftOf, gridPayloadOf,
+  BOX_NAME_MAX, BOX_NUMBERS, COL_WORDS, ROW_WORDS, anyTagsSaved, colRanges, cutOffProblem, formState, gridDraftOf, gridPayloadOf,
   matrixDraftProblem, needingTags, rowRanges, type MatrixDraft,
 } from '../appraisals/analysis/talentMatrix.js';
 import {
@@ -164,7 +164,7 @@ export default function TalentMatrixPage() {
                 {COL_WORDS.map((col, c) => (
                   <label key={col} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600, color: p.sub }}>
                     {col} values
-                    <BoxInput value={draft.boxes[r * 3 + c]} onChange={x => set({ boxes: draft.boxes.map((b, j) => (j === r * 3 + c ? x : b)) })} label={`${row} performance, ${col.toLowerCase()} values`} isMobile />
+                    <BoxInput box={r * 3 + c} value={draft.boxes[r * 3 + c]} onChange={x => set({ boxes: draft.boxes.map((b, j) => (j === r * 3 + c ? x : b)) })} label={`${row.toLowerCase()} performance, ${col.toLowerCase()} values`} isMobile />
                   </label>
                 ))}
               </div>
@@ -183,7 +183,7 @@ export default function TalentMatrixPage() {
                 </div>
                 {COL_WORDS.map((col, c) => (
                   <div key={col} style={{ gridColumn: c + 3, gridRow: r + 1 }}>
-                    <BoxInput value={draft.boxes[r * 3 + c]} onChange={x => set({ boxes: draft.boxes.map((b, j) => (j === r * 3 + c ? x : b)) })} label={`${row} performance, ${col.toLowerCase()} values`} isMobile={false} />
+                    <BoxInput box={r * 3 + c} value={draft.boxes[r * 3 + c]} onChange={x => set({ boxes: draft.boxes.map((b, j) => (j === r * 3 + c ? x : b)) })} label={`${row.toLowerCase()} performance, ${col.toLowerCase()} values`} isMobile={false} />
                   </div>
                 ))}
               </Fragment>
@@ -292,11 +292,15 @@ function CutInput({ label, value, onChange, isMobile, bad, describedBy }: { labe
   );
 }
 
-function BoxInput({ value, onChange, label, isMobile }: { value: string; onChange: (v: string) => void; label: string; isMobile: boolean }) {
+/** A box's name, with its number inside the field's left edge (not editable). */
+function BoxInput({ box, value, onChange, label, isMobile }: { box: number; value: string; onChange: (v: string) => void; label: string; isMobile: boolean }) {
   const long = value.trim().length > BOX_NAME_MAX;
   return (
-    <input type="text" value={value} onChange={e => onChange(e.target.value)} aria-label={label} placeholder="Box name" aria-invalid={long} aria-describedby={long ? 'box-too-long' : undefined}
-      style={{ width: '100%', height: isMobile ? 44 : 36, padding: '0 10px', fontSize: isMobile ? 16 : 14, borderRadius: 8, fontFamily: 'inherit', boxSizing: 'border-box', color: p.text }} />
+    <span style={{ position: 'relative', display: 'block' }}>
+      <input type="text" value={value} onChange={e => onChange(e.target.value)} aria-label={`Box ${BOX_NUMBERS[box]}: ${label}`} placeholder="Box name" aria-invalid={long} aria-describedby={long ? 'box-too-long' : undefined}
+        style={{ width: '100%', height: isMobile ? 44 : 36, padding: '0 10px 0 36px', fontSize: isMobile ? 16 : 14, borderRadius: 8, fontFamily: 'inherit', boxSizing: 'border-box', color: p.text }} />
+      <span aria-hidden style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', display: 'flex', pointerEvents: 'none' }}><BoxNumber box={box} /></span>
+    </span>
   );
 }
 

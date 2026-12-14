@@ -102,7 +102,7 @@ export default function TeacherMyAppraisalPage() {
         </div>
 
         {/* ── History ─────────────────────────────────────────── */}
-        <div style={s.sectionLabel}>History</div>
+        <h2 style={s.sectionLabel}>History</h2>
         {isLoading ? (
           <div style={s.emptyCard}>
             <p style={{ margin: 0, fontSize: 13, color: C.mutedSoft }}><LoadingSpinner inline /></p>

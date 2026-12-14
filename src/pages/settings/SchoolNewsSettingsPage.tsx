@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { fetchSettings, patchSetting } from '../../api/settings.js';
-import { ENROLMENT_NEWS_SETTING } from '../../api/schoolNews.js';
+import { ENROLMENT_NEWS_SETTING, enrolmentNewsOn } from '../../api/schoolNews.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import SettingsNote from './SettingsNote.js';
 
@@ -9,12 +9,10 @@ import SettingsNote from './SettingsNote.js';
 
 const C = { text: '#0f172a', sub: '#334155', muted: '#64748b', border: '#e2e8f0', accent: '#5a67d8', red: '#b91c1c' };
 
-const isOn = (v: unknown) => v !== false && v !== 'false';
-
 export default function SchoolNewsSettingsPage() {
   const qc = useQueryClient();
   const { data, isPending } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
-  const on = isOn((data as Record<string, unknown> | undefined)?.[ENROLMENT_NEWS_SETTING]);
+  const on = enrolmentNewsOn((data as Record<string, unknown> | undefined)?.[ENROLMENT_NEWS_SETTING]);
   const save = useMutation({
     mutationFn: (next: boolean) => patchSetting(ENROLMENT_NEWS_SETTING, next),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }),
@@ -24,7 +22,7 @@ export default function SchoolNewsSettingsPage() {
   return (
     <div className="m-pad">
       <h1>School news</h1>
-      <SettingsNote>Posts share only the class and start date — never the child’s name. Children whose start date is more than a month past (e.g. an import of past students) aren’t posted.</SettingsNote>
+      <SettingsNote>Posts share only the class and start date, never the child’s name. Whoever enrols a child can choose not to announce it. A first day more than 30 days ago isn’t announced unless they tick it.</SettingsNote>
       <label style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 16, background: '#fff', border: `1px solid ${C.border}`, borderRadius: 12, cursor: 'pointer' }}>
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: C.text }}>Share new enrolments</span>

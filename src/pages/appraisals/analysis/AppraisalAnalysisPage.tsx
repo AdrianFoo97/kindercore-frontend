@@ -6,7 +6,7 @@ import { ADMIN as p } from '../runTheme.js';
 import { useAnalysisFilters } from './analysisUi.js';
 import TalentMatrixView from './TalentMatrixView.js';
 
-// HRMS → Performance Management → Talent matrix (address /hr/appraisal-analysis; appraisal-analysis.md Part B):
+// Analysis → Talent matrix (address /hr/appraisal-analysis; appraisal-analysis.md Part B):
 // Performance up, Values across, nine named boxes. The only appraisal analysis — "Two sections" was removed on
 // 2026-12-06, and an old ?view= in a link is simply ignored. Filters live in the address.
 

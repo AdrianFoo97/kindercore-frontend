@@ -1,6 +1,6 @@
 import { apiFetch } from './client.js';
 
-// HRMS → Appraisal analysis — the Talent matrix (appraisal-analysis.md Part B; ADR 0028): Values across, Performance up,
+// Analysis → Talent matrix (appraisal-analysis.md Part B; ADR 0028): Values across, Performance up,
 // nine named boxes, for the staff you may see in Performance Management (your team, or everyone).
 
 /** 'latest' = their most recent appraisal in the last 12 months; 'year' = the 12-month average; 'YYYY-MM' = that month's (ADR 0029). */

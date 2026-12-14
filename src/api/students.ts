@@ -33,6 +33,8 @@ export function createStudent(payload: {
   enrolledAt?: string;
   startDate?: string;
   notes?: string;
+  /** Tell the staff (school news). Left out by imports, which follow the usual rule. */
+  announce?: boolean;
 }) {
   return apiFetch<Student>('/api/students', {
     method: 'POST',
@@ -52,6 +54,8 @@ export function createSibling(payload: {
   notes?: string | null;
   monthlyFee?: number;
   feeOverridden?: boolean;
+  /** Tell the staff (school news). Left out by imports, which follow the usual rule. */
+  announce?: boolean;
 }) {
   return apiFetch<Student>('/api/students/sibling', {
     method: 'POST',
@@ -74,6 +78,8 @@ export function createStudentWithLead(payload: {
   notes?: string | null;
   monthlyFee?: number;
   feeOverridden?: boolean;
+  /** Tell the staff (school news). Left out by imports, which follow the usual rule. */
+  announce?: boolean;
 }) {
   return apiFetch<Student>('/api/students/with-lead', {
     method: 'POST',

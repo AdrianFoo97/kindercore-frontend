@@ -1,27 +1,35 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Staff app → Home: the ways out of Home that changed with the Timetable tab (UI-CONVENTIONS §5 "Staff tab bar").
 // The quick-action tiles hold nothing that is also a tab — no Timetable tile — and Pay, no longer a tab, is a
-// "My pay" tile; the identity card at the top opens My Career when Home gives it somewhere to go. The tiles and the
-// card render for real; only the training request behind the "My training" count is faked (no server here).
+// "My pay" tile. They sit in two groups, Operations and HR, each under a heading; "My guide ideas" shows only with the
+// Operation module. The identity card at the top opens My Career when Home gives it somewhere to go. The tiles and the
+// card render for real; only the training and "what may I open" requests are faked (no server here).
 
+/** The training they've been asked to give (what the count on “My training” comes from). */
+const training = vi.hoisted(() => ({ asTrainer: [] as { status: string }[], asTrainee: [] }));
 vi.mock('../../api/sop-observations.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/sop-observations.js')>()),
-  fetchMyTraining: async () => ({ asTrainer: [], asTrainee: [] }),
+  fetchMyTraining: async () => ({ ...training }),
 }));
+/** What the server says they may open. */
+type Permissions = { isAdmin: boolean; modules: string[]; views: string[] };
+const me = vi.hoisted(() => ({ permissions: (async () => ({ isAdmin: false, modules: [], views: [] })) as () => Promise<Permissions> }));
+vi.mock('../../api/me.js', () => ({ fetchMyPermissions: () => me.permissions() }));
 const { QuickActions } = await import('../../pages/teacherHome/QuickActions.js');
 const { default: IdentityHero } = await import('../../pages/teacherHome/IdentityHero.js');
 
 /** Where the app is now — shown on a stand-in page so a test can see where a tap went. */
 function Here() {
-  const { pathname } = useLocation();
-  return <p>Now at {pathname}</p>;
+  const { pathname, search } = useLocation();
+  return <p>Now at {pathname}{search}</p>;
 }
+let client: QueryClient;
 const showAt = (ui: React.ReactNode) => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  <QueryClientProvider client={client = new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryRouter initialEntries={['/teachers/t-1/home']}>
       <Routes>
         <Route path="/teachers/t-1/home" element={ui} />
@@ -30,6 +38,10 @@ const showAt = (ui: React.ReactNode) => render(
     </MemoryRouter>
   </QueryClientProvider>,
 );
+
+/** They hold these modules (an admin holds them all). */
+const may = (modules: string[], isAdmin = false) => { me.permissions = async () => ({ isAdmin, modules, views: [] }); };
+beforeEach(() => { training.asTrainer = []; may(['OPERATION']); });
 
 const tileNames = () => screen.getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent);
 
@@ -47,6 +59,87 @@ describe('Staff Home — quick actions', () => {
     expect(names.indexOf('My appraisal')).toBe(names.indexOf('My pay') + 1);
     fireEvent.click(screen.getByRole('button', { name: 'My pay' }));
     expect(screen.getByText('Now at /teachers/t-1/my-compensation')).toBeTruthy();
+  });
+
+  it('puts the shortcuts in two groups, each under its own heading: Operations (the school’s daily work), then HR (your own matters)', async () => {
+    showAt(<QuickActions teacherId="t-1" />);
+    await screen.findByRole('button', { name: 'My guide ideas' });
+    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Operations', 'HR']);
+    const groups = screen.getAllByRole('region');
+    expect(groups.map(g => [g.tagName, within(g).getByRole('heading').textContent, within(g).getAllByRole('button').map(b => b.textContent)])).toEqual([
+      ['SECTION', 'Operations', ['Incident Log', 'Facilities', 'Request an item', 'My guide ideas']],
+      ['SECTION', 'HR', ['My pay', 'My appraisal', 'My training']],
+    ]);
+    // A screen reader names each group by its heading.
+    expect(screen.getByRole('region', { name: 'Operations' })).toBe(groups[0]);
+    expect(screen.getByRole('region', { name: 'HR' })).toBe(groups[1]);
+    // Four to a row, so a group is one row on a phone.
+    for (const g of groups) expect((g.querySelector('button')!.parentElement as HTMLElement).style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))');
+  });
+
+  it('opens the same pages as before from every shortcut', async () => {
+    const PAGES = {
+      'Incident Log': '/teachers/t-1/incidents', Facilities: '/teachers/t-1/facilities', 'Request an item': '/teachers/t-1/purchases',
+      'My guide ideas': '/operations/sops/my-suggestions?app=teacher', 'My pay': '/teachers/t-1/my-compensation',
+      'My appraisal': '/teachers/t-1/my-compensation/appraisal', 'My training': '/teachers/t-1/my-training',
+    };
+    for (const [name, page] of Object.entries(PAGES)) {
+      const home = showAt(<QuickActions teacherId="t-1" />);
+      fireEvent.click(await screen.findByRole('button', { name }));
+      expect(screen.getByText(`Now at ${page}`)).toBeTruthy();
+      home.unmount();
+    }
+    expect(Object.keys(PAGES)).toHaveLength(7);
+  });
+
+  it('counts the training waiting for you to give on My training, and opens it on the trainer’s tab', async () => {
+    training.asTrainer = [{ status: 'PENDING_TRAINER' }, { status: 'PENDING_TRAINER' }, { status: 'CERTIFIED' }];
+    showAt(<QuickActions teacherId="t-1" />);
+    const tile = await screen.findByRole('button', { name: 'My training, 2 waiting for you' });
+    expect(tile.textContent).toBe('2My training');
+    expect(within(screen.getByRole('region', { name: 'HR' })).getAllByRole('button')).toContain(tile);
+    fireEvent.click(tile);
+    expect(screen.getByText('Now at /teachers/t-1/my-training?tab=trainer')).toBeTruthy();
+  });
+
+  const SIX = ['Incident Log', 'Facilities', 'Request an item', 'My pay', 'My appraisal', 'My training'];
+  /** The answer about what they may open is in (or has failed). */
+  const answered = (status: 'success' | 'error') => waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ['my-permissions'] }).map(q => q.state.status)).toEqual([status]));
+
+  it('shows My guide ideas to someone with the Operation module, and to an admin', async () => {
+    for (const [modules, isAdmin] of [[['OPERATION'], false], [['HR', 'OPERATION'], false], [[], true]] as [string[], boolean][]) {
+      may(modules, isAdmin);
+      const home = showAt(<QuickActions teacherId="t-1" />);
+      await screen.findByRole('button', { name: 'My guide ideas' });
+      expect(tileNames()).toEqual([...SIX.slice(0, 3), 'My guide ideas', ...SIX.slice(3)]);
+      home.unmount();
+    }
+  });
+
+  it('hides My guide ideas from someone without the Operation module — whatever else they hold — and keeps the other six', async () => {
+    for (const modules of [[], ['HR', 'STUDENTS', 'MARKETING', 'FINANCE', 'ANALYSIS', 'TOOLS']]) {
+      may(modules);
+      const home = showAt(<QuickActions teacherId="t-1" />);
+      await answered('success');
+      expect(tileNames()).toEqual(SIX);
+      expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Operations', 'HR']);
+      home.unmount();
+    }
+  });
+
+  it('keeps My guide ideas hidden, and the other six there, while it isn’t yet known what they may open — or that couldn’t be found out', async () => {
+    let answer: (p: Permissions) => void = () => {};
+    me.permissions = () => new Promise(r => { answer = r; });
+    const waiting = showAt(<QuickActions teacherId="t-1" />);
+    expect(tileNames()).toEqual(SIX);
+    answer({ isAdmin: false, modules: ['OPERATION'], views: [] }); // …then it arrives
+    expect(await screen.findByRole('button', { name: 'My guide ideas' })).toBeTruthy();
+    waiting.unmount();
+
+    me.permissions = async () => { throw new Error('The server is down'); };
+    showAt(<QuickActions teacherId="t-1" />);
+    await answered('error');
+    expect(tileNames()).toEqual(SIX);
   });
 });
 

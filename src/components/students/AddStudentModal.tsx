@@ -8,6 +8,8 @@ import { fetchSettings } from '../../api/settings.js';
 import { Student } from '../../types/index.js';
 import { MARKETING_CHANNELS } from '../../constants/marketingChannels.js';
 import LoadingSpinner from '../common/LoadingSpinner.js';
+import AnnounceToStaff, { useAnnounceChoice } from './AnnounceToStaff.js';
+import { firstDayProblem } from './announceRules.js';
 
 const OTHERS_VALUE = '__other__';
 
@@ -45,6 +47,7 @@ export default function AddStudentModal({
   const [paymentDate, setPaymentDate] = useState(todayStr);
   const [startDate, setStartDate] = useState(todayStr);
   const [startDateManuallyEdited, setStartDateManuallyEdited] = useState(false);
+  const announceChoice = useAnnounceChoice(startDate || paymentDate);
   const [notes, setNotes] = useState('');
 
   const [saving, setSaving] = useState(false);
@@ -138,6 +141,8 @@ export default function AddStudentModal({
     if (!submittedAt) { setError('Lead date is required'); setActiveTab('personal'); return; }
     if (!selectedPackageId) { setError('Please select a package'); setActiveTab('package'); return; }
     if (!paymentDate) { setError('Payment date is required'); setActiveTab('enrolment'); return; }
+    const dayProblem = firstDayProblem(startDate);
+    if (dayProblem) { setError(dayProblem); setActiveTab('enrolment'); return; }
 
     setSaving(true);
     try {
@@ -156,6 +161,7 @@ export default function AddStudentModal({
         notes: notes || null,
         monthlyFee,
         feeOverridden,
+        announce: announceChoice.announce,
       });
       onCreated(created);
     } catch (err: unknown) {
@@ -341,6 +347,8 @@ export default function AddStudentModal({
                     placeholder="Optional notes…"
                   />
                 </label>
+
+                <AnnounceToStaff choice={announceChoice} />
               </>
             )}
           </div>
@@ -369,7 +377,7 @@ const modal: Record<string, React.CSSProperties> = {
   },
   card: {
     background: '#fff', borderRadius: 14, padding: '28px 32px', width: '100%', maxWidth: 520,
-    boxShadow: '0 20px 60px rgba(0,0,0,0.18)',
+    boxShadow: '0 20px 60px rgba(0,0,0,0.18)', maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto',
   },
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 },
   title: { margin: 0, fontSize: 20, fontWeight: 700 },

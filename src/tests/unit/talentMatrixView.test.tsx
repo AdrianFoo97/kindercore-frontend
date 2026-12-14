@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigationType, useParams 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MatrixFormOption, MatrixPoint, NotPlaced, TalentMatrixData } from '../../api/appraisalAnalysis.js';
 
-// HRMS → Talent matrix (address /hr/appraisal-analysis), drawn for real with the server faked (appraisal-analysis.md
+// Analysis → Talent matrix (address /hr/appraisal-analysis), drawn for real with the server faked (appraisal-analysis.md
 // Part B, BR-AA-31..61; AC-AA-7, 17, 19, 21, 26, 37..57 — screen side; UI-CONVENTIONS §4 "A filter bar", §5 Talent
 // matrix): the title row with no settings link, the nine boxes as the server placed people (same-named boxes stay
 // apart — no group pills), picking a box to narrow the list, the not-placed counts and reasons ("on this form" / "on any
@@ -119,6 +119,10 @@ const listedWithForm = () => screen.getAllByRole('row').slice(1).map(r => {
 });
 const headers = () => screen.getAllByRole('columnheader').map(h => h.textContent);
 const boxEl = (name: RegExp) => screen.getByLabelText(name);
+/** A box's number tag: shown as just the number ("6"), read out as "Box 6". */
+const numberTag = (inside: HTMLElement) => [...inside.querySelectorAll('span')].find(t => /^Box [1-9]$/.test(t.textContent ?? ''))!;
+/** What's seen on that tag — its text without the read-out "Box ". */
+const numberSeen = (inside: HTMLElement) => numberTag(inside).lastChild!.textContent;
 const notPlacedText = () => screen.queryByText(/staff (isn’t|aren’t) placed/)?.textContent ?? null;
 /** The pick-several pills are buttons named "Staff: All", "Form: Assistant appraisal", "Forms: 2 selected". */
 const staffPill = () => screen.getByRole('button', { name: /^Staff: / });
@@ -178,14 +182,14 @@ describe('Talent matrix — the page and the address', () => {
   it('is titled “Talent matrix” with no settings link in its header — for whole-school HR, for a manager, and before it is set up (AC-AA-44)', async () => {
     const first = openAt(MATRIX);
     expect(screen.getByRole('heading', { level: 1, name: 'Talent matrix' })).toBeInTheDocument();
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     // Whole-school HR, with someone unscored: the only way to the settings is the in-context fix.
     expect(screen.getAllByRole('link').map(l => l.textContent)).toEqual(['Check section tags']);
     expect(screen.queryByRole('link', { name: /settings/i })).toBeNull();
     first.unmount();
     fake.matrix = matrixData({ canEditSettings: false });
     const second = openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(screen.getByRole('heading', { level: 1, name: 'Talent matrix' })).toBeInTheDocument();
     expect(screen.queryAllByRole('link')).toEqual([]);
     second.unmount();
@@ -199,7 +203,7 @@ describe('Talent matrix — the page and the address', () => {
   it('opens the Talent matrix from an old Two sections or matrix link, keeping its filters and pick (AC-AA-37)', async () => {
     for (const view of ['sections', 'matrix']) {
       const page = openAt(`${MATRIX}?view=${view}&branch=b1&box=2`);
-      expect(await screen.findByLabelText(/^Star: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
+      expect(await screen.findByLabelText(/^Box 1, Star: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
       expect(listed(), view).toEqual(['Ann']);
       expect(param('branch')).toBe('b1');
       expect(screen.queryByRole('tab')).toBeNull(); // no view switch
@@ -211,7 +215,7 @@ describe('Talent matrix — the page and the address', () => {
 
   it('puts the period in the address and asks the server for the 12-month average', async () => {
     openAt(`${MATRIX}?forms=fa`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(where.type).toBe('POP'); // nothing rewritten yet — the server showed what was asked
     fireEvent.change(periodSelect(), { target: { value: 'year' } });
     await waitFor(() => expect(param('period')).toBe('year'));
@@ -224,11 +228,11 @@ describe('Talent matrix — the page and the address', () => {
   it('keeps the toolbar — Period, Position and Staff included — while the other period loads, showing a spinner where the matrix was', async () => {
     const release = holdWhen((_f, period) => period === 'year');
     openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     await waitFor(() => expect(param('forms')).toBe('fa'));
     fireEvent.change(periodSelect(), { target: { value: 'year' } });
     await waitFor(() => expect(api.fetchTalentMatrix).toHaveBeenCalledWith(['fa'], 'year'));
-    expect(screen.queryByLabelText(/^Star:/)).toBeNull();
+    expect(screen.queryByLabelText(/^Box 1, Star:/)).toBeNull();
     expect(await screen.findByRole('status', { name: 'Loading' })).toBeInTheDocument();
     expect(periodSelect().value).toBe('year');
     expect(positionSelect()).toBeInTheDocument();
@@ -236,13 +240,13 @@ describe('Talent matrix — the page and the address', () => {
     expect(staffPill()).toBeEnabled();
     fake.matrix = matrixData({ points: POINTS.slice(0, 2) });
     release(['fa'], 'year');
-    expect(await screen.findByLabelText(/^Star: 1 person\./)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/^Box 1, Star: 1 person\./)).toBeInTheDocument();
     expect(listed()).toEqual(['Ann', 'Ben']);
   });
 
   it('writes the form the server showed into the address in place, without asking the server a second time (BR-AA-58)', async () => {
     openAt(`${MATRIX}?branch=b1`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     await waitFor(() => expect(param('forms')).toBe('fa'));
     expect(where.type).toBe('REPLACE');
     expect(param('branch')).toBe('b1');
@@ -255,51 +259,120 @@ describe('Talent matrix — the page and the address', () => {
 describe('Talent matrix — the grid', () => {
   it('draws each box the server placed people in, in its own cell, with its name, count and score ranges in words', async () => {
     openAt(MATRIX);
-    const star = await screen.findByLabelText('Star: 1 person. High performance 80–100, high values 80–100.');
+    const star = await screen.findByLabelText('Box 1, Star: 1 person. High performance 80–100, high values 80–100.');
     expect([star.style.gridRow, star.style.gridColumn]).toEqual(['1', '5']);
     expect(star.textContent).toContain('Ann');
-    const wild = boxEl(/^Wild dog: 1 person\. High performance 80–100, low values 0–59\.$/);
+    const wild = boxEl(/^Box 6, Wild dog: 1 person\. High performance 80–100, low values 0–59\.$/);
     expect([wild.style.gridRow, wild.style.gridColumn]).toEqual(['1', '3']);
-    const rabbit = boxEl(/^Rabbit: 1 person\. Low performance 0–59, high values 80–100\.$/);
+    const rabbit = boxEl(/^Box 5, Rabbit: 1 person\. Low performance 0–59, high values 80–100\.$/);
     expect([rabbit.style.gridRow, rabbit.style.gridColumn]).toEqual(['3', '5']);
-    const dog = boxEl(/^Dog: 0 people\. Low performance 0–59, low values 0–59\.$/);
+    const dog = boxEl(/^Box 9, Dog: 0 people\. Low performance 0–59, low values 0–59\.$/);
     expect(dog).toHaveAttribute('role', 'img'); // nobody in it — nothing to pick
     expect([dog.style.gridRow, dog.style.gridColumn]).toEqual(['3', '3']);
-    expect(boxEl(/^core team : 1 person\. Middle performance 60–79, middle values 60–79\.$/).textContent).toContain('Cal');
+    expect(boxEl(/^Box 4, core team : 1 person\. Middle performance 60–79, middle values 60–79\.$/).textContent).toContain('Cal');
     expect(listed()).toEqual(EVERYONE);
   });
 
   it('narrows the list to a picked box, keeps the pick in the address, and shows everyone when it is picked again', async () => {
     openAt(MATRIX);
-    fireEvent.click(await screen.findByLabelText(/^Wild dog:/));
+    fireEvent.click(await screen.findByLabelText(/^Box 6, Wild dog:/));
     await waitFor(() => expect(param('box')).toBe('0'));
-    expect(screen.getByLabelText(/^Wild dog:/)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText(/^Box 6, Wild dog:/)).toHaveAttribute('aria-pressed', 'true');
     expect(listed()).toEqual(['Dee']);
-    fireEvent.click(screen.getByLabelText(/^Wild dog:/));
+    fireEvent.click(screen.getByLabelText(/^Box 6, Wild dog:/));
     await waitFor(() => expect(param('box')).toBeNull());
     expect(listed()).toEqual(EVERYONE);
   });
 
   it('keeps boxes with the same name apart, each with its own count — no group pills, and an old group in the address picks nothing (AC-AA-7, AC-AA-17)', async () => {
     openAt(`${MATRIX}?group=Core%20team`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(screen.queryByText('Groups')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Core team \d/ })).toBeNull();
     // Four boxes named "Core team" (and one "core team "): Ben in one, the rest empty — never added up.
-    expect(screen.getAllByLabelText(/^Core team: 1 person\./)).toHaveLength(1);
-    expect(screen.getAllByLabelText(/^Core team: 0 people\./)).toHaveLength(3);
-    expect(boxEl(/^core team : 1 person\./).textContent).toContain('Cal');
+    expect(screen.getAllByLabelText(/^Box 3, Core team: 1 person\./)).toHaveLength(1);
+    expect(screen.getAllByLabelText(/^Box \d, Core team: 0 people\./).map(b => b.getAttribute('aria-label')!.slice(0, 5))).toEqual(['Box 8', 'Box 2', 'Box 7']);
+    expect(boxEl(/^Box 4, core team : 1 person\./).textContent).toContain('Cal');
     expect(listed()).toEqual(EVERYONE);
-    fireEvent.click(screen.getByLabelText(/^Core team: 1 person\./));
+    fireEvent.click(screen.getByLabelText(/^Box 3, Core team: 1 person\./));
     await waitFor(() => expect(param('box')).toBe('1'));
     expect(listed()).toEqual(['Ben']); // one box, not the whole name
+  });
+
+  it('numbers the nine boxes as a ranking — from low to high Values: High 6, 3, 1; Middle 8, 4, 2; Low 9, 7, 5 — beside each name and read out with it, on a computer and on a phone (AC-AA-61)', async () => {
+    for (const isMobile of [false, true]) {
+      screenSize.isMobile = isMobile;
+      const page = openAt(MATRIX);
+      await screen.findByLabelText(/^Box 1, Star:/);
+      const all = screen.getAllByLabelText(/^Box [1-9], /);
+      expect(all).toHaveLength(9);
+      const cells = BOXES.map((_, i) => all.find(c => c.style.gridRow === String(Math.floor(i / 3) + 1) && c.style.gridColumn === String((i % 3) + 3))!);
+      expect(cells.map(c => c.getAttribute('aria-label')!.split(':')[0])).toEqual([
+        'Box 6, Wild dog', 'Box 3, Core team', 'Box 1, Star',
+        'Box 8, Core team', 'Box 4, core team ', 'Box 2, Core team',
+        'Box 9, Dog', 'Box 7, Core team', 'Box 5, Rabbit',
+      ]);
+      expect(cells.map(numberSeen)).toEqual(['6', '3', '1', '8', '4', '2', '9', '7', '5']);
+      cells.forEach((c, i) => {
+        const name = [...c.querySelectorAll('[title]')].find(el => el.getAttribute('title') === BOXES[i])!;
+        expect(name.contains(numberTag(c)), BOXES[i]).toBe(false); // its own tag: a long name never cuts it off
+        expect(numberTag(c).compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING, BOXES[i]).toBeTruthy(); // before the name
+      });
+      page.unmount();
+    }
+  });
+
+  it('ranks each pair of scores — 85 / 85 is box 1, down to 50 / 50 in box 9 — and renaming the boxes or moving the cut-offs changes no box’s number (AC-AA-62)', async () => {
+    // Which box is the server's answer (talentMatrix.logic boxOf, tested there): High → Low Performance, Low → High Values.
+    const places = [[85, 50], [85, 70], [85, 85], [70, 50], [70, 70], [70, 85], [50, 50], [50, 70], [50, 85]]
+      .map(([performance, values], i) => pt(`t${i}`, `Staff ${i}`, i, 'b1', null, performance, values));
+    const RANKED = { 1: '85 / 85', 2: '70 / 85', 3: '85 / 70', 4: '70 / 70', 5: '50 / 85', 6: '85 / 50', 7: '50 / 70', 8: '70 / 50', 9: '50 / 50' };
+    /** The people list: box number → "Performance / Values". */
+    const ranked = () => Object.fromEntries(screen.getAllByRole('row').slice(1).map(r => {
+      const c = within(r).getAllByRole('cell');
+      return [numberSeen(c[4]), `${c[2].textContent} / ${c[3].textContent}`];
+    }));
+    fake.matrix = matrixData({ points: places, notPlaced: [] });
+    const first = openAt(MATRIX);
+    await screen.findByLabelText(/^Box 1, Star: 1 person\./);
+    expect(ranked()).toEqual(RANKED);
+    first.unmount();
+    fake.matrix = matrixData({
+      points: places, notPlaced: [],
+      setting: { performance: { low: 40, high: 65 }, values: { low: 55, high: 75 }, boxes: ['I', 'H', 'G', 'F', 'E', 'D', 'C', 'B', 'A'] },
+    });
+    openAt(MATRIX);
+    expect(await screen.findByLabelText('Box 1, G: 1 person. High performance 65–100, high values 75–100.')).toBeInTheDocument();
+    expect(boxEl(/^Box 9, C: 1 person\. Low performance 0–39, low values 0–54\.$/)).toBeInTheDocument();
+    expect(ranked()).toEqual(RANKED);
+  });
+
+  it('titles a picked box’s list with its number, its name and how many — “6 Wild dog · 1 person” — in places with two forms, and “All boxes” with no number (AC-AA-61)', async () => {
+    const title = (count: string) => screen.getByText(`· ${count}`).parentElement!.parentElement!;
+    const first = openAt(MATRIX);
+    await screen.findByLabelText(/^Box 1, Star:/);
+    expect(title('5 people').textContent).toBe('All boxes · 5 people');
+    fireEvent.click(boxEl(/^Box 6, Wild dog:/));
+    await waitFor(() => expect(param('box')).toBe('0'));
+    expect(title('1 person').textContent).toBe('Box 6Wild dog · 1 person');
+    expect(numberSeen(title('1 person'))).toBe('6');
+    first.unmount();
+    fake.matrix = twoForms();
+    const second = openAt(`${MATRIX}?forms=fa,ft`);
+    await screen.findByLabelText(/^Box 1, Star:/);
+    expect(title('3 places').textContent).toBe('All boxes · 3 places');
+    second.unmount();
+    screenSize.isMobile = true;
+    openAt(`${MATRIX}?forms=fa,ft&box=6`);
+    await screen.findByLabelText(/^Box 9, Dog:/);
+    expect(title('1 place').textContent).toBe('Box 9Dog · 1 place');
   });
 });
 
 describe('Talent matrix — who isn’t placed', () => {
   it('counts the not placed with their reasons, “on this form”, and the counts follow the branch filter (AC-AA-26)', async () => {
     openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(notPlacedText()).toContain('5 staff aren’t placed: 4 haven’t been appraised on this form in the last 12 months · 1 has appraisals that don’t score both Performance and Values.');
     expect(screen.queryByText(/not set up for the matrix/)).toBeNull(); // that reason is gone (BR-AA-33)
     fireEvent.change(branchSelect(), { target: { value: 'b1' } });
@@ -310,7 +383,7 @@ describe('Talent matrix — who isn’t placed', () => {
 
   it('follows the position filter too', async () => {
     openAt(`${MATRIX}?position=Assistant`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(notPlacedText()).toContain('2 staff aren’t placed: 1 hasn’t been appraised on this form in the last 12 months · 1 has appraisals that don’t score both Performance and Values.');
     expect(listed()).toEqual(['Cal', 'Dee']);
   });
@@ -323,23 +396,23 @@ describe('Talent matrix — who isn’t placed', () => {
 
   it('offers “Check section tags” — to the ticked form’s tags, or the section tags with several ticked — only to whole-school HR, and only when someone’s appraisals don’t score both Performance and Values (AC-AA-44)', async () => {
     const first = openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(screen.getByRole('link', { name: 'Check section tags' })).toHaveAttribute('href', '/settings/talent-matrix/forms/fa');
     first.unmount();
     fake.matrix = twoForms();
     const several = openAt(`${MATRIX}?forms=fa,ft`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(screen.getByRole('link', { name: 'Check section tags' })).toHaveAttribute('href', '/settings/talent-matrix#section-tags');
     several.unmount();
     fake.matrix = matrixData({ notPlaced: NOT_PLACED.filter(o => o.reason === 'NOT_APPRAISED') });
     const second = openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(notPlacedText()).toContain('4 staff aren’t placed: 4 haven’t been appraised on this form in the last 12 months.');
     expect(screen.queryAllByRole('link')).toEqual([]); // nothing to fix in the tags
     second.unmount();
     fake.matrix = matrixData({ canEditSettings: false });
     openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(screen.queryAllByRole('link')).toEqual([]);
     expect(screen.queryByText('You aren’t included on your own matrix.')).toBeNull();
   });
@@ -348,7 +421,7 @@ describe('Talent matrix — who isn’t placed', () => {
 describe('Talent matrix — the staff filter', () => {
   it('starts with “All staff”, ticked, then everyone the viewer may see — placed and not, A to Z, with their position — and the list doesn’t shrink when a branch is chosen (AC-AA-38, 39)', async () => {
     openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(staffPillLabel()).toBe('All');
     fireEvent.click(staffPill());
     expect(openRows()[0]).toEqual(['All staff']);
@@ -363,7 +436,7 @@ describe('Talent matrix — the staff filter', () => {
 
   it('narrows the grid, counts and list to the picked staff, keeps the picks in the address and reads “Staff  2 selected” with their names as the tooltip (AC-AA-39, 40)', async () => {
     openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     fireEvent.click(staffPill());
     pick('Ben');
     await waitFor(() => expect(param('staff')).toBe('ben'));
@@ -372,9 +445,9 @@ describe('Talent matrix — the staff filter', () => {
     expect(where.type).toBe('REPLACE');
     expect(optionRow('All staff')).toHaveAttribute('aria-selected', 'false');
     expect(listed()).toEqual(['Ann', 'Ben']);
-    expect(boxEl(/^Star: 1 person\./)).toBeInTheDocument();
-    expect(boxEl(/^Core team: 1 person\./)).toBeInTheDocument();
-    expect(boxEl(/^Wild dog: 0 people\./)).toBeInTheDocument();
+    expect(boxEl(/^Box 1, Star: 1 person\./)).toBeInTheDocument();
+    expect(boxEl(/^Box 3, Core team: 1 person\./)).toBeInTheDocument();
+    expect(boxEl(/^Box 6, Wild dog: 0 people\./)).toBeInTheDocument();
     expect(notPlacedText()).toBeNull(); // both picks are placed
     closeList();
     expect(staffPillLabel()).toBe('2 selected');
@@ -384,19 +457,19 @@ describe('Talent matrix — the staff filter', () => {
 
   it('reads “5 selected” with five picked and the name with one', async () => {
     const first = openAt(`${MATRIX}?staff=eve,dee,cal,ben,ann`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(staffPillLabel()).toBe('5 selected');
     expect(staffPill()).toHaveAttribute('title', 'Ann, Ben, Cal, Dee, Eve');
     first.unmount();
     openAt(`${MATRIX}?staff=ann`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(staffPillLabel()).toBe('Ann');
     expect(listed()).toEqual(['Ann']);
   });
 
   it('clears the picks from the “All staff” row and from the ✕ — the ✕ clears only Staff (AC-AA-39, AC-AA-57)', async () => {
     const first = openAt(`${MATRIX}?staff=ann,ben&branch=b1`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     fireEvent.click(staffPill());
     pick('All staff');
     await waitFor(() => expect(param('staff')).toBeNull());
@@ -404,7 +477,7 @@ describe('Talent matrix — the staff filter', () => {
     expect(listed()).toEqual(['Ann', 'Cal', 'Eve']);
     first.unmount();
     openAt(`${MATRIX}?staff=ann,ben&branch=b1&box=2`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     fireEvent.click(screen.getByRole('button', { name: 'Clear staff filter' }));
     await waitFor(() => expect(param('staff')).toBeNull());
     expect([param('branch'), param('box')]).toEqual(['b1', '2']);
@@ -414,17 +487,17 @@ describe('Talent matrix — the staff filter', () => {
 
   it('combines with the branch and position filters — only picks that match all show, none matching says so, and Clear filters clears all three (AC-AA-40)', async () => {
     openAt(`${MATRIX}?staff=ann,ben&position=Junior%20EI`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(listed()).toEqual(['Ann', 'Ben']);
     fireEvent.change(branchSelect(), { target: { value: 'b1' } });
     await waitFor(() => expect(param('branch')).toBe('b1'));
     expect(listed()).toEqual(['Ann']);
-    expect(screen.getAllByLabelText(/^Core team: 0 people\./)).toHaveLength(4); // Ben is at Tebrau
+    expect(screen.getAllByLabelText(/^Box [3827], Core team: 0 people\./)).toHaveLength(4); // Ben is at Tebrau
     fireEvent.change(branchSelect(), { target: { value: 'b3' } });
     expect(await screen.findByText('No staff match these filters.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     await waitFor(() => expect([param('branch'), param('position'), param('staff')]).toEqual([null, null, null]));
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(listed()).toEqual(EVERYONE);
     expect(staffPillLabel()).toBe('All');
   });
@@ -432,7 +505,7 @@ describe('Talent matrix — the staff filter', () => {
   it('names picked staff who aren’t placed, A to Z, each with their own reason, beside the placed ones (AC-AA-41)', async () => {
     fake.matrix = matrixData({ selfExcluded: true });
     openAt(`${MATRIX}?staff=zed,ann,ida,fay`);
-    await screen.findByLabelText(/^Star: 1 person\./);
+    await screen.findByLabelText(/^Box 1, Star: 1 person\./);
     expect(listed()).toEqual(['Ann']);
     expect(screen.getByText('Not placed: Fay — Performance and Values not both scored · Ida — not appraised on this form in the last 12 months · Zed — not appraised on this form in the last 12 months.')).toBeInTheDocument();
     expect(notPlacedText()).toBeNull(); // named, not counted
@@ -468,7 +541,7 @@ describe('Talent matrix — the staff filter', () => {
   it('hides “You aren’t included on your own matrix.” while staff are picked, and shows it again once the picks are cleared (AC-AA-41)', async () => {
     fake.matrix = matrixData({ selfExcluded: true });
     openAt(`${MATRIX}?staff=ann,ben`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(screen.queryByText('You aren’t included on your own matrix.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Clear staff filter' }));
     await waitFor(() => expect(param('staff')).toBeNull());
@@ -478,7 +551,7 @@ describe('Talent matrix — the staff filter', () => {
 
   it('ignores picks in the address that aren’t among the people listed — alone they leave “Staff  All”, beside a valid pick only that one counts (AC-AA-43)', async () => {
     const first = openAt(`${MATRIX}?staff=ghost,left-last-month`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(listed()).toEqual(EVERYONE);
     expect(staffPillLabel()).toBe('All');
     expect(screen.queryByRole('button', { name: 'Clear staff filter' })).toBeNull();
@@ -486,14 +559,14 @@ describe('Talent matrix — the staff filter', () => {
     expect(screen.queryByText(/ghost|isn’t on the matrix|No staff match/)).toBeNull();
     first.unmount();
     openAt(`${MATRIX}?staff=ghost,ben`);
-    await screen.findByLabelText(/^Core team: 1 person\./);
+    await screen.findByLabelText(/^Box 3, Core team: 1 person\./);
     expect(listed()).toEqual(['Ben']);
     expect(staffPillLabel()).toBe('Ben');
   });
 
   it('opens with the same picks, period and picked box from the address — as after Back or a reload (AC-AA-42)', async () => {
     openAt(`${MATRIX}?period=year&staff=ann,dee&box=0`);
-    expect(await screen.findByLabelText(/^Wild dog: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByLabelText(/^Box 6, Wild dog: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
     await waitFor(() => expect(param('forms')).toBe('fa'));
     await settle();
     expect(api.fetchTalentMatrix.mock.calls).toEqual([[null, 'year']]); // never Latest appraisal first, and no second request
@@ -507,7 +580,7 @@ describe('Talent matrix — the staff filter', () => {
 describe('Talent matrix — the Branch and Position filters', () => {
   it('reads “Branch  All” and “Position  All”, lists “All branches” / “All positions” first, and a set one shows its value with a ✕ that clears just it (AC-AA-57)', async () => {
     openAt(`${MATRIX}?staff=ann,cal`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect([pillValue(branchSelect()), pillValue(positionSelect())]).toEqual(['All', 'All']);
     expect([...branchSelect().options].map(o => o.textContent)).toEqual(['All branches', 'Skudai', 'Tebrau', 'Mutiara']);
     expect([...positionSelect().options].map(o => o.textContent)).toEqual(['All positions', 'Assistant', 'Cook', 'Junior EI']);
@@ -528,7 +601,7 @@ describe('Talent matrix — the Branch and Position filters', () => {
 
   it('drops a branch or position in the address that isn’t among the choices — everyone shows, never “No staff match” (a deleted branch, an old link)', async () => {
     openAt(`${MATRIX}?branch=gone&position=Chef`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(listed()).toEqual(EVERYONE);
     expect(notPlacedText()).toContain('5 staff aren’t placed');
     expect(screen.queryByText('No staff match these filters.')).toBeNull();
@@ -541,7 +614,7 @@ describe('Talent matrix — the Period', () => {
   it('lists Latest appraisal, 12-month average, then the months under “One month”, newest first as “Nov 2026” — and opens on Latest appraisal, with no toggle (AC-AA-45)', async () => {
     fake.matrix = matrixData({ months: MONTHS3 });
     const first = openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(periodOptions()).toEqual(['Latest appraisal', '12-month average', 'One month: Nov 2026, Oct 2026, Mar 2025']);
     expect(periodSelect().value).toBe('latest');
     expect(periodText()).toBe('Latest appraisal');
@@ -553,19 +626,19 @@ describe('Talent matrix — the Period', () => {
     first.unmount();
     fake.matrix = matrixData({ months: [] });
     openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(periodOptions()).toEqual(['Latest appraisal', '12-month average']); // no months, no heading (AC-AA-48)
   });
 
   it('asks the server for a picked month, keeps it in the address and shows “Nov 2026” on the pill — picking Latest appraisal takes it out of the address (AC-AA-52)', async () => {
     fake.matrix = matrixData({ months: MONTHS3 });
     openAt(`${MATRIX}?forms=fa`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     fireEvent.change(periodSelect(), { target: { value: '2026-11' } });
     await waitFor(() => expect(param('period')).toBe('2026-11'));
     expect(where.type).toBe('REPLACE');
     await waitFor(() => expect(api.fetchTalentMatrix).toHaveBeenCalledWith(['fa'], '2026-11'));
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(periodText()).toBe('Nov 2026');
     fireEvent.change(periodSelect(), { target: { value: 'latest' } });
     await waitFor(() => expect(param('period')).toBeNull());
@@ -576,10 +649,10 @@ describe('Talent matrix — the Period', () => {
   it('keeps the branch, position, staff and picked box when the period changes (AC-AA-52)', async () => {
     fake.matrix = matrixData({ months: MONTHS3 });
     openAt(`${MATRIX}?forms=fa&branch=b1&position=Junior%20EI&staff=ann,eve&box=2`);
-    expect(await screen.findByLabelText(/^Star: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByLabelText(/^Box 1, Star: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
     fireEvent.change(periodSelect(), { target: { value: '2026-10' } });
     await waitFor(() => expect(param('period')).toBe('2026-10'));
-    expect(await screen.findByLabelText(/^Star: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByLabelText(/^Box 1, Star: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
     expect([param('branch'), param('position'), param('staff'), param('box')]).toEqual(['b1', 'Junior EI', 'ann,eve', '2']);
     expect(listed()).toEqual(['Ann']);
     expect(staffPillLabel()).toBe('2 selected');
@@ -588,7 +661,7 @@ describe('Talent matrix — the Period', () => {
   it('opens on the same form, month, branch and box from the address — as after Back or a reload (AC-AA-52)', async () => {
     fake.matrix = matrixData({ months: MONTHS3 });
     openAt(`${MATRIX}?forms=fa&period=2026-10&branch=b2&box=0`);
-    expect(await screen.findByLabelText(/^Wild dog: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByLabelText(/^Box 6, Wild dog: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
     await settle();
     expect(api.fetchTalentMatrix.mock.calls).toEqual([[['fa'], '2026-10']]);
     expect(periodSelect().value).toBe('2026-10');
@@ -600,7 +673,7 @@ describe('Talent matrix — the Period', () => {
   it('falls back to Latest appraisal for a month the server doesn’t list — rewriting the address in place, with no error and no second request (AC-AA-52)', async () => {
     fake.matrix = matrixData({ months: MONTHS3 });
     const first = openAt(`${MATRIX}?forms=fa&period=2026-01&branch=b1`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     await waitFor(() => expect(param('period')).toBeNull());
     expect(where.type).toBe('REPLACE');
     expect(param('branch')).toBe('b1');
@@ -613,7 +686,7 @@ describe('Talent matrix — the Period', () => {
     first.unmount();
     api.fetchTalentMatrix.mockClear();
     openAt(`${MATRIX}?forms=fa&period=2026-13`); // not a month at all: never sent to the server
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(api.fetchTalentMatrix.mock.calls).toEqual([[['fa'], 'latest']]);
     expect(periodSelect().value).toBe('latest');
     await waitFor(() => expect(param('period')).toBeNull()); // and the address is put right
@@ -622,7 +695,7 @@ describe('Talent matrix — the Period', () => {
   it('in a month, drops the Appraisal column and names the month in the not-appraised reason, counted and named (AC-AA-51)', async () => {
     fake.matrix = matrixData({ months: MONTHS3, notPlaced: NOT_PLACED.filter(o => o.teacherId !== 'ida') });
     const first = openAt(`${MATRIX}?forms=fa&period=2026-11`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(notPlacedText()).toContain('4 staff aren’t placed: 3 haven’t been appraised on this form in Nov 2026 · 1 has appraisals that don’t score both Performance and Values.');
     expect(headers()).toEqual(['Staff', 'Position', 'Performance', 'Values', 'Box', '']);
     expect(screen.queryByText('Nov 2026', { selector: 'td' })).toBeNull();
@@ -659,7 +732,7 @@ describe('Talent matrix — the Form', () => {
   it('lists the set-up forms in the server’s order after “Select all”, the retired one as “(retired)”, and opens on the first alone — “Form  Assistant appraisal”, no ✕, no “All” row (AC-AA-53)', async () => {
     fake.matrix = matrixData({ formList: [FA, FT, FO] });
     openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     await waitFor(() => expect(param('forms')).toBe('fa'));
     expect(where.type).toBe('REPLACE');
     expect(formsPill()).toHaveAccessibleName('Form: Assistant appraisal');
@@ -712,15 +785,15 @@ describe('Talent matrix — the Form', () => {
   it('keeps the grid with no form ticked — the nine boxes at 0, “No form is ticked…”, no people list, no count line — kept as forms=none (AC-AA-53, BR-AA-57, 58)', async () => {
     fake.matrix = matrixData({ selfExcluded: true });
     openAt(`${MATRIX}?forms=fa&box=2&branch=b1&staff=ann`);
-    expect(await screen.findByLabelText(/^Star: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByLabelText(/^Box 1, Star: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(formsPill());
     pick('Assistant appraisal'); // the last one ticked — it can come off
     await waitFor(() => expect(param('forms')).toBe('none'));
     expect(await screen.findByText(NO_FORM)).toBeInTheDocument();
     expect(api.fetchTalentMatrix).toHaveBeenLastCalledWith([], 'latest');
     // The nine named boxes stay, each empty and nothing to pick; the box waits in the address until a form is ticked.
-    for (const name of ['Wild dog', 'Star', 'Dog', 'Rabbit']) expect(boxEl(new RegExp(`^${name}: 0 people\\.`))).toHaveAttribute('role', 'img');
-    expect(screen.getAllByLabelText(/^core team ?: 0 people\./i)).toHaveLength(5);
+    for (const name of ['Box 6, Wild dog', 'Box 1, Star', 'Box 9, Dog', 'Box 5, Rabbit']) expect(boxEl(new RegExp(`^${name}: 0 people\\.`))).toHaveAttribute('role', 'img');
+    expect(screen.getAllByLabelText(/^Box [38427], core team ?: 0 people\./i)).toHaveLength(5);
     expect(screen.queryByRole('button', { pressed: true })).toBeNull();
     expect(screen.queryAllByRole('row')).toEqual([]);
     expect(screen.queryByText(/All boxes|Show all boxes|No one in /)).toBeNull(); // no people list, not even an empty one
@@ -745,7 +818,7 @@ describe('Talent matrix — the Form', () => {
     fireEvent.click(formsPill());
     pick('Assistant appraisal');
     await waitFor(() => expect(param('forms')).toBe('fa'));
-    expect(await screen.findByLabelText(/^Star: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByLabelText(/^Box 1, Star: 1 person\./)).toHaveAttribute('aria-pressed', 'true');
     expect(listed()).toEqual(['Ann']);
   });
 
@@ -786,7 +859,7 @@ describe('Talent matrix — the Form', () => {
     fake.matrix = matrixData({ formList: [FA, FT, FO] });
     const release = holdWhen(forms => !!forms?.includes('ft'));
     openAt(`${MATRIX}?forms=fa&branch=b1&staff=ann`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     fireEvent.click(formsPill());
     pick('Teacher appraisal');
     await waitFor(() => expect(param('forms')).toBe('fa,ft'));
@@ -797,7 +870,7 @@ describe('Talent matrix — the Form', () => {
     expect(staffPillLabel()).toBe('Ann');
     expect(periodSelect().value).toBe('latest');
     release(['fa', 'ft'], 'latest');
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(formsPill()).toHaveAccessibleName('Forms: 2 selected');
     expect([param('forms'), param('branch'), param('staff')]).toEqual(['fa,ft', 'b1', 'ann']);
   });
@@ -806,7 +879,7 @@ describe('Talent matrix — the Form', () => {
     fake.matrix = matrixData({ formList: [FA, FT], points: [...POINTS, pt('hal', 'Hal', 2, 'b1', 'Junior EI', 90, 90, 'ft')] });
     fake.monthsByForm = { fa: ['2026-11', '2026-10'], ft: ['2026-06'] };
     openAt(`${MATRIX}?forms=fa&period=2026-10&branch=b1`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(periodOptions()).toEqual(['Latest appraisal', '12-month average', 'One month: Nov 2026, Oct 2026']);
     fireEvent.click(formsPill());
     pick('Teacher appraisal');
@@ -826,7 +899,7 @@ describe('Talent matrix — the Form', () => {
   it('lays the filters out as one wrapping row in two groups — Form · Period, then Branch · Position · Staff — with the reasons line under it', async () => {
     fake.matrix = matrixData({ formList: [FA] });
     openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     await waitFor(() => expect(reasonLine()).not.toBeNull());
     const groupOf = (el: HTMLElement, up: number) => { let e = el; for (let i = 0; i < up; i++) e = e.parentElement!; return e; };
     const what = groupOf(formsPill(), 2); // button → its pill → the group
@@ -848,10 +921,10 @@ describe('Talent matrix — two or more forms', () => {
   it('shows someone on two ticked forms twice — a place per form, each in its own box — counting “places”, saying so above the reasons, with the form under each name (AC-AA-54)', async () => {
     fake.matrix = twoForms();
     openAt(`${MATRIX}?forms=fa,ft`);
-    expect(await screen.findByLabelText(/^Star: 1 place\. High performance/)).toBeInTheDocument();
-    expect(boxEl(/^Dog: 1 place\. Low performance/)).toBeInTheDocument();
-    expect(boxEl(/^Core team: 1 place\./)).toBeInTheDocument();
-    expect(boxEl(/^Wild dog: 0 places\./)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/^Box 1, Star: 1 place\. High performance/)).toBeInTheDocument();
+    expect(boxEl(/^Box 9, Dog: 1 place\. Low performance/)).toBeInTheDocument();
+    expect(boxEl(/^Box 3, Core team: 1 place\./)).toBeInTheDocument();
+    expect(boxEl(/^Box 6, Wild dog: 0 places\./)).toBeInTheDocument();
     expect(notPlacedText()).toBe('1 staff is placed twice, once per form. 2 staff aren’t placed: 1 hasn’t been appraised on any of these forms in the last 12 months · 1 has appraisals that don’t score both Performance and Values. Check section tags ');
     expect(listedWithForm()).toEqual([['Ann', 'Assistant appraisal'], ['Ann', 'Teacher appraisal'], ['Ben', 'Teacher appraisal']]);
   });
@@ -859,7 +932,7 @@ describe('Talent matrix — two or more forms', () => {
   it('opens the appraisal of the place picked — the Teacher appraisal place opens the Teacher appraisal (AC-AA-54)', async () => {
     fake.matrix = twoForms();
     openAt(`${MATRIX}?forms=fa,ft`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     const annTeacher = screen.getAllByRole('row').slice(1)[1];
     fireEvent.click(within(annTeacher).getByRole('button', { name: 'Open appraisal' }));
     expect(await screen.findByText('Opened a-ann-ft')).toBeInTheDocument();
@@ -868,8 +941,8 @@ describe('Talent matrix — two or more forms', () => {
   it('with one form ticked, shows the same person once, counted as “people”, with no form line (AC-AA-54)', async () => {
     fake.matrix = twoForms();
     openAt(`${MATRIX}?forms=fa`);
-    expect(await screen.findByLabelText(/^Star: 1 person\./)).toBeInTheDocument();
-    expect(boxEl(/^Dog: 0 people\./)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/^Box 1, Star: 1 person\./)).toBeInTheDocument();
+    expect(boxEl(/^Box 9, Dog: 0 people\./)).toBeInTheDocument();
     expect(listedWithForm()).toEqual([['Ann', null]]);
     expect(screen.queryByText(/placed twice/)).toBeNull();
     expect(notPlacedText()).toContain('1 hasn’t been appraised on this form in the last 12 months');
@@ -884,7 +957,7 @@ describe('Talent matrix — two or more forms', () => {
       ],
     });
     openAt(`${MATRIX}?forms=fa,ft`);
-    const star = await screen.findByLabelText(/^Star: 6 places\./);
+    const star = await screen.findByLabelText(/^Box 1, Star: 6 places\./);
     expect(star.textContent).toContain('Ann (2), Ben, Cal and 2 more');
     expect(notPlacedText()).toBeNull();
     expect(screen.getByText('2 staff are placed twice, once per form.')).toBeInTheDocument();
@@ -895,7 +968,7 @@ describe('Talent matrix — two or more forms', () => {
       pt('ann', 'Ann', 2, 'b1', 'Junior EI', 85, 85, 'fa'), pt('ann', 'Ann', 6, 'b1', 'Junior EI', 50, 50, 'ft'), pt('ann', 'Ann', 4, 'b1', 'Junior EI', 70, 70, 'fo'),
     ] });
     openAt(`${MATRIX}?forms=fa,ft,fo`);
-    await screen.findByLabelText(/^Star: 1 place\./);
+    await screen.findByLabelText(/^Box 1, Star: 1 place\./);
     expect(screen.getByText('1 staff is placed more than once, once per form.')).toBeInTheDocument();
     expect(listedWithForm().map(r => r[1])).toEqual(['Assistant appraisal', 'Teacher appraisal', 'Teacher appraisal 2025 (retired)']);
   });
@@ -903,7 +976,7 @@ describe('Talent matrix — two or more forms', () => {
   it('lists each person once in the staff filter however many places they have, and picking them shows all their places (AC-AA-55)', async () => {
     fake.matrix = twoForms();
     openAt(`${MATRIX}?forms=fa,ft`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     fireEvent.click(staffPill());
     expect(staffRows()).toEqual([['Ann', 'Junior EI'], ['Ben', 'Junior EI'], ['Fay', 'Assistant · not placed'], ['Zed', 'Junior EI · not placed']]);
     pick('Ann');
@@ -916,7 +989,7 @@ describe('Talent matrix — two or more forms', () => {
       pt('ann1', 'Ann', 2, 'b1', 'Junior EI', 85, 85, 'fa'), pt('ann2', 'Ann', 2, 'b1', 'Cook', 85, 85, 'fa'), pt('ann1', 'Ann', 6, 'b1', 'Junior EI', 50, 50, 'ft'),
     ] });
     openAt(`${MATRIX}?forms=fa,ft`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     const rows = screen.getAllByRole('row').slice(1).map(r => { const c = within(r).getAllByRole('cell'); return `${c[0].textContent} · ${c[1].textContent}`; });
     expect(rows).toEqual(['AnnAssistant appraisal · Junior EI', 'AnnTeacher appraisal · Junior EI', 'AnnAssistant appraisal · Cook']);
   });
@@ -926,12 +999,12 @@ describe('Talent matrix — two or more forms', () => {
     fake.matrix = twoForms({ months: MONTHS3 });
     const cards = () => within(screen.getByRole('list')).getAllByRole('button').map(b => [...(b.children[0] as HTMLElement).children].map(c => c.textContent));
     const first = openAt(`${MATRIX}?forms=fa,ft`);
-    await screen.findByLabelText(/^Star:/);
-    expect(cards()[0]).toEqual(['Ann', 'Assistant appraisal', 'Star · Junior EI', 'Performance 85 · Values 85 · Nov 2026']);
+    await screen.findByLabelText(/^Box 1, Star:/);
+    expect(cards()[0]).toEqual(['Ann', 'Assistant appraisal', 'Box 1Star · Junior EI', 'Performance 85 · Values 85 · Nov 2026']);
     first.unmount();
     openAt(`${MATRIX}?forms=fa,ft&period=2026-11`);
-    await screen.findByLabelText(/^Star:/);
-    expect(cards()[1]).toEqual(['Ann', 'Teacher appraisal', 'Dog · Junior EI', 'Performance 50 · Values 50']);
+    await screen.findByLabelText(/^Box 1, Star:/);
+    expect(cards()[1]).toEqual(['Ann', 'Teacher appraisal', 'Box 9Dog · Junior EI', 'Performance 50 · Values 50']);
   });
 });
 
@@ -941,11 +1014,11 @@ describe('Talent matrix — the 12-month average on a phone', () => {
     fake.matrix = matrixData({ points: [{ ...POINTS[0], count: 3 }, POINTS[1]], notPlaced: [] });
     const scores = () => within(screen.getByRole('list')).getAllByRole('button').map(b => (b.children[0] as HTMLElement).lastElementChild!.textContent);
     const first = openAt(`${MATRIX}?forms=fa&period=year`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(scores()).toEqual(['Performance 90 · Values 85 · Nov 2026 · average of 3', 'Performance 85 · Values 70 · Nov 2026']);
     first.unmount();
     openAt(`${MATRIX}?forms=fa`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(scores()[0]).toBe('Performance 90 · Values 85 · Nov 2026');
   });
 });
@@ -983,7 +1056,7 @@ describe('Talent matrix — empty and not set up', () => {
     expect(await screen.findByText('No staff match these filters.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     await waitFor(() => expect(param('branch')).toBeNull());
-    expect(await screen.findByLabelText(/^Star:/)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/^Box 1, Star:/)).toBeInTheDocument();
   });
 
   it('says “No one in Wild dog with these filters.” when a filter empties the picked box', async () => {
@@ -1010,7 +1083,7 @@ describe('Talent matrix — filters with one choice or none', () => {
     api.fetchSettings.mockImplementationOnce(ONE_BRANCH);
     fake.matrix = matrixData({ formList: [FA], points: POINTS.slice(0, 1), notPlaced: [] });
     openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     await waitFor(() => expect(reasonLine()?.textContent).toBe('Only one form is set up for the matrix. The school has one branch. Only Ann is on this form.'));
     expect(reasonLine()!.parentElement!.tagName).toBe('P');
     for (const el of [formsPill(), periodSelect(), branchSelect(), positionSelect(), staffPill()]) {
@@ -1063,7 +1136,7 @@ describe('Talent matrix — filters with one choice or none', () => {
   it('keeps usable filters on beside one that is off, and reads out no reason for them', async () => {
     fake.matrix = matrixData({ points: POINTS.map(p => ({ ...p, position: null })), notPlaced: [] });
     openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     await waitFor(() => expect(reasonLine()?.textContent).toBe('No one on this form has a position.'));
     expect(branchSelect()).toBeEnabled();
     expect(branchSelect()).not.toHaveAttribute('aria-describedby');
@@ -1077,7 +1150,7 @@ describe('Talent matrix — filters with one choice or none', () => {
     api.fetchSettings.mockImplementationOnce(NO_BRANCHES);
     fake.matrix = matrixData({ points: POINTS.map(p => ({ ...p, position: null })), notPlaced: [] });
     const first = openAt(`${MATRIX}?branch=b1&position=Assistant`);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     await waitFor(() => expect(branchSelect()).toBeDisabled());
     expect(listed()).toEqual(EVERYONE);
     expect([branchSelect().value, positionSelect().value]).toEqual(['', '']);
@@ -1103,7 +1176,7 @@ describe('Talent matrix — filters with one choice or none', () => {
     for (const el of [formsPill(), staffPill(), positionSelect()]) expect(el).not.toHaveAttribute('aria-describedby'); // no reason to point at
     expect(screen.queryByText(/No one is on|Only .* is on|position is/)).toBeNull();
     release(null, 'latest');
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(staffPill()).toBeEnabled();
     expect(positionSelect()).toBeEnabled();
     expect(formsPill()).toBeEnabled();
@@ -1115,7 +1188,7 @@ describe('Talent matrix — the Branch filter while the branches load', () => {
     let answer!: (v: unknown) => void;
     api.fetchSettings.mockImplementationOnce(() => new Promise(r => { answer = r; }) as never);
     openAt(MATRIX);
-    await screen.findByLabelText(/^Star:/);
+    await screen.findByLabelText(/^Box 1, Star:/);
     expect(branchSelect()).toBeDisabled();
     expect(branchSelect().parentElement).not.toHaveAttribute('title');
     expect(branchSelect()).not.toHaveAttribute('aria-describedby');

@@ -271,7 +271,7 @@ export default function TeacherHomePage() {
           to={id ? `/teachers/${id}/my-career` : undefined} />
 
         {/* ── Quick actions ─────────────────────────────────── */}
-        {id && <QuickActions teacherId={id} />}
+        {id && <QuickActions teacherId={id} sectionLabelStyle={sectionLabel} />}
 
         {/* ── My onboarding (new joiners only) ─────────────────── */}
         {id && <MyOnboardingCard teacherId={id} sectionLabelStyle={sectionLabel} />}
@@ -289,7 +289,7 @@ export default function TeacherHomePage() {
         {id && <NextUpCard teacherId={id} sectionLabelStyle={sectionLabel} />}
 
         {/* ── Current Focus ────────────────────────────────────── */}
-        <div style={sectionLabel}>Current Focus</div>
+        <h2 style={sectionLabel}>Current Focus</h2>
         {/* Every pinned quest (up to three) — see utils/focusMissions.ts. */}
         <div style={{ marginBottom: 26 }}>
           <CurrentFocus missions={focus} nextRole={nextRole ?? null} hasOpenMissions={hasOpenMissions} palette={C} onOpen={goFocusMission} />
@@ -315,7 +315,7 @@ export default function TeacherHomePage() {
           const remaining = 3 - teamStats.elapsed;
           return (
             <>
-              <div style={sectionLabel}>Profit Sharing Pool</div>
+              <h2 style={sectionLabel}>Profit Sharing Pool</h2>
               <Link
                 to={`/teachers/${id}/my-compensation/pools`}
                 style={{
@@ -381,7 +381,7 @@ export default function TeacherHomePage() {
           const remaining = 12 - annualBonus.elapsedCount;
           return (
             <>
-              <div style={sectionLabel}>Annual Bonus Pool</div>
+              <h2 style={sectionLabel}>Annual Bonus Pool</h2>
               <Link
                 to={`/teachers/${id}/my-compensation/annual-bonus`}
                 style={{

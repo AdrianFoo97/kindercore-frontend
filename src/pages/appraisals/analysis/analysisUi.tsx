@@ -5,10 +5,11 @@ import { faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import type { MatrixFormOption } from '../../../api/appraisalAnalysis.js';
 import { FilterPillStyles, PillSelect } from '../../../components/common/FilterPill.js';
 import FilterMultiPill from '../../../components/common/FilterMultiPill.js';
+import { SR_ONLY } from '../../../utils/srOnly.js';
 import { ADMIN as p } from '../runTheme.js';
-import { monthLabel, periodFrom, type FilterAvailability, type FilterPill } from './talentMatrix.js';
+import { BOX_NUMBERS, monthLabel, periodFrom, type FilterAvailability, type FilterPill } from './talentMatrix.js';
 
-// HRMS → Appraisal analysis (the Talent matrix) — the filters (kept in the address, so Back from an appraisal restores
+// Analysis → Talent matrix — the filters (kept in the address, so Back from an appraisal restores
 // them), the pill toolbar, and the small card / problem / link pieces the matrix uses.
 
 const PERIODS = [{ value: 'latest', label: 'Latest appraisal' }, { value: 'year', label: '12-month average' }];
@@ -117,6 +118,15 @@ export function AnalysisToolbar({ f, branches, positions, people, staffIds, form
         {reasons}
       </div>
     </>
+  );
+}
+
+/** A box's number as a small grey tag — so it can't be read as the box's count of people. `picked`: on a picked box. */
+export function BoxNumber({ box, size = 20, picked = false }: { box: number; size?: number; picked?: boolean }) {
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, width: size, height: size, borderRadius: 4, background: picked ? '#fff' : '#f1f5f9', color: picked ? '#4338ca' : '#475569', fontSize: 11, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
+      <span style={SR_ONLY}>Box </span>{BOX_NUMBERS[box]}
+    </span>
   );
 }
 
