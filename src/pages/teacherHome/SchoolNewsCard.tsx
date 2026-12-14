@@ -2,20 +2,26 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChildren, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
+import { faEyeSlash } from '@fortawesome/free-solid-svg-icons';
 import { SCHOOL_NEWS_KEY, fetchSchoolNews, hideSchoolNews, type SchoolNewsPost } from '../../api/schoolNews.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { MODULES } from '../../constants/authModules.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import { useToast } from '../../components/common/Toast.js';
 import { STAFF_NOTICES_KEY } from '../../api/staffNotices.js';
+import WelcomeTile, { ON_TINT } from '../staffNotices/WelcomeTile.js';
+import { categoryTone } from '../staffNotices/CategoryTile.js';
 
 // Home → "School news": a new child is joining — for everyone to celebrate.
 // Only the class and start date (never the child's name). Hidden when there's
 // nothing recent. Whoever runs enrolment (Students) can hide a post for everyone. "See all" opens the Notices tab,
 // which shows every post still showing (and counts it seen there — not here, BR-NB-39).
+// Dressed as a welcome (UI-CONVENTIONS §5): the card tinted in the New students colour, each tile wearing a heart. Home
+// doesn't know what's been read, so the heart doesn't pop here (only on the board's unread rows).
 
-const C = { card: '#ffffff', border: '#ede9fe', text: '#334155', muted: '#64748b', accent: '#7c3aed', accentSoft: '#f5f3ff', divider: '#eef0f3' };
+const C = { strong: '#0f172a', text: '#334155', accent: '#7c3aed' };
+/** If the New students category is ever missing: the staff app's violet and the children icon. */
+const FALLBACK = { color: C.accent, icon: 'faChildren' };
 
 const ago = (iso: string): string => {
   const days = Math.floor((Date.now() - new Date(iso).getTime()) / (24 * 60 * 60 * 1000));
@@ -35,30 +41,31 @@ export function SchoolNewsCard({ sectionLabelStyle, noticesHref }: { sectionLabe
     onError: (e: Error) => showToast(e.message || 'Couldn’t hide it', 'error'),
   });
   if (posts.length === 0) return null;
+  // Every post is in the one built-in category, so the card takes its colour from the first.
+  const look = posts[0].category ?? FALLBACK;
+  const tone = categoryTone(look.color);
 
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={sectionLabelStyle}>School news</div>
+        <h2 style={sectionLabelStyle}>School news</h2>
         {noticesHref && (
           <Link to={noticesHref} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 4px', marginTop: -14, fontSize: 13, fontWeight: 700, color: C.accent, textDecoration: 'none' }}>See all</Link>
         )}
       </div>
-      <ul style={{ listStyle: 'none', margin: '0 0 26px', padding: 0, background: C.card, border: `1px solid ${C.border}`, borderRadius: 18, overflow: 'hidden', boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
+      <ul style={{ listStyle: 'none', margin: '0 0 26px', padding: 0, background: tone.tint, border: `1px solid ${tone.tintBorder}`, borderRadius: 16, overflow: 'hidden' }}>
         {posts.map((p, i) => (
-          <li key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 8px 12px 16px', borderTop: i ? `1px solid ${C.divider}` : 'none' }}>
-            <span aria-hidden style={{ width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: C.accentSoft, color: C.accent, fontSize: 15 }}>
-              <FontAwesomeIcon icon={faChildren} />
-            </span>
+          <li key={p.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '16px 8px 16px 16px', borderTop: i ? `1px solid ${tone.tintBorder}` : 'none' }}>
+            <WelcomeTile color={look.color} icon={look.icon} size={44} />
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: 14, fontWeight: 800, color: C.text, lineHeight: 1.35 }}>{p.title}</span>
-              <span style={{ display: 'block', marginTop: 2, fontSize: 12.5, fontWeight: 600, color: C.muted, lineHeight: 1.4 }}>{p.body}</span>
-              <span style={{ display: 'block', marginTop: 4, fontSize: 11, fontWeight: 700, color: C.muted }}>{ago(p.postedAt)}</span>
+              <span style={{ display: 'block', fontSize: 16, fontWeight: 800, color: C.strong, lineHeight: 1.35 }}>{p.title}</span>
+              <span style={{ display: 'block', marginTop: 2, fontSize: 14, color: C.text, lineHeight: 1.45 }}>{p.body}</span>
+              <span style={{ display: 'block', marginTop: 4, fontSize: 12, fontWeight: 700, color: ON_TINT }}>{ago(p.postedAt)}</span>
             </span>
             {canHide && (
               <button type="button" onClick={() => setHiding(p)} aria-label="Hide this news for everyone" title="Hide for everyone" style={{
                 width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                border: 'none', background: 'none', color: C.muted, cursor: 'pointer', borderRadius: 12, fontSize: 14,
+                border: 'none', background: 'none', color: ON_TINT, cursor: 'pointer', borderRadius: 12, fontSize: 14,
               }}>
                 <FontAwesomeIcon icon={faEyeSlash} />
               </button>

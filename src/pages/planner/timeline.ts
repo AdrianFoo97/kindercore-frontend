@@ -35,7 +35,7 @@ export interface Lane { id: string; label: string; kind: 'class' | 'teacher' | '
 export const NONE_LANE = '__none__';
 
 /** A time of day as people read it: "9 AM", "2:30 PM". */
-export const clock = (m: number) => { const h = Math.floor(m / 60), mm = m % 60, h12 = h % 12 === 0 ? 12 : h % 12; return `${h12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+export const clock = (m: number) => { const h = Math.floor(m / 60), mm = m % 60, h12 = h % 12 === 0 ? 12 : h % 12; return `${h12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${h < 12 || h === 24 ? 'AM' : 'PM'}`; }; // 1440 = midnight at the day's end: "12 AM"
 
 /** The hours the grid shows. */
 export interface TimeRange { start: number; end: number }

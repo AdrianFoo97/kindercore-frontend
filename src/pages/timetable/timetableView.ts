@@ -46,6 +46,18 @@ export function hourSpan(blocks: Timed[], hours: Hours[] = []): { from: number; 
   return { from: Math.floor(Math.min(...starts) / 60) * 60, to: Math.ceil(Math.max(...ends) / 60) * 60 };
 }
 
+/** Two blocks overlap by at least a minute; one ending as the other starts isn't a clash (BR-PTASK-8). */
+export const overlaps = (a: Timed, b: Timed): boolean =>
+  a.startMinute < b.startMinute + b.durationMinutes && b.startMinute < a.startMinute + a.durationMinutes;
+
+/**
+ * What each of `items` clashes with (the others' labels, in order), for the ones `asked` picks; undefined for the rest.
+ * Only worked out for display — a clash never blocks anything (BR-PTASK-9).
+ */
+export function clashLabels<T extends Timed & { label: string }>(items: T[], asked: (item: T) => boolean): (string[] | undefined)[] {
+  return items.map((item, i) => (asked(item) ? items.filter((other, j) => j !== i && overlaps(item, other)).map(o => o.label) : undefined));
+}
+
 /** Blocks that overlap sit side by side: each block's column and how many columns its group of overlapping blocks needs. */
 export function sideBySide(blocks: Timed[]): { lane: number; lanes: number }[] {
   const out = blocks.map(() => ({ lane: 0, lanes: 1 }));

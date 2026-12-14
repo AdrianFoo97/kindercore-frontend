@@ -3,22 +3,30 @@ import { useNow } from './useNow.js';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCalendarXmark, faChevronDown } from '@fortawesome/free-solid-svg-icons';
+import { faCalendarXmark, faChevronDown, faCircleExclamation, faPlus, faUser } from '@fortawesome/free-solid-svg-icons';
 import {
   TIMETABLE_CLASSES_KEY, classTimetableKey, fetchClassTimetable, fetchStaffTimetable, fetchTimetableClasses, fetchTimetableTeam,
   staffTimetableKey, timetableTeamKey, type ClassTimetableBlock, type MyTimetableBlock, type OpenHours, type WorkHours,
 } from '../../api/staffTimetable.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
+import { useSignedInUser } from '../../utils/signedInUser.js';
+import TeacherFab, { TEACHER_FAB_CLEARANCE } from '../../components/common/TeacherFab.js';
+import PersonalTaskSheet, { type SheetTarget } from './PersonalTaskSheet.js';
+import FormModal from '../../components/common/FormModal.js';
+import { outsideHours } from './personalTaskForm.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { taskIcon } from '../planner/taskIcons.js';
-import { blockFill } from '../../utils/blockFill.js';
+import { PERSONAL_BLOCK, blockFill } from '../../utils/blockFill.js';
+import { ApiError } from '../../api/client.js';
+import { fetchPersonalTasks, personalTasksKey, type PersonalTask } from '../../api/personalTasks.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { clock } from '../planner/timeline.js';
-import { WEEK_DAYS, blocksOn, dayFromParam, hourSpan, offHours, schoolHours, sideBySide, teacherLine, timeRange } from './timetableView.js';
+import { WEEK_DAYS, blocksOn, clashLabels, dayFromParam, hourSpan, offHours, schoolHours, sideBySide, teacherLine, timeRange } from './timetableView.js';
 
-// Staff app → Timetable (a tab): the branch's PUBLISHED timetable, read-only.
-//  • Mine — only your own lessons and tasks (every branch you work at).
+// Staff app → Timetable (a tab): the branch's PUBLISHED timetable, read-only, plus the person's own personal tasks
+// (personal-tasks.md; shown to them and the people above them in the reporting line, never part of the school timetable).
+//  • Mine — only your own lessons and tasks (every branch you work at), and your personal tasks.
 //  • By class — pick a class: its lessons and who teaches them.
 //  • My team — shown only to someone with people below them in the reporting
 //    line: pick a team member to see theirs.
@@ -59,15 +67,27 @@ export default function TeacherTimetablePage() {
   if (arrival.key !== focusKey) setArrival({ key: focusKey, shown: shownNow }); // React's "state from a changed prop" pattern
   const focus: FocusNow = { key: focusKey, done: focused, scrolledOnce, active: arrival.key !== focusKey || arrival.shown === shownNow };
 
+  // Only the person themselves adds or changes their personal tasks (BR-PTASK-4); a manager reads them in My team.
+  const me = useSignedInUser();
+  const isOwn = !!id && me?.teacherId === id;
+  const canAdd = view === 'mine' && isOwn;
+  const [sheet, setSheet] = useState<{ teacherId: string; target: SheetTarget } | null>(null);
+  const addTask = () => setSheet({ teacherId: id, target: { kind: 'add', day } });
+
   const views: { key: View; label: string }[] = [{ key: 'mine', label: 'Mine' }, { key: 'class', label: 'By class' }, ...(hasTeam ? [{ key: 'team' as View, label: 'My team' }] : [])];
   return (
     <div style={{
-      paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingLeft: isMobile ? 16 : 32, paddingRight: isMobile ? 16 : 32, paddingBottom: 40,
+      paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingLeft: isMobile ? 16 : 32, paddingRight: isMobile ? 16 : 32, paddingBottom: 40 + (canAdd && isMobile ? TEACHER_FAB_CLEARANCE : 0),
       minHeight: '100vh', fontFamily: '"Nunito", "Segoe UI", Roboto, Arial, sans-serif', color: C.text, background: C.bg,
     }}>
       <div style={{ maxWidth: isMobile ? 640 : 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <h1 style={{ flex: 1, margin: 0, paddingLeft: 4, fontSize: isMobile ? 30 : 24, fontWeight: 800, color: C.strong, letterSpacing: '-0.02em' }}>Timetable</h1>
+          {canAdd && !isMobile && (
+            <button type="button" onClick={addTask} className="kc-addtask" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 16px', border: 'none', borderRadius: 999, background: C.accent, color: '#fff', fontSize: 14, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' }}>
+              <FontAwesomeIcon icon={faPlus} aria-hidden />Add task
+            </button>
+          )}
           <WhoseSelect options={views} value={view} onChange={v => set({ view: v === 'mine' ? null : v })} />
         </div>
         {view === 'class' && <ClassPicker value={params.get('class')} onChange={c => set({ class: c })} />}
@@ -76,27 +96,90 @@ export default function TeacherTimetablePage() {
             options={(team.data ?? []).map(p => ({ value: p.id, label: p.name }))} />
         )}
         <DayStrip value={day} onChange={d => set({ day: String(d) })} />
-        {view === 'mine' && <PersonDay teacherId={id} day={day} whose="your" focus={focus} />}
-        {view === 'team' && hasTeam && <PersonDay teacherId={params.get('who') ?? team.data![0].id} day={day} whose="their" focus={focus} />}
+        {view === 'mine' && <PersonDay teacherId={id} day={day} whose="your" focus={focus}
+          onOpen={isOwn ? task => setSheet({ teacherId: id, target: { kind: 'edit', task } }) : undefined} onAdd={canAdd ? addTask : undefined} />}
+        {view === 'team' && hasTeam && (() => {
+          const who = params.get('who') ?? team.data![0].id;
+          return <PersonDay teacherId={who} day={day} whose="their" focus={focus} onOpen={task => setSheet({ teacherId: who, target: { kind: 'view', task } })} />;
+        })()}
         {view === 'class' && <ClassDay classId={params.get('class')} day={day} focus={focus} />}
       </div>
+      <style>{PTASK_CSS}</style>
+      {canAdd && isMobile && <TeacherFab label="Add task" onClick={addTask} />}
+      {sheet && <SheetHost teacherId={sheet.teacherId} target={sheet.target} onClose={() => setSheet(null)} />}
     </div>
   );
 }
 
-/** One person's day (yours, or a team member's). */
-function PersonDay({ teacherId, day, whose, focus }: { teacherId: string; day: number; whose: 'your' | 'their'; focus: FocusNow }) {
-  const q = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId), enabled: !!teacherId });
-  if (q.isPending) return <LoadingSpinner />;
-  if (q.isError) return <ErrorState onRetry={() => void q.refetch()} />;
-  if (!q.data.branches.length) return <Empty title="No timetable published yet." body={`${whose === 'your' ? 'Your' : 'Their'} lessons show here once the timetable is published.`} />;
-  const blocks = blocksOn(q.data.blocks, day);
-  const offDay = q.data.workHours.days.length > 0 && !q.data.workHours.days.includes(day);
-  const notice = offDay ? `${whose === 'your' ? 'You don’t' : 'They don’t'} work on ${WEEK_DAYS[day]}s.` : null;
-  if (!blocks.length) return <Empty title={notice ?? `Nothing planned on ${WEEK_DAYS[day]}.`} />;
-  const manyBranches = new Set(q.data.blocks.map(b => b.branchName)).size > 1;
-  return <DayGrid day={day} hours={q.data.branches} work={q.data.workHours} offLabel="Not working" notice={notice} focus={focus} items={blocks.map(b => myItem(b, manyBranches))} />;
+/** The task sheet, fed from the same (cached) timetable and tasks the grid shows. */
+function SheetHost({ teacherId, target, onClose }: { teacherId: string; target: SheetTarget; onClose: () => void }) {
+  const q = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId) });
+  const t = useQuery({ queryKey: personalTasksKey(teacherId), queryFn: () => fetchPersonalTasks(teacherId), retry: false });
+  // Still loading (it's normally cached already): nothing yet. Failed: say so, with Retry — never a dead Add.
+  // Only when there's nothing to show: a failed background refetch keeps the cached data, and the sheet opens on it.
+  if ((q.isError && !q.data) || (t.isError && !t.data)) {
+    const retry = () => { if (q.isError) void q.refetch(); if (t.isError) void t.refetch(); };
+    return (
+      <FormModal title={target.kind === 'add' ? 'New task' : target.kind === 'edit' ? 'Edit task' : 'Task'} onClose={onClose} width={480}
+        primary={{ label: q.isFetching || t.isFetching ? 'Retrying…' : 'Retry', onClick: retry, busy: q.isFetching || t.isFetching, tone: C.accent }}
+        problemText={`Couldn’t load ${target.kind === 'view' ? 'their' : 'your'} timetable and tasks.`} />
+    );
+  }
+  if (!q.data || !t.data) return null;
+  const blocks = q.data.branches.length ? q.data.blocks : [];
+  const many = new Set(blocks.map(b => b.branchName)).size > 1;
+  const schoolOn = (d: number) => blocksOn(blocks, d).map(b => myItem(b, many));
+  return <PersonalTaskSheet teacherId={teacherId} target={target} work={q.data.workHours} managersCanSee={t.data.managersCanSee} tasks={t.data.tasks} schoolOn={schoolOn} onClose={onClose} />;
 }
+
+/** One person's day (yours, or a team member's): their school blocks and their personal tasks on this weekday. */
+function PersonDay({ teacherId, day, whose, focus, onOpen, onAdd }: {
+  teacherId: string; day: number; whose: 'your' | 'their'; focus: FocusNow;
+  /** Tapping a personal task: your own opens to change it; a team member's opens read-only. */
+  onOpen?: (task: PersonalTask) => void;
+  /** Your own Mine: the empty day offers "Add task". */
+  onAdd?: () => void;
+}) {
+  const q = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId), enabled: !!teacherId });
+  const t = useQuery({ queryKey: personalTasksKey(teacherId), queryFn: () => fetchPersonalTasks(teacherId), enabled: !!teacherId, retry: false });
+  if (q.isPending || t.isPending) return <LoadingSpinner />;
+  if (q.isError) return <ErrorState onRetry={() => void q.refetch()} />;
+  // Someone who may see the school timetable but not personal tasks (an admin, a planner, HR outside the line) gets a
+  // refusal: for them there are simply none, never an error.
+  const tasksFailed = t.isError && !(t.error instanceof ApiError && t.error.status === 403);
+  const tasks = (t.data?.tasks ?? []).filter(x => x.dayOfWeek === day);
+  const published = q.data.branches.length > 0;
+  const blocks = published ? blocksOn(q.data.blocks, day) : [];
+  const offDay = q.data.workHours.days.length > 0 && !q.data.workHours.days.includes(day);
+  const they = whose === 'your' ? 'You don’t' : 'They don’t';
+  const notice = !published ? 'No timetable published yet.' : offDay ? `${they} work on ${WEEK_DAYS[day]}s.` : null;
+  const failedLine = tasksFailed && <TasksFailed whose={whose} onRetry={() => void t.refetch()} />;
+  if (!blocks.length && !tasks.length) {
+    // Tasks work without a published timetable (BR-PTASK-20), so your own empty day always offers Add on a day you work.
+    const add = onAdd && !offDay ? { label: 'Add task', onClick: onAdd } : undefined;
+    // Tasks didn't load: don't claim the day is free — only that it has no lessons.
+    const freeTitle = tasksFailed ? `No lessons on ${WEEK_DAYS[day]}.` : `Nothing planned on ${WEEK_DAYS[day]}.`;
+    const empty = !published
+      ? <Empty title="No timetable published yet." action={add}
+          body={whose === 'your' ? 'Your lessons show here once it’s published. You can still add your own tasks.' : 'Their lessons show here once it’s published.'} />
+      : <Empty title={notice ?? freeTitle} action={add} />;
+    return <>{failedLine}{empty}</>;
+  }
+  const manyBranches = new Set(q.data.blocks.map(b => b.branchName)).size > 1;
+  // School blocks first, so where they overlap a personal task sits to their right.
+  const items = [...blocks.map(b => myItem(b, manyBranches)), ...tasks.map(x => personalItem(x, whose, q.data.workHours, onOpen))];
+  const clashes = clashLabels(items, it => it.kind === 'personal');
+  return (
+    <>
+      {failedLine}
+      <DayGrid day={day} hours={published ? q.data.branches : [NO_HOURS]} work={q.data.workHours} offLabel="Not working" notice={notice} focus={focus}
+        items={items.map((it, i) => ({ ...it, clashes: clashes[i] }))} />
+    </>
+  );
+}
+
+/** No published timetable: the grid spans the default school day (7 AM–7 PM), stretched to fit the tasks (BR-PTASK-20). */
+const NO_HOURS: OpenHours = { openMinute: null, closeMinute: null };
 
 /** One class's day. */
 function ClassDay({ classId, day, focus }: { classId: string | null; day: number; focus: FocusNow }) {
@@ -121,17 +204,39 @@ function ClassPicker({ value, onChange }: { value: string | null; onChange: (id:
     options={q.data.map(c => ({ value: c.id, label: branches ? `${c.name} · ${c.branchName}` : c.name }))} />;
 }
 
-type GridItem = { startMinute: number; durationMinutes: number; color: string; title: React.ReactNode; sub: string | null; subMuted?: boolean; isTask?: boolean };
+type GridItem = {
+  startMinute: number; durationMinutes: number; color: string; title: React.ReactNode; sub: string | null; subMuted?: boolean;
+  /** A lesson (wash), a school task (stripes) or the person's own task (outline) — three looks, never colour alone. */
+  kind: 'lesson' | 'task' | 'personal';
+  /** How a clash names it ("Science · N1"). */
+  label: string;
+  /** A personal task's clashes (the others' labels) — marked on it and read to screen readers. */
+  clashes?: string[];
+  /** A personal task outside today's working hours (HR changed them, BR-PTASK-27) — marked like a clash. */
+  outside?: boolean;
+  /** Tapping it opens the task (personal tasks only; school blocks stay inert). */
+  onOpen?: () => void;
+  /** A personal task's owner, as screen readers hear it ("Your task" / "Their task"). */
+  whose?: 'your' | 'their';
+};
 
 const myItem = (b: MyTimetableBlock, showBranch: boolean): GridItem => ({
-  startMinute: b.startMinute, durationMinutes: b.durationMinutes, color: b.color, isTask: b.kind === 'task',
+  startMinute: b.startMinute, durationMinutes: b.durationMinutes, color: b.color, kind: b.kind === 'task' ? 'task' : 'lesson',
+  label: [b.title, b.className].filter(Boolean).join(' · '),
   // A task: striped block (blockFill) + its icon in the text colour; "Task" is said to screen readers, not shown.
   title: <>{b.kind === 'task' && <><FontAwesomeIcon icon={taskIcon(b.icon)} aria-hidden style={{ fontSize: 12, color: 'inherit', marginRight: 6 }} /><span style={SR_ONLY}>Task, </span></>}{b.title}</>,
   sub: [b.className, showBranch ? b.branchName : null].filter(Boolean).join(' · ') || null,
 });
 
+/** A personal task: the person icon leads the title; "Your task" / "Their task" is said to screen readers (BR-PTASK-13). */
+const personalItem = (x: PersonalTask, whose: 'your' | 'their', work: WorkHours, onOpen?: (task: PersonalTask) => void): GridItem => ({
+  startMinute: x.startMinute, durationMinutes: x.durationMinutes, color: '#7c3aed', kind: 'personal', label: x.title, sub: null,
+  outside: outsideHours(x, work), onOpen: onOpen && (() => onOpen(x)), whose,
+  title: <><FontAwesomeIcon icon={faUser} aria-hidden style={{ fontSize: 12, color: 'inherit', marginRight: 6 }} /><span style={SR_ONLY}>{whose === 'your' ? 'Your' : 'Their'} task, </span>{x.title}</>,
+});
+
 const classItem = (b: ClassTimetableBlock): GridItem => ({
-  startMinute: b.startMinute, durationMinutes: b.durationMinutes, color: b.color, title: b.subject, sub: teacherLine(b.teachers), subMuted: !b.teachers.length,
+  startMinute: b.startMinute, durationMinutes: b.durationMinutes, color: b.color, kind: 'lesson', label: b.subject, title: b.subject, sub: teacherLine(b.teachers), subMuted: !b.teachers.length,
 });
 
 const HOUR_PX = 64;
@@ -183,25 +288,35 @@ function DayGrid({ items, day, hours, work, offLabel, notice, focus }: {
             const short = it.durationMinutes < 45;
             const tiny = it.durationMinutes < 20; // e.g. 15 min: one small line, never taller than its time
             const time = timeRange(it.startMinute, it.durationMinutes);
+            const pad = tiny ? '0 8px' : short ? '2px 8px' : '6px 8px';
             return (
               <li key={i} style={{
                 position: 'absolute', top: y(it.startMinute) + 1, height: Math.max(y(it.startMinute + it.durationMinutes) - y(it.startMinute) - 2, 12),
                 left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)`,
-                boxSizing: 'border-box', padding: tiny ? '0 8px' : short ? '2px 8px' : '6px 8px', overflow: 'hidden',
-                background: blockFill(it.color, !!it.isTask), borderLeft: `4px solid ${it.color}`, borderRadius: 8, color: C.strong,
+                boxSizing: 'border-box', padding: it.onOpen ? 0 : pad, overflow: 'hidden',
+                ...(it.kind === 'personal' ? PERSONAL_BLOCK : { background: blockFill(it.color, it.kind === 'task'), borderLeft: `4px solid ${it.color}` }),
+                borderRadius: 8, color: C.strong,
               }}>
+                <Tappable onOpen={it.onOpen} padding={pad}>
                 {short ? (
-                  <div style={{ fontSize: tiny ? 12 : 13, lineHeight: tiny ? '14px' : '20px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    <b style={{ fontWeight: 800 }}>{it.title}</b><span style={{ color: C.text }}>, {time}{it.sub ? ` · ${it.sub}` : ''}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <div style={{ flex: 1, minWidth: 0, fontSize: tiny ? 12 : 13, lineHeight: tiny ? '14px' : '20px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <b style={{ fontWeight: 800 }}>{it.title}</b><span style={{ color: C.text }}>, {time}{it.sub ? ` · ${it.sub}` : ''}</span>
+                    </div>
+                    <ClashMark clashes={it.clashes} outside={it.outside} whose={it.whose ?? 'your'} />
                   </div>
                 ) : (
                   <>
-                    <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.title}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <div style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 800, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.title}</div>
+                      <ClashMark clashes={it.clashes} outside={it.outside} whose={it.whose ?? 'your'} />
+                    </div>
                     <div style={{ marginTop: 2, fontSize: 13, color: C.text, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {time}{it.sub && <span style={{ fontStyle: it.subMuted ? 'italic' : 'normal' }}> · {it.sub}</span>}
                     </div>
                   </>
                 )}
+                </Tappable>
               </li>
             );
           })}
@@ -307,12 +422,60 @@ function Picker({ label, value, options, onChange, placeholder }: { label: strin
   );
 }
 
-function Empty({ title, body }: { title: string; body?: string }) {
+function Empty({ title, body, action }: { title: string; body?: string; action?: { label: string; onClick: () => void } }) {
   return (
     <div style={{ padding: '32px 16px', textAlign: 'center', background: C.card, border: `1px solid ${C.border}`, borderRadius: 16 }}>
       <FontAwesomeIcon icon={faCalendarXmark} style={{ fontSize: 24, color: C.muted }} />
       <div style={{ marginTop: 8, fontSize: 16, fontWeight: 800, color: C.strong }}>{title}</div>
       {body && <div style={{ marginTop: 4, fontSize: 14, color: C.muted }}>{body}</div>}
+      {action && (
+        <button type="button" onClick={action.onClick} style={{ marginTop: 16, minHeight: 44, padding: '0 16px', border: `1px solid ${C.accent}`, borderRadius: 999, background: '#fff', color: C.accent, fontSize: 14, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' }}>
+          {action.label}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A block you can open looks pressable (UI-CONVENTIONS §2): a violet wash on hover, a touch darker when pressed, and a
+ * focus ring drawn inside — the block clips anything outside it. !important: they beat the inline styles and the
+ * app-wide ring (main.tsx), which sits outside.
+ */
+const PTASK_CSS = '@media (hover: hover){.kc-ptask:hover{background:#faf5ff!important}.kc-addtask:hover{background:#6d28d9!important}}.kc-ptask:active{filter:brightness(.97)}.kc-ptask:focus-visible{outline:2px solid #7c3aed!important;outline-offset:-2px!important;border-radius:8px}';
+
+/** A personal task opens when tapped: the whole block is the button (its padding moves inside). Other blocks are inert. */
+function Tappable({ onOpen, padding, children }: { onOpen?: () => void; padding: string; children: React.ReactNode }) {
+  if (!onOpen) return <>{children}</>;
+  return (
+    <button type="button" onClick={onOpen} className="kc-ptask" style={{ display: 'block', width: '100%', height: '100%', boxSizing: 'border-box', padding, border: 'none', background: 'none',
+      textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer' }}>
+      {children}
+    </button>
+  );
+}
+
+/**
+ * On a personal task that overlaps something: an amber mark at the end of its title line (never cut off by the ellipsis),
+ * and the clash read out with the title (screen-reader text right after it).
+ */
+function ClashMark({ clashes, outside, whose }: { clashes: string[] | undefined; outside?: boolean; whose: 'your' | 'their' }) {
+  if (!clashes?.length && !outside) return null;
+  return (
+    <>
+      <FontAwesomeIcon icon={faCircleExclamation} aria-hidden style={{ flex: 'none', fontSize: 12, color: '#b45309' }} />
+      {!!clashes?.length && <span style={SR_ONLY}>. Clashes with {clashes.join(', ')}.</span>}
+      {outside && <span style={SR_ONLY}>. Outside {whose} working hours.</span>}
+    </>
+  );
+}
+
+/** Personal tasks didn't load while the timetable did: the day still shows, with this line above it. */
+function TasksFailed({ whose, onRetry }: { whose: 'your' | 'their'; onRetry: () => void }) {
+  return (
+    <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 4, paddingLeft: 4, fontSize: 14, color: C.red }}>
+      Couldn’t load {whose} tasks.
+      <button type="button" onClick={onRetry} style={{ minHeight: 44, padding: '0 8px', border: 'none', background: 'none', color: C.accent, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' }}>Retry</button>
     </div>
   );
 }

@@ -33,15 +33,34 @@ describe('Manager view — the areas', () => {
   });
 
   it('puts appraisals under Performance Management, and whole-school HR desks only with that function', () => {
-    expect(headings(access(['HR']))).toEqual(['Team', 'Performance Management']);
-    expect(headings(access(['HR'], ['HR_SEE_ALL_STAFF']))).toEqual(['Team', 'Recruitment & Hiring', 'Performance Management']);
+    expect(headings(access(['HR']))).toEqual(['Team', 'Performance Management', 'Analysis']); // Analysis: the Talent Matrix
+    expect(headings(access(['HR'], ['HR_SEE_ALL_STAFF']))).toEqual(['Team', 'Recruitment & Hiring', 'Performance Management', 'Analysis']);
+    const perf = visibleManagerGroups(access(['HR'])).find(g => g.heading === 'Performance Management')!;
+    expect(perf.areas.map(a => a.label)).toEqual(['Appraisals', 'Appraisal Schedule', 'Practice Observations']);
   });
 
-  it('lists Appraisals, Appraisal Schedule, Talent Matrix and Practice Observations under Performance Management, the Talent Matrix opening the matrix', () => {
-    const perf = visibleManagerGroups(access(['HR'])).find(g => g.heading === 'Performance Management')!;
-    expect(perf.areas.map(a => a.label)).toEqual(['Appraisals', 'Appraisal Schedule', 'Talent Matrix', 'Practice Observations']);
-    const matrix = perf.areas.find(a => a.label === 'Talent Matrix')!;
-    expect([matrix.path, matrix.icon.iconName]).toEqual(['/hr/appraisal-analysis', 'table-cells']);
+  it('lists the Talent Matrix last under Analysis for anyone with HR — alone without the Analysis module, never for someone with Analysis but not HR (AC-AA-63)', () => {
+    const analysis = (modules: string[]) => visibleManagerGroups(access(modules)).find(g => g.heading === 'Analysis')?.areas ?? [];
+    expect(analysis(['HR']).map(a => [a.label, a.path, a.icon.iconName])).toEqual([['Talent Matrix', '/hr/appraisal-analysis', 'table-cells']]);
+    const both = analysis(['HR', 'ANALYSIS']).map(a => a.label);
+    expect(both.length).toBeGreaterThan(1);
+    expect(both[both.length - 1]).toBe('Talent Matrix');
+    expect(analysis(['ANALYSIS']).map(a => a.label)).toEqual(both.slice(0, -1));
+    // Listed once, and nowhere else.
+    expect(MANAGER_AREA_GROUPS.filter(g => g.areas.some(a => a.path === '/hr/appraisal-analysis')).map(g => g.heading)).toEqual(['Analysis']);
+  });
+
+  it('shows the Planner tile under Planning to whoever may plan the timetable — the Supervisor — and never for the Tools module alone (BR-PLAN-58, AC-PLAN-54, 56, 61)', () => {
+    const planner = MANAGER_AREA_GROUPS.flatMap(g => g.areas).filter(a => a.label === 'Planner');
+    expect(planner.map(a => [a.path, a.module, a.view, a.icon.iconName])).toEqual([['/tools/operations-planner', 'OPERATION', 'OPERATION_TIMETABLE_PLAN', 'calendar-week']]);
+    const supervisor = access(['OPERATION'], ['OPERATION_SOP_APPROVE', 'OPERATION_INCIDENT_MANAGE', 'OPERATION_PURCHASE_MANAGE', 'OPERATION_EVENTS_TRACK', 'OPERATION_TIMETABLE_PLAN']);
+    expect(visibleManagerGroups(supervisor).find(g => g.heading === 'Planning')?.areas.map(a => a.label)).toEqual(['Planner']);
+    expect(labels(access(['OPERATION']))).not.toContain('Planner'); // a Teacher
+    expect(labels(access(['TOOLS']))).not.toContain('Planner');
+    expect(labels(access(['HR'], ['HR_SEE_ALL_STAFF']))).not.toContain('Planner');
+    // The Supervisor gets no Tools desks (Bug Reports, Feature Requests) with it.
+    expect(labels(supervisor)).not.toContain('Bug Reports');
+    expect(labels(supervisor)).not.toContain('Feature Requests');
   });
 
   it('shows Settings only to someone with a settings page', () => {

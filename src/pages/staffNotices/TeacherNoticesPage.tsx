@@ -169,7 +169,7 @@ export default function TeacherNoticesPage() {
     }}>
       <style>{`
         .notice-flash { animation: notice-flash 1.5s ease-out; }
-        @keyframes notice-flash { from { background: ${T.soft}; } to { background: transparent; } }
+        @keyframes notice-flash { from { background: ${T.soft}; } }
         @media (prefers-reduced-motion: reduce) { .notice-flash { animation: none; } }
       `}</style>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>

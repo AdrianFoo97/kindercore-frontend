@@ -117,7 +117,7 @@ describe('Settings navigation', () => {
     expect(itemForPath('/settings/notice-categories')?.key).toBe('notice-categories');
   });
 
-  it('has a Task categories page (for Tools access) and no Tasks page — searching “tasks” finds it, and the old Tasks address opens it', () => {
+  it('has a Task categories page (for whoever may plan the timetable) and no Tasks page — searching “tasks” finds it, and the old Tasks address opens it', () => {
     const items = SETTINGS_GROUPS.flatMap(g => g.items);
     expect(items.some(i => i.key === 'tasks' || i.label === 'Tasks')).toBe(false);
     const categories = items.find(i => i.key === 'task-categories')!;
@@ -127,10 +127,28 @@ describe('Settings navigation', () => {
     expect(searchSettings('tasks').map(r => r.item.key)).toContain('task-categories');
     expect(itemForPath('/settings/timetable/tasks')?.key).toBe('task-categories');
     expect(itemForPath('/settings/task-categories')?.key).toBe('task-categories');
-    const viewer = (modules: string[]) => ({ isAdmin: false, hasAnyModule: modules.length > 0, hasModule: (m: string) => modules.includes(m), hasView: () => false });
-    const keys = (modules: string[]) => visibleGroups(false, SETTINGS_GROUPS, viewer(modules)).flatMap(g => g.items.map(i => i.key));
-    expect(keys(['TOOLS'])).toContain('task-categories');
+    const viewer = (modules: string[], views: string[] = []) => ({ isAdmin: false, hasAnyModule: modules.length > 0, hasModule: (m: string) => modules.includes(m), hasView: (v: string) => views.includes(v) });
+    const keys = (modules: string[], views: string[] = []) => visibleGroups(false, SETTINGS_GROUPS, viewer(modules, views)).flatMap(g => g.items.map(i => i.key));
+    expect(keys(['OPERATION'], ['OPERATION_TIMETABLE_PLAN'])).toContain('task-categories');
+    expect(keys(['TOOLS'])).not.toContain('task-categories');
     expect(keys(['OPERATION', 'HR', 'FINANCE'])).not.toContain('task-categories');
+  });
+
+  it('shows Classes, Subjects, Task categories and Working day to whoever may plan the timetable — the Supervisor — and to no Teacher, HR Manager or Tools-only role (AC-PLAN-67, BR-PLAN-48, 58)', () => {
+    const viewer = (modules: string[], views: string[] = []) => ({ isAdmin: false, hasAnyModule: modules.length > 0, hasModule: (m: string) => modules.includes(m), hasView: (v: string) => views.includes(v) });
+    const keys = (modules: string[], views: string[] = []) => visibleGroups(false, SETTINGS_GROUPS, viewer(modules, views)).flatMap(g => g.items.map(i => i.key));
+    const PLANNING = ['classes', 'subjects', 'task-categories', 'working-day'];
+    // The built-in Supervisor: Operation with its functions, "Plan the timetable" among them.
+    const supervisor = keys(['OPERATION'], ['OPERATION_SOP_APPROVE', 'OPERATION_INCIDENT_MANAGE', 'OPERATION_PURCHASE_MANAGE', 'OPERATION_EVENTS_TRACK', 'OPERATION_TIMETABLE_PLAN']);
+    expect(supervisor).toEqual(expect.arrayContaining(PLANNING));
+    for (const k of PLANNING) {
+      expect(SETTINGS_ACCESS[k], k).toEqual([{ module: 'OPERATION', fn: 'OPERATION_TIMETABLE_PLAN' }]);
+      expect(keys(['OPERATION']), `teacher: ${k}`).not.toContain(k); // a Teacher
+      expect(keys(['HR'], ['HR_SEE_ALL_STAFF']), `HR Manager: ${k}`).not.toContain(k);
+      expect(keys(['TOOLS']), `Tools only: ${k}`).not.toContain(k);
+      expect(keys(['HR'], ['OPERATION_TIMETABLE_PLAN']), `function without Operation: ${k}`).not.toContain(k);
+    }
+    expect(itemForPath('/settings/working-day')?.key).toBe('working-day');
   });
 
   it('has an Event stages page for those who plan school events — not for trackers, other Operation staff or anyone without Operation — found by “stage” (BR-EV-56, AC-EV-52)', () => {

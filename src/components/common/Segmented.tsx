@@ -4,9 +4,13 @@
 
 const TEXT = '#0f172a';
 const MUTED = '#64748b';
+/** A choice that can't be picked stays in place, dimmed (never hidden). */
+const OFF = '#94a3b8';
 
 export default function Segmented<K extends string | number>({ label, options, isOn, onPick, fit, height = 32 }: {
-  label: string; options: { key: K; text: string }[]; isOn: (k: K) => boolean; onPick: (k: K) => void;
+  label: string; isOn: (k: K) => boolean; onPick: (k: K) => void;
+  /** `disabled`: shown but can't be picked (say why beside the control). */
+  options: { key: K; text: string; disabled?: boolean }[];
   /** As wide as its choices (in a label-left row), not the whole width. */
   fit?: boolean;
   /** Choice height — 44 on a phone where it stands alone. */
@@ -17,11 +21,12 @@ export default function Segmented<K extends string | number>({ label, options, i
       {options.map(o => {
         const on = isOn(o.key);
         return (
-          <button key={String(o.key)} type="button" role="radio" aria-checked={on} onClick={() => onPick(o.key)}
+          <button key={String(o.key)} type="button" role="radio" aria-checked={on} aria-disabled={o.disabled || undefined}
+            onClick={() => { if (!o.disabled) onPick(o.key); }}
             style={{
               flex: fit ? 'none' : 1, minWidth: 0, minHeight: height, padding: fit ? '0 12px' : '0 6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, border: 'none', borderRadius: 8,
-              background: on ? '#fff' : 'transparent', boxShadow: on ? '0 1px 2px rgba(15,23,42,0.12)' : 'none', color: on ? TEXT : MUTED,
-              fontSize: 13, fontWeight: on ? 700 : 500, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
+              background: on ? '#fff' : 'transparent', boxShadow: on ? '0 1px 2px rgba(15,23,42,0.12)' : 'none', color: o.disabled ? OFF : on ? TEXT : MUTED,
+              fontSize: 13, fontWeight: on ? 700 : 500, fontFamily: 'inherit', cursor: o.disabled ? 'default' : 'pointer', whiteSpace: 'nowrap',
             }}>
             {o.text}
           </button>

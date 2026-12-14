@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -15,7 +15,7 @@ import { snapshotKey, snapshotOf } from '../../pages/planner/undoHistory.js';
 
 // Like the server: Load says what it loaded, and which deleted tasks it left out (none here unless a test says so).
 const api = vi.hoisted(() => ({ loadSavedTimetable: vi.fn(async (): Promise<unknown> => ({ message: 'Timetable loaded', blockCount: 3, leftOut: [] })), replaceBlocks: vi.fn(async () => {}), unpublishTimetable: vi.fn(async () => {}) }));
-const fake = vi.hoisted(() => ({ showToast: (..._a: unknown[]) => {}, blocks: [] as unknown[], saved: [] as unknown[], deleteSaved: (_id: string) => {}, branches: [{ id: 'a', name: 'Bukit Indah' }] as { id: string; name: string }[], branchesLoaded: true, isAdmin: true }));
+const fake = vi.hoisted(() => ({ showToast: (..._a: unknown[]) => {}, blocks: [] as unknown[], saved: [] as unknown[], deleteSaved: (_id: string) => {}, branches: [{ id: 'a', name: 'Bukit Indah' }] as { id: string; name: string }[], branchesLoaded: true, isAdmin: true, mobile: false }));
 vi.mock('../../api/planner.js', async orig => ({ ...(await orig<typeof import('../../api/planner.js')>()), ...api }));
 vi.mock('../../pages/planner/usePlannerData.js', async orig => ({
   ...(await orig<typeof import('../../pages/planner/usePlannerData.js')>()),
@@ -24,6 +24,7 @@ vi.mock('../../pages/planner/usePlannerData.js', async orig => ({
 vi.mock('../../pages/branches/useBranch.js', () => ({ useBranch: () => ({ branches: fake.branches, branchId: fake.branches[0]?.id ?? null, branchName: fake.branches[0]?.name ?? null, pick: () => {}, loaded: fake.branchesLoaded }) }));
 vi.mock('../../hooks/usePermissions.js', () => ({ usePermissions: () => ({ isAdmin: fake.isAdmin }) }));
 vi.mock('../../pages/branches/BranchPicker.js', () => ({ default: () => null }));
+vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: fake.mobile, isTablet: fake.mobile, width: fake.mobile ? 390 : 1400 }) }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: (...a: unknown[]) => fake.showToast(...a) }) }));
 vi.mock('../../utils/landingPath.js', () => ({ resolveLandingPath: async () => '/tools/operations-planner', storedTeacherId: () => null }));
 const { default: PlannerHomePage } = await import('../../pages/planner/home/PlannerHomePage.js');
@@ -53,6 +54,8 @@ const openOn = (name: string) => rowOf(name).getByRole('button', { name: /Open/ 
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  fake.mobile = false;
   Object.values(api).forEach(f => f.mockClear());
   fake.blocks = [block('b1'), block('b2'), block('b3')];
   fake.saved = [draft('d1', 'Term 1'), draft('d2', 'Term 2')];
@@ -284,5 +287,72 @@ describe('Planner home — before any branch is set up', () => {
     fake.branchesLoaded = false;
     show();
     expect(screen.queryByText('No branch set up yet.')).toBeNull();
+  });
+});
+
+describe('Planner home — who changed each timetable’s status, and the phone (BR-PLAN-59; UI-CONVENTIONS §5)', () => {
+  const by = (kind: string, at: string, byName = 'Aisyah') => ({ lastAction: { kind, byName, at } });
+  const tt = (id: string, name: string, status: string, over: Record<string, unknown> = {}) =>
+    ({ id, name, status, publishedAt: null, publishAt: null, blockCount: 3, updatedAt: '2026-12-20T03:00:00Z', lastAction: null, ...over } as unknown as SavedTimetable);
+  /** The meta line under a row's name. */
+  const lineOf = (name: string) => screen.getAllByText(name).map(el => el.closest('div')!.parentElement!.textContent ?? '');
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T04:00:00Z')); // noon, 20 December 2026 in Malaysia
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('starts each line with who published, scheduled, unpublished or cancelled it — in Malaysia’s days (AC-PLAN-70, 71)', () => {
+    fake.saved = [
+      tt('p1', 'Term 1', 'published', { publishedAt: '2026-12-13T16:30:00Z', blockCount: 12, ...by('PUBLISHED', '2026-12-13T16:30:00Z') }),
+      tt('s1', 'Next year', 'scheduled', { publishAt: '2026-12-31T16:00:00Z', ...by('SCHEDULED', '2026-12-14T02:00:00Z') }),
+      tt('d1', 'Old term', 'draft', by('UNPUBLISHED', '2026-12-20T01:00:00Z', 'Ben')),
+      tt('d2', 'Plan B', 'draft', by('UNSCHEDULED', '2026-12-20T01:00:00Z', 'Ben')),
+      tt('x1', 'Term 0', 'past', { publishedAt: '2025-11-30T02:00:00Z', blockCount: 1, ...by('PUBLISHED', '2025-11-30T02:00:00Z') }),
+    ];
+    show();
+    expect(screen.getByText(/^Published by Aisyah on 14 Dec/).textContent).toBe('Published by Aisyah on 14 Dec · 12 blocks');
+    expect(screen.getByText(/^Scheduled by Aisyah/).textContent).toBe('Scheduled by Aisyah · “Term 1” stays live until then · 3 blocks');
+    expect(screen.getByText('Publishes on 1 Jan 2027')).toBeTruthy(); // the pill keeps the date
+    expect(screen.getByText(/^Unpublished by Ben on 20 Dec/).textContent).toMatch(/^Unpublished by Ben on 20 Dec · 3 blocks · saved /);
+    expect(screen.getByText(/^Schedule cancelled by Ben on 20 Dec/).textContent).toMatch(/^Schedule cancelled by Ben on 20 Dec · 3 blocks · saved /);
+    fireEvent.click(screen.getByRole('button', { name: /Past · 1/ }));
+    expect(screen.getByText(/^Was published by Aisyah/).textContent).toBe('Was published by Aisyah on 30 Nov 2025 · 1 block');
+  });
+
+  it('shows the line as before — no name — when nothing was recorded or it doesn’t fit the status (AC-PLAN-71, 72)', () => {
+    fake.saved = [
+      tt('p1', 'Term 1', 'published', { publishedAt: '2026-12-20T03:00:00Z' }),
+      tt('d1', 'Draft A', 'draft', by('PUBLISHED', '2026-12-19T01:00:00Z')), // doesn't fit a draft
+      tt('x1', 'Term 0', 'past', { publishedAt: '2026-12-18T04:00:00Z' }),
+    ];
+    show();
+    expect(screen.getByText(/^Published /).textContent).toMatch(/^Published [^·]+ago · 3 blocks$/);
+    expect(screen.queryByText(/ by /)).toBeNull();
+    expect(lineOf('Draft A').join()).not.toMatch(/by Aisyah/);
+    fireEvent.click(screen.getByRole('button', { name: /Past · 1/ }));
+    expect(screen.getByText(/^Was published /).textContent).toMatch(/^Was published .+ · 3 blocks$/);
+    expect(screen.queryByText(/ by /)).toBeNull();
+  });
+
+  it('makes the buttons 44 px on a phone — 32 / 36 at desktop width — and ← goes back to the page they came from', () => {
+    fake.saved = [tt('p1', 'Term 1', 'published', { publishedAt: '2026-12-20T03:00:00Z' }), tt('d1', 'Draft A', 'draft')];
+    sessionStorage.setItem('kc-before-planner', '/teachers/t-1?view=manager');
+    fake.mobile = true;
+    const r = show();
+    const back = screen.getByRole('link', { name: 'Back' });
+    expect(back.getAttribute('href')).toBe('/teachers/t-1?view=manager');
+    expect([back.style.width, back.style.height]).toEqual(['44px', '44px']);
+    expect((screen.getByRole('button', { name: /New timetable/ }) as HTMLElement).style.minHeight).toBe('44px');
+    const rowButtons = [...screen.getAllByRole('button', { name: /Open|Publish|Unpublish/ }), screen.getByRole('button', { name: 'Delete Draft A' })];
+    for (const b of rowButtons) expect(b.style.minHeight, b.textContent ?? '').toBe('44px');
+    expect(screen.getByRole('button', { name: 'Delete Draft A' }).style.width).toBe('44px');
+    r.unmount();
+    fake.mobile = false;
+    show();
+    expect(screen.getByRole('link', { name: 'Back' }).style.width).toBe('32px');
+    expect((screen.getByRole('button', { name: /New timetable/ }) as HTMLElement).style.minHeight).toBe('36px');
+    expect(screen.getByRole('button', { name: 'Delete Draft A' }).style.minHeight).toBe('32px');
   });
 });

@@ -48,6 +48,14 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
   and takes the **title's text colour** (never the block colour — a 500-shade on a wash is ~2:1). Secondary text on any block
   fill is `#475569`, never `#64748b` (it drops under 4.5:1 on the darker stripe). The word "Task" is screen-reader text, not
   shown. The Planner's Task view is the exception: its rows are tasks, so blocks are plain in the teacher's colour.
+  **A personal task is a third look** (*built 2026-12-09, not yet released*; `personal-tasks.md` BR-PTASK-13) — the staff
+  member's own plan on the staff day grid (Mine, My team): **no fill** — white `#ffffff`, `1px solid #a78bfa` all round, the
+  4 px bar `#7c3aed` (the staff accent; never a category or subject colour, so it's one look for every personal task), and
+  `faUser` leading the title in the title's colour. Outline vs wash vs stripes: the pattern tells the three apart, not the
+  colour. Screen-reader text "Your task, " (My team: "Their task, "). One copy: `PERSONAL_BLOCK` beside `blockFill` in
+  `utils/blockFill.ts`. Only blocks the viewer can open look pressable — the whole block is one button
+  (`TeacherTimetablePage.tsx` `Tappable`, class `kc-ptask`): hover `#faf5ff`, pressed `brightness(0.97)`, focus
+  `2px solid #7c3aed` drawn **inside** (offset −2; the block clips anything outside) — school blocks stay inert.
 - Per-feature palettes in code (e.g. the appraisal `runTheme.ts` `ADMIN` / `TEACHER`) must use these values. Don't
   invent a new `const C = {…}` with different shades (known debt: per-file palettes — reuse an existing one).
 
@@ -73,7 +81,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | A long list that grows as you scroll | `LoadMoreSentinel` (`components/common/LoadMoreSentinel.tsx`, `onReach`) at the end of the rows — the Notices board, Past notices, the SOP library | Fires 200 px before the end; give it `key={count}` so it fires again if the new rows still don't fill the screen. No "Load more" button, no spinner when the rows are already loaded. Only under the rows — never under an error card |
 | An event's date (month over day) | `schoolEvents/EventDateTile.tsx` (`day`, `size` 36 / 44, `tone`) — Home's Coming up (44) and the board / Past notices rows (36) | `upcoming` `#f1f5f9`, month 11 px 800 `#475569`, day 800 `#0f172a` · `today` `#f5f3ff`, both violet · `off` (cancelled) white, `1px #e2e8f0`, `#64748b`, the day struck through · `ended` the same outline, not struck. `aria-hidden` — the row says the date in words |
 | One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title |
-| One choice from a fixed, short set inside a form — a Planner pop-up ("Any / Only these", "Any number / A set number"), a settings row (Settings → Talent matrix: each section "Performance · Values · Not counted") | `components/common/Segmented.tsx` `Segmented` (a `radiogroup`; `pages/planner/Segmented.tsx` re-exports it for the Planner) | Chosen = raised white + bold. Fixed, short sets only — a list that can grow is a select. In a label-left row (§5) it hugs its options (`fit`); on a phone full width with `height={44}`, under its label |
+| One choice from a fixed, short set inside a form — a Planner pop-up ("Any / Only these", "Any number / A set number"), a settings row (Settings → Talent matrix: each section "Performance · Values · Not counted"), the personal-task form's Day | `components/common/Segmented.tsx` `Segmented` (a `radiogroup`; `pages/planner/Segmented.tsx` re-exports it for the Planner) | Chosen = raised white + bold. Fixed, short sets only — a list that can grow is a select. In a label-left row (§5) it hugs its options (`fit`); on a phone full width with `height={44}`, under its label. An option that can't be picked takes `disabled` (built 2026-12-09): stays in place, text `#94a3b8`, `aria-disabled`, `cursor: default`, a tap does nothing — say why under the control (§5 "A weekday picker…") |
 | Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart |
 | Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it; an item with an icon and a colour shows its 24 px tile instead (the notice form's Category, `staffNotices/NoticeFormPage.tsx`, with the category's starting values as a 12 px caption under it on a new notice). E.g. the task pop-up's Category (`planner/EditTaskModal.tsx`, from Settings → Task categories, in list order). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
 | A choice a rule rules out, in a native select (why isn't X here?) | `<optgroup>` per group, built — Settings → Positions "Reports to" (`settings/PositionsPage.tsx` `reportsTo`; reasons from `settings/orgStructure.ts` `blockedChoices`) | Greyed out with the reason, **never just missing**. A whole group ruled out → one `<optgroup disabled label="Academic · not Management">` holding its items (reason after a `·`, 2–3 words, in the label — not on every item). One item ruled out in an open group → a disabled option with the reason in brackets: "Principal (already reports to this line)". Order: the empty choice ("Nobody — top of its line") → the saved value if the rules now refuse it, "(needs changing)" → its own group (a flat list, no labels, when no other group shows) → the other groups, open or ruled out, in their Settings order. A rule that hides a whole kind of choice says so as the **last, disabled option** — "Only the head, Supervisor, reports outside Academic" — no full stop, never a tooltip |
@@ -84,8 +92,9 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips. A form field only (Clear is 44 px on a phone). A row's hint drops whole under the name, never wrapping beside it. A qualifier lives in the label *or* the hint, never both ("Old form (retired)", not "Old form (retired) retired"). In a filter bar use `FilterMultiPill` (next row) |
 | Pick several in a filter bar | `components/common/FilterMultiPill.tsx` (built 2026-12-06: the Talent matrix's Forms and Staff) | A button trigger with the `PillSelect` filter-bar look ("Staff  All" / "Staff  Aisyah" / "Staff  3 selected" — `selectedLabel`; names as the trigger's tooltip) and a popover under it (§4 "A filter bar"). Props: `prefix`, `emptyText` (closed text with nothing ticked: "All", "None"), `allLabel` (a first row meaning no filter — "All staff", ticked while nothing is picked, clicking it clears), `clearable` (applied look + ✕; filters only — never Forms), `closedLabel`, `searchPlaceholder`, `noMatches`, `disabled` + `title` + `describedBy`. A search field from 8 options; "Select all shown (n)" only while searching. Nothing is `required` — every tick can come off |
 | Who something is for (staff audience) | `pages/staffNotices/AudienceField.tsx` — the notice form and the school-event form | "Who it’s for": Everyone / Some staff `SegmentedControl`, then Branches (only with more than one — *breaks the 0–1 choices rule (§6); fix when touched*) and Departments as `MultiSearchSelect`s, then the live count (`faUsers` + "3 staff", dimmed while it recounts). The caller runs the count query. Zero staff: notices red, blocking ("No staff match. Choose another branch or department."); `emptyAllowed` (events, BR-EV-8) grey `faCircleInfo`, not blocking ("No staff match yet, so nobody would be told. You can still save."). On a pop-up tab already named "Who it’s for" (the event pop-ups) the visible heading is left out — the segmented control keeps it as its `ariaLabel` (`heading={false}`) |
-| Who a staff member reports to | `pages/settings/ReportsToField.tsx` (*agreed 2026-12-04, not built yet* — lifted from `EditTeacherPage`'s Reporting card) — the staff record, `/teachers/new`, `candidates/HireDetailsModal` (Confirm & hire, Approve & add to staff); rules in `orgStructure.ts` (`personReportsToProblem`, `suggestedManagers`; `staff-records.md` BR-STAFF-4..17) | Three values: **unanswered** (`''`), a person, **`NOBODY`** — never the empty option standing for Nobody. Label "Reports to" ("Reports to *" in the hire pop-up). Select (`SearchSelect` past ~15): a disabled placeholder **"Choose who they report to"** it starts on (never pre-filled) · "Nobody — top of the organisation" (only for a Management position) · the allowed current staff A–Z · a last disabled option naming the rule ("Only people above Junior EI in its line: Supervisor, Principal"; no position: "Only Management staff, until a position is chosen"). Under it the **suggestions**: "Their position reports to Supervisor: [Use Aisyah] [Use Siti]" (`#eef2ff`, `1px #c7d2fe`, `#5a67d8` 13 px 600, 32 px / 44 phone; one click, never applied by themselves; hidden once one is chosen). A choice the rules no longer allow stays chosen — "Aisyah (needs changing)" — with the reason in red 13 px under it; a manager who has left reads "Siti (has left)" + "**Needs changing — Siti has left.** Choose a current manager." No department marked Management and nobody to choose → the amber note "No department is marked Management, so nobody can be at the top." + "Mark one in Departments" (`faArrowUpRightFromSquare`, new tab, refetch on return, only for people who may open it). The form's add / save button stays off until it's answered and allowed, the reason as its tooltip **and** in words |
+| Who a staff member reports to | `pages/settings/ReportsToField.tsx` (*agreed 2026-12-04; built in v1.232.0 — details not yet re-audited against the code* — lifted from `EditTeacherPage`'s Reporting card) — the staff record, `/teachers/new`, `candidates/HireDetailsModal` (Confirm & hire, Approve & add to staff); rules in `orgStructure.ts` (`personReportsToProblem`, `suggestedManagers`; `staff-records.md` BR-STAFF-4..17) | Three values: **unanswered** (`''`), a person, **`NOBODY`** — never the empty option standing for Nobody. Label "Reports to" ("Reports to *" in the hire pop-up). Select (`SearchSelect` past ~15): a disabled placeholder **"Choose who they report to"** it starts on (never pre-filled) · "Nobody — top of the organisation" (only for a Management position) · the allowed current staff A–Z · a last disabled option naming the rule ("Only people above Junior EI in its line: Supervisor, Principal"; no position: "Only Management staff, until a position is chosen"). Under it the **suggestions**: "Their position reports to Supervisor: [Use Aisyah] [Use Siti]" (`#eef2ff`, `1px #c7d2fe`, `#5a67d8` 13 px 600, 32 px / 44 phone; one click, never applied by themselves; hidden once one is chosen). A choice the rules no longer allow stays chosen — "Aisyah (needs changing)" — with the reason in red 13 px under it; a manager who has left reads "Siti (has left)" + "**Needs changing — Siti has left.** Choose a current manager." No department marked Management and nobody to choose → the amber note "No department is marked Management, so nobody can be at the top." + "Mark one in Departments" (`faArrowUpRightFromSquare`, new tab, refetch on return, only for people who may open it). The form's add / save button stays off until it's answered and allowed, the reason as its tooltip **and** in words |
 | An on / off setting in a form | `FormSwitch` (`components/common/FormRow.tsx`) | Title + one-line hint; `trailing` on a phone (switch at the right); `accent` = the surface's accent (violet in the staff app, indigo default) |
+| A yes / no about **this one save** (not a setting): "Announce the good news to staff" when a child is enrolled | a checkbox row (built 2026-12-08, not yet released: `components/students/AnnounceToStaff.tsx` + `useAnnounceChoice` — Enroll Student, Add Student, the add-sibling form; BR-NB-72 to 75) | The last field, just above the buttons. One `<label>`: box 16 px (20 phone, accent) · 8 · title 13 px 600 `#0f172a` over a hint 12 px `#64748b`; ≥ 44 px high on a phone; no card, no icon. The hint says what others will see. A default that follows another field stops following once the person ticks or unticks; while that default is off, the hint says why instead ("Left unticked because the first day is more than 30 days ago."); once they’ve set it themselves, just the fact ("The first day is more than 30 days ago."). In a tabbed form the choice lives in the form, not the pane (a pane forgets it when left). Turned off in Settings → still shown, unticked and disabled, the hint naming the setting. Never blocks the save |
 | A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
 | Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch — *breaks the 0–1 choices rule (§6); fix when touched*. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
 | Photos on a form / record | `AttachmentPicker` / `PrivateAttachments` | Private files fetched with the login |
@@ -153,7 +162,8 @@ with a class, never your own override:
   desktop, counts only when above 0; on a phone, where the labels would be cut off, a native select pill ("Current (3) ▾").
   A rarely opened audit view (Deleted notices) is not a segment — a quiet row after the list ("Deleted notices 2 ›"), with
   "← All notices" to come back.
-  **Records that need fixing** (the staff list, HRMS → Staff `/teachers` — *agreed 2026-12-04, not built yet*;
+  **Records that need fixing** (the staff list, HRMS → Staff `/teachers` — *agreed 2026-12-04; built in v1.232.0 (`teachers/NeedsManagerNotice.tsx`) — details not yet
+  re-audited*;
   `staff-records.md` BR-STAFF-15, 16): an amber **banner** above the list in the shape of the "2 new staff waiting for
   approval" one (`#fffbeb`, `1px #fde68a`): `faUserTie`, "**4 staff** need a manager", "Show them →" at the right — only
   above 0 (current staff outside Management with no manager, or whose manager has left). "Show them" filters
@@ -162,7 +172,7 @@ with a class, never your own override:
   gets a **badge** after the name in the shape of "STARTS · DEC 4", amber (`#fffbeb` / `#b45309`, `faCircleExclamation`):
   "NEEDS A MANAGER" / "MANAGER HAS LEFT"; the row opens the record on its Operations tab (`?tab=operations`). Phone: the
   banner full width, the badge under the name.
-- **Choosing who a new staff member reports to** (*agreed 2026-12-04, not built yet*; BR-STAFF-4..17) — `ReportsToField`
+- **Choosing who a new staff member reports to** (*agreed 2026-12-04; built in v1.232.0 — details not yet re-audited*; BR-STAFF-4..17) — `ReportsToField`
   (§4) on every way of adding staff:
   - *`/teachers/new`*: the Reporting card shows for new staff too, **on the Operations tab** (where it is on every record;
     user's choice). The add button — renamed **"Add staff member"** (user's choice) — stays off with the reason as its
@@ -454,6 +464,35 @@ with a class, never your own override:
   resets the scroll to the top on a new page. Opening = instant; a re-tap while on the page = smooth (instant under
   `prefers-reduced-motion`). Before the first hour, after
   the last, or a day off: no scroll.
+  **Your own blocks on the grid** (personal tasks, the third look in §2; *built 2026-12-09, not yet released* —
+  `TeacherTimetablePage.tsx` `PersonDay` / `ClashMark` / `TasksFailed`, the sheet `PersonalTaskSheet.tsx`, its copy and rules
+  `personalTaskForm.ts`; a task sits on a weekday and shows every week, like a lesson; user, 2026-12-09: "no need the date"):
+  **Add** (Mine, your own only, every day): desktop a filled "+ Add task" pill in the title row **before** the whose pill,
+  so the whose pill never moves when Add goes away in By class / My team; phone the `TeacherFab` "Add task". Personal tasks
+  that fail to load leave the day on screen with one line above it, "Couldn’t load your tasks. Retry" (a 403 — someone who
+  may see the timetable but not the tasks — means none, never an error). Yours are put after the school blocks, so
+  `sideBySide` puts them to the right. **A clash is side by side plus a mark on yours only** (the school's
+  blocks never change): amber `faCircleExclamation` 12 px `#b45309` at the right end of the title line — `flex: none`, never
+  cut by the ellipsis — and screen-reader text "Clashes with Science · N1" (the same mark with "Outside your working hours"
+  on one left outside them after the hours changed). Yours on Mine open the edit sheet; on My team a read-only sheet
+  ("Close" only); school blocks stay inert. The day tabs stay plain Mon–Fri (no dates, no off-day mark — a day off is said
+  above the grid). The empty day becomes one card only when there are **no school blocks and none of yours**: "Nothing
+  planned on Wednesday." + an outline "Add task" (your own Mine, a day you work).
+  *The sheet* (`FormModal` 480, a bottom sheet on a phone): "New task" / "Edit task", the subtitle says who sees it ("Your
+  managers can see your tasks." / "Only you can see your tasks.", BR-PTASK-22); Title (with the always-on note "Don’t
+  include a child’s full name or health details.") · Day · Starts | Ends (native time fields, side by side) · the amber
+  clash box last (it grows as the times change, so nothing below jumps; a note, never a block). Under a field its problem
+  (grey `faCircleInfo` = still to fill in, red `faCircleExclamation` = wrong) replaces its hint; a field's always-on note is
+  its own line under that. Primary "Add task" ("Add" in the phone sheet's title bar) / "Save"; `destructive` "Delete task" →
+  `DeleteDialog` after the sheet closes. A team member's task: the same sheet read-only, "Close" only.
+- **A weekday picker in a form where some days can't be chosen** (the personal-task form's Day — *built 2026-12-09, not
+  yet released*): `Segmented` "Mon · Tue · Wed · Thu · Fri", full width (44 on a phone). A day ruled out (they don't work it)
+  stays **in place, disabled** — text `#94a3b8`, `aria-disabled`, `cursor: default`, never picked — with one 12 px
+  `#64748b` line under the control naming it ("You don’t work on Fridays." / "… on Wednesdays or Fridays."). Prefill the
+  day shown only if it can be chosen; otherwise nothing is chosen and the grey "Choose a day." waits (`Segmented`'s
+  per-option `disabled`, §4). A saved choice that's now ruled out (HR took the day away) stays chosen, greyed, with the
+  red reason in place of the plain line — never both saying the same thing. A limit that follows from the choice is said **before** typing, as a 12 px `#64748b` hint under
+  the fields it limits ("Your hours: 8 AM–5 PM."), and becomes the red reason only when a value breaks it.
 - **A staff-app reading list in groups** (the Notices board — built: `staffNotices/NoticeParts.tsx` `NoticeGroups`): groups in a fixed order, each
   under the Home eyebrow (11 px 800 uppercase `#64748b`) and in **one card with hairline rows** — never a card per item; a
   group with nothing is left out, and the last group's heading ("Latest") shows only when another group is above it. A row
@@ -462,6 +501,21 @@ with a class, never your own override:
   title one line of the text (13 px `#64748b`, ellipsis), then the meta line (12 px `#64748b`: category · when — staff never
   see who posted, user 2026-12-01: "no need to show who publish"; HRMS still does). A row with nothing
   more to open (school news) shows its whole text, no chevron.
+  **School news is a welcome, not a notice** ("Tinted + heart", the user's choice — *built 2026-12-09, not yet released*:
+  `staffNotices/WelcomeTile.tsx` (tile + heart, `ON_TINT` `#475569`), `CategoryTile` `size={44}` + `strong`,
+  `categoryTone()` `strongBg` / `tint` / `tintBorder`; user: "they should be special … better
+  color? or design?"; enrolments feed the profit-sharing pool, `DOMAIN.md`) — one look on the board (`SchoolNewsRow`) and
+  Home (`SchoolNewsCard`), in the **New students category's colour C** (school-set, so it follows a recolour): the row /
+  card is tinted `color-mix(in srgb, C 8%, white)` (the board: the whole row inside the Latest card, hairlines kept; Home:
+  the card itself, `1px solid color-mix(in srgb, C 30%, white)`, radius 16, no shadow); the tile is stronger than other
+  tiles (`C 24%`, icon `categoryTone().fg`) and wears a **heart badge** ("a warm welcome") — an 18 px white circle (16 on the board) at its top
+  right, offset −4, `0 1px 2px rgba(15,23,42,.12)`, `faHeart` 9 px in the tile's icon tone (never red — red is a problem; not `faStar`, the Events icon), `aria-hidden`. Secondary text on
+  the tint is `#475569`, never `#64748b`. The words carry the meaning (the title, the category name); colour and heart only
+  dress it. Tile 36 on the board, 44 on Home. Home's rows are split by hairlines in the card's border colour (`C 30%`). The
+  only motion: on an **unread** post, the badge pops once (`scale .6 → 1.15 → 1`, 400 ms, transform + opacity; none under
+  reduced motion) — on the board only, as Home doesn't know what's been read. No confetti, no gradient, no gold (gold is
+  Pay's), no hover lift. Checked on all 14 palette hues: the icon on the `C 24%` tile is ≥ 3:1 (lime the lowest, 3.0),
+  `#475569` on the tint ≥ 6.8:1 — `#64748b` there drops to 4.3:1, so never use it on the tint.
   **Length (built — `staff-noticeboard.md` §15; `useShownRows.ts`, `noticeDisplay.ts` `visibleBoard`):** the groups that ask
   something of the person (To confirm, Pinned) always show in full; the last group (Latest) shows **15 rows**, and 15 more as
   its end comes near (`LoadMoreSentinel`, §4) — no button, no spinner, no "end of list" card. A filter or a fresh entry (the
@@ -517,8 +571,8 @@ with a class, never your own override:
 - **A category's look** (notice categories; the shape to reuse for any item that has an icon *and* a colour) — built in
   (`staffNotices/CategoryTile.tsx`, `categoryTone`; used in Settings, the board, the notice, the form and HRMS — not the read list, whose title already names the notice):
   a **tile**, never a dot or a pill: rounded square (radius ≈ 28 % of its size), background `color-mix(in srgb, C 14%, white)`,
-  icon `color-mix(in srgb, C 70%, #0f172a)` (≥ 3:1 on the tile for every palette hue — the raw 500-shade isn't). Sizes: 36 px /
-  icon 15 in a board row, 28 / 13 on a reading card, 24 / 12 in a settings row, table, form field or menu, 20 / 11 in a
+  icon `color-mix(in srgb, C 70%, #0f172a)` (≥ 3:1 on the tile for every palette hue — the raw 500-shade isn't). Sizes: 44 / 18
+  on Home's school news (with `strong`, school news only), 36 px / icon 15 in a board row, 28 / 13 on a reading card, 24 / 12 in a settings row, table, form field or menu, 20 / 11 in a
   filter pill. Always
   with the name beside it, in text colours (never the category colour) — the colour alone never says the category. It is
   never shaped like a status pill, so a red "Health & safety" can't read as a problem.
@@ -586,6 +640,11 @@ with a class, never your own override:
   `faChevronRight` (13 px, `#94a3b8`, `aria-hidden`) centred at the right; nothing tappable inside it. Pressed:
   `filter: brightness(0.97)` (no lift, no scale); keyboard focus: `2px solid #7c3aed`, offset 2. Its `aria-label` names the
   destination first ("My career: Leonie, Supervisor, 0% to Shadow Principal").
+- **Home's shortcut tiles come in two groups** (user, 2026-12-08: HR and operation kept apart; *built, not yet released* —
+  `teacherHome/QuickActions.tsx`; My guide ideas only with the Operation module): **Operations** (Incident Log · Facilities · Request an item · My guide ideas), then **HR**
+  (My pay · My appraisal · My training). A new tile joins the group of the admin area that runs it (Operation / HRMS). Each
+  group: the Home eyebrow as an `<h2>` (`#475569` here — `#64748b` is only 4:1 on the violet wash) over a 4-column grid, the
+  same columns in both groups; a group with no tiles is left out, heading too.
 - **Editor-style tool (e.g. Operations Planner):** the thing's name as the title (rename in place), save status beside
   it, a text menu bar (File · Edit · Details) for rare / destructive actions, only the 1–2 main actions as buttons top-right,
   one tinted toolbar for what's on screen.
@@ -620,14 +679,24 @@ with a class, never your own override:
     an amber `faCircleExclamation` after the name — on the resource chip and the lane name — with the reason as its tooltip;
     clicking it opens where it's fixed — the Details pop-up for a class's hours or lessons; the teacher's staff record
     (Edit teacher) for working days and hours, which the Planner never edits (user's choice). It never stops other planning.
+  - *Who changed a timetable's status* (Planner home, `planner/home/PlannerHomePage.tsx`; BR-PLAN-59 — *agreed
+    2026-12-14, not built*): no new line and no new style — it is the **first segment of the row's existing meta line**
+    (12 px `#64748b`; 13 px on the Published card), capitalised, then the line as before after " · ". "<Verb> by <name>
+    on <day>": Published card "Published by Aisyah on 14 Dec" (went live by itself from a schedule: the scheduler's
+    name and the day it went live, `publishedAt`) · Scheduled row "Scheduled by Aisyah" (no date — the pill beside the
+    name already says "Publishes on 1 Jan 2027") · Past "Was published by Aisyah on 30 Nov" · Draft, after unpublish
+    "Unpublished by Aisyah on 20 Dec", after a cancelled schedule "Schedule cancelled by Aisyah on 20 Dec" (the button's
+    and toast's words). The day is Malaysia's (`malaysiaDay`), "14 Dec", the year only outside this year. No
+    `lastAction` (or a kind that doesn't fit the status) → no name, the line as before. Same at every width; it wraps,
+    never cut. Planners only — never on a staff screen.
   - *A refused main action* (Publish while blocks break a rule): `aria-disabled`, muted, `cursor: default`, the reason as the
     tooltip ("4 blocks break a rule — fix them to publish"); the count chip beside the title is the way to fix it. If the
     server refuses anyway: a `ConfirmDialog` "Can’t publish “Term 2” yet" · "Cancel" / "Go to the first".
 - **Charts:** follow the `dataviz` skill — one colour per series, legend for ≥ 2 series, a table view, hover tooltip.
-- **A named grid of score bands** (built: HRMS → Talent matrix, `/hr/appraisal-analysis`, `appraisals/analysis/TalentMatrixView.tsx`;
+- **A named grid of score bands** (built: Analysis → Talent matrix, `/hr/appraisal-analysis`, `appraisals/analysis/TalentMatrixView.tsx`;
   its settings `settings/TalentMatrixPage.tsx`; helpers `talentMatrix.ts`; `appraisal-analysis.md` Part B):
   - *The page* (user, 2026-12-06 — the "Two sections" X–Y view is removed; built): the matrix is the only appraisal
-    analysis, so there is no view switch. Title **"Talent matrix"** (Navbar and the Manage areas list too, `faTableCells`).
+    analysis, so there is no view switch. Title **"Talent matrix"**; last under Analysis in the Navbar and the Manager view (`faTableCells`; §9).
     **No "Settings ›" link** (user, 2026-12-06: "settings should not show here"; built).
     The setup is reached from Settings → Talent matrix only; the in-context fixes stay — "Check section tags" in the
     not-placed line and the not-set-up card's "Set up Talent matrix". The title row is the title alone; under it, 16,
@@ -713,10 +782,20 @@ with a class, never your own override:
     11 px 700 uppercase `#334155`, Performance rotated on the left, Values under the columns, no arrows. Columns `16px · 88px
     (48 phone) · 3 × 1fr`, gap 8 (4 phone). Box: name 13 px 700 (2 lines max) + count 20 px 700 tabular (`#64748b` at 0) + up
     to 3 names A–Z and "and 4 more"; phone: name 12 px + count 17 px only. It fits at 360 px.
+  - *Box numbers* (*built 2026-12-08, not yet released*; BR-AA-65): a **ranking, 1 the best** — the school's standard for
+    decisions about people (user, 2026-12-08). Fixed, never edited; `talentMatrix.ts` `BOX_NUMBERS` is the only copy.
+    Low → high Values: **High `6 3 1` · Middle `8 4 2` · Low `9 7 5`** — confirmed (user, 2026-12-08: Values matters
+    more than Performance). Always the same grey **number tag** (`analysisUi.tsx` `BoxNumber`), so it's never read as the people
+    count (bare, bold, at the right): 20 × 20 (16 in a phone box), radius 4, `#f1f5f9`, 11 px 700 `#475569` tabular; in a
+    picked box white with `#4338ca`. No colour by rank. Where: the grid — before the name, 8 apart (phone: on its own line
+    above the name, the count staying bottom-right); the list's Box column and the phone card, before the box name (names
+    can repeat); a picked box's list title "[6] Needs values support · 3 people" (the count 400 `#64748b`); Settings → Box
+    names — inside each field's left edge. Read out as "Box 6".
   - *Picking*: a box with people is a `button aria-pressed`; picked = `#eef2ff`, a 2 px accent ring (border + inset shadow, so
     nothing moves), name `#4338ca` with `faCheck` — never colour alone; an empty box is not a button. **No group pills**
     on the view (user, 2026-12-06 — removed; boxes sharing a name just show the same name), and **no "9 groups: …" line**
-    under Settings' box names (2026-12-07 — *to remove*, `TalentMatrixPage.tsx`: the names are right above it). The pick and filters live in the address (replace), so Back from a row restores them.
+    under Settings' box names (removed 2026-12-07). The pick and filters live in the address (replace), so Back from a
+    row restores them.
   - *Who's left out is said*: one `faCircleInfo` line under the grid with a count per reason, following the filters; a fixing
     link only for those who may fix it.
   - *Its settings* — **two pages** (built 2026-12-06 — `TalentMatrixPage.tsx`, `TalentMatrixFormPage.tsx`, shared `talentMatrixUi.tsx`; user: "should this be in their own page?" → the list stays on
@@ -859,6 +938,8 @@ Order: **loading → error → empty → content.**
 - Buttons are verbs ("Publish", "Mark as bought") — not "OK" / "Submit".
 - The user's words: names, classes, months — never ids, enum values or "record".
 - Errors say what happened and what to do ("That photo is over 10 MB.").
+- Who did something: "**<Verb> by <name> on <day>**" ("Published by Aisyah on 14 Dec", "Cancelled by Admin on 1 Dec",
+  "Last changed by Aisyah on 3 Dec 2026, 10:42 AM") — the name kept by the server at the time, the day in Malaysia time.
 - Naming a menu item in running text: drop its "…" and join levels with → ("set up in the Planner: Details → Tasks.") —
   the ellipsis belongs on the menu, not in a sentence (Apple style).
 - **Link previews** (WhatsApp etc.): the tags in `index.html` (`og:*`, `twitter:card`) give the default card,
@@ -892,9 +973,18 @@ Order: **loading → error → empty → content.**
   `/settings/staff-notices`; "Notice categories" at `/settings/notice-categories` (built), its own page — the ordered
   list pattern of Task categories, so the page keeps one filled button).
 - **Operation** (`/operations/*`, Navbar "Operation" menu) — running the school day to day, grouped Guides · Incidents ·
-  Facilities · **Planning**. Planning holds **Planner** (Tools module), **Event Planning** (`/operations/school-events/planning`,
+  Facilities · **Planning**. Planning holds **Planner** (the Operation function "Plan the timetable",
+  `OPERATION_TIMETABLE_PLAN` — no longer the Tools module; ADR 0034, BR-PLAN-58), **Event Planning** (`/operations/school-events/planning`,
   `faCalendarDays`, `OPERATION_EVENTS_MANAGE`) and **Upcoming Events** (`/operations/school-events`, `faCalendarCheck`,
-  `OPERATION_EVENTS_TRACK` or the planners' view); its heading shows when any item does.
+  `OPERATION_EVENTS_TRACK` or the planners' view); its heading shows when any item does. The Manager view's Planning
+  group holds the Planner only (`managerAreas.ts`), shown at every width: the Planner home works on a phone; the editor
+  opens there too (cramped, not blocked). The planning pages in Settings (Classes, Subjects, Task categories, Working day)
+  follow the same function (`settingsNav.ts` `SETTINGS_ACCESS`).
+- **Analysis** (Navbar "Analysis" menu) — the `/analysis/*` pages (Analysis module), then **Talent Matrix** last (user,
+  2026-12-08, moved from HRMS; *built, not yet released*). It keeps its older address `/hr/appraisal-analysis` and still
+  needs the **HR** module, so the menu shows with either module: HR only → just Talent Matrix; Analysis only → all but it.
+  On the page Analysis is lit, not HRMS. The Manager view (`manage/managerAreas.ts`) lists it last under Analysis too. Its
+  setup stays in Settings → Performance Management.
 - **Settings** (`/settings/*`) — config set once, rarely changed (thresholds, templates, catalogs, year rollover). Add the page
   to `pages/settings/settingsNav.ts` (group, description, keywords, `alsoAt`) and route it inside the `SettingsLayout` block in
   `App.tsx`. Earning rules and the reward catalog are templates → Settings; *granting* and *fulfilling* → HRMS.

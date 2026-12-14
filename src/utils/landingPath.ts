@@ -15,7 +15,8 @@ export const MODULE_HOME: Record<ModuleKey, string> = {
   FINANCE: '/operations/operating-costs',
   OPERATION: '/operations/sops',
   ANALYSIS: '/analysis/sales-marketing',
-  TOOLS: '/tools/operations-planner',
+  // The Planner is an Operation function now (ADR 0034); Tools' own page.
+  TOOLS: '/tools/bug-reports',
 };
 
 export async function resolveLandingPath(teacherId?: string | null): Promise<string> {

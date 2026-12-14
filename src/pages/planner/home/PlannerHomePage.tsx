@@ -17,7 +17,9 @@ import { useBranch } from '../../branches/useBranch.js';
 import { PLANNER_WEEK, usePlannerData } from '../usePlannerData.js';
 import { inSyncWith, markLoaded, readOpenTimetable, writeOpenTimetable, writeSynced } from '../openTimetable.js';
 import { snapshotKey, snapshotOf } from '../undoHistory.js';
-import { ago, weekHealth, type WeekHealth } from './plannerHome.js';
+import { ago, blocksText, statusByText, weekHealth, type WeekHealth } from './plannerHome.js';
+import { plannerBackPath } from './plannerBack.js';
+import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { resolveLandingPath, storedTeacherId } from '../../../utils/landingPath.js';
 import PublishDialog from '../PublishDialog.js';
 import { MAX_DRAFTS, draftLimitProblem, publishesOn } from '../publishing.js';
@@ -47,9 +49,12 @@ export default function PlannerHomePage() {
   const data = usePlannerData(branchId, msg => showToast(msg, 'error'));
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
-  // "Back" = the first page this person gets after login (not the website's home). Hidden when that's the Planner itself.
+  // "Back" = the page they came from (e.g. the phone's Manager view), else the first page after login. Hidden when that's
+  // the Planner itself.
   const { data: startPath } = useQuery({ queryKey: ['landing-path', storedTeacherId()], queryFn: () => resolveLandingPath(storedTeacherId()), staleTime: Infinity });
-  const showBack = !!startPath && !startPath.startsWith('/tools/operations-planner');
+  const backPath = plannerBackPath(startPath);
+  const showBack = !!backPath && !backPath.startsWith('/tools/operations-planner');
+  const { isMobile, btn } = useRowButton();
   useEffect(() => { document.title = `Planner${branchName ? ` · ${branchName}` : ''} — KinderTech`; }, [branchName]);
 
   const published = data.savedTimetables.find(t => t.status === 'published') ?? null;
@@ -132,14 +137,14 @@ export default function PlannerHomePage() {
     <div style={{ minHeight: '100vh', background: C.bg, fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', color: C.text }}>
       <header style={{ position: 'sticky', top: 0, zIndex: 10, background: C.card, borderBottom: `1px solid ${C.border}` }}>
         <div style={{ maxWidth: 1040, margin: '0 auto', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          {showBack && <Link to={startPath!} title="Back to KinderTech" aria-label="Back to KinderTech" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, border: `1px solid ${C.border}`, color: C.sub, textDecoration: 'none' }}>
+          {showBack && <Link to={backPath!} title="Back" aria-label="Back" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: isMobile ? 44 : 32, height: isMobile ? 44 : 32, borderRadius: 8, border: `1px solid ${C.border}`, color: C.sub, textDecoration: 'none' }}>
             <FontAwesomeIcon icon={faArrowLeft} style={{ fontSize: 13 }} />
           </Link>}
           <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Planner</h1>
           <span style={{ flex: 1 }} />
           {limit && <span role="status" style={{ fontSize: 12, fontWeight: 600, color: C.amber }}>{limit}</span>}
           <button type="button" onClick={startNew} disabled={busy || !branchId || !!limit} title={newHint}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '0 16px', borderRadius: 8, border: 'none', background: C.primary, color: '#fff', fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: busy || limit || !branchId ? 'default' : 'pointer', opacity: busy || limit || !branchId ? 0.45 : 1 }}>
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: isMobile ? 44 : 36, padding: '0 16px', borderRadius: 8, border: 'none', background: C.primary, color: '#fff', fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: busy || limit || !branchId ? 'default' : 'pointer', opacity: busy || limit || !branchId ? 0.45 : 1 }}>
             <FontAwesomeIcon icon={faPlus} /> New timetable
           </button>
         </div>
@@ -166,7 +171,7 @@ export default function PlannerHomePage() {
           <div style={{ flex: '2 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 24 }}>
             <Section title="Published">
               {published
-                ? <PublishedCard t={published} branchName={branchName} onOpen={() => openTimetable(published)} onUnpublish={() => unpublish(published)} />
+                ? <PublishedCard t={published} onOpen={() => openTimetable(published)} onUnpublish={() => unpublish(published)} />
                 : <PublishReminder branchName={branchName} hasDrafts={drafts.length > 0} />}
             </Section>
 
@@ -182,7 +187,7 @@ export default function PlannerHomePage() {
                             <FontAwesomeIcon icon={faCalendarCheck} style={{ fontSize: 10, marginRight: 4 }} />{t.publishAt ? publishesOn(t.publishAt) : 'Scheduled'}
                           </span>
                         </div>
-                        <div style={{ marginTop: 2, fontSize: 12, color: C.muted }}>{published ? `“${published.name}” stays live until then` : 'Goes live by itself on that day'} · {t.blockCount} blocks</div>
+                        <div style={{ marginTop: 2, fontSize: 12, color: C.muted }}>{[statusByText(t), published ? `“${published.name}” stays live until then` : 'Goes live by itself on that day', blocksText(t.blockCount)].filter(Boolean).join(' · ')}</div>
                       </div>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button type="button" onClick={() => openTimetable(t)} disabled={busy} style={btn()}><FontAwesomeIcon icon={faFolderOpen} /> Open</button>
@@ -225,10 +230,10 @@ export default function PlannerHomePage() {
                     <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderTop: i ? `1px solid ${C.border}` : 'none', flexWrap: 'wrap' }}>
                       <div style={{ flex: 1, minWidth: 180 }}>
                         <span style={{ fontSize: 14, color: C.sub }}>{t.name}</span>
-                        <div style={{ fontSize: 12, color: C.muted }}>{t.publishedAt ? `Was published ${ago(t.publishedAt)}` : 'No longer live'} · {t.blockCount} blocks</div>
+                        <div style={{ fontSize: 12, color: C.muted }}>{statusByText(t) ?? (t.publishedAt ? `Was published ${ago(t.publishedAt)}` : 'No longer live')} · {blocksText(t.blockCount)}</div>
                       </div>
                       <button type="button" onClick={() => openTimetable(t)} disabled={busy} style={btn()}><FontAwesomeIcon icon={faFolderOpen} /> Open</button>
-                      <button type="button" onClick={() => remove(t)} disabled={busy} aria-label={`Delete ${t.name}`} title="Delete" style={{ ...btn(), width: 32, padding: 0, justifyContent: 'center', color: C.red }}><FontAwesomeIcon icon={faTrashCan} /></button>
+                      <button type="button" onClick={() => remove(t)} disabled={busy} aria-label={`Delete ${t.name}`} title="Delete" style={{ ...btn(), width: isMobile ? 44 : 32, padding: 0, justifyContent: 'center', color: C.red }}><FontAwesomeIcon icon={faTrashCan} /></button>
                     </div>
                   ))}
                 </div>
@@ -288,13 +293,21 @@ function Empty({ text, hint }: { text: string; hint: string }) {
   );
 }
 
-const btn = (primary = false): React.CSSProperties => ({
-  display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 12px', borderRadius: 8,
+/** Row buttons sized for this screen (44 px on a phone), and whether it's a phone. */
+function useRowButton() {
+  const { isMobile } = useIsMobile();
+  return { isMobile, btn: (primary = false) => button(primary, isMobile) };
+}
+
+/** A row's button: 44 px tall on a phone (touch), 32 at desktop width. */
+const button = (primary: boolean, isMobile: boolean): React.CSSProperties => ({
+  display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: isMobile ? 44 : 32, padding: '0 12px', borderRadius: 8,
   border: primary ? 'none' : `1px solid ${C.border}`, background: primary ? C.primary : C.card, color: primary ? '#fff' : C.text,
   fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
 });
 
-function PublishedCard({ t, branchName, onOpen, onUnpublish }: { t: SavedTimetable; branchName: string | null; onOpen: () => void; onUnpublish: () => void }) {
+function PublishedCard({ t, onOpen, onUnpublish }: { t: SavedTimetable; onOpen: () => void; onUnpublish: () => void }) {
+  const { isMobile, btn } = useRowButton();
   return (
     <div style={{ padding: 16, background: C.card, border: `1px solid ${C.border}`, borderLeft: `4px solid ${C.green}`, borderRadius: 12, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
       <div style={{ flex: 1, minWidth: 200 }}>
@@ -305,7 +318,7 @@ function PublishedCard({ t, branchName, onOpen, onUnpublish }: { t: SavedTimetab
           </span>
         </div>
         <div style={{ marginTop: 4, fontSize: 13, color: C.muted }}>
-          {branchName ?? 'This branch'}’s timetable · {t.blockCount} block{t.blockCount === 1 ? '' : 's'}{t.publishedAt ? ` · published ${ago(t.publishedAt)}` : ''}
+          {[statusByText(t) ?? (t.publishedAt ? `Published ${ago(t.publishedAt)}` : null), blocksText(t.blockCount)].filter(Boolean).join(' · ')}
         </div>
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
@@ -317,6 +330,7 @@ function PublishedCard({ t, branchName, onOpen, onUnpublish }: { t: SavedTimetab
 }
 
 function WorkingCopy({ health, blocks, from, onContinue }: { health: WeekHealth; blocks: number; from: SavedTimetable | null; onContinue: () => void }) {
+  const { isMobile, btn } = useRowButton();
   if (!blocks) return <Empty text="The editor is empty." hint="Start a new timetable, or open a draft or the published one." />;
   const problems = [
     health.incomplete && `${health.incomplete} need a subject or teacher`,
@@ -344,6 +358,7 @@ function WorkingCopy({ health, blocks, from, onContinue }: { health: WeekHealth;
 }
 
 function DraftRow({ t, first, isOpen, disabled, onOpen, onPublish, onDelete }: { t: SavedTimetable; first: boolean; isOpen: boolean; disabled: boolean; onOpen: () => void; onPublish: () => void; onDelete: () => void }) {
+  const { isMobile, btn } = useRowButton();
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderTop: first ? 'none' : `1px solid ${C.border}`, flexWrap: 'wrap' }}>
       <div style={{ flex: 1, minWidth: 180 }}>
@@ -351,13 +366,13 @@ function DraftRow({ t, first, isOpen, disabled, onOpen, onPublish, onDelete }: {
           <span style={{ fontSize: 14, fontWeight: 600 }}>{t.name}</span>
           {isOpen && <span style={{ padding: '1px 6px', borderRadius: 999, fontSize: 11, fontWeight: 700, background: C.primaryLight, color: C.primary }}>In the editor</span>}
         </div>
-        <div style={{ marginTop: 2, fontSize: 12, color: C.muted }}>{t.blockCount} block{t.blockCount === 1 ? '' : 's'} · saved {ago(t.updatedAt)}</div>
+        <div style={{ marginTop: 2, fontSize: 12, color: C.muted }}>{[statusByText(t), blocksText(t.blockCount), `saved ${ago(t.updatedAt)}`].filter(Boolean).join(' · ')}</div>
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         <button type="button" onClick={onOpen} disabled={disabled} style={btn()}><FontAwesomeIcon icon={faFolderOpen} /> Open</button>
         <button type="button" onClick={onPublish} disabled={disabled} style={btn()}><FontAwesomeIcon icon={faBullhorn} /> Publish</button>
         <button type="button" onClick={onDelete} disabled={disabled} aria-label={`Delete ${t.name}`} title="Delete"
-          style={{ ...btn(), width: 32, padding: 0, justifyContent: 'center', color: C.red }}><FontAwesomeIcon icon={faTrashCan} /></button>
+          style={{ ...btn(), width: isMobile ? 44 : 32, padding: 0, justifyContent: 'center', color: C.red }}><FontAwesomeIcon icon={faTrashCan} /></button>
       </div>
     </div>
   );

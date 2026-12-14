@@ -233,7 +233,9 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   positions: HR_PAY, payroll: HR_PAY,
   // Finance targets drive the Profit Sharing / Annual Bonus reports (Analysis).
   finance: only('ANALYSIS'), 'operating-cost': only('FINANCE'),
-  classes: only('TOOLS'), subjects: only('TOOLS'), 'task-categories': only('TOOLS'),
+  // Whoever may plan the timetable (BR-PLAN-48; ADR 0034), the Working day's lunch break included.
+  classes: only('OPERATION', 'OPERATION_TIMETABLE_PLAN'), subjects: only('OPERATION', 'OPERATION_TIMETABLE_PLAN'),
+  'task-categories': only('OPERATION', 'OPERATION_TIMETABLE_PLAN'), 'working-day': only('OPERATION', 'OPERATION_TIMETABLE_PLAN'),
   'how-to-guides': only('OPERATION', 'OPERATION_SOP_APPROVE'),
   // Planning school events includes keeping their stages (ADR 0026) — trackers read the names where they move a stage.
   'event-stages': only('OPERATION', 'OPERATION_EVENTS_MANAGE'),

@@ -4,7 +4,8 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faArrowUpRightFromSquare, faChevronRight, faCircleCheck, faEyeSlash, faFilePdf, faPaperclip,
 } from '@fortawesome/free-solid-svg-icons';
-import CategoryTile from './CategoryTile.js';
+import CategoryTile, { categoryTone } from './CategoryTile.js';
+import WelcomeTile, { ON_TINT } from './WelcomeTile.js';
 import { fetchNoticeAttachment, type BoardItem, type BoardNews, type BoardNotice, type NoticeAttachment, type PastNotice } from '../../api/staffNotices.js';
 import PrivateAttachments from '../../components/common/PrivateAttachments.js';
 import { fileSizeLabel } from '../facilities/facilityDisplay.js';
@@ -83,25 +84,28 @@ export function NoticeRow({ n, t, onOpen, divider, ended = false }: { n: BoardNo
   );
 }
 
-/** A school-news post: its whole text, no chevron (nothing more to open), Hide for the Students module. */
+/**
+ * A school-news post: its whole text, no chevron (nothing more to open), Hide for the Students module. Dressed as a
+ * welcome (UI-CONVENTIONS §5): the row tinted in the New students colour, its tile wearing a heart.
+ */
 export function SchoolNewsRow({ n, t, divider, onHide, highlight }: { n: BoardNews; t: NoticeTheme; divider: boolean; onHide?: () => void; highlight?: boolean }) {
   const unread = !n.seen;
   return (
-    <div id={`news-${n.id}`} className={highlight ? 'notice-flash' : undefined} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '12px 6px 12px 6px', borderTop: divider ? `1px solid ${t.border}` : 'none' }}>
+    <div id={`news-${n.id}`} className={highlight ? 'notice-flash' : undefined} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '12px 6px 12px 6px', borderTop: divider ? `1px solid ${t.border}` : 'none', background: categoryTone(n.category.color).tint }}>
       <span aria-hidden style={{ width: 16, flexShrink: 0, display: 'flex', justifyContent: 'center', paddingTop: 14 }}>
         {unread && <span style={{ width: 8, height: 8, borderRadius: '50%', background: t.accent }} />}
       </span>
       {/* The built-in New students category (BR-NB-50). */}
-      <span style={{ marginRight: 4 }}><CategoryTile color={n.category.color} icon={n.category.icon} size={36} /></span>
+      <span style={{ marginRight: 4 }}><WelcomeTile color={n.category.color} icon={n.category.icon} size={36} pop={unread} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
         {unread && <span style={SR_ONLY}>Unread. </span>}
         <div style={{ fontSize: 15, fontWeight: unread ? 800 : 600, color: unread ? t.strong : t.text }}>{n.title}</div>
         <div style={{ fontSize: 13, color: t.text, marginTop: 2, lineHeight: 1.45 }}>{n.body}</div>
-        <div style={{ fontSize: 12, color: t.muted, marginTop: 4 }}>{n.category.name} · {whenLabel(n.at)}</div>
+        <div style={{ fontSize: 12, color: ON_TINT, marginTop: 4 }}>{n.category.name} · {whenLabel(n.at)}</div>
       </div>
       {onHide && (
         <button type="button" onClick={onHide} aria-label={`Hide “${n.title}” for everyone`} title="Hide for everyone" style={{
-          width: 44, height: 44, flexShrink: 0, border: 'none', background: 'transparent', color: t.muted, cursor: 'pointer', borderRadius: 12,
+          width: 44, height: 44, flexShrink: 0, border: 'none', background: 'transparent', color: ON_TINT, cursor: 'pointer', borderRadius: 12,
         }}>
           <FontAwesomeIcon icon={faEyeSlash} />
         </button>

@@ -20,6 +20,11 @@ vi.mock('../../api/staffTimetable.js', async importOriginal => ({
   fetchTimetableTeam: async () => [],
   fetchTimetableClasses: async () => [],
 }));
+// Personal tasks are faked too (none here; they have their own file, personalTasksPage.test.tsx) — never a real request.
+vi.mock('../../api/personalTasks.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../api/personalTasks.js')>()),
+  fetchPersonalTasks: async () => ({ managersCanSee: false, tasks: [] }),
+}));
 const { default: TeacherTimetablePage } = await import('../../pages/timetable/TeacherTimetablePage.js');
 // jsdom has no scrollIntoView (every browser does); today's grid opens at now with it (checked in staffTimetableFocus).
 Element.prototype.scrollIntoView = function () { /* nothing to scroll in jsdom */ };

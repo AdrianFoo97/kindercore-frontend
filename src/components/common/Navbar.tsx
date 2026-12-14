@@ -11,7 +11,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { MODULES } from '../../constants/authModules.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faXmark, faCalendarCheck, faCartShopping, faArrowUpRightFromSquare, faUsers, faGraduationCap, faBars, faClipboardList, faClipboardCheck, faUserPlus, faBullhorn, faChartLine, faCoins, faLink, faCopy, faCircleCheck, faMoneyBillTrendUp, faReceipt, faChartPie, faGift, faChalkboardUser, faSliders, faScrewdriverWrench, faChildren, faGears, faIdCard, faStar, faCalendarDays, faBookOpen, faBug, faLightbulb, faBell, faFileLines, faInbox, faRightFromBracket, faVial, faDatabase, faSitemap, faCode, faTriangleExclamation, faListCheck, faHouse, faThumbtack, faTableCells } from '@fortawesome/free-solid-svg-icons';
+import { faXmark, faCalendarCheck, faCartShopping, faArrowUpRightFromSquare, faUsers, faGraduationCap, faBars, faClipboardList, faClipboardCheck, faUserPlus, faBullhorn, faChartLine, faCoins, faLink, faCopy, faCircleCheck, faMoneyBillTrendUp, faReceipt, faChartPie, faGift, faChalkboardUser, faSliders, faScrewdriverWrench, faChildren, faGears, faIdCard, faStar, faCalendarDays, faBookOpen, faBug, faLightbulb, faBell, faFileLines, faInbox, faRightFromBracket, faVial, faDatabase, faSitemap, faCode, faTriangleExclamation, faListCheck, faHouse, faThumbtack, faTableCells, faCalendarWeek } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import MessageTemplatesModal from './MessageTemplatesModal.js';
 import FormLinksModal from './FormLinksModal.js';
@@ -19,6 +19,7 @@ import NotificationBell from './NotificationBell.js';
 import { teacherNavMatch } from './TeacherMobileNav.js';
 import { fetchUnread, noticeUnreadKey } from '../../api/staffNotices.js';
 import { PLAN_EVENTS_VIEW, TRACK_EVENTS_VIEW } from '../../api/schoolEvents.js';
+import { PLAN_TIMETABLE_VIEW } from '../../api/planner.js';
 import { badgeText } from './notificationDisplay.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { useSettingsGroups } from '../../pages/settings/useSettingsAccess.js';
@@ -194,7 +195,9 @@ export default function Navbar() {
   const architectureMatch = useMatch('/admin/architecture');
   const onDeveloperRoute = !!(testCatalogMatch || dbDesignMatch || architectureMatch);
   const onDevRoute = !!useMatch('/settings/test/*');
-  const onAnalysisRoute = !!useMatch('/analysis/*');
+  // The Talent matrix is under Analysis, at its older /hr address (bookmarks and links keep working).
+  const onTalentMatrix = !!useMatch('/hr/appraisal-analysis');
+  const onAnalysisRoute = !!useMatch('/analysis/*') || onTalentMatrix;
   // Settings is lit anywhere in the Settings area — including Team & access pages under /admin/*.
   const { pathname, search } = useLocation();
   // Which staff link is lit — the phone tabs' one copy (teacherNavMatch): Home on everything opened from Home (My Pay
@@ -222,7 +225,7 @@ export default function Navbar() {
   const onMarketingRoute = !!(leadsRouteMatch || leadsWildcardMatch || marketingWildcardMatch);
   const teachersRouteMatch = useMatch('/teachers/*');
   const hrRouteMatch = useMatch('/hr/*');
-  const onHrRoute = !!(teachersRouteMatch || hrRouteMatch || appraisalsMatch) && !sopRevisionsMatch;
+  const onHrRoute = !!(teachersRouteMatch || hrRouteMatch || appraisalsMatch) && !sopRevisionsMatch && !onTalentMatrix;
 
   // Templates for WhatsApp modal
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
@@ -312,8 +315,10 @@ export default function Navbar() {
     // both sides of it — same admin-role checks as the dropdowns they
     // sit next to (lines ~503/~556 for Settings/Admin).
     const isAdminRole = user?.role === 'ADMIN' || user?.role === 'SUPERADMIN';
+    // Analysis: the Analysis module's pages, and the Talent matrix for anyone with HR (a team lead may have only HR).
+    const showAnalysis = allowModule(MODULES.ANALYSIS) || allowModule(MODULES.HR);
     const hasPeoplePipelineCluster = allowModule(MODULES.MARKETING) || allowModule(MODULES.STUDENTS) || allowModule(MODULES.HR) || allowModule(MODULES.FINANCE);
-    const hasOpsInsightsCluster = (allowModule(MODULES.OPERATION) && (!user?.teacherId || hasView('OPERATION_SOP_APPROVE'))) || allowModule(MODULES.ANALYSIS);
+    const hasOpsInsightsCluster = (allowModule(MODULES.OPERATION) && (!user?.teacherId || hasView('OPERATION_SOP_APPROVE'))) || showAnalysis;
     const hasConfigAdminCluster = allowModule(MODULES.TOOLS) || isAdminRole;
     const showDivider1 = hasPeoplePipelineCluster && (hasOpsInsightsCluster || hasConfigAdminCluster);
     const showDivider2 = hasOpsInsightsCluster && hasConfigAdminCluster;
@@ -465,11 +470,6 @@ export default function Navbar() {
                   <FontAwesomeIcon icon={faCalendarCheck} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
                   Appraisal schedule
                 </NavLink>
-                {/* The Talent matrix — Performance up, Values across, nine named boxes. */}
-                <NavLink to="/hr/appraisal-analysis" onClick={closeAll} className={itemClass} style={linkStyle}>
-                  <FontAwesomeIcon icon={faTableCells} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
-                  Talent matrix
-                </NavLink>
                 <NavLink to="/hr/sop-observations" onClick={closeAll} className={itemClass} style={linkStyle}>
                   <FontAwesomeIcon icon={faClipboardCheck} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
                   Practice Observations
@@ -541,7 +541,8 @@ export default function Navbar() {
             // Staff read guides from the flat "Guides" link (the staff app); editors also need the library itself.
             const showLibrary = !user?.teacherId || canReviewGuides;
             const showGuides = showLibrary || canReviewGuides;
-            const showPlanner = allowModule(MODULES.TOOLS);
+            // Planning the timetable is an Operation function (BR-PLAN-47; ADR 0034), not the Tools module.
+            const showPlanner = hasView(PLAN_TIMETABLE_VIEW);
             const canManagePurchases = hasView('OPERATION_PURCHASE_MANAGE');
             // Two pages (ADR 0026): planners see both, trackers Upcoming Events only.
             const canPlanEvents = hasView(PLAN_EVENTS_VIEW);
@@ -598,14 +599,13 @@ export default function Navbar() {
                   </NavLink>
                 )}
 
-                {/* Day-to-day planning. The page (and its API) is still
-                    granted by the Tools module, so the link follows that. */}
+                {/* Day-to-day planning: the Plan the timetable function (ADR 0034). */}
                 {(showPlanner || canTrackEvents) && <NavSectionDivider />}
                 {(showPlanner || canTrackEvents) && <NavSectionLabel label="Planning" mobile={mobile} />}
                 {showPlanner && (
                   // Opens full screen in its own tab — the timetable needs the whole window.
                   <NavLink to="/tools/operations-planner" onClick={closeAll} className={mobile ? '' : 'nav-drop-item'} style={linkStyle}>
-                    <FontAwesomeIcon icon={faClipboardList} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
+                    <FontAwesomeIcon icon={faCalendarWeek} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
                     Planner
                   </NavLink>
                 )}
@@ -635,7 +635,7 @@ export default function Navbar() {
         {!mobile && showDivider1 && <div style={styles.groupDivider} />}
 
         {/* Analysis dropdown */}
-        {allowModule(MODULES.ANALYSIS) && (
+        {showAnalysis && (
         <div ref={mobile ? undefined : analysisRef} style={mobile ? {} : { position: 'relative' }}>
           <button onClick={() => setAnalysisOpen(o => !o)} className={mobile ? '' : 'nav-link'}
             style={{ ...mDropBtn, ...(onAnalysisRoute && !mobile ? styles.activeLink : {}), ...(onAnalysisRoute && mobile ? mLinkActive : {}) }}>
@@ -644,6 +644,8 @@ export default function Navbar() {
           </button>
           {analysisOpen && (
             <div style={mPanel}>
+              {allowModule(MODULES.ANALYSIS) && (
+              <>
               <NavLink to="/analysis/sales-marketing" onClick={closeAll}
                 className={mobile ? '' : 'nav-drop-item'}
                 style={({ isActive }) => ({ ...mPanelItem, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, ...(isActive ? (mobile ? mLinkActive : styles.panelItemActive) : {}) })}>
@@ -692,6 +694,16 @@ export default function Navbar() {
                 <FontAwesomeIcon icon={faGift} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
                 Annual Bonus
               </NavLink>
+              </>
+              )}
+              {allowModule(MODULES.HR) && (
+              <NavLink to="/hr/appraisal-analysis" onClick={closeAll}
+                className={mobile ? '' : 'nav-drop-item'}
+                style={({ isActive }) => ({ ...mPanelItem, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, ...(isActive ? (mobile ? mLinkActive : styles.panelItemActive) : {}) })}>
+                <FontAwesomeIcon icon={faTableCells} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
+                Talent Matrix
+              </NavLink>
+              )}
             </div>
           )}
         </div>

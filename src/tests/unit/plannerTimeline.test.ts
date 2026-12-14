@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { busyTimes, classTimeProblem, clashesIn, missingIn, slotProblem } from '../../pages/planner/plannerRules';
-import { DAY_END, DAY_START, LANE_LABEL_MAX, LANE_LABEL_MIN, NONE_LANE, laneLabelWidth, lanesFor, toggleFilter, visibleRange, lanesOfBlock, minuteAt, pctOf, stackRows } from '../../pages/planner/timeline';
+import { DAY_END, DAY_START, LANE_LABEL_MAX, LANE_LABEL_MIN, NONE_LANE, clock, laneLabelWidth, lanesFor, toggleFilter, visibleRange, lanesOfBlock, minuteAt, pctOf, stackRows } from '../../pages/planner/timeline';
 import type { Classroom, ScheduleBlock, Teacher } from '../../types/index';
 
 // Operations Planner — the rules shown while dragging, and the week laid out as day rows with time across.
@@ -73,6 +73,10 @@ describe('Planner — marking old double-bookings', () => {
 });
 
 describe('Planner — the week as rows', () => {
+  it('writes times as people read them — 9 AM, 2:30 PM, 12 PM at noon, and 12 AM at midnight at either end of the day', () => {
+    expect([0, 540, 720, 870, 1439, 1440].map(clock)).toEqual(['12 AM', '9 AM', '12 PM', '2:30 PM', '11:59 PM', '12 AM']);
+  });
+
   it('places time across the day and snaps a drop to the half hour, keeping the block inside the day', () => {
     expect(pctOf(DAY_START)).toBe(0);
     expect(pctOf(DAY_END)).toBe(100);

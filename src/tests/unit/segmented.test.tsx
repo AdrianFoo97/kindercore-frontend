@@ -33,6 +33,25 @@ describe('Segmented — one choice of a few', () => {
     expect(screen.getAllByRole('radio').map(r => [r.style.flex, r.style.minHeight])).toEqual(Array(3).fill(['0 0 auto', '44px'])); // flex: none
   });
 
+  it('keeps a choice that can’t be picked in its place, dimmed and said to be unavailable — a tap on it does nothing (UI-CONVENTIONS §4)', () => {
+    const picked: number[] = [];
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((text, key) => ({ key, text, disabled: key === 4 }));
+    render(<Segmented label="Day" options={days} isOn={() => false} onPick={k => { picked.push(k); }} />);
+    const radios = screen.getAllByRole('radio');
+    expect(radios.map(r => r.textContent)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']); // never hidden
+    const friday = screen.getByRole('radio', { name: 'Fri' });
+    expect(friday.getAttribute('aria-disabled')).toBe('true');
+    expect(friday.style.color).toBe('rgb(148, 163, 184)'); // #94a3b8
+    expect(friday.style.cursor).toBe('default'); // never not-allowed
+    fireEvent.click(friday);
+    expect(picked).toEqual([]);
+    // The others stay as they were: pickable, no aria-disabled, a pointer.
+    const thursday = screen.getByRole('radio', { name: 'Thu' });
+    expect([thursday.getAttribute('aria-disabled'), thursday.style.cursor]).toEqual([null, 'pointer']);
+    fireEvent.click(thursday);
+    expect(picked).toEqual([3]);
+  });
+
   it('is the very same component the Operations Planner imports from its old place', () => {
     expect(PlannerSegmented).toBe(Segmented);
   });

@@ -21,7 +21,9 @@ const fake = vi.hoisted(() => ({
   categories: [] as TaskCategory[],
   subjects: [] as PlannerSubject[],
   tasks: [] as PlannerTask[],
-  modules: ['TOOLS'] as string[],
+  // Whoever may plan the timetable keeps the list (ADR 0034): the Operation module and "Plan the timetable".
+  modules: ['OPERATION'] as string[],
+  views: ['OPERATION_TIMETABLE_PLAN'] as string[],
 }));
 const api = vi.hoisted(() => ({
   TASK_CATEGORIES_KEY: ['planner-task-categories'] as const,
@@ -40,7 +42,7 @@ vi.mock('../../api/planner.js', async orig => ({
 }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: () => {} }) }));
 vi.mock('../../hooks/usePermissions.js', () => ({
-  usePermissions: () => ({ isAdmin: false, hasAnyModule: fake.modules.length > 0, hasModule: (m: string) => fake.modules.includes(m), hasView: () => false, loading: false }),
+  usePermissions: () => ({ isAdmin: false, hasAnyModule: fake.modules.length > 0, hasModule: (m: string) => fake.modules.includes(m), hasView: (v: string) => fake.views.includes(v), loading: false }),
 }));
 const { default: TaskCategoriesPage } = await import('../../pages/settings/TaskCategoriesPage.js');
 const { default: TaskCategoryModal } = await import('../../pages/settings/TaskCategoryModal.js');
@@ -73,7 +75,8 @@ beforeEach(() => {
   fake.categories = FIVE.map(c => ({ ...c }));
   fake.subjects = [];
   fake.tasks = [task('Gate duty', 'duty'), task('Nap watch', 'duty'), task('Lunch', 'break')];
-  fake.modules = ['TOOLS'];
+  fake.modules = ['OPERATION'];
+  fake.views = ['OPERATION_TIMETABLE_PLAN'];
   for (const f of Object.values(api)) if (typeof f === 'function') f.mockClear();
 });
 
@@ -312,12 +315,16 @@ describe('Settings → Task categories — the page', () => {
     expect(frame.textContent).toContain('Break');
   });
 
-  it('without Tools access shows the list read-only: no Add, no edit, no reordering', async () => {
-    fake.modules = ['HR'];
-    page();
-    await screen.findAllByRole('listitem');
-    expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Edit / })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
+  it('without “Plan the timetable” — HR, or the Tools module alone — shows the list read-only: no Add, no edit, no reordering (AC-PLAN-67)', async () => {
+    for (const modules of [['HR'], ['TOOLS'], ['OPERATION']]) {
+      fake.modules = modules;
+      fake.views = [];
+      const r = page();
+      await screen.findAllByRole('listitem');
+      expect(screen.queryByRole('button', { name: 'Add category' }), modules.join()).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Edit / }), modules.join()).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Move / }), modules.join()).toBeNull();
+      r.unmount();
+    }
   });
 });

@@ -193,14 +193,111 @@ describe('Top bar — Operation → Planning → Event Planning and Upcoming Eve
   });
 });
 
-describe('Top bar — HRMS → Performance Management', () => {
-  it('lists the Talent matrix (not “Appraisal analysis”) for someone with the HR module, opening the matrix’s address', () => {
+describe('Top bar — Operation → Planning → Planner (BR-PLAN-58)', () => {
+  const operation = () => screen.getByRole('button', { name: /Operation/ });
+  const SUPERVISOR = ['OPERATION_SOP_APPROVE', 'OPERATION_INCIDENT_MANAGE', 'OPERATION_PURCHASE_MANAGE', 'OPERATION_EVENTS_TRACK', 'OPERATION_TIMETABLE_PLAN'];
+
+  it('lists Planner and Upcoming Events under Planning for a Supervisor — not Event Planning, and no Tools menu, bug reports or feature requests (AC-PLAN-54, 55, 66)', () => {
+    perms.views = new Set(SUPERVISOR);
+    openAt('/teachers/t-me');
+    fireEvent.click(operation());
+    const planner = screen.getByRole('link', { name: 'Planner' });
+    expect(planner.getAttribute('href')).toBe('/tools/operations-planner');
+    expect(planner.querySelector('svg')?.getAttribute('data-icon')).toBe('calendar-week');
+    expect(screen.getByRole('link', { name: 'Upcoming Events' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Event Planning' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Tools/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    expect(screen.queryByRole('link', { name: 'Bug Reports' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Feature Requests' })).toBeNull();
+  });
+
+  it('shows no Planner link to a Teacher (AC-PLAN-56)', () => {
+    openAt('/teachers/t-me');
+    fireEvent.click(operation());
+    expect(screen.queryByRole('link', { name: 'Planner' })).toBeNull();
+  });
+
+  it('shows the Tools module alone its own menu — WhatsApp, templates and forms — but no Planner anywhere (AC-PLAN-61)', () => {
+    perms.modules = new Set(['OPERATION', 'TOOLS']);
+    openAt('/teachers/t-me');
+    fireEvent.click(operation());
+    expect(screen.queryByRole('link', { name: 'Planner' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Tools/ }));
+    for (const name of ['WhatsApp', 'Message Templates', 'Enquiry Form', 'Job Application Form', 'Form Links']) {
+      expect(screen.getByRole('button', { name }), name).toBeTruthy();
+    }
+    expect(screen.queryByRole('link', { name: 'Planner' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Planner' })).toBeNull();
+  });
+});
+
+describe('Top bar — Analysis → Talent Matrix (AC-AA-63)', () => {
+  const MATRIX = '/hr/appraisal-analysis';
+  const named = { Analysis: /^Analysis/, HRMS: /^HRMS/ }; // a menu's button, with its arrow
+  const menu = (name: 'Analysis' | 'HRMS') => screen.getByRole('button', { name: named[name] });
+  /** A menu's own links, top to bottom. */
+  const linksIn = (name: 'Analysis' | 'HRMS') => {
+    fireEvent.click(menu(name));
+    const links = [...menu(name).parentElement!.querySelectorAll('a')];
+    fireEvent.click(menu(name)); // closed again
+    return links;
+  };
+  const isLit = (name: 'Analysis' | 'HRMS') => menu(name).style.background.includes('0.18');
+
+  it('shows someone with HR but not Analysis an Analysis menu with only the Talent Matrix in it, opening the matrix’s old address', () => {
     perms.modules = new Set(['HR']);
     openAt('/hr/appraisals');
-    fireEvent.click(screen.getByRole('button', { name: /HRMS/ }));
-    const matrix = screen.getByRole('link', { name: 'Talent matrix' });
-    expect(matrix.getAttribute('href')).toBe('/hr/appraisal-analysis');
-    expect(matrix.querySelector('svg')?.getAttribute('data-icon')).toBe('table-cells');
-    expect(screen.queryByRole('link', { name: /Appraisal analysis/i })).toBeNull();
+    const links = linksIn('Analysis');
+    expect(links.map(a => [a.textContent, a.getAttribute('href')])).toEqual([['Talent Matrix', MATRIX]]);
+    expect(links[0].querySelector('svg')?.getAttribute('data-icon')).toBe('table-cells');
+  });
+
+  it('shows someone with both every Analysis page, then the Talent Matrix last', () => {
+    perms.modules = new Set(['HR', 'ANALYSIS']);
+    openAt('/analysis/finance');
+    const hrefs = linksIn('Analysis').map(a => a.getAttribute('href'));
+    expect(hrefs.length).toBeGreaterThan(2);
+    expect(hrefs.slice(0, -1).every(h => h!.startsWith('/analysis/'))).toBe(true);
+    expect(hrefs[hrefs.length - 1]).toBe(MATRIX);
+  });
+
+  it('leaves the Talent Matrix out for someone with Analysis but not HR — they get the Analysis pages alone', () => {
+    perms.modules = new Set(['ANALYSIS']);
+    openAt('/analysis/finance');
+    const hrefs = linksIn('Analysis').map(a => a.getAttribute('href'));
+    expect(hrefs.length).toBeGreaterThan(1);
+    expect(hrefs.every(h => h!.startsWith('/analysis/'))).toBe(true);
+    expect(screen.queryByRole('button', { name: named.HRMS })).toBeNull();
+  });
+
+  it('shows no Analysis menu to someone with neither module', () => {
+    openAt('/teachers/t-me'); // the Operation module only
+    expect(screen.queryByRole('button', { name: named.Analysis })).toBeNull();
+  });
+
+  it('no longer lists it in the HRMS menu, by either name', () => {
+    perms.modules = new Set(['HR', 'ANALYSIS']);
+    openAt('/hr/appraisals');
+    const links = linksIn('HRMS');
+    expect(links.length).toBeGreaterThan(2);
+    expect(links.map(a => a.getAttribute('href'))).not.toContain(MATRIX);
+    expect(links.filter(a => /talent matrix|appraisal analysis/i.test(a.textContent ?? ''))).toEqual([]);
+  });
+
+  it('lights Analysis, not HRMS, on the Talent matrix page — and HRMS, not Analysis, on other HR pages', () => {
+    for (const modules of [['HR'], ['HR', 'ANALYSIS']]) {
+      perms.modules = new Set(modules);
+      const onMatrix = openAt(`${MATRIX}?forms=fa&box=2`);
+      expect([isLit('Analysis'), isLit('HRMS')], modules.join()).toEqual([true, false]);
+      fireEvent.click(menu('Analysis'));
+      expect(screen.getByRole('link', { name: 'Talent Matrix' }).getAttribute('aria-current')).toBe('page');
+      onMatrix.unmount();
+      for (const address of ['/hr/appraisals', '/hr/appraisal-schedule']) {
+        const onHr = openAt(address);
+        expect([isLit('Analysis'), isLit('HRMS')], address).toEqual([false, true]);
+        onHr.unmount();
+      }
+    }
   });
 });

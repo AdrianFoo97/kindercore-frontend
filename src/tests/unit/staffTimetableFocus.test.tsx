@@ -27,6 +27,11 @@ vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: t
 vi.mock('../../hooks/usePermissions.js', () => ({
   usePermissions: () => ({ isAdmin: false, hasAnyModule: false, hasModule: () => false, hasView: () => false, loading: false }),
 }));
+// No personal tasks here (they have their own file) — faked, never a real request.
+vi.mock('../../api/personalTasks.js', async orig => ({
+  ...(await orig<typeof import('../../api/personalTasks.js')>()),
+  fetchPersonalTasks: async () => ({ managersCanSee: false, tasks: [] }),
+}));
 const { default: TeacherTimetablePage } = await import('../../pages/timetable/TeacherTimetablePage.js');
 const { default: TeacherMobileNav } = await import('../../components/common/TeacherMobileNav.js');
 

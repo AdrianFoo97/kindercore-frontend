@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { blocksOn, dayFromParam, hourSpan, offHours, schoolHours, nextUp, nextUpHeading, openingDay, sideBySide, teacherLine, timeRange } from '../../pages/timetable/timetableView';
+import { blocksOn, clashLabels, dayFromParam, hourSpan, offHours, schoolHours, nextUp, nextUpHeading, openingDay, overlaps, sideBySide, teacherLine, timeRange } from '../../pages/timetable/timetableView';
 
 // Staff app → Timetable: the day it opens on and what each row says.
 
@@ -70,6 +70,27 @@ describe('Staff timetable — the day view', () => {
     // 9–10 overlaps 9:30–10:30, which overlaps 10–11 (9–10 and 10–11 only touch): two columns for all three, listed in any order
     const chain = [{ startMinute: 600, durationMinutes: 60 }, { startMinute: 540, durationMinutes: 60 }, { startMinute: 570, durationMinutes: 60 }];
     expect(sideBySide(chain)).toEqual([{ lane: 0, lanes: 2 }, { lane: 0, lanes: 2 }, { lane: 1, lanes: 2 }]);
+  });
+
+  it('counts two blocks as clashing when they overlap by a minute or more — one ending as the other starts doesn’t clash (BR-PTASK-8)', () => {
+    const science = { startMinute: 570, durationMinutes: 60 }; // 9:30–10:30
+    expect(overlaps(science, { startMinute: 600, durationMinutes: 45 })).toBe(true); // 10–10:45 (AC-PTASK-3)
+    expect(overlaps(science, { startMinute: 630, durationMinutes: 30 })).toBe(false); // 10:30–11 (AC-PTASK-4)
+    expect(overlaps(science, { startMinute: 540, durationMinutes: 30 })).toBe(false); // 9–9:30 ends as it starts
+    expect(overlaps(science, { startMinute: 629, durationMinutes: 30 })).toBe(true); // one minute
+    expect(overlaps(science, { startMinute: 480, durationMinutes: 240 })).toBe(true); // covers it
+    expect(overlaps(science, science)).toBe(true);
+  });
+
+  it('names what each personal task clashes with, in order — school blocks are never asked (AC-PTASK-5, 6)', () => {
+    const items = [
+      { startMinute: 750, durationMinutes: 30, label: 'Lunch Break', personal: false }, // 12:30–1
+      { startMinute: 765, durationMinutes: 30, label: 'Call parents', personal: true }, // 12:45–1:15
+      { startMinute: 840, durationMinutes: 60, label: 'Mark workbooks', personal: true }, // 2–3
+      { startMinute: 870, durationMinutes: 60, label: 'Plan art', personal: true }, // 2:30–3:30
+      { startMinute: 1020, durationMinutes: 30, label: 'Tidy room', personal: true }, // 5–5:30, alone
+    ];
+    expect(clashLabels(items, x => x.personal)).toEqual([undefined, ['Lunch Break'], ['Plan art'], ['Mark workbooks'], []]);
   });
 
   it('a branch open 7:30 AM–6 PM and a teacher working 8 AM–5 PM Mon–Thu: the grid runs 7 AM–6 PM, 7–8 and 5–6 grey; Friday all grey', () => {

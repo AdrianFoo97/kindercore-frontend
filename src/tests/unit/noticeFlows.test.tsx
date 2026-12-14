@@ -307,8 +307,8 @@ describe('Staff notices — school news on the board', () => {
   const board: BoardItem[] = [
     { type: 'NOTICE', id: 'n1', title: 'Staff meeting', preview: 'Friday 4 PM', at: '2026-12-01T02:00:00Z', postedByName: 'Pat Principal', editedAt: null, showUntil: null,
       pinned: false, asksConfirm: false, seen: false, confirmed: false, waiting: false, attachmentCount: 0, counts: null, category: tagOf('cat-general') },
-    { type: 'SCHOOL_NEWS', id: 'news-1', title: 'A new friend is joining Full Day (4Y)!', body: 'Starting 5 Jan 2027 — let’s make them welcome.', at: '2026-12-01T01:00:00Z', pinned: false, waiting: false, seen: false, category: tagOf('cat-news') },
-    { type: 'SCHOOL_NEWS', id: 'news-2', title: 'A new friend is joining Half Day (5Y)!', body: 'Started 1 Dec.', at: '2026-11-30T01:00:00Z', pinned: false, waiting: false, seen: true, category: tagOf('cat-news') },
+    { type: 'SCHOOL_NEWS', id: 'news-1', title: 'Great news — a new student is joining Full Day (4Y)!', body: 'Starting Tue 5 Jan 2027. Let’s give them a warm welcome.', at: '2026-12-01T01:00:00Z', pinned: false, waiting: false, seen: false, category: tagOf('cat-news') },
+    { type: 'SCHOOL_NEWS', id: 'news-2', title: 'Great news — a new student has joined Half Day (5Y)!', body: 'Started Tue 1 Dec 2026. Say hello and give them a warm welcome.', at: '2026-11-30T01:00:00Z', pinned: false, waiting: false, seen: true, category: tagOf('cat-news') },
   ];
 
   it('marks the unread school news it shows as seen after drawing it — once — and keeps its dot for this visit (AC-NB-37)', async () => {
@@ -324,6 +324,28 @@ describe('Staff notices — school news on the board', () => {
     expect(fake.markNewsSeen).toHaveBeenCalledTimes(1);
     expect(within(document.getElementById('news-news-1')!).getByText('Unread.')).toBeTruthy();
     expect(within(document.getElementById('news-news-2')!).queryByText('Unread.')).toBeNull();
+  });
+
+  it('dresses school news as a welcome: both rows tinted in New students’ colour with a heart on the tile, only the unread one’s heart pops — a notice row has neither (AC-NB-77)', async () => {
+    fake.fetchBoard.mockResolvedValue(board);
+    fake.markNewsSeen.mockResolvedValue(undefined);
+    show('/teachers/t-me/notices', <TeacherNoticesPage />, '/teachers/:id/notices');
+    await waitFor(() => expect(document.getElementById('news-news-2')).toBeTruthy());
+    const lime = 'rgb(132, 204, 22)'; // New students' #84cc16, as the browser writes it
+    const heartOf = (row: HTMLElement) => row.querySelector('svg[data-icon="heart"]')?.parentElement as HTMLElement | undefined;
+    const unread = document.getElementById('news-news-1')!;
+    const read = document.getElementById('news-news-2')!;
+    for (const row of [unread, read]) {
+      expect(row.style.background).toContain(lime);
+      expect(row.querySelector('svg[data-icon="children"]')).toBeTruthy();
+      expect(heartOf(row)).toBeTruthy();
+    }
+    expect(heartOf(unread)!.style.animation).toContain('kc-welcome-pop');
+    expect(heartOf(read)!.style.animation).toBe('');
+    // The notice row: no tint, no heart.
+    const notice = screen.getByText('Staff meeting').closest('button')!;
+    expect(notice.style.background).toBe('transparent');
+    expect(notice.querySelector('svg[data-icon="heart"]')).toBeNull();
   });
 
   it('sends nothing when all the school news shown was seen already', async () => {
@@ -479,7 +501,7 @@ describe('Staff notices — the board’s category filter', () => {
     type: 'NOTICE', id, title, preview: '', at: '2026-12-01T02:00:00Z', postedByName: null, editedAt: null, showUntil: null, pinned: false,
     asksConfirm: false, seen: true, confirmed: false, waiting: false, attachmentCount: 0, counts: null, category: tagOf(categoryId), ...over,
   });
-  const NEWS: BoardItem = { type: 'SCHOOL_NEWS', id: 'news-1', title: 'A new friend is joining Full Day (4Y)!', body: 'Starting next week.', at: '2026-11-30T02:00:00Z', pinned: false, waiting: false, seen: false, category: tagOf('cat-news') };
+  const NEWS: BoardItem = { type: 'SCHOOL_NEWS', id: 'news-1', title: 'Great news — a new student is joining Full Day (4Y)!', body: 'Starting next week.', at: '2026-11-30T02:00:00Z', pinned: false, waiting: false, seen: false, category: tagOf('cat-news') };
   const BOARD = [
     item('n-policy', 'Medication policy', 'cat-policy', { asksConfirm: true, waiting: true }),
     item('n-events', 'Concert rehearsal', 'cat-events'),
@@ -487,7 +509,7 @@ describe('Staff notices — the board’s category filter', () => {
     NEWS,
   ];
   const openBoard = (query = '') => show(`/teachers/t-me/notices${query}`, <TeacherNoticesPage />, '/teachers/:id/notices');
-  const titlesShown = () => ['Medication policy', 'Concert rehearsal', 'Staff meeting', 'A new friend is joining Full Day (4Y)!'].filter(t => screen.queryByText(t));
+  const titlesShown = () => ['Medication policy', 'Concert rehearsal', 'Staff meeting', 'Great news — a new student is joining Full Day (4Y)!'].filter(t => screen.queryByText(t));
 
   beforeEach(() => { fake.fetchBoard.mockResolvedValue(BOARD); fake.markNewsSeen.mockResolvedValue(undefined); });
 
@@ -507,7 +529,7 @@ describe('Staff notices — the board’s category filter', () => {
     const filter = screen.getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
     expect([...filter.options].map(o => o.textContent)).toEqual(['All categories', 'General', 'Policy & procedure', 'Health & safety', 'Events', 'New students']);
     fireEvent.change(filter, { target: { value: 'cat-news' } });
-    await waitFor(() => expect(titlesShown()).toEqual(['A new friend is joining Full Day (4Y)!']));
+    await waitFor(() => expect(titlesShown()).toEqual(['Great news — a new student is joining Full Day (4Y)!']));
   });
 
   it('says a chosen category is empty, with a way to show all — New students in its own words (AC-NB-58)', async () => {
@@ -539,9 +561,9 @@ describe('Staff notices — the board’s category filter', () => {
     await waitFor(() => expect(fake.fetchBoard).toHaveBeenCalled());
     await new Promise(r => setTimeout(r, 50));
     expect(fake.markNewsSeen).not.toHaveBeenCalled();
-    expect(screen.queryByText('A new friend is joining Full Day (4Y)!')).toBeNull();
+    expect(screen.queryByText('Great news — a new student is joining Full Day (4Y)!')).toBeNull();
     listReady({ categories: CATS });
-    expect(await screen.findByText('A new friend is joining Full Day (4Y)!')).toBeTruthy();
+    expect(await screen.findByText('Great news — a new student is joining Full Day (4Y)!')).toBeTruthy();
     await waitFor(() => expect(fake.markNewsSeen).toHaveBeenCalledWith(['news-1']));
     expect(fake.markNewsSeen).toHaveBeenCalledTimes(1);
   });

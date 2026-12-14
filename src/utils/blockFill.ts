@@ -18,6 +18,12 @@ export function blockFill(color: string, isTask: boolean): string {
     : mix(color, 16);
 }
 
+/**
+ * A staff member's own task on their timetable (personal-tasks.md BR-PTASK-13; UI-CONVENTIONS §2): the third look — white
+ * with a violet outline and edge, so it never looks like a lesson (wash) or a school task (stripes), whatever their colour.
+ */
+export const PERSONAL_BLOCK = { background: '#ffffff', border: '1px solid #a78bfa', borderLeft: '4px solid #7c3aed' } as const;
+
 /** A narrow edge bar (e.g. Next up): solid for a lesson, diagonal dashes for a task. */
 export function blockEdge(color: string, isTask: boolean): string {
   if (!HEX.test(color)) return FALLBACK;

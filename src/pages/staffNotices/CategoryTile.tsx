@@ -9,16 +9,23 @@ import { noticeIcon } from './noticeIcons.js';
 export const categoryTone = (color: string) => ({
   bg: `color-mix(in srgb, ${color} 14%, white)`,
   fg: `color-mix(in srgb, ${color} 70%, #0f172a)`,
+  /** School news only: the tile's deeper wash, and the tint behind the post. */
+  strongBg: `color-mix(in srgb, ${color} 24%, white)`,
+  tint: `color-mix(in srgb, ${color} 8%, white)`,
+  tintBorder: `color-mix(in srgb, ${color} 30%, white)`,
 });
 
-/** Sizes: 36 on a board row, 28 on the notice card, 24 in a form field / table / settings row, 20 in the filter pill. */
-export default function CategoryTile({ color, icon, size = 24 }: { color: string; icon: string; size?: 20 | 24 | 28 | 36 }) {
+/**
+ * Sizes: 44 on Home's school news, 36 on a board row, 28 on the notice card, 24 in a form field / table / settings row, 20
+ * in the filter pill. `strong`: a deeper wash (school news — "a welcome", which sits on a tint of its own colour).
+ */
+export default function CategoryTile({ color, icon, size = 24, strong = false }: { color: string; icon: string; size?: 20 | 24 | 28 | 36 | 44; strong?: boolean }) {
   const tone = categoryTone(color);
-  const glyph = { 20: 11, 24: 12, 28: 13, 36: 15 }[size];
+  const glyph = { 20: 11, 24: 12, 28: 13, 36: 15, 44: 18 }[size];
   return (
     <span aria-hidden style={{
       width: size, height: size, borderRadius: Math.round(size * 0.28), flexShrink: 0, display: 'inline-flex', alignItems: 'center',
-      justifyContent: 'center', background: tone.bg, color: tone.fg, fontSize: glyph,
+      justifyContent: 'center', background: strong ? tone.strongBg : tone.bg, color: tone.fg, fontSize: glyph,
     }}>
       <FontAwesomeIcon icon={noticeIcon(icon)} />
     </span>

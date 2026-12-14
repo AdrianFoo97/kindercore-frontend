@@ -39,6 +39,7 @@ import GoogleCalendarSettingsPage from './pages/GoogleCalendarSettingsPage.js';
 import ImportStudentsPage from './pages/ImportStudentsPage.js';
 import PlannerPage from './pages/planner/PlannerPage.js';
 import PlannerHomePage from './pages/planner/home/PlannerHomePage.js';
+import { forgetBeforePlanner, rememberBeforePlanner } from './pages/planner/home/plannerBack.js';
 import BugReportsPage from './pages/BugReportsPage.js';
 import ProfitSharingPage from './pages/ProfitSharingPage.js';
 import AnnualBonusPage from './pages/AnnualBonusPage.js';
@@ -267,6 +268,11 @@ function ProtectedLayout() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0, left: 0 });
   }, [pathname]);
+  // The Planner's ← returns to the page they came from (plannerBack.ts).
+  useEffect(() => {
+    if (!signedIn) forgetBeforePlanner();
+    else if (!FULL_SCREEN.test(pathname)) rememberBeforePlanner(pathname + search);
+  }, [signedIn, pathname, search]);
   if (!signedIn) return <Navigate to={loginUrlReturningTo(pathname + search)} replace />;
   const teacherSurface = isTeacherSurface(pathname, search);
   // The floating teacher chrome (top bar + bottom tab capsule) is a
@@ -558,8 +564,9 @@ export default function App() {
           <Route path="/admin/database-design" element={<ErrorBoundary><DatabaseDesignPage /></ErrorBoundary>} />
           <Route path="/admin/architecture" element={<ErrorBoundary><BackendArchitecturePage /></ErrorBoundary>} />
           {/* Full screen, in its own tab — no nav bar (see FULL_SCREEN below). */}
-          <Route path="/tools/operations-planner" element={<RequireModule module={MODULES.TOOLS}><ErrorBoundary><PlannerHomePage /></ErrorBoundary></RequireModule>} />
-          <Route path="/tools/operations-planner/edit" element={<RequireModule module={MODULES.TOOLS}><ErrorBoundary><PlannerPage /></ErrorBoundary></RequireModule>} />
+          {/* Whoever may plan the timetable (BR-PLAN-47; ADR 0034) — the Operation function, never Tools; same as the API. */}
+          <Route path="/tools/operations-planner" element={<RequireModule module={MODULES.OPERATION}><RequireView view="OPERATION_TIMETABLE_PLAN"><ErrorBoundary><PlannerHomePage /></ErrorBoundary></RequireView></RequireModule>} />
+          <Route path="/tools/operations-planner/edit" element={<RequireModule module={MODULES.OPERATION}><RequireView view="OPERATION_TIMETABLE_PLAN"><ErrorBoundary><PlannerPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/operations/incidents" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><IncidentsPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/incidents/new" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><IncidentFormPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/incidents/child/:studentId" element={<RequireModule module={MODULES.OPERATION}><RequireView view="OPERATION_INCIDENT_MANAGE"><ErrorBoundary><ChildIncidentsPage /></ErrorBoundary></RequireView></RequireModule>} />

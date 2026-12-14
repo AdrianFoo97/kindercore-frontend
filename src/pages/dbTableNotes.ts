@@ -123,6 +123,7 @@ export const TABLE_NOTES: Record<string, { domain: Domain; about: string }> = {
   PlannerTask: { domain: 'Planner & timetable', about: 'A task in the operations planner (its colour is its category’s).' },
   PlannerTaskCategory: { domain: 'Planner & timetable', about: 'A task category — the school’s own list (Settings → Task categories): name, colour, whether new tasks count as working time.' },
   PlaceholderTeacher: { domain: 'Planner & timetable', about: 'A stand-in teacher for planning ahead (not hired yet) — planner only; replaced by a real teacher later. Never in HR or payroll.' },
+  PersonalTask: { domain: 'Planner & timetable', about: 'A staff member’s own plan on their Timetable (prep, marking, a call) — a weekday and a time, every week, inside their working hours. Only they change it; the people above them in the reporting line can see it. Never part of the school timetable or the planner. Deleted when the person leaves.' },
   ScheduleBlock: { domain: 'Planner & timetable', about: 'A block on the timetable — who teaches what, where, when — at one branch (branchId). The server refuses one that breaks a teacher’s rules or double-books a teacher (across branches) or class.' },
   Classroom: { domain: 'Planner & timetable', about: 'A class timetable blocks can be placed in — at one branch (branchId → Settings → Company → Branches).' },
   Subject: { domain: 'Planner & timetable', about: 'A subject that can be scheduled — at one branch (branchId), with weekly lessons per class of that branch.' },

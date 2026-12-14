@@ -1,7 +1,7 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faBug, faBullhorn, faCalendarCheck, faCartShopping, faChalkboardUser, faChartLine, faChartPie, faClipboardCheck,
-  faClipboardList, faCoins, faFileLines, faGears, faGift, faIdCard, faInbox, faLightbulb, faListCheck,
+  faCalendarWeek, faClipboardList, faCoins, faFileLines, faGears, faGift, faIdCard, faInbox, faLightbulb, faListCheck,
   faMoneyBillTrendUp, faReceipt, faScrewdriverWrench, faStar, faTableCells, faTriangleExclamation, faUserPlus, faUsers,
 } from '@fortawesome/free-solid-svg-icons';
 import { MODULES, type ModuleKey, type ViewKey } from '../../constants/authModules.js';
@@ -49,7 +49,6 @@ export const MANAGER_AREA_GROUPS: ManagerAreaGroup[] = [
   { heading: 'Performance Management', areas: [
     { label: 'Appraisals', path: '/hr/appraisals', icon: faStar, module: MODULES.HR },
     { label: 'Appraisal Schedule', path: '/hr/appraisal-schedule', icon: faCalendarCheck, module: MODULES.HR },
-    { label: 'Talent Matrix', path: '/hr/appraisal-analysis', icon: faTableCells, module: MODULES.HR },
     { label: 'Practice Observations', path: '/hr/sop-observations', icon: faClipboardCheck, module: MODULES.HR },
   ] },
   { heading: 'Finance', areas: [
@@ -69,7 +68,7 @@ export const MANAGER_AREA_GROUPS: ManagerAreaGroup[] = [
     { label: 'Shopping List', path: '/operations/shopping-list', icon: faCartShopping, module: MODULES.OPERATION, view: 'OPERATION_PURCHASE_MANAGE' },
   ] },
   { heading: 'Planning', areas: [
-    { label: 'Planner', path: '/tools/operations-planner', icon: faClipboardList, module: MODULES.TOOLS },
+    { label: 'Planner', path: '/tools/operations-planner', icon: faCalendarWeek, module: MODULES.OPERATION, view: 'OPERATION_TIMETABLE_PLAN' },
   ] },
   { heading: 'Analysis', areas: [
     { label: 'Marketing', path: '/analysis/sales-marketing', icon: faBullhorn, module: MODULES.ANALYSIS },
@@ -80,6 +79,7 @@ export const MANAGER_AREA_GROUPS: ManagerAreaGroup[] = [
     { label: 'Finance', path: '/analysis/finance', icon: faMoneyBillTrendUp, module: MODULES.ANALYSIS },
     { label: 'Profit Sharing', path: '/analysis/profit-sharing', icon: faChartPie, module: MODULES.ANALYSIS },
     { label: 'Annual Bonus', path: '/analysis/annual-bonus', icon: faGift, module: MODULES.ANALYSIS },
+    { label: 'Talent Matrix', path: '/hr/appraisal-analysis', icon: faTableCells, module: MODULES.HR },
   ] },
   { heading: 'Feedback', areas: [
     { label: 'Bug Reports', path: '/tools/bug-reports', icon: faBug, module: MODULES.TOOLS },
