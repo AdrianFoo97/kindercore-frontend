@@ -30,7 +30,7 @@ export function ComingUpCard({ teacherId, sectionLabelStyle }: { teacherId: stri
         <h2 style={sectionLabelStyle}>Coming up</h2>
         <Link to={seeAll} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 4px', marginTop: -14, fontSize: 13, fontWeight: 700, color: VIOLET, textDecoration: 'none' }}>See all</Link>
       </div>
-      <ul style={{ listStyle: 'none', margin: '0 0 26px', padding: 0, background: '#ffffff', border: '1px solid #eceef2', borderRadius: 16, overflow: 'hidden' }}>
+      <ul style={{ listStyle: 'none', margin: '0 0 24px', padding: 0, background: '#ffffff', border: '1px solid #eceef2', borderRadius: 16, overflow: 'hidden' }}>
         {items.map((e, i) => {
           const countdown = countdownLabel(e, today) ?? '';
           const onDay = isEventDay(e, today);

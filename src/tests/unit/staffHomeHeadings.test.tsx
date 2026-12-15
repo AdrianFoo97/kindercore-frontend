@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -19,7 +19,9 @@ const MONTHS = [{ month: 9, hit: true, isForecast: false }, { month: 10, hit: tr
 vi.mock('../../hooks/useTeamPoolSummary.js', () => ({ useTeamPoolSummary: () => ({ monthlyPools: MONTHS, hitsCount: 2, elapsedCount: 2, poolAmount: 100 }) }));
 vi.mock('../../hooks/useAnnualBonusSummary.js', () => ({ useAnnualBonusSummary: () => ({ isLoading: false, monthlyPools: MONTHS, hitsCount: 2, elapsedCount: 2 }) }));
 vi.mock('../../api/planner.js', async orig => ({ ...(await orig<typeof import('../../api/planner.js')>()), fetchTeachers: async () => [] }));
-vi.mock('../../api/career-missions.js', async orig => ({ ...(await orig<typeof import('../../api/career-missions.js')>()), fetchTeacherCareer: async () => null }));
+/** Their career page's answer: none at first; a next role and two pinned quests where a test says so. */
+const career = vi.hoisted(() => ({ data: null as unknown }));
+vi.mock('../../api/career-missions.js', async orig => ({ ...(await orig<typeof import('../../api/career-missions.js')>()), fetchTeacherCareer: async () => career.data }));
 vi.mock('../../api/teacher-appraisals.js', async orig => ({ ...(await orig<typeof import('../../api/teacher-appraisals.js')>()), fetchTeacherAppraisals: async () => ({ items: [] }) }));
 vi.mock('../../api/sop-observations.js', async orig => ({ ...(await orig<typeof import('../../api/sop-observations.js')>()), fetchMyTraining: async () => ({ asTrainer: [], asTrainee: [] }) }));
 vi.mock('../../api/staffOnboarding.js', async orig => ({ ...(await orig<typeof import('../../api/staffOnboarding.js')>()), fetchMyOnboarding: async () => ({ tasks: [{ task: 'Read the handbook', done: false }] }) }));
@@ -30,7 +32,7 @@ vi.mock('../../api/appraisal-runs.js', async orig => ({
 vi.mock('../../api/schoolNews.js', async orig => ({
   ...(await orig<typeof import('../../api/schoolNews.js')>()),
   fetchSchoolNews: async () => [{
-    id: 'n1', kind: 'ENROLMENT', title: 'Great news — a new student is joining Full Day (4Y)!', body: 'Starting Tue 8 Dec 2026. Let’s give them a warm welcome.', postedAt: `${DAY}T00:00:00Z`,
+    id: 'n1', kind: 'ENROLMENT', title: 'New student joining Full Day (4Y)', body: 'Starts Tue 8 Dec. Our first new enrolment in December!', postedAt: `${DAY}T00:00:00Z`,
     category: { id: 'cat-news', name: 'New students', icon: 'faChildren', color: '#84cc16' },
   }],
 }));
@@ -47,23 +49,49 @@ vi.mock('../../api/staffTimetable.js', async orig => ({
 }));
 const { default: TeacherHomePage } = await import('../../pages/TeacherHomePage.js');
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); career.data = null; });
+
+const showHome = () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(`${DAY}T01:15:00Z`)); // 9:15 AM in Malaysia
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/teachers/t-me/home']}>
+        <Routes><Route path="/teachers/:id/home" element={<TeacherHomePage />} /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+const quest = (id: string, title: string, required: boolean) => ({ id, title, required, progress: { isTargeted: true, status: 'IN_PROGRESS' } });
 
 describe('Staff Home — its headings', () => {
   it('titles every section with a real heading, under the page’s own, in the order they’re shown', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(`${DAY}T01:15:00Z`)); // 9:15 AM in Malaysia
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={['/teachers/t-me/home']}>
-          <Routes><Route path="/teachers/:id/home" element={<TeacherHomePage />} /></Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    showHome();
     for (const name of ['My onboarding', 'Appraisals', 'School news', 'Coming up', 'Next up']) await screen.findByText(name);
     expect(screen.getAllByRole('heading', { level: 1 }).map(h => h.textContent)).toEqual(['Home']);
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
-      'Around school', 'Pay & growth', 'My onboarding', 'Appraisals', 'School news', 'Coming up', 'Next up', 'Current Focus', 'Profit Sharing Pool', 'Annual Bonus Pool',
+      'Around school', 'Pay & growth', 'Next up', 'Appraisals', 'My onboarding', 'School news', 'Coming up', 'Current focus', 'Profit Sharing Pool', 'Annual Bonus Pool',
     ]);
+  });
+
+  it('says the next role once, on the Current focus heading line — not under each quest', async () => {
+    career.data = { nextPosition: { name: 'Senior Teacher' }, missions: [quest('q1', 'Lead a parent workshop', true), quest('q2', 'Observe a colleague', false)] };
+    showHome();
+    const focus = screen.getByRole('heading', { level: 2, name: 'Current focus' });
+    const line = focus.parentElement!;
+    await waitFor(() => expect(line.textContent).toBe('Current focusFor Senior Teacher'));
+    expect(focus.textContent).toBe('Current focus'); // the heading itself stays just its name
+    expect(screen.getAllByText(/Senior Teacher/)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Open Lead a parent workshop, required' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open Observe a colleague' })).toBeTruthy();
+    expect(screen.queryByText(/Required for promotion|A step toward|A required step|A growth step/)).toBeNull();
+  });
+
+  it('shows the Current focus heading with no next role beside it when the career has none', async () => {
+    career.data = { nextPosition: null, missions: [quest('q1', 'Lead a parent workshop', true)] };
+    showHome();
+    await screen.findByRole('button', { name: 'Open Lead a parent workshop, required' });
+    expect(screen.getByRole('heading', { level: 2, name: 'Current focus' }).parentElement!.textContent).toBe('Current focus');
+    expect(screen.queryByText(/^For /)).toBeNull();
   });
 });

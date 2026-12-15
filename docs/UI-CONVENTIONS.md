@@ -474,8 +474,19 @@ with a class, never your own override:
   title): 160 / 220 / 290 px. One colour, violet, on every page — My Pay and the Mission board lose their blue (gold stays
   inside Pay's cards). Desktop width: flat `#f8fafc`, unchanged. The wash is fixed to the top of the page, never sized from the
   title, so a page whose heading is its content (a notice) gets the same depth. Never inside a sheet, card or pop-up.
-  Home order is the user's: Next up (`teacherHome/NextUpCard.tsx`) sits just above Current Focus, after the news cards
-  (School news, then Coming up).
+  **Staff Home order** (built 2026-12-15; the user's choice: "tiles on top, Next up right under them" — after asking
+  "the button is at the end? i thought those are more important?"). `TeacherHomePage.tsx`, the same at every width:
+  "Home" title + `IdentityHero` → "Around school" tiles → "Pay & growth" tiles → `NextUpCard` → `MyAppraisalTasksCard`
+  → `MyOnboardingCard` → `SchoolNewsCard` → `ComingUpCard` → Current focus → the pool previews (behind
+  `SHOW_TEACHER_POOLS`). Every card still hides when it has nothing. Next up stays on the first screen at 390 × 844
+  (its card ends at about y 614). **24 between sections**: the hero's `marginBottom` 24, every Home card's bottom
+  margin 24 (not 26), each `QuickActions` section `margin: 0 0 24px` and no top margin.
+  **Current focus** (`teacherHome/CurrentFocus.tsx`): a mission card shows its title only (15 px 800, one line, "…"),
+  no subtitle; a required one gets a **"Required"** badge after the title (11 px 700 `#475569` on `#f1f5f9`, radius 999,
+  `2px 8px`, `flex: none`; the title ellipsises first; `aria-label` "Open {title}, required"). The role is said **once**,
+  on the eyebrow line at the right, as "See all" sits: "For Junior EI" (12 px 600 `#64748b`, not a link; none at the top
+  role). Tile 40, padding 16 (72 px card), 8 between cards. Heading "Current focus" (sentence case in the source). The
+  empty-state cards keep their subtitles (they're instructions).
   On the staff day grid (`timetable/TeacherTimetablePage.tsx` `DayGrid`), time outside someone's working hours or a class's
   hours is a plain grey band (`#f1f5f9`) with **no visible label** (user, 2026-12-01). The words go to screen-reader text
   only; a whole day off is still said in words above the grid ("You don’t work on Fridays.").
@@ -538,7 +549,10 @@ with a class, never your own override:
   tiles (`C 24%`, icon `categoryTone().fg`) and wears a **heart badge** ("a warm welcome") — an 18 px white circle (16 on the board) at its top
   right, offset −4, `0 1px 2px rgba(15,23,42,.12)`, `faHeart` 9 px in the tile's icon tone (never red — red is a problem; not `faStar`, the Events icon), `aria-hidden`. Secondary text on
   the tint is `#475569`, never `#64748b`. The words carry the meaning (the title, the category name); colour and heart only
-  dress it. Tile 36 on the board, 44 on Home. **Home shows only the newest post** (user, 2026-12-15: "always show the latest
+  dress it. Tile 36 on the board, 44 on Home. **Home's card is compact** (built 2026-12-15): title 15 px 800 / 1.35
+  (the board's row unchanged), body 14 px / 1.45 at 4 below it, "Today" 12 px 700 `ON_TINT` at 4, row padding `16px 8px
+  16px 16px` (the 44 px hide button carries its own room), 24 below the card; with the shorter new-post wording a post is
+  about 150 px at 390 (older posts keep their words). **Home shows only the newest post** (user, 2026-12-15: "always show the latest
   only. no need show the past"; server `NEWS_LIST_LIMIT` 1) — the older ones are on the board, through the card's "See
   all", which opens the board filtered to New students (`?category=`, as Coming up's opens Events). The
   only motion: on an **unread** post, the badge pops once (`scale .6 → 1.15 → 1`, 400 ms, transform + opacity; none under
@@ -557,8 +571,7 @@ with a class, never your own override:
   tab, Home, a bell) starts again at 15, at the top; the count rides in the address (`?shown=`, replace) and the scroll
   position in the history entry, so Back from a row returns to the same rows and place. A refresh never pulls a drawn row
   off the screen. Only rows drawn count as seen (school news). Past notices: the same, 15 at a time.
-  **"New notices" prompt** (built 2026-12-15 in `TeacherNoticesPage.tsx` — *two fixes pending: focus lands on "Past
-  notices" on a phone instead of the first row, and the hover colour doesn't show*; ARCHITECTURE §8 — the open board never refetches by itself,
+  **"New notices" prompt** (built 2026-12-15 in `TeacherNoticesPage.tsx`; ARCHITECTURE §8 — the open board never refetches by itself,
   as that clears the school-news dots and moves rows): when a poll of the Notices badge (`summary.unread`) comes back
   **higher than the poll before it** while the board is open, a pill appears — never on a drop (rows being seen). Filled
   accent pill, `faArrowUp` 12 px + "New notices" (14 px 700 white; no count, as the badge mixes kinds), radius 999,
@@ -697,7 +710,9 @@ with a class, never your own override:
   (My pay · My appraisal · My training) — the staff's words, not the admin areas' (user, 2026-12-15: were "Operations" /
   "HR"). A new tile joins the group of the admin area that runs it (Operation → Around school / HRMS → Pay & growth). Each
   group: the Home eyebrow as an `<h2>` (`#475569` here — `#64748b` is only 4:1 on the violet wash) over a 4-column grid, the
-  same columns in both groups; a group with no tiles is left out, heading too.
+  same columns in both groups; a group with no tiles is left out, heading too. Each group is placed on its own (§5
+  "Staff Home order" — today side by side, right under the identity card; built 2026-12-15): `QuickActions` takes `group: 'operations' |
+  'hr'` and renders that one `<section aria-labelledby>`; the training query is shared by its key (no second fetch).
 - **Editor-style tool (e.g. Operations Planner):** the thing's name as the title (rename in place), save status beside
   it, a text menu bar (File · Edit · Details) for rare / destructive actions, only the 1–2 main actions as buttons top-right,
   one tinted toolbar for what's on screen.

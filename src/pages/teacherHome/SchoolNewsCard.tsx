@@ -55,13 +55,13 @@ export function SchoolNewsCard({ sectionLabelStyle, noticesHref }: { sectionLabe
           <Link to={seeAllHref(noticesHref, posts[0]?.category?.id)} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 4px', marginTop: -14, fontSize: 13, fontWeight: 700, color: C.accent, textDecoration: 'none' }}>See all</Link>
         )}
       </div>
-      <ul style={{ listStyle: 'none', margin: '0 0 26px', padding: 0, background: tone.tint, border: `1px solid ${tone.tintBorder}`, borderRadius: 16, overflow: 'hidden' }}>
+      <ul style={{ listStyle: 'none', margin: '0 0 24px', padding: 0, background: tone.tint, border: `1px solid ${tone.tintBorder}`, borderRadius: 16, overflow: 'hidden' }}>
         {posts.map((p, i) => (
           <li key={p.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '16px 8px 16px 16px', borderTop: i ? `1px solid ${tone.tintBorder}` : 'none' }}>
             <WelcomeTile color={look.color} icon={look.icon} size={44} />
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: 16, fontWeight: 800, color: C.strong, lineHeight: 1.35 }}>{p.title}</span>
-              <span style={{ display: 'block', marginTop: 2, fontSize: 14, color: C.text, lineHeight: 1.45 }}><NewsBody body={p.body} /></span>
+              <span style={{ display: 'block', fontSize: 15, fontWeight: 800, color: C.strong, lineHeight: 1.35 }}>{p.title}</span>
+              <span style={{ display: 'block', marginTop: 4, fontSize: 14, color: C.text, lineHeight: 1.45 }}><NewsBody body={p.body} /></span>
               <span style={{ display: 'block', marginTop: 4, fontSize: 12, fontWeight: 700, color: ON_TINT }}>{ago(p.postedAt)}</span>
             </span>
             {canHide && (

@@ -78,6 +78,26 @@ describe('School news — the month’s total in bold, on Home and on the board 
     expect(bodyOf(OLDER).textContent).toBe(OLDER);
   });
 
+  it('shows a post in the shorter wording beside an older “Great news” one, each total in bold, each text as written (AC-NB-91)', async () => {
+    const NOW_THIRD = 'Starts Mon 4 Jan 2027. That\'s 3 new enrolments in December so far!';
+    const NOW_FIRST = 'Started Mon 30 Nov. Our first new enrolment in December!';
+    news.posts = [homePost('n1', 'New student joining Full Day (4Y)', NOW_THIRD), homePost('n2', 'Great news — a new student is joining Kindy (6Y)!', FIRST)];
+    const home = showHome();
+    expect(await screen.findByText('New student joining Full Day (4Y)')).toBeTruthy();
+    expect(screen.getByText('Great news — a new student is joining Kindy (6Y)!')).toBeTruthy();
+    expect(bold(NOW_THIRD)).toEqual([{ text: '3 new enrolments', ...STRONG }]);
+    expect(bold(FIRST)).toEqual([{ text: 'first new enrolment', ...STRONG }]);
+    home.unmount();
+    const rows = [
+      showBoardRow(boardPost('b1', 'New student joined Half Day (5Y)', NOW_FIRST)),
+      showBoardRow(boardPost('b2', 'Great news — a new student is joining Full Day (4Y)!', THIRD)),
+    ];
+    expect(screen.getByText('New student joined Half Day (5Y)')).toBeTruthy();
+    expect(bold(NOW_FIRST)).toEqual([{ text: 'first new enrolment', ...STRONG }]);
+    expect(bold(THIRD)).toEqual([{ text: '3 new enrolments', ...STRONG }]);
+    rows.forEach(r => r.unmount());
+  });
+
   it('keeps the last words together, so “far!” or “December!” never sits alone on a line', () => {
     const r3 = showBoardRow(boardPost('b1', 'Third this month', THIRD));
     expect(bodyOf(THIRD).textContent).toMatch(/so far!$/);

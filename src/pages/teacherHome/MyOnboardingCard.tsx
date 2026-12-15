@@ -42,7 +42,7 @@ export function MyOnboardingCard({ teacherId, sectionLabelStyle }: { teacherId: 
     <>
       <h2 style={sectionLabelStyle}>My onboarding</h2>
       <div style={{
-        background: C.card, border: `1px solid ${C.border}`, borderRadius: 18, padding: 16, marginBottom: 26,
+        background: C.card, border: `1px solid ${C.border}`, borderRadius: 18, padding: 16, marginBottom: 24,
         boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>

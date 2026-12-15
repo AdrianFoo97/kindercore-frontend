@@ -3,13 +3,15 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-// Staff Home's order of cards (school-events.md BR-EV-26): the Coming up card sits after School news and before Next up.
+// Staff Home's order of cards (user, 2026-12-15): identity, the two groups of shortcuts (Around school, then Pay & growth),
+// Next up straight under them so both are on a phone's first screen, the to-dos (appraisals, then onboarding), School
+// news, Coming up, then Current focus. (school-events.md BR-EV-26 still says Coming up sits before Next up — older.)
 // The real Home page runs; each card on it is a stand-in naming itself (the cards have their own tests), and the server
 // calls Home makes for itself answer with nothing.
 
 const card = (name: string) => () => <div data-card={name}>{name}</div>;
 vi.mock('../../pages/teacherHome/IdentityHero.js', () => ({ default: card('Identity') }));
-vi.mock('../../pages/teacherHome/QuickActions.js', () => ({ QuickActions: card('Quick actions') }));
+vi.mock('../../pages/teacherHome/QuickActions.js', () => ({ QuickActions: ({ group }: { group: string }) => <div data-card={`Quick actions: ${group}`}>{group}</div> }));
 vi.mock('../../pages/teacherHome/MyOnboardingCard.js', () => ({ MyOnboardingCard: card('My onboarding') }));
 vi.mock('../../pages/teacherHome/MyAppraisalTasksCard.js', () => ({ MyAppraisalTasksCard: card('My appraisals') }));
 vi.mock('../../pages/teacherHome/SchoolNewsCard.js', () => ({ SchoolNewsCard: card('School news') }));
@@ -26,8 +28,8 @@ vi.mock('../../pages/teacherHome/useHighPerformer.js', () => ({ useIsHighPerform
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: true, isTablet: false, width: 390 }) }));
 const { default: TeacherHomePage } = await import('../../pages/TeacherHomePage.js');
 
-describe('Staff Home — where Coming up sits', () => {
-  it('shows Coming up after School news and before Next up, for this staff member (BR-EV-26)', async () => {
+describe('Staff Home — the order of its cards', () => {
+  it('shows the shortcuts, Next up, the to-dos, School news, Coming up for this staff member, then Current focus (user, 2026-12-15)', async () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter initialEntries={['/teachers/t-me/home']}>
@@ -37,6 +39,8 @@ describe('Staff Home — where Coming up sits', () => {
     );
     expect(await screen.findByText('Coming up for t-me')).toBeTruthy();
     const order = [...document.querySelectorAll('[data-card]')].map(c => c.getAttribute('data-card'));
-    expect(order).toEqual(['Identity', 'Quick actions', 'My onboarding', 'My appraisals', 'School news', 'Coming up', 'Next up', 'Current focus']);
+    expect(order).toEqual([
+      'Identity', 'Quick actions: operations', 'Quick actions: hr', 'Next up', 'My appraisals', 'My onboarding', 'School news', 'Coming up', 'Current focus',
+    ]);
   });
 });

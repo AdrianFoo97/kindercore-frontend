@@ -444,6 +444,16 @@ describe('School news — the month’s total picked out to be shown in bold (BR
     });
   });
 
+  it('picks out the total from a post in the shorter wording — “Starts …” and “Started …” (BR-NB-34, AC-NB-91)', () => {
+    expect(splitMonthTotal('Starts Mon 4 Jan 2027. That\'s 3 new enrolments in December so far!')).toEqual({
+      before: 'Starts Mon 4 Jan 2027. That\'s ', total: '3 new enrolments', after: ' in December so far!',
+    });
+    expect(splitMonthTotal('Started Mon 30 Nov. Our first new enrolment in December!')).toEqual({
+      before: 'Started Mon 30 Nov. Our ', total: 'first new enrolment', after: ' in December!',
+    });
+    expect(splitMonthTotal('Starts Tue 15 Dec.')).toBeNull();
+  });
+
   it('finds nothing to pick out in a post made before totals were added, or in other text that mentions enrolments', () => {
     expect(splitMonthTotal('Starting Tue 5 Jan 2027. Let\'s give them a warm welcome.')).toBeNull();
     expect(splitMonthTotal('That\'s 3 new enrolments in December so far! Let\'s give them a warm welcome.')).toBeNull();

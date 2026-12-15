@@ -30,7 +30,7 @@ export function NextUpCard({ teacherId, sectionLabelStyle }: { teacherId: string
       <h2 style={sectionLabelStyle}>Next up</h2>
       {/* Opens the timetable on the day this lesson is — tomorrow's, or Monday's on a Friday evening, not today's. */}
       <Link to={`/teachers/${teacherId}/timetable?day=${next.day}`} style={{
-        display: 'flex', alignItems: 'stretch', gap: 12, marginBottom: 26, padding: 16, textDecoration: 'none', color: 'inherit',
+        display: 'flex', alignItems: 'stretch', gap: 12, marginBottom: 24, padding: 16, textDecoration: 'none', color: 'inherit',
         background: '#ffffff', border: '1px solid #eceef2', borderRadius: 16, WebkitTapHighlightColor: 'transparent',
       }}>
         {/* A task's bar is dashed (blockEdge) — a task never looks like a lesson of the same colour. */}

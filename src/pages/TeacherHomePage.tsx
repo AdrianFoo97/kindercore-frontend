@@ -270,29 +270,35 @@ export default function TeacherHomePage() {
           topPerformer={latestAppraisal != null && isHighPerformer(latestAppraisal)}
           to={id ? `/teachers/${id}/my-career` : undefined} />
 
-        {/* ── Quick actions ─────────────────────────────────── */}
-        {id && <QuickActions teacherId={id} sectionLabelStyle={sectionLabel} />}
+        {/* Order (user, 2026-12-15): the shortcut tiles first, Next up straight under them so both are on a phone's first
+            screen, then to-dos, news and events — every card hides when it has nothing. */}
 
-        {/* ── My onboarding (new joiners only) ─────────────────── */}
-        {id && <MyOnboardingCard teacherId={id} sectionLabelStyle={sectionLabel} />}
+        {/* Shortcuts: the school's daily work, then their own pay and growth */}
+        {id && <QuickActions teacherId={id} group="operations" sectionLabelStyle={sectionLabel} />}
+        {id && <QuickActions teacherId={id} group="hr" sectionLabelStyle={sectionLabel} />}
 
-        {/* Appraisals waiting for them — to score, sign off, or read (only shows when there are some) */}
-        {id && <MyAppraisalTasksCard teacherId={id} sectionLabelStyle={sectionLabel} />}
-
-        {/* A new child joining — for everyone to celebrate (only shows when there's recent news) */}
-        <SchoolNewsCard sectionLabelStyle={sectionLabel} noticesHref={id ? `/teachers/${id}/notices` : undefined} />
-
-        {/* School events coming up, with a countdown in days (only shows when there are some) */}
-        {id && <ComingUpCard teacherId={id} sectionLabelStyle={sectionLabel} />}
-
-        {/* What's on now / next, from the published timetable (only shows when there is one) */}
+        {/* What's on now / next, from the published timetable — the card used every hour of a school day */}
         {id && <NextUpCard teacherId={id} sectionLabelStyle={sectionLabel} />}
 
-        {/* ── Current Focus ────────────────────────────────────── */}
-        <h2 style={sectionLabel}>Current Focus</h2>
+        {/* To-dos: appraisals waiting for them (score, sign off, read), then onboarding (new joiners only) */}
+        {id && <MyAppraisalTasksCard teacherId={id} sectionLabelStyle={sectionLabel} />}
+        {id && <MyOnboardingCard teacherId={id} sectionLabelStyle={sectionLabel} />}
+
+        {/* A new child joining — for everyone to celebrate */}
+        <SchoolNewsCard sectionLabelStyle={sectionLabel} noticesHref={id ? `/teachers/${id}/notices` : undefined} />
+
+        {/* School events coming up, with a countdown in days */}
+        {id && <ComingUpCard teacherId={id} sectionLabelStyle={sectionLabel} />}
+
+        {/* ── Current focus ────────────────────────────────────── */}
+        {/* The next role is said once, here — not under every mission. */}
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+          <h2 style={sectionLabel}>Current focus</h2>
+          {nextRole && <span style={{ margin: '0 2px 8px', fontSize: 12, fontWeight: 600, color: C.muted }}>For {nextRole}</span>}
+        </div>
         {/* Every pinned quest (up to three) — see utils/focusMissions.ts. */}
-        <div style={{ marginBottom: 26 }}>
-          <CurrentFocus missions={focus} nextRole={nextRole ?? null} hasOpenMissions={hasOpenMissions} palette={C} onOpen={goFocusMission} />
+        <div style={{ marginBottom: 24 }}>
+          <CurrentFocus missions={focus} hasOpenMissions={hasOpenMissions} palette={C} onOpen={goFocusMission} />
           {openMission && (
             <MissionDetailPopup
               mission={openMission}
@@ -321,7 +327,7 @@ export default function TeacherHomePage() {
                 style={{
                   display: 'flex', flexDirection: 'column', gap: 12, width: '100%',
                   textDecoration: 'none', color: 'inherit',
-                  marginBottom: 26,
+                  marginBottom: 24,
                   background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 16,
                   padding: '16px 16px',
                   WebkitTapHighlightColor: 'transparent',
@@ -387,7 +393,7 @@ export default function TeacherHomePage() {
                 style={{
                   display: 'flex', flexDirection: 'column', gap: 12, width: '100%',
                   textDecoration: 'none', color: 'inherit',
-                  marginBottom: 26,
+                  marginBottom: 24,
                   background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 16,
                   padding: '16px 16px',
                   WebkitTapHighlightColor: 'transparent',

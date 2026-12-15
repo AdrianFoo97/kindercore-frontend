@@ -61,7 +61,7 @@ export default function IdentityHero({ name, ownPhoto, avatarColor, role, stars,
   const style: React.CSSProperties = {
     display: 'flex', alignItems: 'center', gap: 16, width: '100%', boxSizing: 'border-box', textAlign: 'left', color: 'inherit',
     // A High Performer's card is dressed in gold, like the high-performer benefits.
-    background: topPerformer ? GOLD.wash : C.card, border: `1px solid ${topPerformer ? GOLD.border : C.border}`, borderRadius: 18, padding: '14px 16px', marginBottom: 12,
+    background: topPerformer ? GOLD.wash : C.card, border: `1px solid ${topPerformer ? GOLD.border : C.border}`, borderRadius: 18, padding: '14px 16px', marginBottom: 24,
     boxShadow: topPerformer ? GOLD.glow : '0 1px 3px rgba(15,23,42,0.05)',
   };
   const body = (

@@ -20,7 +20,9 @@ const PER_ROW = 4;
 const HEADING_COLOR = '#475569';
 
 interface QuickAction { label: string; icon: IconDefinition; to: string; color: string; bg: string; /** Things waiting for them here (a count badge). */ waiting?: number }
-interface QuickActionGroup { key: string; title: string; actions: QuickAction[] }
+/** Home places each group on its own (one section each), so the order can change without touching the tiles. */
+export type QuickActionGroupKey = 'operations' | 'hr';
+interface QuickActionGroup { key: QuickActionGroupKey; title: string; actions: QuickAction[] }
 
 function actionGroups(teacherId: string, toTrain: number, canOpenGuides: boolean): QuickActionGroup[] {
   const groups: QuickActionGroup[] = [
@@ -49,24 +51,23 @@ function actionGroups(teacherId: string, toTrain: number, canOpenGuides: boolean
   return groups.filter(g => g.actions.length > 0);
 }
 
-export function QuickActions({ teacherId, sectionLabelStyle }: { teacherId: string; sectionLabelStyle?: React.CSSProperties }) {
+/** One group of tiles; renders nothing (heading too) when the group has no tiles for this person. */
+export function QuickActions({ teacherId, group, sectionLabelStyle }: { teacherId: string; group: QuickActionGroupKey; sectionLabelStyle?: React.CSSProperties }) {
   const navigate = useNavigate();
   const id = useId();
   const { hasModule } = usePermissions();
-  // Training they've been asked to give shows as a count, so a trainer knows someone is waiting.
+  // Training they've been asked to give shows as a count, so a trainer knows someone is waiting. Both groups share
+  // this query by its key, so placing them apart doesn't fetch twice.
   const training = useQuery({ queryKey: trainingKey(teacherId), queryFn: () => fetchMyTraining(teacherId), retry: false, ...CALM });
-  const groups = actionGroups(teacherId, training.data ? trainingToGive(training.data) : 0, hasModule(MODULES.OPERATION));
+  const g = actionGroups(teacherId, training.data ? trainingToGive(training.data) : 0, hasModule(MODULES.OPERATION)).find(x => x.key === group);
+  if (!g) return null;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, margin: '16px 0 26px' }}>
-      {groups.map(g => (
-        <section key={g.key} aria-labelledby={`${id}-${g.key}`}>
-          <h2 id={`${id}-${g.key}`} style={{ ...sectionLabelStyle, color: HEADING_COLOR }}>{g.title}</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${PER_ROW}, minmax(0, 1fr))`, gap: 8 }}>
-            {g.actions.map(a => <ActionTile key={a.label} action={a} onOpen={() => navigate(a.to)} />)}
-          </div>
-        </section>
-      ))}
-    </div>
+    <section aria-labelledby={`${id}-${g.key}`} style={{ margin: '0 0 24px' }}>
+      <h2 id={`${id}-${g.key}`} style={{ ...sectionLabelStyle, color: HEADING_COLOR }}>{g.title}</h2>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${PER_ROW}, minmax(0, 1fr))`, gap: 8 }}>
+        {g.actions.map(a => <ActionTile key={a.label} action={a} onOpen={() => navigate(a.to)} />)}
+      </div>
+    </section>
   );
 }
 
