@@ -4,12 +4,13 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowRight, faIdCard } from '@fortawesome/free-solid-svg-icons';
 import { fetchStaffJoins } from '../../api/staffJoins.js';
 import { TP_C, TP_RADIUS } from './tokens.js';
+import { CALM } from '../../api/refresh.js';
 
 // Staff page: "2 new staff waiting for approval — Review". Only shown when
 // someone sent the New staff form and HR hasn't approved or rejected them
 // yet; the queue itself lives on HR → New Staff (same cache key).
 export function PendingJoinersNotice() {
-  const { data: requests = [] } = useQuery({ queryKey: ['staff-joins'], queryFn: fetchStaffJoins, retry: false });
+  const { data: requests = [] } = useQuery({ queryKey: ['staff-joins'], queryFn: fetchStaffJoins, retry: false, ...CALM });
   const waiting = requests.filter(r => r.status === 'PENDING').length;
   if (waiting === 0) return null;
 

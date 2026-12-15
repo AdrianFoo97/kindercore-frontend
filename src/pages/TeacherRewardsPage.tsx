@@ -16,6 +16,7 @@ import {
 import { resolveRewardIcon } from '../constants/pointsMeta.js';
 import { useToast } from '../components/common/Toast.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
+import { ON_RETURN } from '../api/refresh.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Design tokens — kept local so the Rewards surface owns its dialect
@@ -150,6 +151,7 @@ function BalanceHero({ teacherId }: { teacherId: string }) {
   const { data: tp } = useQuery({
     queryKey: ['points-teacher', teacherId],
     queryFn: () => fetchTeacherPoints(teacherId),
+    ...ON_RETURN,
   });
   const balance = tp?.balance ?? { current: 0, earnedThisMonth: 0, lifetimeEarned: 0 };
   return (
@@ -298,6 +300,7 @@ function MyGoalCard({ teacherId }: {
   const { data: tp } = useQuery({
     queryKey: ['points-teacher', teacherId],
     queryFn: () => fetchTeacherPoints(teacherId),
+    ...ON_RETURN,
   });
   const { data: catalog = [] } = useQuery({
     queryKey: ['points-rewards'],
@@ -514,6 +517,7 @@ function RecentActivity({
   const { data: pointTransactions = [] } = useQuery({
     queryKey: ['points-tx', teacherId],
     queryFn: () => fetchTransactions(teacherId),
+    ...ON_RETURN,
   });
   const filtered = pointTransactions.filter(t => {
     if (filter === 'earned')   return t.kind === 'earned';
@@ -678,6 +682,7 @@ function MyRewards({ teacherId, filter, onFilterChange }: {
   const { data: myRewards = [] } = useQuery({
     queryKey: ['points-redemptions', teacherId],
     queryFn: () => fetchMyRewards(teacherId),
+    ...ON_RETURN,
   });
   const matchesFilter = (r: RewardRedemption) => filter === 'all' ? true : r.status === filter;
   const filtered = myRewards.filter(matchesFilter);

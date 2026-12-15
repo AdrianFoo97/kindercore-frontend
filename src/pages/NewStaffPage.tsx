@@ -8,6 +8,7 @@ import { HireDetailsModal } from './candidates/HireDetailsModal.js';
 import ConfirmDialog from '../components/common/ConfirmDialog.js';
 import { useToast } from '../components/common/Toast.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import { CALM } from '../api/refresh.js';
 
 // HR → New Staff: people who joined without going through Recruitment fill
 // in the public /join form; HR approves them onto the staff list (same
@@ -33,7 +34,7 @@ const fmtDate = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00` 
 export default function NewStaffPage() {
   const qc = useQueryClient();
   const { showToast } = useToast();
-  const { data: requests = [], isLoading } = useQuery({ queryKey: QUERY_KEY, queryFn: fetchStaffJoins });
+  const { data: requests = [], isLoading } = useQuery({ queryKey: QUERY_KEY, queryFn: fetchStaffJoins, ...CALM });
   const [tab, setTab] = useState<StaffJoinStatus>('PENDING');
   const [approving, setApproving] = useState<StaffJoinRequest | null>(null);
   const [rejecting, setRejecting] = useState<StaffJoinRequest | null>(null);

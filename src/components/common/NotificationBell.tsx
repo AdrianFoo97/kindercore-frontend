@@ -7,6 +7,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faBell, faCheckDouble, faChevronLeft, faGear } from '@fortawesome/free-solid-svg-icons';
 import { fetchNotificationSettings, fetchNotifications, markAllNotificationsRead, markNotificationRead, type AppNotification } from '../../api/notifications.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { FRESH, NOTIFICATION_REFRESHES, arrivedKinds } from '../../api/refresh.js';
 import { badgeText, isAppLink } from './notificationDisplay.js';
 import NotificationList from './NotificationList.js';
 import type { NotificationGroup } from './notificationGroups.js';
@@ -16,8 +17,6 @@ import type { NotificationGroup } from './notificationGroups.js';
 // one marks it read and opens the place to deal with it. Grouped like
 // Facebook (NotificationList); on a phone the list fills the screen.
 
-/** How often the bell checks for new notifications while the app is open. */
-const POLL_MS = 60_000;
 const QUERY_KEY = ['notifications'];
 
 /** Where the gear goes: staff → their teacher-app page; anyone else → My Notifications. */
@@ -40,7 +39,20 @@ export default function NotificationBell({ variant = 'navbar' }: { variant?: 'na
   // Which notifications this person's roles give them — none means no bell at all.
   const { data: settings } = useQuery({ queryKey: ['notification-settings'], queryFn: fetchNotificationSettings, staleTime: 5 * 60_000 });
   const hasAny = (settings?.events.length ?? 0) > 0;
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: QUERY_KEY, queryFn: fetchNotifications, refetchInterval: POLL_MS, enabled: hasAny });
+  // Checks every minute while the app is open, and on coming back to it (FRESH).
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: QUERY_KEY, queryFn: fetchNotifications, ...FRESH, enabled: hasAny });
+  // A new notification means the screens it's about are out of date: refresh them (api/refresh.ts). Not on the first
+  // load — only what arrives while the app is open. Several bells on a page each do it; the second joins the fetch already running.
+  const lastItems = useRef<AppNotification[] | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const earlier = lastItems.current;
+    lastItems.current = data.items;
+    if (!earlier) return;
+    for (const kind of arrivedKinds(earlier, data.items)) {
+      for (const queryKey of NOTIFICATION_REFRESHES[kind] ?? []) void qc.invalidateQueries({ queryKey }, { cancelRefetch: false });
+    }
+  }, [data, qc]);
   const settingsPath = notificationSettingsPath();
   const teacherLook = variant === 'teacher';
   const unread = data?.unread ?? 0;

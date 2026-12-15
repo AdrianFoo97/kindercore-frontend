@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronRight, faClipboardCheck } from '@fortawesome/free-solid-svg-icons';
 import { TASKS_KEY, fetchMyAppraisalTasks } from '../../api/appraisal-runs.js';
 import { TODO_HEADING, taskLine } from '../appraisals/appraisalTasks.js';
+import { CALM } from '../../api/refresh.js';
 
 // Teacher app → "Appraisals": anything waiting for this person — appraisals
 // they score or sign off (supervisors, principals) and their own to read and
@@ -12,7 +13,7 @@ import { TODO_HEADING, taskLine } from '../appraisals/appraisalTasks.js';
 const C = { card: '#ffffff', border: '#ddd6fe', text: '#334155', muted: '#64748b', accent: '#7c3aed', accentSoft: '#f5f3ff', divider: '#eef0f3' };
 
 export function MyAppraisalTasksCard({ teacherId, sectionLabelStyle }: { teacherId: string; sectionLabelStyle: React.CSSProperties }) {
-  const { data: tasks = [] } = useQuery({ queryKey: TASKS_KEY, queryFn: fetchMyAppraisalTasks, retry: false });
+  const { data: tasks = [] } = useQuery({ queryKey: TASKS_KEY, queryFn: fetchMyAppraisalTasks, retry: false, ...CALM });
   if (tasks.length === 0) return null;
   return (
     <>

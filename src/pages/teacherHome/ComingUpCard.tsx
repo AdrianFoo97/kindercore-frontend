@@ -7,6 +7,7 @@ import { malaysiaDay } from '../../utils/malaysiaDate.js';
 import { useNow } from '../timetable/useNow.js';
 import EventDateTile from '../schoolEvents/EventDateTile.js';
 import { countdownDetail, countdownLabel, isEventDay, longDatesLabel, timeLabel } from '../schoolEvents/eventDisplay.js';
+import { CALM } from '../../api/refresh.js';
 
 // Teacher Home → "Coming up" (design spec E; BR-EV-26, 27): the nearest 3 school events for this person, each with a date
 // tile and a countdown in days — so everyone sees how long they have to prepare. Quiet while loading, on an error or
@@ -19,7 +20,7 @@ export function ComingUpCard({ teacherId, sectionLabelStyle }: { teacherId: stri
   const now = useNow();
   const today = malaysiaDay(now);
   // The day is in the key, so at midnight the list is fetched again (an event that just ended makes room for the next).
-  const q = useQuery({ queryKey: [...comingUpKey, today], queryFn: fetchComingUp, retry: false });
+  const q = useQuery({ queryKey: [...comingUpKey, today], queryFn: fetchComingUp, retry: false, ...CALM });
   const items = (q.data?.items ?? []).filter(e => e.lastDay >= today);
   if (!items.length) return null;
   const seeAll = q.data?.eventsCategoryId ? `/teachers/${teacherId}/notices?category=${encodeURIComponent(q.data.eventsCategoryId)}` : `/teachers/${teacherId}/notices`;

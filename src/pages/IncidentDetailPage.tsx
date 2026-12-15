@@ -18,6 +18,7 @@ import { useIsMobile } from '../hooks/useIsMobile.js';
 import { usePermissions } from '../hooks/usePermissions.js';
 import { useGoBack } from '../hooks/useGoBack.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import { FRESH } from '../api/refresh.js';
 
 // Operation → Incidents → one report, as its own page.
 //
@@ -52,6 +53,7 @@ export default function IncidentDetailPage() {
     queryKey: canManage ? ['incidents'] : ['my-incidents'],
     queryFn: canManage ? fetchIncidents : fetchMyIncidents,
     enabled: !permsLoading,
+    ...FRESH,
   });
   const report = reports?.find(r => r.id === id) ?? null;
   // Real back — to the list (tab and search intact) or a child's history,

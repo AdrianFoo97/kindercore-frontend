@@ -14,6 +14,7 @@ import { branchesFrom } from '../branches/useBranch.js';
 import CategoryTile from './CategoryTile.js';
 import { ADMIN_THEME as T, StateCard, cardStyle } from './NoticeParts.js';
 import { audienceLabel, dateLabel, emptyViewInCategory, whenLabel } from './noticeDisplay.js';
+import { CALM } from '../../api/refresh.js';
 
 // HRMS → Employee Relations → Staff notices (design spec G): every notice by state — Current, Drafts, Past, Withdrawn —
 // with the records of deleted ones a quiet row at the end (an audit view, rarely opened). On a phone the four views are
@@ -40,7 +41,7 @@ export default function StaffNoticesAdminPage() {
   const categories = useQuery({ queryKey: noticeCategoriesKey, queryFn: fetchNoticeCategories });
   // New students holds only school news — never a notice here.
   const pickable = (categories.data?.categories ?? []).filter(c => c.builtIn !== 'SCHOOL_NEWS');
-  const q = useQuery({ queryKey: manageNoticesKey, queryFn: fetchManagedNotices, refetchOnWindowFocus: 'always' });
+  const q = useQuery({ queryKey: manageNoticesKey, queryFn: fetchManagedNotices, ...CALM, refetchOnWindowFocus: 'always' });
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
   const departments = useQuery({ queryKey: ['departments'], queryFn: fetchDepartments });
   const branches = branchesFrom(settings.data as Record<string, unknown> | undefined);

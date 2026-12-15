@@ -6,6 +6,7 @@ import { fetchMyOnboarding, tickMyOnboarding } from '../../api/staffOnboarding.j
 import { checklistProgress } from '../staffOnboarding/progress.js';
 import ChecklistLinkButton from '../../components/onboarding/ChecklistLinkButton.js';
 import ChecklistStepInfo from '../../components/onboarding/ChecklistStepInfo.js';
+import { CALM } from '../../api/refresh.js';
 
 // Teacher Home → "My onboarding": a new joiner's own checklist (handbook,
 // guides, routine…). Each tap saves straight away — no Save button to forget
@@ -20,7 +21,7 @@ const C = {
 export function MyOnboardingCard({ teacherId, sectionLabelStyle }: { teacherId: string; sectionLabelStyle: React.CSSProperties }) {
   const qc = useQueryClient();
   const queryKey = ['my-onboarding', teacherId];
-  const { data } = useQuery({ queryKey, queryFn: () => fetchMyOnboarding(teacherId), retry: false });
+  const { data } = useQuery({ queryKey, queryFn: () => fetchMyOnboarding(teacherId), retry: false, ...CALM });
   const tasks = data?.tasks ?? [];
   const { done, total, stage } = checklistProgress(tasks);
   if (total === 0 || stage === 'ready') return null;

@@ -15,6 +15,7 @@ import { SR_ONLY } from '../../utils/srOnly.js';
 import CategoryTile from '../staffNotices/CategoryTile.js';
 import { NoticeText, STAFF_THEME as T, StateCard, StatusPill } from '../staffNotices/NoticeParts.js';
 import { countdownLabel, isEventDay, longDatesLabel, shortDatesLabel, timesLabel } from './eventDisplay.js';
+import { ON_RETURN } from '../../api/refresh.js';
 
 // Staff app → one school event (design spec G; BR-EV-13, 16, 18, 22, 23): one reading card on the violet wash — the
 // Events tile and status, the title, the date with its countdown, the time, place and person in charge, each changed
@@ -26,7 +27,7 @@ export default function TeacherEventPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { isMobile } = useIsMobile();
-  const q = useQuery({ queryKey: staffEventKey(eventId), queryFn: () => fetchStaffEvent(eventId), retry: false });
+  const q = useQuery({ queryKey: staffEventKey(eventId), queryFn: () => fetchStaffEvent(eventId), retry: false, ...ON_RETURN });
   const spinner = useDelayedFlag(q.isPending);
 
   // Opening it = seen (BR-EV-23). The badge refreshes and the board row loses its dot. If it changed since it loaded

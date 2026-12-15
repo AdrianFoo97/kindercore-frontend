@@ -517,10 +517,11 @@ describe('Staff notices — the board’s category filter', () => {
     openBoard('?category=cat-events');
     expect(await screen.findByText('Concert rehearsal')).toBeTruthy();
     expect(titlesShown()).toEqual(['Concert rehearsal']);
-    expect(screen.getByRole('status').textContent).toContain('1 notice is waiting for your confirmation in another category.');
+    // The banner is one of the page's status regions (the "New notices" one is always there, empty).
+    expect(screen.getAllByRole('status').map(r => r.textContent).join(' | ')).toContain('1 notice is waiting for your confirmation in another category.');
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
     await waitFor(() => expect(titlesShown()).toHaveLength(4));
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getAllByRole('status').map(r => r.textContent).join(' | ')).not.toContain('waiting for your confirmation');
   });
 
   it('offers All categories and every category in the filter, New students included, and filters when one is picked (AC-NB-54, 56)', async () => {
@@ -541,7 +542,15 @@ describe('Staff notices — the board’s category filter', () => {
 
     fake.fetchBoard.mockResolvedValue(BOARD.filter(i => i.type === 'NOTICE' && !i.waiting));
     openBoard('?category=cat-news');
-    expect(await screen.findByText('No new students in the last 14 days.')).toBeTruthy();
+    // The summary doesn't say the period here, so the board falls back to the 4-day default.
+    expect(await screen.findByText('No new students in the last 4 days.')).toBeTruthy();
+  });
+
+  it('says how far back New students looked, from the period the server sends (AC-NB-84)', async () => {
+    fake.fetchBoard.mockResolvedValue(BOARD.filter(i => i.type === 'NOTICE' && !i.waiting));
+    fake.fetchUnread.mockResolvedValue({ unread: 0, waiting: 0, newsShowDays: 1 });
+    openBoard('?category=cat-news');
+    expect(await screen.findByText('No new students in the last day.')).toBeTruthy();
   });
 
   it('doesn’t mark school news seen while the filter hides it; shown under New students, it’s marked once drawn (AC-NB-56)', async () => {

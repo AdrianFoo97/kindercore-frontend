@@ -26,6 +26,7 @@ import { useSettingsGroups } from '../../pages/settings/useSettingsAccess.js';
 import MyAvatar from './MyAvatar.js';
 
 import { shownName, useSignedInUser } from '../../utils/signedInUser.js';
+import { FRESH } from '../../api/refresh.js';
 
 /** A staff member's own app, in the phone tabs' order (TeacherMobileNav TABS); Guides needs the Operation module. */
 const STAFF_LINKS = [
@@ -206,7 +207,7 @@ export default function Navbar() {
   // Only on their OWN app — HR opening a colleague's /teachers/<other>/… lights none of these.
   const staffMatch = teacherNavMatch(pathname, search);
   // The Notices link's unread count (the phone tab's badge, from the same query).
-  const notices = useQuery({ queryKey: noticeUnreadKey, queryFn: fetchUnread, enabled: !!user?.teacherId, refetchInterval: 60_000, staleTime: 30_000 });
+  const notices = useQuery({ queryKey: noticeUnreadKey, queryFn: fetchUnread, enabled: !!user?.teacherId, ...FRESH });
   const unreadNotices = notices.data?.unread ?? 0;
   const noticesBadge = badgeText(unreadNotices);
   const staffSeg = (staffMatch && staffMatch.teacherId === user?.teacherId ? staffMatch.activeSeg : null) ?? (onGuidesRoute ? 'sop' : null);

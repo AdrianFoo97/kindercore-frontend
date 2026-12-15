@@ -6,7 +6,7 @@ import {
   faCheck, faClockRotateLeft, faNoteSticky, faPen, faPlus, faReceipt, faTrash, faUser,
 } from '@fortawesome/free-solid-svg-icons';
 import {
-  MY_REQUESTS_FRESHNESS, fetchMyPurchaseRequests, fetchPurchasePhoto, markBoughtMyself, refreshPurchaseLists, withdrawPurchaseRequest, type PurchaseBuyer, type PurchaseRequest,
+  fetchMyPurchaseRequests, fetchPurchasePhoto, markBoughtMyself, refreshPurchaseLists, withdrawPurchaseRequest, type PurchaseBuyer, type PurchaseRequest,
 } from '../../api/purchaseRequests.js';
 import PrivateAttachments from '../../components/common/PrivateAttachments.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
@@ -20,6 +20,7 @@ import BoughtDetailsModal from './BoughtDetailsModal.js';
 import PurchaseHistory from './PurchaseHistory.js';
 import { PURCHASE_STATUS_LABEL, PURCHASE_STATUS_LOOK, fmtMoment, fmtRM, isOpen } from './purchaseDisplay.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { ON_RETURN } from '../../api/refresh.js';
 
 // Teacher app → Requests: ask for something to be bought, and see where each
 // request stands — waiting for approval, approved, bought, or not buying
@@ -58,7 +59,7 @@ export default function TeacherPurchasesPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
-  const { data: requests = [], isLoading, isError, refetch } = useQuery({ queryKey: ['my-purchase-requests'], queryFn: fetchMyPurchaseRequests, ...MY_REQUESTS_FRESHNESS });
+  const { data: requests = [], isLoading, isError, refetch } = useQuery({ queryKey: ['my-purchase-requests'], queryFn: fetchMyPurchaseRequests, ...ON_RETURN });
   const [filter, setFilter] = useState<Filter>('REQUESTED');
   const shown = requests.filter(r => matches(r, filter));
   const qc = useQueryClient();

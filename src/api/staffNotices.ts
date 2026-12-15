@@ -143,7 +143,7 @@ export const invalidateStaffNotices = (qc: QueryClient) => qc.invalidateQueries(
 
 export const fetchBoard = () => apiFetch<BoardItem[]>('/api/staff-notices');
 /** The tab badge; `drafts` only for those who may post. */
-export const fetchUnread = () => apiFetch<{ unread: number; waiting: number; drafts?: number }>('/api/staff-notices/summary');
+export const fetchUnread = () => apiFetch<{ unread: number; waiting: number; drafts?: number; newsShowDays?: number }>('/api/staff-notices/summary');
 export interface DraftNotice { id: string; title: string; updatedAt: string; updatedByName: string | null }
 export const fetchDrafts = () => apiFetch<DraftNotice[]>('/api/staff-notices/drafts');
 export const fetchPastNotices = () => apiFetch<PastItem[]>('/api/staff-notices/past');

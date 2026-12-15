@@ -8,6 +8,7 @@ import { decisionWord } from './operations/mySuggestions.js';
 import { commentCountLabel } from './operations/reviewComments.js';
 import { fetchTemplates } from '../api/sop-templates.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import { CALM } from '../api/refresh.js';
 
 const C = {
   bg: '#f8fafc',
@@ -61,6 +62,7 @@ export default function HrSopRevisionsPage() {
   const { data: revisions = [], isLoading } = useQuery({
     queryKey: ['sop-revisions', tab],
     queryFn: () => fetchRevisions({ status: tab }),
+    ...CALM,
   });
   const { data: templates = [] } = useQuery({ queryKey: ['sop-templates'], queryFn: () => fetchTemplates() });
   const templateById = useMemo(() => new Map(templates.map(t => [t.id, t])), [templates]);

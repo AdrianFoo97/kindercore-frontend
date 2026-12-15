@@ -11,6 +11,7 @@ import { FACILITY_STATUS_LABEL, ageLabel, sortForQueue } from './facilityDisplay
 import { CATEGORY_ICON, STATUS_LOOK } from './facilityLook.js';
 import PrivateAttachments from '../../components/common/PrivateAttachments.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { ON_RETURN } from '../../api/refresh.js';
 
 // Teacher app → Facilities: report something broken (door, leaking pipe…)
 // and see where each of your reports stands, with the office's latest note.
@@ -32,7 +33,7 @@ export default function TeacherFacilitiesPage() {
   const { data: reports = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['my-facility-issues'], queryFn: fetchMyFacilityIssues,
     // The office moves these from another device — always reload when opened or when the app comes back to the front.
-    refetchOnMount: 'always', refetchOnWindowFocus: 'always',
+    ...ON_RETURN,
   });
   const [shownStatuses, setShownStatuses] = useState<FacilityStatus[]>(DEFAULT_STATUSES);
   const toggle = (s: FacilityStatus) => setShownStatuses(cur => (cur.includes(s) ? cur.filter(x => x !== s) : [...cur, s]));

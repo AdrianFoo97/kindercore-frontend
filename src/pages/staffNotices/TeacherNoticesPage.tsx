@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronDown, faCircleExclamation, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUp, faChevronDown, faCircleExclamation, faPlus } from '@fortawesome/free-solid-svg-icons';
 import { fetchNoticeCategories, noticeCategoriesKey, type NoticeCategory } from '../../api/staffNoticeCategories.js';
 import {
   POST_NOTICES_VIEW, fetchBoard, fetchUnread, invalidateStaffNotices, markNewsSeen, noticeBoardKey,
@@ -20,7 +20,9 @@ import { usePermissions } from '../../hooks/usePermissions.js';
 import CategoryTile from './CategoryTile.js';
 import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
 import { scrollParent } from '../../utils/scrollParent.js';
+import { SR_ONLY } from '../../utils/srOnly.js';
 import { HeadingLine, NoticeGroups, NoticeSkeleton, STAFF_THEME as T, StateCard, TextLink } from './NoticeParts.js';
+import { NEWS_SHOW_DAYS_DEFAULT } from '../../api/schoolNews.js';
 import { BOARD_STEP, countKeeping, countToReach, emptyCategoryLabel, filterBoard, hiddenWaitingLabel, visibleBoard } from './noticeDisplay.js';
 import { useShownRows } from './useShownRows.js';
 
@@ -74,6 +76,42 @@ export default function TeacherNoticesPage() {
   // The badge's summary also says how many drafts there are (posters) — the same query as the tab badge.
   const summary = useQuery({ queryKey: noticeUnreadKey, queryFn: fetchUnread });
   const draftCount = poster ? summary.data?.drafts ?? 0 : 0;
+  // New notices while the board is open (UI-CONVENTIONS §5 "New notices" prompt): the board never refetches by itself here — that
+  // would clear the school-news dots meant to last the visit and move rows — so when the badge's count (polled every
+  // minute) goes up, a prompt offers it. Never on a drop: the count falls as school news gets seen.
+  const [newAvailable, setNewAvailable] = useState(false);
+  const lastUnread = useRef<number | null>(null);
+  /** The board's last load as of the poll before — a board that has loaded since already shows the rise. */
+  const boardAtLastSummary = useRef(board.dataUpdatedAt);
+  useEffect(() => {
+    const n = summary.data?.unread;
+    if (n === undefined) return;
+    // Coming back to the app refetches both: if the board answered first, its rows already hold what the count rose by.
+    const boardLoadedSince = board.dataUpdatedAt > boardAtLastSummary.current;
+    if (lastUnread.current !== null && n > lastUnread.current && !boardLoadedSince) setNewAvailable(true);
+    lastUnread.current = n;
+    boardAtLastSummary.current = board.dataUpdatedAt;
+    // Every poll, not only a changed count — so the baseline above never goes stale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll is what decides it; the board time is read, not watched
+  }, [summary.dataUpdatedAt]);
+  /** Set by the prompt: once the new rows are in, start again at 15 and focus the first row. */
+  const restart = useRef(false);
+  // Any refetch of the board (coming back to the app, the tab re-tapped, the prompt) shows what's new — the prompt goes.
+  // Declared before the effect that keeps the count, so a restart's cleared place is what that effect sees.
+  useEffect(() => {
+    setNewAvailable(false);
+    if (!restart.current) return;
+    restart.current = false;
+    lastDrawn.current = null;
+    rows.setCount(BOARD_STEP);
+    // After the new rows are drawn (this effect runs on them) — the first row, not the Drafts / Past links above it.
+    const first = rows.anchor.current?.querySelector<HTMLElement>('[data-board-card] > *');
+    if (first) {
+      if (!first.matches('button, a[href]')) first.tabIndex = -1;
+      first.focus({ preventScroll: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new load is what decides it
+  }, [board.dataUpdatedAt]);
   const showSkeleton = useDelayedFlag(board.isPending);
   const categories = categoryList.data?.categories ?? [];
   const category = chosen ? categories.find(c => c.id === chosen) : undefined;
@@ -151,6 +189,15 @@ export default function TeacherNoticesPage() {
   });
 
   const newNotice = () => navigate(`/teachers/${id}/notices/new`);
+  // The prompt: start again as a re-tapped tab does (15 rows, the filter kept, BR-NB-68), at the top, focus on the first row.
+  const showNew = () => {
+    setNewAvailable(false);
+    restart.current = true; // the rows on screen stay until the new ones arrive (no skeleton)
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    scrollParent(rows.anchor.current)?.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+    // A failed load changes nothing — drop the restart, so a later load doesn't start the board again unasked.
+    void board.refetch().then(r => { if (r.isError) restart.current = false; });
+  };
   const showAll = () => setChosen(null);
   // Drafts and Past notices sit at the top right of the list, reachable without loading every row (BR-NB-64).
   const links = (
@@ -170,7 +217,12 @@ export default function TeacherNoticesPage() {
       <style>{`
         .notice-flash { animation: notice-flash 1.5s ease-out; }
         @keyframes notice-flash { from { background: ${T.soft}; } }
-        @media (prefers-reduced-motion: reduce) { .notice-flash { animation: none; } }
+        .notice-new-pill { background: #7c3aed; animation: notice-new-in 200ms ease-out; }
+        .notice-new-pill:hover { background: #6d28d9; }
+        .notice-new-pill:active { filter: brightness(0.97); }
+        .notice-new-pill:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; }
+        @keyframes notice-new-in { from { opacity: 0; transform: translateY(-8px); } }
+        @media (prefers-reduced-motion: reduce) { .notice-flash, .notice-new-pill { animation: none; } }
       `}</style>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 16px' }}>
@@ -202,6 +254,19 @@ export default function TeacherNoticesPage() {
           </div>
         )}
 
+        {/* Said once when the prompt appears; always in the page so screen readers hear the change. */}
+        <div role="status" aria-live="polite" style={SR_ONLY}>{newAvailable ? 'New notices are available.' : ''}</div>
+        {/* Floats over the rows (a zero-height sticky wrapper), so nothing moves when it appears. */}
+        <div style={{ position: 'sticky', top: isMobile ? `calc(${TEACHER_CONTENT_TOP} + 8px)` : 16, height: 0, zIndex: 5, display: 'flex', justifyContent: 'center' }}>
+          {newAvailable && (
+            <button type="button" className="notice-new-pill" aria-label="Show new notices" onClick={showNew} style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8, height: isMobile ? 44 : 36, padding: '0 16px', border: 'none', borderRadius: 999,
+              // The background is in .notice-new-pill, so :hover can change it (an inline one always wins).
+              color: '#fff', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
+              boxShadow: '0 4px 12px rgba(15,23,42,.16)', whiteSpace: 'nowrap',
+            }}><FontAwesomeIcon icon={faArrowUp} style={{ fontSize: 12 }} /> New notices</button>
+          )}
+        </div>
         <div ref={rows.anchor}>
           {/* The links lead the empty states too; hidden while loading and when the board can't load at all. */}
           {!board.isPending && !waitingForList && board.data && !drawnBoard && linksLine}
@@ -210,7 +275,7 @@ export default function TeacherNoticesPage() {
             : board.isError && !board.data ? <StateCard t={T} title="Couldn’t load notices." action={{ label: 'Retry', onClick: () => void board.refetch() }} />
             : items.length === 0 ? <StateCard t={T} title="No notices yet." action={poster ? { label: 'New notice', onClick: newNotice } : undefined} />
             // With the banner up, its "Show all" is the one way back — no second button here.
-            : shown.length === 0 && category ? <StateCard t={T} title={emptyCategoryLabel(category)} action={hiddenWaiting > 0 ? undefined : { label: 'Show all categories', onClick: showAll }} />
+            : shown.length === 0 && category ? <StateCard t={T} title={emptyCategoryLabel(category, summary.data?.newsShowDays ?? NEWS_SHOW_DAYS_DEFAULT)} action={hiddenWaiting > 0 ? undefined : { label: 'Show all categories', onClick: showAll }} />
             : shown.length === 0 && chosen ? null
             : <NoticeGroups items={visible} t={T} highlightNews={flash?.id} headerEnd={links}
                 onOpen={nid => rows.openKeepingPlace(`/teachers/${id}/notices/${nid}`)}
@@ -260,4 +325,3 @@ function CategoryFilter({ categories, value, onChange }: { categories: NoticeCat
     </label>
   );
 }
-

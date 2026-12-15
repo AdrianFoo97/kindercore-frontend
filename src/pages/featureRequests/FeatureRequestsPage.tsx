@@ -5,6 +5,7 @@ import { faCheck, faClock, faCodeBranch, faLightbulb, faLocationDot, faUser } fr
 import { fetchFeatureRequests, reviewFeatureRequest, type FeatureRequest, type FeatureRequestStatus } from '../../api/feature-requests.js';
 import { useToast } from '../../components/common/Toast.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { ON_RETURN } from '../../api/refresh.js';
 
 // Tools → Feature requests: the ideas staff send from the ⋯ menu. Read them,
 // mark each one reviewed. The sender isn't told — they only got "sent".
@@ -30,7 +31,7 @@ export default function FeatureRequestsPage() {
   const { showToast } = useToast();
   const [tab, setTab] = useState<FeatureRequestStatus>('NEW');
   const [reviewingId, setReviewingId] = useState<string | null>(null);
-  const { data: requests = [], isLoading, isError, refetch } = useQuery({ queryKey: QUERY_KEY, queryFn: fetchFeatureRequests });
+  const { data: requests = [], isLoading, isError, refetch } = useQuery({ queryKey: QUERY_KEY, queryFn: fetchFeatureRequests, ...ON_RETURN });
   const shown = requests.filter(r => r.status === tab);
   const newCount = requests.filter(r => r.status === 'NEW').length;
 

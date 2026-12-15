@@ -15,6 +15,7 @@ import { useToast } from '../components/common/Toast.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { usePermissions } from '../hooks/usePermissions.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import { FRESH } from '../api/refresh.js';
 
 // Operation → Incidents. Two levels: incident managers ("Manage incident
 // reports" view; Admins always) see every report and act on it from the
@@ -62,6 +63,7 @@ export default function IncidentsPage() {
     queryKey: canManage ? ['incidents'] : ['my-incidents'],
     queryFn: canManage ? fetchIncidents : fetchMyIncidents,
     enabled: !permsLoading,
+    ...FRESH,
   });
 
   const counts = useMemo(() => {

@@ -23,6 +23,7 @@ import { fetchPersonalTasks, personalTasksKey, type PersonalTask } from '../../a
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { clock } from '../planner/timeline.js';
 import { WEEK_DAYS, blocksOn, clashLabels, dayFromParam, hourSpan, offHours, schoolHours, sideBySide, teacherLine, timeRange } from './timetableView.js';
+import { CALM } from '../../api/refresh.js';
 
 // Staff app → Timetable (a tab): the branch's PUBLISHED timetable, read-only, plus the person's own personal tasks
 // (personal-tasks.md; shown to them and the people above them in the reporting line, never part of the school timetable).
@@ -113,7 +114,7 @@ export default function TeacherTimetablePage() {
 
 /** The task sheet, fed from the same (cached) timetable and tasks the grid shows. */
 function SheetHost({ teacherId, target, onClose }: { teacherId: string; target: SheetTarget; onClose: () => void }) {
-  const q = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId) });
+  const q = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId), ...CALM });
   const t = useQuery({ queryKey: personalTasksKey(teacherId), queryFn: () => fetchPersonalTasks(teacherId), retry: false });
   // Still loading (it's normally cached already): nothing yet. Failed: say so, with Retry — never a dead Add.
   // Only when there's nothing to show: a failed background refetch keeps the cached data, and the sheet opens on it.
@@ -140,7 +141,7 @@ function PersonDay({ teacherId, day, whose, focus, onOpen, onAdd }: {
   /** Your own Mine: the empty day offers "Add task". */
   onAdd?: () => void;
 }) {
-  const q = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId), enabled: !!teacherId });
+  const q = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId), enabled: !!teacherId, ...CALM });
   const t = useQuery({ queryKey: personalTasksKey(teacherId), queryFn: () => fetchPersonalTasks(teacherId), enabled: !!teacherId, retry: false });
   if (q.isPending || t.isPending) return <LoadingSpinner />;
   if (q.isError) return <ErrorState onRetry={() => void q.refetch()} />;
@@ -183,7 +184,7 @@ const NO_HOURS: OpenHours = { openMinute: null, closeMinute: null };
 
 /** One class's day. */
 function ClassDay({ classId, day, focus }: { classId: string | null; day: number; focus: FocusNow }) {
-  const q = useQuery({ queryKey: classTimetableKey(classId ?? ''), queryFn: () => fetchClassTimetable(classId!), enabled: !!classId });
+  const q = useQuery({ queryKey: classTimetableKey(classId ?? ''), queryFn: () => fetchClassTimetable(classId!), enabled: !!classId, ...CALM });
   if (!classId) return <Empty title="Pick a class." body="Its lessons and who teaches them show here." />;
   if (q.isPending) return <LoadingSpinner />;
   if (q.isError) return <ErrorState onRetry={() => void q.refetch()} />;

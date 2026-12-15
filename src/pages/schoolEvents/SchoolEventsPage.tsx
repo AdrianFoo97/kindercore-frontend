@@ -21,6 +21,7 @@ import MoreMenu from './MoreMenu.js';
 import { NextStageButton } from './StageStepper.js';
 import { ConfirmEventModal, EditEventModal, SetDateModal } from './EventPopups.js';
 import MonthsFilter, { MONTH_NAMES, type MonthsPreset } from './MonthsFilter.js';
+import { CALM } from '../../api/refresh.js';
 
 // Operation → Planning: two pages of one table (BR-EV-31, 43, 44, 49; ADR 0026), each of one year (this year to start),
 // kept in the address so Back works (user, 2026-12-03). Upcoming Events (trackers and planners): Confirmed events that
@@ -43,7 +44,7 @@ export default function SchoolEventsPage({ page }: { page: Tab }) {
   const canPlan = hasView(PLAN_EVENTS_VIEW);
   const year = Number(params.get('year')) || thisYear;
   const view: ManagedView = past ? { view: 'past' } : tab === 'planning' ? { view: 'year', year } : { view: 'upcoming' };
-  const q = useQuery({ queryKey: managedEventsKey(view), queryFn: () => fetchManagedEvents(view) });
+  const q = useQuery({ queryKey: managedEventsKey(view), queryFn: () => fetchManagedEvents(view), ...CALM });
   // Past and cancelled: the quiet row's count and "Show cancelled" — Upcoming only.
   const ended = useQuery({ queryKey: managedEventsKey({ view: 'past' }), queryFn: () => fetchManagedEvents({ view: 'past' }), enabled: page === 'upcoming' });
   const spinner = useDelayedFlag(q.isPending);

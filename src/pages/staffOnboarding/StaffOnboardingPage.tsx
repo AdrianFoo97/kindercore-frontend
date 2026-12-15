@@ -19,6 +19,7 @@ import { whatsappSendUrl } from '../../utils/whatsapp.js';
 import { StaffChecklistModal, type StaffList } from './StaffChecklistModal.js';
 import { checklistFor, checklistProgress, onboardingStage, type OnboardingStage } from './progress.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { CALM } from '../../api/refresh.js';
 
 // HR → Onboarding — the staff version of Students → Onboarding, same look.
 // Each new joiner has two checklists: HR's (ticked here) and their own
@@ -50,7 +51,7 @@ export default function StaffOnboardingPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
-  const { data: entries = [], isPending, isError } = useQuery({ queryKey: QUERY_KEY, queryFn: fetchStaffOnboarding });
+  const { data: entries = [], isPending, isError } = useQuery({ queryKey: QUERY_KEY, queryFn: fetchStaffOnboarding, ...CALM });
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
   const hrTemplate: string[] = Array.isArray(settings?.[STAFF_ONBOARDING_SETTING]) ? settings[STAFF_ONBOARDING_SETTING] as string[] : [];
 

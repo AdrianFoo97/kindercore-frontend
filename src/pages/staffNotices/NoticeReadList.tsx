@@ -11,6 +11,7 @@ import { StateCard, cardStyle, type NoticeTheme } from './NoticeParts.js';
 import { dateTimeLabel, dayLabel } from './noticeDisplay.js';
 import { malaysiaDay, todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { FRESH } from '../../api/refresh.js';
 
 // A notice's read list (design spec C) — Not yet / Seen / Confirmed with counts, and Remind (once a day) to everyone not
 // yet confirmed. The staff app's Read list page and HRMS → Staff notices share it.
@@ -24,7 +25,7 @@ export default function NoticeReadList({ noticeId, title, t, embedded = false }:
   const qc = useQueryClient();
   const { showToast } = useToast();
   const { isMobile } = useIsMobile();
-  const q = useQuery({ queryKey: readListKey(noticeId), queryFn: () => fetchReadList(noticeId) });
+  const q = useQuery({ queryKey: readListKey(noticeId), queryFn: () => fetchReadList(noticeId), ...FRESH });
   const [pane, setPane] = useState<ReadState | null>(null);
   const [query, setQuery] = useState('');
   const [asking, setAsking] = useState(false);

@@ -11,6 +11,7 @@ import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import TeacherFab, { TEACHER_FAB_CLEARANCE } from '../components/common/TeacherFab.js';
 import SegmentedControl from '../components/common/SegmentedControl.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import { ON_RETURN } from '../api/refresh.js';
 
 // Teacher app → My Incident Reports: what this teacher has filed and where
 // each one stands (status only — the office's follow-up notes, comments and
@@ -47,7 +48,7 @@ export default function TeacherIncidentsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
-  const { data: reports = [], isLoading, isError, refetch } = useQuery({ queryKey: ['my-incidents'], queryFn: fetchMyIncidents });
+  const { data: reports = [], isLoading, isError, refetch } = useQuery({ queryKey: ['my-incidents'], queryFn: fetchMyIncidents, ...ON_RETURN });
   // Ongoing first — the reports not yet resolved, which the teacher is still waiting on.
   const [filter, setFilter] = useState<StatusFilter>(ONGOING);
   const matches = (status: IncidentStatus, f: StatusFilter) =>

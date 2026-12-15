@@ -9,6 +9,7 @@ import { SR_ONLY } from '../../utils/srOnly.js';
 import { clock } from '../planner/timeline.js';
 import { nextUp, nextUpHeading } from '../timetable/timetableView.js';
 import { useNow } from '../timetable/useNow.js';
+import { CALM } from '../../api/refresh.js';
 
 // Teacher Home → "Next up": the lesson or task on now (and what follows), else
 // the next one — from the published timetable. Most of the time it answers
@@ -19,7 +20,7 @@ const where = (b: MyTimetableBlock) => b.className ?? null;
 
 export function NextUpCard({ teacherId, sectionLabelStyle }: { teacherId: string; sectionLabelStyle: React.CSSProperties }) {
   const now = useNow();
-  const q = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId), retry: false });
+  const q = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId), retry: false, ...CALM });
   const next = q.data ? nextUp(q.data.blocks, now) : null;
   if (!next) return null;
   const b = next.block;

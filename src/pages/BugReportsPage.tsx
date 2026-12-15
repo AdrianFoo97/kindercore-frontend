@@ -9,6 +9,7 @@ import { uploadUrl } from '../api/upload.js';
 import { useToast } from '../components/common/Toast.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { isVideoUrl } from './bugReports/bugMedia.js';
+import { ON_RETURN } from '../api/refresh.js';
 
 const C = {
   bg: '#f8fafc',
@@ -45,6 +46,7 @@ export default function BugReportsPage() {
   const { data: reports = [], isLoading } = useQuery({
     queryKey: ['bug-reports'],
     queryFn: fetchBugReports,
+    ...ON_RETURN,
   });
   const filtered = reports.filter(r => r.status === tab);
   const openCount = reports.filter(r => r.status === 'OPEN').length;

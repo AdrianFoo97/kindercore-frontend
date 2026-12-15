@@ -8,6 +8,7 @@ import {
 import { fetchStandings, StandingsRow } from '../api/points.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import { CALM } from '../api/refresh.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Leaderboard — monthly standings for points earned. Points-only, no
@@ -122,6 +123,7 @@ export default function TeacherLeaderboardPage() {
     queryKey: ['points-standings', id, period],
     queryFn: () => fetchStandings(id!, period),
     enabled: !!id,
+    ...CALM,
   });
 
   const pageStyle: React.CSSProperties = {

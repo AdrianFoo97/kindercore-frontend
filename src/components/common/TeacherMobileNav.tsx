@@ -9,6 +9,7 @@ import { MODULES } from '../../constants/authModules.js';
 import { useQuery } from '@tanstack/react-query';
 import { fetchUnread, noticeUnreadKey } from '../../api/staffNotices.js';
 import { badgeText } from './notificationDisplay.js';
+import { FRESH } from '../../api/refresh.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher mobile bottom nav — the app tab bar for the gamified
@@ -139,7 +140,7 @@ export default function TeacherMobileNav() {
 
   const match = teacherNavMatch(pathname, search);
   // The Notices badge: unread notices and school news (BR-NB-12). Polled like the bell, and on coming back to the app.
-  const unread = useQuery({ queryKey: noticeUnreadKey, queryFn: fetchUnread, enabled: isMobile && !!match, refetchInterval: 60_000, staleTime: 30_000, refetchOnWindowFocus: 'always' });
+  const unread = useQuery({ queryKey: noticeUnreadKey, queryFn: fetchUnread, enabled: isMobile && !!match, ...FRESH, refetchOnWindowFocus: 'always' });
   const noticesBadge = badgeText(unread.data?.unread ?? 0);
   if (!isMobile || !match) return null;
 

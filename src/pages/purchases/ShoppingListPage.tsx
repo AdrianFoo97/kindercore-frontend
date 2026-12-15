@@ -15,6 +15,7 @@ import { fmtRM, shiftWeek, weekLabel, weekStartOf } from './purchaseDisplay.js';
 import { CarriedRow, ListRow, NotBuyingRow } from './ShoppingListRow.js';
 import { C, btn, iconBtn } from './shoppingListTheme.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { FRESH } from '../../api/refresh.js';
 
 // Operation → Shopping List: the supervisor's shopping list — everything
 // staff have asked to be bought, as one checklist to tick off at the shop.
@@ -39,7 +40,7 @@ export default function ShoppingListPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const isThisWeek = week === thisWeek;
 
-  const { data, isLoading, error } = useQuery({ queryKey: ['shopping-list', week], queryFn: () => fetchShoppingList(week) });
+  const { data, isLoading, error } = useQuery({ queryKey: ['shopping-list', week], queryFn: () => fetchShoppingList(week), ...FRESH });
 
   // Quiet — the checkbox / tag itself is the feedback. Only a failure gets a toast.
   const run = async (id: string, action: () => Promise<unknown>) => {

@@ -32,6 +32,7 @@ vi.mock('../../hooks/usePermissions.js', () => ({
 }));
 const { default: TeacherNoticesPage } = await import('../../pages/staffNotices/TeacherNoticesPage.js');
 const { PastNoticesPage } = await import('../../pages/staffNotices/TeacherNoticeSubPages.js');
+const { noticeBoardKey, noticeUnreadKey } = await import('../../api/staffNotices.js');
 
 // ── What the browser does, played by hand ──────────────────────────────────────────────────────────────────────────────
 /** Every IntersectionObserver the page made: what it watches, and whether it's still watching. */
@@ -55,13 +56,17 @@ function reachEnd() {
 const scrolled = new WeakMap<Element, number>();
 const savedScrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
 const scrolledTo: Element[] = [];
+const savedScrollTo = HTMLElement.prototype.scrollTo;
 beforeAll(() => {
+  // jsdom has no element scrollTo; a browser's moves the box (smoothly or not, it ends at `top`).
+  HTMLElement.prototype.scrollTo = function (this: HTMLElement, o?: ScrollToOptions | number) { if (typeof o === 'object' && typeof o.top === 'number') this.scrollTop = o.top; } as typeof HTMLElement.prototype.scrollTo;
   vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
   Object.defineProperty(HTMLElement.prototype, 'scrollTop', { configurable: true, get() { return scrolled.get(this) ?? 0; }, set(v: number) { scrolled.set(this, v); } });
   Element.prototype.scrollIntoView = function (this: Element) { scrolledTo.push(this); };
 });
 afterAll(() => {
   vi.unstubAllGlobals();
+  HTMLElement.prototype.scrollTo = savedScrollTo;
   delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollTop;
   if (savedScrollTop) Object.defineProperty(Element.prototype, 'scrollTop', savedScrollTop);
 });
@@ -89,6 +94,8 @@ const rows = (n: number, from = 1) => Array.from({ length: n }, (_, i) => row(fr
 /** The Latest rows drawn, top to bottom, by number. */
 const drawn = () => screen.queryAllByText(/^Row \d+$/).map(el => Number(el.textContent!.slice(4)));
 const upTo = (n: number, from = 1) => Array.from({ length: n - from + 1 }, (_, i) => from + i);
+/** What the page's status regions say (the waiting banner, and the “New notices” region that's always there). */
+const said = () => screen.getAllByRole('status').map(r => r.textContent).join(' | ');
 
 // ── The app around the page ───────────────────────────────────────────────────────────────────────────────────────────
 /** Where the app is, and how it got there (PUSH a new entry, REPLACE the same one, POP Back). */
@@ -206,7 +213,7 @@ describe('Staff notices — the board shows 15 Latest rows at a time', () => {
     fireEvent.change(filter, { target: { value: 'cat-news' } });
     await waitFor(() => expect(at.search).toBe('?category=cat-news'));
     expect(drawn()).toEqual(upTo(15));
-    expect(screen.getByRole('status').textContent).toContain('1 notice is waiting for your confirmation in another category.');
+    expect(said()).toContain('1 notice is waiting for your confirmation in another category.');
     reachEnd();
     await waitFor(() => expect(drawn()).toEqual(upTo(20)));
     expect(at.search).toBe('?category=cat-news&shown=30');
@@ -218,7 +225,7 @@ describe('Staff notices — the board shows 15 Latest rows at a time', () => {
     // A new filter starts again: the count is dropped from the address, and the list is back at the top.
     expect(at.search).toBe('?category=cat-events');
     expect(scroller.scrollTop).toBe(0);
-    expect(screen.getByRole('status').textContent).toContain('1 notice is waiting for your confirmation in another category.');
+    expect(said()).toContain('1 notice is waiting for your confirmation in another category.');
 
     fireEvent.change(filter, { target: { value: '' } });
     await waitFor(() => expect(screen.getByText('Medication policy')).toBeTruthy());
@@ -512,5 +519,109 @@ describe('Staff notices — Past notices 15 at a time', () => {
     await act(() => qc.refetchQueries());
     expect(await screen.findByText('Couldn’t load past notices.')).toBeTruthy();
     expect(liveSentinels()).toHaveLength(0);
+  });
+});
+
+describe('Staff notices — the “New notices” prompt while the board is open', () => {
+  // The board doesn't reload by itself while open (that would clear the school-news dots and move rows): when the badge's
+  // count, checked every minute, goes up, a “New notices” prompt offers the new rows (UI-CONVENTIONS §5). The minute's check
+  // and the board's own reloads are played by hand, a few ms apart so each has its own time.
+  const tick = () => new Promise(r => setTimeout(r, 5));
+  /** The badge's next check answers `unread`. */
+  async function check(qc: QueryClient, unread: number) {
+    await tick();
+    fake.fetchUnread.mockResolvedValue({ unread, waiting: 0 });
+    // React Query hands the answer to the page on its next tick — let it land before looking.
+    await act(async () => { await qc.refetchQueries({ queryKey: noticeUnreadKey }); await tick(); });
+  }
+  /** The board reloads on its own (coming back to the app, the Notices tab tapped again). */
+  async function boardReloads(qc: QueryClient) {
+    await tick();
+    await act(async () => { await qc.refetchQueries({ queryKey: noticeBoardKey }); await tick(); });
+  }
+  const prompt = () => screen.queryByRole('button', { name: 'Show new notices' });
+  /** Opens the board with `unread` on the badge, and waits for the first check to land. */
+  async function openWith(unread: number, query = '') {
+    fake.fetchUnread.mockResolvedValue({ unread, waiting: 0 });
+    const { qc } = openBoard(query);
+    await screen.findByText('Row 1');
+    await waitFor(() => expect(qc.getQueryState(noticeUnreadKey)?.status).toBe('success'));
+    return qc;
+  }
+
+  it('offers “New notices” when the unread count goes up between two checks — not on the first check, not when it goes down — and says so to screen readers', async () => {
+    fake.fetchBoard.mockResolvedValue(rows(5));
+    const qc = await openWith(2);
+    expect(prompt()).toBeNull();
+    expect(said()).not.toContain('New notices are available.');
+    await check(qc, 1);
+    expect(prompt()).toBeNull();
+    await check(qc, 3);
+    expect(prompt()?.textContent).toContain('New notices');
+    expect(said()).toContain('New notices are available.');
+  });
+
+  it('offers nothing when the board has already reloaded since the last check — coming back to the app reloads both, and the rows already hold what’s new', async () => {
+    fake.fetchBoard.mockResolvedValue(rows(5));
+    const qc = await openWith(2);
+    await boardReloads(qc);
+    await check(qc, 3);
+    expect(prompt()).toBeNull();
+    expect(said()).not.toContain('New notices are available.');
+  });
+
+  it('after coming back with nothing new, still offers the next rise — the last check is always the one compared with', async () => {
+    fake.fetchBoard.mockResolvedValue(rows(5));
+    const qc = await openWith(2);
+    await boardReloads(qc);
+    await check(qc, 2);
+    await check(qc, 3);
+    expect(prompt()).not.toBeNull();
+  });
+
+  it('takes the prompt away whenever the board reloads by itself — what’s new is then on screen', async () => {
+    fake.fetchBoard.mockResolvedValue(rows(5));
+    const qc = await openWith(2);
+    await check(qc, 3);
+    expect(prompt()).not.toBeNull();
+    await boardReloads(qc);
+    await waitFor(() => expect(prompt()).toBeNull());
+    expect(said()).not.toContain('New notices are available.');
+  });
+
+  it('tapped: goes to the top, shows the new rows and 15 in all (from 30 shown), keeps the category, and puts focus on the first row — not on Past notices', async () => {
+    fake.fetchBoard.mockResolvedValue(rows(40));
+    const qc = await openWith(2, '?category=cat-general&shown=30');
+    await waitFor(() => expect(drawn()).toEqual(upTo(30)));
+    scroller.scrollTop = 900;
+    await check(qc, 5);
+    fake.fetchBoard.mockResolvedValue([row(41), row(42), row(43), ...rows(40)]);
+    fireEvent.click(prompt()!);
+    expect(prompt()).toBeNull();
+    expect(scroller.scrollTop).toBe(0);
+    await waitFor(() => expect(drawn()).toEqual([41, 42, 43, ...upTo(12)]));
+    expect(at.search).toBe('?category=cat-general');
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('Row 41'));
+    expect(document.activeElement?.textContent).not.toContain('Past notices');
+  });
+
+  it('when the reload it asks for fails, changes nothing — and a later reload doesn’t start the board again unasked', async () => {
+    fake.fetchBoard.mockResolvedValue(rows(40));
+    const qc = await openWith(2, '?shown=30');
+    await waitFor(() => expect(drawn()).toEqual(upTo(30)));
+    await check(qc, 3);
+    fake.fetchBoard.mockRejectedValue(new Error('offline'));
+    fireEvent.click(prompt()!);
+    expect(await screen.findByText(/Couldn’t refresh notices\./)).toBeTruthy();
+    expect(drawn()).toEqual(upTo(30));
+    expect(at.search).toBe('?shown=30');
+
+    const focused = document.activeElement;
+    fake.fetchBoard.mockResolvedValue(rows(40));
+    await boardReloads(qc);
+    await waitFor(() => expect(screen.queryByText(/Couldn’t refresh notices\./)).toBeNull());
+    expect(drawn()).toEqual(upTo(30));
+    expect(at.search).toBe('?shown=30');
+    expect(document.activeElement).toBe(focused);
   });
 });

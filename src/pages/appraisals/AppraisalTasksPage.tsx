@@ -7,11 +7,12 @@ import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { TODO_HEADING, TODO_VERB, groupTasks, taskLine } from './appraisalTasks.js';
 import { ADMIN as p, button } from './runTheme.js';
+import { CALM } from '../../api/refresh.js';
 
 /** Operation → Appraisals to do: everything waiting for me, by what I have to do. */
 export default function AppraisalTasksPage() {
   const { isMobile } = useIsMobile();
-  const { data: tasks = [], isPending, error } = useQuery({ queryKey: TASKS_KEY, queryFn: fetchMyAppraisalTasks });
+  const { data: tasks = [], isPending, error } = useQuery({ queryKey: TASKS_KEY, queryFn: fetchMyAppraisalTasks, ...CALM });
   const me = currentTeacherId();
   const groups = groupTasks(tasks);
 

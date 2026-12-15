@@ -17,6 +17,7 @@ import ReportFacilityModal from './ReportFacilityModal.js';
 import PrivateAttachments from '../../components/common/PrivateAttachments.js';
 import UpdateFacilityStatusModal from './UpdateFacilityStatusModal.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { FRESH } from '../../api/refresh.js';
 
 // Operation → Facilities: things broken or unsafe in the building (door,
 // leaking pipe, aircon…). Facility managers ("Manage facility issues" view;
@@ -49,6 +50,7 @@ export default function FacilityIssuesPage() {
     queryKey: canManage ? ['facility-issues'] : ['my-facility-issues'],
     queryFn: canManage ? fetchFacilityIssues : fetchMyFacilityIssues,
     enabled: !permsLoading,
+    ...FRESH,
   });
 
   const shown = sortForQueue(issues.filter(i => matchesFilter(i, filter) && matchesSearch(i, search)));

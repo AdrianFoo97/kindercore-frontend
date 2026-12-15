@@ -93,12 +93,6 @@ export function refreshPurchaseLists(qc: QueryClient): void {
   qc.invalidateQueries({ queryKey: ['my-purchase-requests'] });
 }
 
-/**
- * The requester's list always reloads when opened and when the app comes back
- * to the front — the supervisor changes these from another device.
- */
-export const MY_REQUESTS_FRESHNESS = { refetchOnMount: 'always', refetchOnWindowFocus: 'always' } as const;
-
 /** Multipart when photos ride along; plain JSON otherwise. */
 export async function requestPurchase(input: PurchaseRequestInput, photos: File[] = []): Promise<PurchaseRequest> {
   if (!photos.length) return apiFetch<PurchaseRequest>('/api/purchase-requests', { method: 'POST', body: JSON.stringify(input) });
