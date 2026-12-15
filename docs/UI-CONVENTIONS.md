@@ -98,6 +98,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
 | Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch — *breaks the 0–1 choices rule (§6); fix when touched*. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
 | Photos on a form / record | `AttachmentPicker` / `PrivateAttachments` | Private files fetched with the login |
+| A private file shown inline, in place (the student's greeting clip, `components/students/GreetingClip.tsx`) | `usePrivateFileUrl` (same file; returns `url`, `isError`, `reason` — the server's words only for an `ApiError`, `code`, `retry`) | In the slot the file takes: nothing for 250 ms (`useDelayedFlag`), then `faSpinner` + "Loading greeting…" 12 px `#64748b`; failed → `faCircleExclamation` + the reason, 12 px `#b91c1c`. `FILE_MISSING` ("This file is no longer on the server.") gets no Retry — name the fix that's on screen ("Regenerate to make a new one."); any other failure "Couldn’t load the greeting." + a Retry text button. Older inline uses (`StepPhoto`, `AiPosterSheet`) show "Loading photo…" at once and a grey reason — align when touched |
 | Staff-app page chrome | `TeacherTopBar` (title + back), `TeacherMobileNav` (tabs), `TeacherFab` (main "+") | New staff page → add to `TEACHER_SURFACE` (App.tsx), `TEACHER_PATH` (TeacherMobileNav) and a title in `teacherTopBar()` |
 | A note before acting (Settings) | `SettingsNote` | Only caveats — never a "what this page is" subtitle |
 | Route guards | `RequireModule` / `RequireView` | Mirror the backend's rule |
@@ -334,6 +335,32 @@ with a class, never your own override:
   Save covers only its own fields, never the items'. Items that need action are named in an amber `SettingsNote` at the
   top whose link opens the item (one) or jumps to the list (several). Leaving a page with unsaved changes through its
   own links asks first (`ConfirmDialog` "Leave without saving?" · "Leave"); the tab, `beforeunload`.
+- **The Settings home** (`settings/SettingsHomePage.tsx` `GroupCards`, `settingsColumns.ts`; user, 2026-12-15: "always
+  ensure the settings can be arrange such white space can be less" — built 2026-12-15): group cards in columns
+  (≥ 300 px each, 16 apart), packed by their **measured** heights (`useCardHeights`: a `ResizeObserver` on an inner
+  wrapper, so a stretched card still counts at its own height; measured before paint) so the tallest column is as short
+  as it can be — `settingsColumns.ts` `packColumns` tries every arrangement; ties → the smaller second-tallest column,
+  then the in-order split. Any card may go in any column. Inside a column, cards keep their `settingsNav` order; columns
+  run left to right by their first card's place in that order. **The last card in each column stretches to the bottom**,
+  so every column ends on one line (user, 2026-12-15: "the white space to span to the end of the container" — not bare
+  background under short columns); the packing keeps that stretch small. A run that is a single group (Organisation)
+  lays its items out across the card (`grid`, `repeat(auto-fill, minmax(300px, 1fr))`) instead of one full-width list. Phone: one column, in order. A new setting just goes into `settingsNav.ts`; the
+  packing keeps the page compact. Don't hand-place cards or pad descriptions to even out the columns.
+- **A number-of-days setting** (built: Settings → Staff notices "Show new notices for"; *agreed 2026-12-15, not built:*
+  Settings → School news "Show school news for", `staff-noticeboard.md` §16): a text input (`inputMode="numeric"`, 72 wide (96 for 3 digits),
+  36 high — 44 and 16 px text on a phone), "days" after it (13 px `#64748b`), and **its own Save right beside it** (filled,
+  36 / 44) — even on a page whose switches save at once: a number typed digit by digit must never save half-typed, and the
+  Save next to it says what it covers. Return in the field saves. Save is on whenever the value is valid — **never off just
+  because nothing changed** (unchanged: no request, toast "Saved"); saving "Saving…", disabled; done toast "Saved"; failed:
+  the server's words in red 13 px on its own line under the whole row (never a flex item beside the field). What's typed is
+  never stripped or clamped; only digits count as a number ("0x5", "1e1" are wrong). Its problem (`aria-describedby`):
+  empty → grey `faCircleInfo` "Enter a number of days."; not a whole number → red `faCircleExclamation` "Use a whole number
+  of days."; out of range → red "Use 1 to 30 days.". `aria-invalid` (the red border) only for red — an empty field isn't
+  wrong yet. Desktop: the problem takes the hint's place under the label (one line each, nothing moves). Phone: the hint
+  stays and the problem goes under the field row, so the field never jumps under the thumb. A failed load shows
+  "Couldn’t load these settings." + Retry, the two in one wrapper `div` (a bare button directly in the page wrapper misses
+  `.settings-frame`'s centred column and sits 40 px left of the title), never the default as if saved. *Staff notices still
+  turns Save off when unchanged and has no grey / red split — fix when touched.*
 - **A settings detail page** (an item of a settings list — Appraisal forms, Rating scales, Talent matrix forms): routed
   under the list's path, so the sidebar highlight and access follow (`itemForPath` prefix) — no `settingsNav` item. Above
   the title the parent's name as a link (13 px `#64748b`), after a `.back-btn` `faChevronLeft` on a phone (hidden on desktop by
@@ -511,17 +538,41 @@ with a class, never your own override:
   tiles (`C 24%`, icon `categoryTone().fg`) and wears a **heart badge** ("a warm welcome") — an 18 px white circle (16 on the board) at its top
   right, offset −4, `0 1px 2px rgba(15,23,42,.12)`, `faHeart` 9 px in the tile's icon tone (never red — red is a problem; not `faStar`, the Events icon), `aria-hidden`. Secondary text on
   the tint is `#475569`, never `#64748b`. The words carry the meaning (the title, the category name); colour and heart only
-  dress it. Tile 36 on the board, 44 on Home. Home's rows are split by hairlines in the card's border colour (`C 30%`). The
+  dress it. Tile 36 on the board, 44 on Home. **Home shows only the newest post** (user, 2026-12-15: "always show the latest
+  only. no need show the past"; server `NEWS_LIST_LIMIT` 1) — the older ones are on the board, through the card's "See
+  all", which opens the board filtered to New students (`?category=`, as Coming up's opens Events). The
   only motion: on an **unread** post, the badge pops once (`scale .6 → 1.15 → 1`, 400 ms, transform + opacity; none under
   reduced motion) — on the board only, as Home doesn't know what's been read. No confetti, no gradient, no gold (gold is
   Pay's), no hover lift. Checked on all 14 palette hues: the icon on the `C 24%` tile is ≥ 3:1 (lime the lowest, 3.0),
   `#475569` on the tint ≥ 6.8:1 — `#64748b` there drops to 4.3:1, so never use it on the tint.
+  **The month's count in the text** (`staffNotices/NewsBody.tsx`, `noticeDisplay.ts` `splitMonthTotal`, BR-NB-87; user,
+  2026-12-15: "the 2 should be emphasized"): the whole count phrase is emphasised — "That's **3 new enrolments** in
+  December so far!", "Our **first new enrolment** in December!" — in `<strong>`, 800, the surface's **strong text colour**
+  (`#0f172a`), never a hue: the category colour on text is under 4.5:1 for several palette hues and reads as a link. A
+  bare digit in bold is too small a mark to carry it. The last two words are joined by a non-breaking space ("so far!",
+  "December!"), so the last word never sits alone on a line. Built 2026-12-15.
   **Length (built — `staff-noticeboard.md` §15; `useShownRows.ts`, `noticeDisplay.ts` `visibleBoard`):** the groups that ask
   something of the person (To confirm, Pinned) always show in full; the last group (Latest) shows **15 rows**, and 15 more as
   its end comes near (`LoadMoreSentinel`, §4) — no button, no spinner, no "end of list" card. A filter or a fresh entry (the
   tab, Home, a bell) starts again at 15, at the top; the count rides in the address (`?shown=`, replace) and the scroll
   position in the history entry, so Back from a row returns to the same rows and place. A refresh never pulls a drawn row
   off the screen. Only rows drawn count as seen (school news). Past notices: the same, 15 at a time.
+  **"New notices" prompt** (built 2026-12-15 in `TeacherNoticesPage.tsx` — *two fixes pending: focus lands on "Past
+  notices" on a phone instead of the first row, and the hover colour doesn't show*; ARCHITECTURE §8 — the open board never refetches by itself,
+  as that clears the school-news dots and moves rows): when a poll of the Notices badge (`summary.unread`) comes back
+  **higher than the poll before it** while the board is open, a pill appears — never on a drop (rows being seen). Filled
+  accent pill, `faArrowUp` 12 px + "New notices" (14 px 700 white; no count, as the badge mixes kinds), radius 999,
+  36 high (44 on a phone), padding `0 16px`, shadow `0 4px 12px rgba(15,23,42,.16)` (it floats). **Centred, sticky** at
+  the top of the scroll area — phone `top: TEACHER_CONTENT_TOP + 8`, wider 16 — inside a zero-height wrapper, so it covers
+  the rows instead of pushing them down. Enters with opacity + 8 px slide down, 200 ms (none under reduced motion); hover a
+  darker accent `#6d28d9`, pressed `brightness(0.97)`, focus the app-wide keyboard ring (`main.tsx`: `2px #6366f1`,
+  offset 2) — no lift. **Tap:** the pill goes at
+  once; the board refetches and starts again like a re-tapped tab (15 rows, the filter kept, BR-NB-68), scrolling to the
+  top (smooth; instant under reduced motion) and focusing the first row. The rows on screen stay while it loads (no
+  skeleton). **It also goes** whenever the board refetches for another reason (back in the app, the tab re-tapped), so it
+  never points at rows already shown — and never on a timer. **Accessibility:** a `<button>` (`aria-label` "Show new
+  notices"); a visually hidden `role="status"` (`aria-live="polite"`) region, always in the page, says "New notices are
+  available." once when it appears; focus isn't moved there.
   **Lists kept elsewhere** (Past notices, and Drafts (n) for posters, only above 0) are quiet text links — 13 px 700 accent,
   16 apart, 44 px tall on a phone / 28 wider (`NoticeParts.tsx` `TextLink`) — **at the right of the first group's heading
   line** (`HeadingLine`), so they're reachable without loading every row; on a line of their own above an empty state. Not
@@ -541,7 +592,8 @@ with a class, never your own override:
   **A filter never hides a confirmation silently:** notices waiting for this person in other categories → an amber banner under
   the title (`#fffbeb`, `1px #fcd34d`, `faCircleExclamation` `#b45309`, radius 12): "2 notices are waiting for your
   confirmation in other categories." + "Show all". Filtered to nothing → "No notices in Events." (New students: "No new
-  students in the last 14 days.") + "Show all categories" — one way back on screen, not two (with the banner showing, the
+  students in the last 14 days." — *once §16 is built, the setting's days: "… in the last 4 days.", 1: "… in the last
+  day."*) + "Show all categories" — one way back on screen, not two (with the banner showing, the
   banner's "Show all" is it). HRMS → Staff notices has the same filter as a quieter 36 px pill after the segments (on a
   phone, 44 px beside the views pill, both wrapping) — state only, not in the address.
   *School events on the board (built — `schoolEvents/EventRow.tsx`, BR-EV-22, user 2026-12-02: "should look like Home's
@@ -641,8 +693,9 @@ with a class, never your own override:
   `filter: brightness(0.97)` (no lift, no scale); keyboard focus: `2px solid #7c3aed`, offset 2. Its `aria-label` names the
   destination first ("My career: Leonie, Supervisor, 0% to Shadow Principal").
 - **Home's shortcut tiles come in two groups** (user, 2026-12-08: HR and operation kept apart; *built, not yet released* —
-  `teacherHome/QuickActions.tsx`; My guide ideas only with the Operation module): **Operations** (Incident Log · Facilities · Request an item · My guide ideas), then **HR**
-  (My pay · My appraisal · My training). A new tile joins the group of the admin area that runs it (Operation / HRMS). Each
+  `teacherHome/QuickActions.tsx`; My guide ideas only with the Operation module): **Around school** (Incident Log · Facilities · Request an item · My guide ideas), then **Pay & growth**
+  (My pay · My appraisal · My training) — the staff's words, not the admin areas' (user, 2026-12-15: were "Operations" /
+  "HR"). A new tile joins the group of the admin area that runs it (Operation → Around school / HRMS → Pay & growth). Each
   group: the Home eyebrow as an `<h2>` (`#475569` here — `#64748b` is only 4:1 on the violet wash) over a 4-column grid, the
   same columns in both groups; a group with no tiles is left out, heading too.
 - **Editor-style tool (e.g. Operations Planner):** the thing's name as the title (rename in place), save status beside
