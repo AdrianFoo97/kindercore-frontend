@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation, faPlay, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { fileSizeLabel } from '../../pages/facilities/facilityDisplay.js';
+import { ApiError } from '../../api/client.js';
 
 // A record's photos / videos: a row of thumbnails, tap one to see it full
 // screen. The files are private, so each is fetched with the login (by the
@@ -51,9 +52,9 @@ export default function PrivateAttachments({ files, cacheKey, load }: Props) {
 
 export interface FileProps { file: PrivateFile; cacheKey: readonly unknown[]; load: (fileId: string) => Promise<Blob> }
 
-/** The blob for one file — cached, so a thumbnail and the full view share one download. */
-export function usePrivateFileUrl({ file, cacheKey, load }: FileProps) {
-  const { data: blob, isError, error } = useQuery({
+/** The blob for one file — cached, so a thumbnail and the full view share one download. Only the id is needed (also audio). */
+export function usePrivateFileUrl({ file, cacheKey, load }: Omit<FileProps, 'file'> & { file: Pick<PrivateFile, 'id'> & Partial<PrivateFile> }) {
+  const { data: blob, isError, isFetching, error, errorUpdateCount, refetch } = useQuery({
     queryKey: [...cacheKey, file.id],
     queryFn: () => load(file.id),
     staleTime: Infinity,
@@ -66,7 +67,16 @@ export function usePrivateFileUrl({ file, cacheKey, load }: FileProps) {
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [blob]);
-  return { url, isError, reason: error instanceof Error ? error.message : 'Couldn’t load this file.' };
+  // Only the server's reason is for people to read — a network drop's "Failed to fetch" isn't.
+  return {
+    url, isError, isFetching,
+    /** Failed, and still failed while a retry runs — a refetch clears the error, but the failure (and its Retry) should stay up until it ends. */
+    failed: isError || (errorUpdateCount > 0 && isFetching && !blob),
+    reason: error instanceof ApiError ? error.message : 'Couldn’t load this file.',
+    /** e.g. 'FILE_MISSING' — the file is gone, so retrying won't help. */
+    code: error instanceof ApiError ? error.code : undefined,
+    retry: () => { void refetch(); },
+  };
 }
 
 function ImageThumb(props: FileProps) {

@@ -6,7 +6,8 @@ import { faChevronLeft, faUser, faBoxesStacked, faClipboardList, faPenToSquare, 
 import { fetchStudents, updateStudent, fetchEnrollments, createEnrollment, updateEnrollment, deleteEnrollment, withdrawStudent, reactivateStudent, createSibling } from '../api/students.js';
 import { fetchStudentAttendance, deleteAttendance, scanAttendance, AttendanceRecord } from '../api/attendance.js';
 import { fetchStudentSpeech, generateStudentSpeech } from '../api/tts.js';
-import { uploadUrl } from '../api/upload.js';
+import GreetingClip from '../components/students/GreetingClip.js';
+import { usePermissions } from '../hooks/usePermissions.js';
 import { fetchPackages, fetchPackageYears } from '../api/packages.js';
 import { useToast } from '../components/common/Toast.js';
 import { useDeleteDialog } from '../components/common/DeleteDialog.js';
@@ -15,6 +16,7 @@ import WithdrawDialog from '../components/students/WithdrawDialog.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import AnnounceToStaff, { useAnnounceChoice } from '../components/students/AnnounceToStaff.js';
 import { firstDayProblem } from '../components/students/announceRules.js';
+import { LIVE } from '../api/refresh.js';
 
 // ── Design tokens (mirrors EditTeacherPage) ─────────────────────────────
 const C = {
@@ -1389,7 +1391,7 @@ function AttendanceTab({ student }: { student: Student }) {
   const { data: records = [], isLoading } = useQuery({
     queryKey: ['student-attendance', student.id],
     queryFn: () => fetchStudentAttendance(student.id),
-    refetchInterval: 30_000, // refresh while reader is in use
+    ...LIVE, // refresh while the reader is in use
   });
 
   const { data: speechData } = useQuery({
@@ -1397,6 +1399,8 @@ function AttendanceTab({ student }: { student: Student }) {
     queryFn: () => fetchStudentSpeech(student.id),
   });
   const clip = speechData?.clip ?? null;
+  // Making a clip calls a paid voice service: admins only (server: adminMiddleware).
+  const { isAdmin } = usePermissions();
   const [greetingText, setGreetingText] = useState('');
   const [generating, setGenerating] = useState(false);
 
@@ -1465,6 +1469,7 @@ function AttendanceTab({ student }: { student: Student }) {
   }, [records]);
 
   const noRfid = !student.rfid;
+  const cantGenerate = !isAdmin || !greetingText.trim();
 
   return (
     <div style={s.card}>
@@ -1535,7 +1540,7 @@ function AttendanceTab({ student }: { student: Student }) {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <FontAwesomeIcon icon={faVolumeHigh} style={{ fontSize: 13, color: '#5a67d8' }} />
-          <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>Attendance Greeting</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>Attendance greeting</span>
         </div>
         <p style={{ margin: '0 0 8px', fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>
           Generated once and played by the reader's speaker whenever this student's card is scanned.
@@ -1544,6 +1549,7 @@ function AttendanceTab({ student }: { student: Student }) {
           type="text"
           value={greetingText}
           onChange={(e) => setGreetingText(e.target.value)}
+          readOnly={!isAdmin}
           maxLength={200}
           placeholder={`Good morning, ${student.lead.childName}!`}
           style={{
@@ -1556,13 +1562,14 @@ function AttendanceTab({ student }: { student: Student }) {
           <button
             type="button"
             onClick={handleGenerateGreeting}
-            disabled={generating || !greetingText.trim()}
+            disabled={generating || cantGenerate}
+            title={!isAdmin ? 'Only an admin can make a greeting.' : undefined}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 6,
               padding: '8px 14px', borderRadius: 8,
-              background: !greetingText.trim() ? '#e2e8f0' : '#5a67d8',
-              color: !greetingText.trim() ? '#94a3b8' : '#fff',
-              border: 'none', cursor: generating || !greetingText.trim() ? 'default' : 'pointer',
+              background: cantGenerate ? '#e2e8f0' : '#5a67d8',
+              color: cantGenerate ? '#64748b' : '#fff',
+              border: 'none', cursor: generating || cantGenerate ? 'default' : 'pointer',
               fontFamily: 'inherit', fontSize: 13, fontWeight: 600,
               opacity: generating ? 0.7 : 1,
             }}
@@ -1572,12 +1579,13 @@ function AttendanceTab({ student }: { student: Student }) {
               spin={generating}
               style={{ fontSize: 12 }}
             />
-            {clip ? 'Regenerate' : 'Generate Greeting'}
+            {clip ? 'Regenerate' : 'Generate greeting'}
           </button>
-          {clip && (
-            <audio controls src={uploadUrl(clip.filePath)} style={{ height: 32 }} />
-          )}
+          {clip && <GreetingClip studentId={student.id} clipId={clip.id} canRegenerate={isAdmin} />}
         </div>
+        {!isAdmin && (
+          <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>Only an admin can make a greeting.</p>
+        )}
       </div>
 
       {/* Records list — grouped by day. */}
