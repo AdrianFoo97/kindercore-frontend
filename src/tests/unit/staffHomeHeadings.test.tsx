@@ -63,7 +63,7 @@ describe('Staff Home — its headings', () => {
     for (const name of ['My onboarding', 'Appraisals', 'School news', 'Coming up', 'Next up']) await screen.findByText(name);
     expect(screen.getAllByRole('heading', { level: 1 }).map(h => h.textContent)).toEqual(['Home']);
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
-      'Operations', 'HR', 'My onboarding', 'Appraisals', 'School news', 'Coming up', 'Next up', 'Current Focus', 'Profit Sharing Pool', 'Annual Bonus Pool',
+      'Around school', 'Pay & growth', 'My onboarding', 'Appraisals', 'School news', 'Coming up', 'Next up', 'Current Focus', 'Profit Sharing Pool', 'Annual Bonus Pool',
     ]);
   });
 });

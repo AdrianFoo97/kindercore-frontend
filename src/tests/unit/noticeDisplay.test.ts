@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   audienceLabel, boardGroups, changesOnlyCategory, countKeeping, countToReach, counterLabel, dateLabel, dateTimeLabel, dayLabel, defaultShowUntil, emptyCategoryLabel,
   emptyViewInCategory, filterBoard, formProblem, hiddenWaitingLabel, historySentence, noticeAttachmentRules, noticeFilesProblem, plural,
-  showDaysProblem, startsWithLabel, visibleBoard, whenLabel,
+  showDaysProblem, splitMonthTotal, startsWithLabel, visibleBoard, whenLabel,
 } from '../../pages/staffNotices/noticeDisplay';
 import type { BoardItem, NoticeInput } from '../../api/staffNotices';
 import { malaysiaDay, todayInMalaysia } from '../../utils/malaysiaDate';
@@ -174,7 +174,10 @@ describe('Staff notices — the other words on the screens', () => {
     expect(showDaysProblem('2.5')).toBe('Use a whole number of days.');
     expect(showDaysProblem('')).toBe('Enter a number of days.');
     expect(showDaysProblem('   ')).toBe('Enter a number of days.');
-    expect(showDaysProblem('ten')).toBe('Enter a number of days.');
+    expect(showDaysProblem('ten')).toBe('Use a whole number of days.');
+    // Number() would read these as 5 and 10 — saved as something other than what was typed.
+    expect(showDaysProblem('0x5')).toBe('Use a whole number of days.');
+    expect(showDaysProblem('1e1')).toBe('Use a whole number of days.');
   });
 
   it('names an audience: Everyone, up to two names, then “and N others” — departments at branches, unknown ones left out', () => {
@@ -330,17 +333,19 @@ describe('Staff notices — the board’s category filter', () => {
     expect(hiddenWaitingLabel(2)).toBe('2 notices are waiting for your confirmation in other categories.');
   });
 
-  it('says a chosen category is empty — school news in its own words (AC-NB-58)', () => {
-    expect(emptyCategoryLabel({ name: 'Events', builtIn: null })).toBe('No notices in Events.');
-    expect(emptyCategoryLabel({ name: 'General', builtIn: 'DEFAULT' })).toBe('No notices in General.');
-    expect(emptyCategoryLabel({ name: 'New friends', builtIn: 'SCHOOL_NEWS' })).toBe('No new students in the last 14 days.');
+  it('says a chosen category is empty — school news in its own words, over the period set (AC-NB-58, AC-NB-84)', () => {
+    expect(emptyCategoryLabel({ name: 'Events', builtIn: null }, 4)).toBe('No notices in Events.');
+    expect(emptyCategoryLabel({ name: 'General', builtIn: 'DEFAULT' }, 4)).toBe('No notices in General.');
+    expect(emptyCategoryLabel({ name: 'New friends', builtIn: 'SCHOOL_NEWS' }, 4)).toBe('No new students in the last 4 days.');
+    expect(emptyCategoryLabel({ name: 'New friends', builtIn: 'SCHOOL_NEWS' }, 1)).toBe('No new students in the last day.');
+    expect(emptyCategoryLabel({ name: 'New friends', builtIn: 'SCHOOL_NEWS' }, 30)).toBe('No new students in the last 30 days.');
   });
 
   it('says the built-in Events category has no events or notices — whatever it was renamed (AC-EV-17)', () => {
-    expect(emptyCategoryLabel({ name: 'Events', builtIn: 'EVENTS' })).toBe('No events or notices in Events.');
-    expect(emptyCategoryLabel({ name: 'School events', builtIn: 'EVENTS' })).toBe('No events or notices in School events.');
+    expect(emptyCategoryLabel({ name: 'Events', builtIn: 'EVENTS' }, 4)).toBe('No events or notices in Events.');
+    expect(emptyCategoryLabel({ name: 'School events', builtIn: 'EVENTS' }, 4)).toBe('No events or notices in School events.');
     // An ordinary category that happens to be called Events is just a category of notices.
-    expect(emptyCategoryLabel({ name: 'Events', builtIn: null })).toBe('No notices in Events.');
+    expect(emptyCategoryLabel({ name: 'Events', builtIn: null }, 4)).toBe('No notices in Events.');
   });
 
   it('says a view of the desktop list is empty in a category', () => {
@@ -423,5 +428,30 @@ describe('Staff notices — the board 15 rows at a time', () => {
   it('leaves the count as it is after a reset (no last row remembered) — a fresh start stays at 15', () => {
     expect(countKeeping(['new-1', ...latestIds(40)], null, 15)).toBe(15);
     expect(countKeeping([], null, 15)).toBe(15);
+  });
+});
+
+describe('School news — the month’s total picked out to be shown in bold (BR-NB-87)', () => {
+  it('picks out “3 new enrolments” from a post that says how many joined this month so far', () => {
+    expect(splitMonthTotal('Starting Mon 4 Jan 2027. Let\'s give them a warm welcome. That\'s 3 new enrolments in December so far!')).toEqual({
+      before: 'Starting Mon 4 Jan 2027. Let\'s give them a warm welcome. That\'s ', total: '3 new enrolments', after: ' in December so far!',
+    });
+  });
+
+  it('picks out “first new enrolment” from the month’s first post', () => {
+    expect(splitMonthTotal('Started Mon 30 Nov 2026. Say hello and give them a warm welcome. Our first new enrolment in December!')).toEqual({
+      before: 'Started Mon 30 Nov 2026. Say hello and give them a warm welcome. Our ', total: 'first new enrolment', after: ' in December!',
+    });
+  });
+
+  it('finds nothing to pick out in a post made before totals were added, or in other text that mentions enrolments', () => {
+    expect(splitMonthTotal('Starting Tue 5 Jan 2027. Let\'s give them a warm welcome.')).toBeNull();
+    expect(splitMonthTotal('That\'s 3 new enrolments in December so far! Let\'s give them a warm welcome.')).toBeNull();
+    expect(splitMonthTotal('')).toBeNull();
+  });
+
+  it('works with either apostrophe — the straight one the server writes or the curly one', () => {
+    expect(splitMonthTotal('Let’s give them a warm welcome. That’s 12 new enrolments in March so far!')?.total).toBe('12 new enrolments');
+    expect(splitMonthTotal('Let\'s give them a warm welcome. That\'s 12 new enrolments in March so far!')?.total).toBe('12 new enrolments');
   });
 });

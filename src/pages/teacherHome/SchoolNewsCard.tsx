@@ -10,11 +10,13 @@ import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import { useToast } from '../../components/common/Toast.js';
 import { STAFF_NOTICES_KEY } from '../../api/staffNotices.js';
 import WelcomeTile, { ON_TINT } from '../staffNotices/WelcomeTile.js';
+import NewsBody from '../staffNotices/NewsBody.js';
 import { categoryTone } from '../staffNotices/CategoryTile.js';
+import { CALM } from '../../api/refresh.js';
 
 // Home → "School news": a new child is joining — for everyone to celebrate.
 // Only the class and start date (never the child's name). Hidden when there's
-// nothing recent. Whoever runs enrolment (Students) can hide a post for everyone. "See all" opens the Notices tab,
+// nothing recent. Whoever runs enrolment (Students) can hide a post for everyone. "See all" opens the Notices tab on New students,
 // which shows every post still showing (and counts it seen there — not here, BR-NB-39).
 // Dressed as a welcome (UI-CONVENTIONS §5): the card tinted in the New students colour, each tile wearing a heart. Home
 // doesn't know what's been read, so the heart doesn't pop here (only on the board's unread rows).
@@ -33,7 +35,7 @@ export function SchoolNewsCard({ sectionLabelStyle, noticesHref }: { sectionLabe
   const { showToast } = useToast();
   const { hasModule } = usePermissions();
   const canHide = hasModule(MODULES.STUDENTS);
-  const { data: posts = [] } = useQuery({ queryKey: SCHOOL_NEWS_KEY, queryFn: fetchSchoolNews, retry: false });
+  const { data: posts = [] } = useQuery({ queryKey: SCHOOL_NEWS_KEY, queryFn: fetchSchoolNews, retry: false, ...CALM });
   const [hiding, setHiding] = useState<SchoolNewsPost | null>(null);
   const hide = useMutation({
     mutationFn: (p: SchoolNewsPost) => hideSchoolNews(p.id),
@@ -50,7 +52,7 @@ export function SchoolNewsCard({ sectionLabelStyle, noticesHref }: { sectionLabe
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <h2 style={sectionLabelStyle}>School news</h2>
         {noticesHref && (
-          <Link to={noticesHref} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 4px', marginTop: -14, fontSize: 13, fontWeight: 700, color: C.accent, textDecoration: 'none' }}>See all</Link>
+          <Link to={seeAllHref(noticesHref, posts[0]?.category?.id)} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 4px', marginTop: -14, fontSize: 13, fontWeight: 700, color: C.accent, textDecoration: 'none' }}>See all</Link>
         )}
       </div>
       <ul style={{ listStyle: 'none', margin: '0 0 26px', padding: 0, background: tone.tint, border: `1px solid ${tone.tintBorder}`, borderRadius: 16, overflow: 'hidden' }}>
@@ -59,7 +61,7 @@ export function SchoolNewsCard({ sectionLabelStyle, noticesHref }: { sectionLabe
             <WelcomeTile color={look.color} icon={look.icon} size={44} />
             <span style={{ flex: 1, minWidth: 0 }}>
               <span style={{ display: 'block', fontSize: 16, fontWeight: 800, color: C.strong, lineHeight: 1.35 }}>{p.title}</span>
-              <span style={{ display: 'block', marginTop: 2, fontSize: 14, color: C.text, lineHeight: 1.45 }}>{p.body}</span>
+              <span style={{ display: 'block', marginTop: 2, fontSize: 14, color: C.text, lineHeight: 1.45 }}><NewsBody body={p.body} /></span>
               <span style={{ display: 'block', marginTop: 4, fontSize: 12, fontWeight: 700, color: ON_TINT }}>{ago(p.postedAt)}</span>
             </span>
             {canHide && (
@@ -79,4 +81,9 @@ export function SchoolNewsCard({ sectionLabelStyle, noticesHref }: { sectionLabe
       )}
     </>
   );
+}
+
+/** "See all": the board filtered to New students (Home shows only the newest post) — the plain board when there's no category. */
+function seeAllHref(noticesHref: string, categoryId: string | undefined): string {
+  return categoryId ? `${noticesHref}?category=${encodeURIComponent(categoryId)}` : noticesHref;
 }

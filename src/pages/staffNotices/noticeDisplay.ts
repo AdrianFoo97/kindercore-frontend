@@ -90,14 +90,17 @@ export function formProblem(f: NoticeInput, o: { forPosting: boolean; audienceCo
 /** "1 confirmation" / "9 confirmations". */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Why "Show new notices for" can't be saved, or null — whole days 1–365, never clamped (server: showDaysProblem). */
-export function showDaysProblem(text: string): string | null {
+/** Why a number-of-days field can't be saved, or null — whole days from `min` to `max`, never clamped (server: wholeDaysProblem). */
+export function daysProblem(text: string, min: number, max: number): string | null {
   if (text.trim() === '') return 'Enter a number of days.';
+  // Digits only (a minus sign allowed, so "-5" gets the range reason) — Number() would also take "0x5" or "1e1".
+  if (!/^\s*-?\d+\s*$/.test(text)) return 'Use a whole number of days.';
   const n = Number(text);
-  if (!Number.isFinite(n)) return 'Enter a number of days.';
-  if (!Number.isInteger(n)) return 'Use a whole number of days.';
-  return n < SHOW_DAYS_MIN || n > SHOW_DAYS_MAX ? `Use ${SHOW_DAYS_MIN} to ${SHOW_DAYS_MAX} days.` : null;
+  return n < min || n > max ? `Use ${min} to ${max} days.` : null;
 }
+
+/** Why "Show new notices for" can't be saved, or null — whole days 1–365. */
+export const showDaysProblem = (text: string): string | null => daysProblem(text, SHOW_DAYS_MIN, SHOW_DAYS_MAX);
 
 /** A character counter shows only near the limit: "112 / 120". */
 export const counterLabel = (length: number, max: number, from: number) => (length >= from ? `${length.toLocaleString('en-GB')} / ${max.toLocaleString('en-GB')}` : null);
@@ -186,8 +189,8 @@ export const hiddenWaitingLabel = (n: number): string => (n === 1
   : `${n} notices are waiting for your confirmation in other categories.`);
 
 /** The filtered board with nothing in it (BR-NB-61): "No notices in Events." — school news says what it is about. */
-export const emptyCategoryLabel = (c: Pick<NoticeCategory, 'name' | 'builtIn'>): string =>
-  (c.builtIn === 'SCHOOL_NEWS' ? 'No new students in the last 14 days.' : c.builtIn === 'EVENTS' ? `No events or notices in ${c.name}.` : `No notices in ${c.name}.`);
+export const emptyCategoryLabel = (c: Pick<NoticeCategory, 'name' | 'builtIn'>, newsDays: number): string =>
+  (c.builtIn === 'SCHOOL_NEWS' ? (newsDays === 1 ? 'No new students in the last day.' : `No new students in the last ${newsDays} days.`) : c.builtIn === 'EVENTS' ? `No events or notices in ${c.name}.` : `No notices in ${c.name}.`);
 
 /**
  * Did an edit change only the notice's category (BR-NB-54)? Then it's an edit that never asks staff again — so the form
@@ -233,3 +236,12 @@ function historyBase(kind: string, by: string, d: HistoryDetail): string {
 /** HRMS list, filtered to a category with nothing in this view: "No current notices in Events." */
 export const emptyViewInCategory = (view: 'current' | 'drafts' | 'past' | 'withdrawn', category: string): string =>
   `No ${{ current: 'current notices', drafts: 'drafts', past: 'past notices', withdrawn: 'withdrawn notices' }[view]} in ${category}.`;
+
+/**
+ * An enrolment post's month total, split out so it can be emphasised (BR-NB-87): "…That's [2 new enrolments] in
+ * December so far!" or "…Our [first new enrolment] in December!". Null for any other text (older posts have none).
+ */
+export function splitMonthTotal(body: string): { before: string; total: string; after: string } | null {
+  const m = /^([\s\S]*(?:That[’']s |Our ))(\d+ new enrolments?|first new enrolment)( in [A-Z][a-z]+(?: so far)?!)$/.exec(body);
+  return m ? { before: m[1], total: m[2], after: m[3] } : null;
+}

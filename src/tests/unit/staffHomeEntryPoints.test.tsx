@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Staff app → Home: the ways out of Home that changed with the Timetable tab (UI-CONVENTIONS §5 "Staff tab bar").
 // The quick-action tiles hold nothing that is also a tab — no Timetable tile — and Pay, no longer a tab, is a
-// "My pay" tile. They sit in two groups, Operations and HR, each under a heading; "My guide ideas" shows only with the
+// "My pay" tile. They sit in two groups, Around school and Pay & growth, each under a heading; "My guide ideas" shows only with the
 // Operation module. The identity card at the top opens My Career when Home gives it somewhere to go. The tiles and the
 // card render for real; only the training and "what may I open" requests are faked (no server here).
 
@@ -61,18 +61,18 @@ describe('Staff Home — quick actions', () => {
     expect(screen.getByText('Now at /teachers/t-1/my-compensation')).toBeTruthy();
   });
 
-  it('puts the shortcuts in two groups, each under its own heading: Operations (the school’s daily work), then HR (your own matters)', async () => {
+  it('puts the shortcuts in two groups, each under its own heading: Around school (the school’s daily work), then Pay & growth (your own matters)', async () => {
     showAt(<QuickActions teacherId="t-1" />);
     await screen.findByRole('button', { name: 'My guide ideas' });
-    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Operations', 'HR']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Around school', 'Pay & growth']);
     const groups = screen.getAllByRole('region');
     expect(groups.map(g => [g.tagName, within(g).getByRole('heading').textContent, within(g).getAllByRole('button').map(b => b.textContent)])).toEqual([
-      ['SECTION', 'Operations', ['Incident Log', 'Facilities', 'Request an item', 'My guide ideas']],
-      ['SECTION', 'HR', ['My pay', 'My appraisal', 'My training']],
+      ['SECTION', 'Around school', ['Incident Log', 'Facilities', 'Request an item', 'My guide ideas']],
+      ['SECTION', 'Pay & growth', ['My pay', 'My appraisal', 'My training']],
     ]);
     // A screen reader names each group by its heading.
-    expect(screen.getByRole('region', { name: 'Operations' })).toBe(groups[0]);
-    expect(screen.getByRole('region', { name: 'HR' })).toBe(groups[1]);
+    expect(screen.getByRole('region', { name: 'Around school' })).toBe(groups[0]);
+    expect(screen.getByRole('region', { name: 'Pay & growth' })).toBe(groups[1]);
     // Four to a row, so a group is one row on a phone.
     for (const g of groups) expect((g.querySelector('button')!.parentElement as HTMLElement).style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))');
   });
@@ -97,7 +97,7 @@ describe('Staff Home — quick actions', () => {
     showAt(<QuickActions teacherId="t-1" />);
     const tile = await screen.findByRole('button', { name: 'My training, 2 waiting for you' });
     expect(tile.textContent).toBe('2My training');
-    expect(within(screen.getByRole('region', { name: 'HR' })).getAllByRole('button')).toContain(tile);
+    expect(within(screen.getByRole('region', { name: 'Pay & growth' })).getAllByRole('button')).toContain(tile);
     fireEvent.click(tile);
     expect(screen.getByText('Now at /teachers/t-1/my-training?tab=trainer')).toBeTruthy();
   });
@@ -122,7 +122,7 @@ describe('Staff Home — quick actions', () => {
       const home = showAt(<QuickActions teacherId="t-1" />);
       await answered('success');
       expect(tileNames()).toEqual(SIX);
-      expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Operations', 'HR']);
+      expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Around school', 'Pay & growth']);
       home.unmount();
     }
   });

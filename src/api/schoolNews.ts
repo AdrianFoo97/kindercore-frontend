@@ -11,6 +11,11 @@ export const SCHOOL_NEWS_KEY = ['school-news'];
 /** Settings → Students → School news: posting new enrolments on or off (on unless switched off). */
 export const ENROLMENT_NEWS_SETTING = 'school_news_enrolments';
 export const enrolmentNewsOn = (value: unknown): boolean => value !== false && value !== 'false';
+/** Settings → Students → School news: "Show school news for" — whole days (server: NEWS_SHOW_DAYS_*; BR-NB-77). */
+export const NEWS_SHOW_DAYS_SETTING = 'school_news_show_days';
+export const NEWS_SHOW_DAYS_DEFAULT = 4;
+export const NEWS_SHOW_DAYS_MIN = 1;
+export const NEWS_SHOW_DAYS_MAX = 30;
 
 export function fetchSchoolNews() {
   return apiFetch<SchoolNewsPost[]>('/api/school-news');

@@ -14,6 +14,7 @@ import { isSafeExternalUrl } from '../../utils/externalLink.js';
 import { boardGroups, dateLabel, whenLabel } from './noticeDisplay.js';
 import EventRow from '../schoolEvents/EventRow.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import NewsBody from './NewsBody.js';
 
 // Staff noticeboard — the pieces the staff app and HRMS → Staff notices share (design spec, UI-CONVENTIONS §5 "staff-app
 // reading list in groups"). Each takes a theme: the staff app's violet or the admin indigo.
@@ -100,7 +101,7 @@ export function SchoolNewsRow({ n, t, divider, onHide, highlight }: { n: BoardNe
       <div style={{ flex: 1, minWidth: 0 }}>
         {unread && <span style={SR_ONLY}>Unread. </span>}
         <div style={{ fontSize: 15, fontWeight: unread ? 800 : 600, color: unread ? t.strong : t.text }}>{n.title}</div>
-        <div style={{ fontSize: 13, color: t.text, marginTop: 2, lineHeight: 1.45 }}>{n.body}</div>
+        <div style={{ fontSize: 13, color: t.text, marginTop: 2, lineHeight: 1.45 }}><NewsBody body={n.body} /></div>
         <div style={{ fontSize: 12, color: ON_TINT, marginTop: 4 }}>{n.category.name} · {whenLabel(n.at)}</div>
       </div>
       {onHide && (
@@ -128,7 +129,7 @@ export function NoticeGroups({ items, t, onOpen, onOpenEvent, onHideNews, highli
       {boardGroups(items).map((g, n) => (
         <section key={g.key} aria-label={g.label || 'Notices'} style={{ marginBottom: 24 }}>
           {n === 0 && headerEnd ? <HeadingLine t={t} label={g.label} end={headerEnd} isMobile={isMobile} /> : g.label && <div style={eyebrow(t)}>{g.label}</div>}
-          <div style={cardStyle(t)}>
+          <div data-board-card style={cardStyle(t)}>
             {g.items.map((i, k) => i.type === 'NOTICE'
               ? <NoticeRow key={i.id} n={i} t={t} divider={k > 0} onOpen={() => onOpen(i.id)} />
               : i.type === 'EVENT'

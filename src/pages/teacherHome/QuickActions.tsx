@@ -8,6 +8,7 @@ import { trainingToGive } from './myTraining.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faBookMedical, faCartShopping, faChalkboardUser, faClipboardCheck, faLightbulb, faSackDollar, faWrench } from '@fortawesome/free-solid-svg-icons';
+import { CALM } from '../../api/refresh.js';
 
 // Teacher Home → quick actions: one-tap shortcuts to the things a teacher
 // does that aren't already on the bottom nav (Timetable / Career / Guides) —
@@ -24,7 +25,7 @@ interface QuickActionGroup { key: string; title: string; actions: QuickAction[] 
 function actionGroups(teacherId: string, toTrain: number, canOpenGuides: boolean): QuickActionGroup[] {
   const groups: QuickActionGroup[] = [
     {
-      key: 'operations', title: 'Operations', actions: [
+      key: 'operations', title: 'Around school', actions: [
         // One entry for incidents — the log lists your reports and has the "Report an Incident" button (same shape as Facilities).
         { label: 'Incident Log', icon: faBookMedical, to: `/teachers/${teacherId}/incidents`, color: '#dc2626', bg: '#fef2f2' },
         // Named after the place it opens — "Report a problem" read as anything at all.
@@ -36,7 +37,7 @@ function actionGroups(teacherId: string, toTrain: number, canOpenGuides: boolean
       ],
     },
     {
-      key: 'hr', title: 'HR', actions: [
+      key: 'hr', title: 'Pay & growth', actions: [
         // Pay is looked at monthly, so it's a tile here rather than a tab.
         { label: 'My pay', icon: faSackDollar, to: `/teachers/${teacherId}/my-compensation`, color: '#a16207', bg: '#fefce8' },
         { label: 'My appraisal', icon: faClipboardCheck, to: `/teachers/${teacherId}/my-compensation/appraisal`, color: '#7c3aed', bg: '#f5f3ff' },
@@ -53,7 +54,7 @@ export function QuickActions({ teacherId, sectionLabelStyle }: { teacherId: stri
   const id = useId();
   const { hasModule } = usePermissions();
   // Training they've been asked to give shows as a count, so a trainer knows someone is waiting.
-  const training = useQuery({ queryKey: trainingKey(teacherId), queryFn: () => fetchMyTraining(teacherId), retry: false });
+  const training = useQuery({ queryKey: trainingKey(teacherId), queryFn: () => fetchMyTraining(teacherId), retry: false, ...CALM });
   const groups = actionGroups(teacherId, training.data ? trainingToGive(training.data) : 0, hasModule(MODULES.OPERATION));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, margin: '16px 0 26px' }}>

@@ -66,3 +66,19 @@ describe('Home → School news, dressed as a welcome (AC-NB-77)', () => {
     expect(tiles().map(t => [t.icon, t.heart])).toEqual([['children', true], ['children', true]]);
   });
 });
+
+describe('Home → School news, “See all” (Home shows only the newest post)', () => {
+  it('opens the Notices board filtered to New students — the post’s own category', async () => {
+    news.posts = [post('n1', 'Great news — a new student is joining Full Day (4Y)!')];
+    show();
+    const seeAll = await screen.findByRole('link', { name: 'See all' });
+    expect(seeAll.getAttribute('href')).toBe('/teachers/t-me/notices?category=cat-news');
+  });
+
+  it('opens the whole board when the post has no category', async () => {
+    news.posts = [post('n1', 'Great news — a new student is joining Full Day (4Y)!', null)];
+    show();
+    const seeAll = await screen.findByRole('link', { name: 'See all' });
+    expect(seeAll.getAttribute('href')).toBe('/teachers/t-me/notices');
+  });
+});
