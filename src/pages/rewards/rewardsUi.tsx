@@ -1,0 +1,190 @@
+import type { CSSProperties, ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faEye } from '@fortawesome/free-solid-svg-icons';
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
+import { useSignedInUser } from '../../utils/signedInUser.js';
+import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
+
+// The staff Rewards pages' shared frame (UI-CONVENTIONS §5; FB-102): Home's section eyebrow, white hairline cards,
+// 24 between sections, the four states, and the view-only band for anyone who isn't the owner (BR-PTS-33, 34).
+
+export const RC = {
+  text: '#0f172a',
+  strong: '#334155',
+  sub: '#475569',
+  muted: '#64748b',
+  border: '#eceef2',
+  hairline: '#eef0f3',
+  accent: '#7c3aed',
+  accentSoft: '#f5f3ff',
+  green: '#047857',
+  amber: '#b45309',
+  red: '#b91c1c',
+} as const;
+
+export const fmtPts = (n: number) => n.toLocaleString('en-MY');
+
+/** "3 Dec" this year, "3 Dec 2025" otherwise. Ledger and redemption dates are Malaysian 'YYYY-MM-DD'. */
+export function fmtDay(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const sameYear = y === new Date().getFullYear();
+  return date.toLocaleDateString('en-MY', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' });
+}
+
+/**
+ * Whether the person looking is the owner of these points. Only the owner redeems or sets a goal; a manager, HR, an
+ * admin or the Settings preview (?preview=1) sees the page with those controls off (BR-PTS-33, 34).
+ */
+export function useRewardsViewer(teacherId: string | undefined): {
+  isOwner: boolean; preview: boolean; link: (path: string) => string;
+} {
+  const user = useSignedInUser();
+  const { search } = useLocation();
+  const preview = new URLSearchParams(search).get('preview') === '1';
+  // A preview stays a preview on every rewards page it opens.
+  const link = (path: string) => (preview ? `${path}${path.includes('?') ? '&' : '?'}preview=1` : path);
+  return { isOwner: !!teacherId && user?.teacherId === teacherId && !preview, preview, link };
+}
+
+/** The staff app's font stack (as Notices); one place to change when the staff font is settled. */
+const STAFF_FONT = '"Nunito", "Segoe UI", Roboto, Arial, sans-serif';
+
+/**
+ * Page frame: phone gutters 16, title 30/800 (24 on wider screens), max 640. A page about one item leaves the title out
+ * and makes the item's name its h1 (the top bar already says what kind of page it is).
+ */
+export function RewardsFrame({ title, children }: { title?: string; children: ReactNode }) {
+  const { isMobile } = useIsMobile();
+  return (
+    <div style={{
+      paddingTop: isMobile ? TEACHER_CONTENT_TOP : 32, paddingLeft: isMobile ? 16 : 32,
+      paddingRight: isMobile ? 16 : 32, paddingBottom: 24, fontFamily: STAFF_FONT,
+    }}>
+      <div style={{ maxWidth: 640, margin: '0 auto' }}>
+        {title && (
+          <h1 style={{
+            margin: '0 0 16px', paddingLeft: 2, fontSize: isMobile ? 30 : 24, fontWeight: 800,
+            color: RC.strong, letterSpacing: '-0.02em',
+          }}>
+            {title}
+          </h1>
+        )}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export const sectionGap: CSSProperties = { marginBottom: 24 };
+
+/** Home's section eyebrow: 11 / 800, uppercase. */
+export function SectionLabel({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <h2 id={id} style={{
+      margin: '0 2px 8px', fontSize: 11, fontWeight: 800, color: RC.sub,
+      textTransform: 'uppercase', letterSpacing: '0.09em',
+    }}>
+      {children}
+    </h2>
+  );
+}
+
+export const card: CSSProperties = { background: '#fff', border: `1px solid ${RC.border}`, borderRadius: 16 };
+
+/** Loading (spinner only after 250 ms) or error with Retry, inside a card. Null once there's data. */
+export function LoadState({ loading, error, onRetry, what }: {
+  loading: boolean; error: boolean; onRetry: () => void; what: string;
+}) {
+  const showSpinner = useDelayedFlag(loading);
+  if (error) {
+    return (
+      <div role="alert" style={{ ...card, padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 15, color: RC.strong }}>Couldn’t load {what}.</span>
+        <button type="button" onClick={onRetry} style={textButton}>Retry</button>
+      </div>
+    );
+  }
+  if (loading) {
+    return (
+      <div style={{ ...card, minHeight: 120, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {showSpinner && <LoadingSpinner inline label={`Loading ${what}`} />}
+      </div>
+    );
+  }
+  return null;
+}
+
+/** "Nothing yet" inside a card. */
+export function EmptyCard({ children }: { children: ReactNode }) {
+  return <div style={{ ...card, padding: 20, fontSize: 15, color: RC.muted }}>{children}</div>;
+}
+
+/** Why a viewer can't redeem: "Only Amelia can …", or "Only they can …" before the name has loaded. */
+export const onlyOwnerCan = (name: string | null | undefined) => `Only ${name ?? 'they'} can redeem or set a goal.`;
+
+/** The band's id, for a control that's off because the viewer isn't the owner to point aria-describedby at. */
+export const VIEW_ONLY_BAND_ID = 'rewards-view-only';
+
+/**
+ * Shown under the title when the person looking isn't the owner. `item` is for one redeemed reward, where there's
+ * nothing to redeem: just "Viewing Amelia's reward."
+ */
+export function ViewOnlyBand({ name, preview, item = false }: {
+  name: string | null | undefined; preview: boolean; item?: boolean;
+}) {
+  const whose = name ? `${name}’s` : 'someone else’s';
+  return (
+    <div id={VIEW_ONLY_BAND_ID} role="note" style={{
+      display: 'flex', alignItems: 'flex-start', gap: 10, padding: '12px 16px', marginBottom: 24,
+      background: '#f1f5f9', borderRadius: 12, fontSize: 13, color: RC.sub, lineHeight: 1.45,
+    }}>
+      <FontAwesomeIcon icon={faEye} style={{ marginTop: 2, color: RC.muted }} />
+      <span>{preview ? 'Preview of' : 'Viewing'} {whose} {item ? 'reward.' : <>rewards. {onlyOwnerCan(name)}</>}</span>
+    </div>
+  );
+}
+
+/** Quiet text button, 44 high for touch. */
+export const textButton: CSSProperties = {
+  minHeight: 44, padding: '0 8px', margin: '0 -8px', border: 'none', background: 'none',
+  color: RC.accent, fontSize: 15, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
+};
+
+/** Filled primary, 48 high. */
+export const primaryButton: CSSProperties = {
+  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', minHeight: 48,
+  border: 'none', borderRadius: 12, background: RC.accent, color: '#fff',
+  fontSize: 15, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', textDecoration: 'none',
+};
+
+/** A control the viewer can't use: still there, greyed (not faded — fading fails contrast), with the reason in words under it. */
+export const offStyle: CSSProperties = { background: '#f1f5f9', color: RC.muted, borderColor: '#f1f5f9', cursor: 'default' };
+
+/** A reward's icon in a soft violet tile. */
+export function Tile({ icon }: { icon: IconDefinition }) {
+  return (
+    <span aria-hidden style={{
+      width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      background: RC.accentSoft, color: RC.accent, fontSize: 15,
+    }}>
+      <FontAwesomeIcon icon={icon} />
+    </span>
+  );
+}
+
+/** A status word with its icon (never colour alone). */
+export function StatusPill({ label, color, bg, icon }: { label: string; color: string; bg: string; icon: IconDefinition }) {
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 999,
+      background: bg, color, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap',
+    }}>
+      <FontAwesomeIcon icon={icon} style={{ fontSize: 11 }} /> {label}
+    </span>
+  );
+}

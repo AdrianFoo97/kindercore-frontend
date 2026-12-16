@@ -7,7 +7,7 @@ import {
   faChevronRight, faChevronLeft, faCheck, faSackDollar,
 } from '@fortawesome/free-solid-svg-icons';
 import {
-  fetchEarningRules, fetchRewardCatalog,
+  fetchAllEarningRules, fetchAllRewards,
   createRule, updateRule as updateRuleApi,
   createReward, updateReward as updateRewardApi,
   PointsEarningRule, PointsRewardItem, POINTS_LIMITS, pointsProblem,
@@ -63,10 +63,10 @@ export default function PointsRewardsAddPage() {
   // row client-side. Falls back to defaults if the id is bogus (e.g.
   // stale link) — the form is still usable as an add.
   const { data: rulesList, isLoading: rulesLoading } = useQuery({
-    queryKey: ['points-rules'], queryFn: fetchEarningRules, enabled: mode === 'rule',
+    queryKey: ['points-rules', 'all'], queryFn: fetchAllEarningRules, enabled: mode === 'rule',
   });
   const { data: rewardsList, isLoading: rewardsLoading } = useQuery({
-    queryKey: ['points-rewards'], queryFn: fetchRewardCatalog, enabled: mode === 'reward',
+    queryKey: ['points-rewards', 'all'], queryFn: fetchAllRewards, enabled: mode === 'reward',
   });
   const existing = isEdit
     ? (mode === 'rule' ? rulesList?.find(r => r.id === id) : rewardsList?.find(r => r.id === id))

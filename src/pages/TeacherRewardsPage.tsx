@@ -1,892 +1,195 @@
 import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import {
-  faChevronRight, faSackDollar,
-  faArrowUp, faArrowDown, faGift, faBolt,
-  faBullseye, faXmark, faArrowRight,
-} from '@fortawesome/free-solid-svg-icons';
-import { fetchTeachers } from '../api/planner.js';
+import { faChevronRight, faCircleCheck } from '@fortawesome/free-solid-svg-icons';
 import {
   fetchTeacherPoints, fetchTransactions, fetchMyRewards, fetchRewardCatalog,
-  clearGoal as clearGoalApi,
-  RewardRedemption, RedemptionStatus,
+  type PointTransaction, type RewardRedemption,
 } from '../api/points.js';
-import { resolveRewardIcon } from '../constants/pointsMeta.js';
-import { useToast } from '../components/common/Toast.js';
-import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
+import { LEDGER_KIND_WORD, STAFF_REWARD_STATUS, resolveRewardIcon } from '../constants/pointsMeta.js';
 import { ON_RETURN } from '../api/refresh.js';
+import { useIsMobile } from '../hooks/useIsMobile.js';
+import {
+  RC, RewardsFrame, SectionLabel, LoadState, EmptyCard, ViewOnlyBand, card, sectionGap, textButton, primaryButton,
+  fmtPts, fmtDay, useRewardsViewer, Tile, StatusPill,
+} from './rewards/rewardsUi.js';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Design tokens — kept local so the Rewards surface owns its dialect
-// (violet points currency) without leaking into the rest of the app.
-// ─────────────────────────────────────────────────────────────────────────────
-const C = {
-  bg: '#f8fafc',
-  card: '#ffffff',
-  cardBorder: '#eceef2',
-  cardBorderHover: '#d8dde7',
-  divider: '#eef0f3',
-  text: '#0f172a',
-  textSub: '#3f4b5c',
-  muted: '#64748b',
-  mutedSoft: '#64748b',
-  success: '#059669',
-  successSoft: '#ecfdf5',
-  successBorder: '#a7f3d0',
-  warning: '#d97706',
-  warningSoft: '#fffbeb',
-  warningBorder: '#fde68a',
-  danger: '#dc2626',
-  dangerSoft: '#fef2f2',
-  dangerBorder: '#fecaca',
-  slate: '#475569',
-  slateSoft: '#f1f5f9',
-};
+// Rewards (FB-102; UI-CONVENTIONS §5): balance → Saving for → My rewards → Activity. Opened from Home's Rewards tile
+// and the bell's points notices. Only the owner redeems or sets a goal; anyone else sees the page with a band.
 
-const SP = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 };
-
-// Points-specific palette — violet so points read as a distinct
-// currency from the page's other surfaces (RM is gold/green/blue).
-const POINTS_C = {
-  accent: '#7c3aed',
-  soft: '#f5f3ff',
-  border: '#ddd6fe',
-  deep: '#5b21b6',
-};
-
-function fmtDate(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleDateString('en-MY', { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
-// Map redemption status → badge palette + label. Real lifecycle is only
-// 3 states: redeemed (sits in wallet, unused) -> pending (teacher applied
-// to use it, awaiting HR) -> delivered (terminal). Labelled "In your
-// wallet" rather than the bare word "Redeemed" since this page also has
-// a "Redeem rewards" CTA — reusing that word as a status label next to
-// the action that produces it reads as confusing.
-function statusBadge(status: RedemptionStatus): { label: string; bg: string; color: string; border: string } {
-  switch (status) {
-    case 'redeemed':  return { label: 'In your wallet', bg: POINTS_C.soft,  color: POINTS_C.accent, border: POINTS_C.border };
-    case 'pending':   return { label: 'Pending',        bg: C.warningSoft, color: C.warning,        border: C.warningBorder };
-    case 'delivered': return { label: 'Delivered',      bg: C.successSoft, color: C.success,        border: C.successBorder };
-  }
-}
-
-type ActivityFilter = 'all' | 'earned' | 'redeemed';
-type MyRewardsFilter = 'all' | RedemptionStatus;
 const RECENT_ACTIVITY_LIMIT = 5;
 
 export default function TeacherRewardsPage() {
-  const { id } = useParams<{ id: string }>();
-  const { data: teachers = [] } = useQuery({
-    queryKey: ['planner-teachers'],
-    queryFn: fetchTeachers,
-  });
-  const teacher = (teachers as any[]).find(t => t.id === id);
-
-  // Local UI state — filters for both lists + recent-activity expand.
-  // Details for individual redemptions live on their own page now, so
-  // no modal state needed.
-  const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
-  const [showAllActivity, setShowAllActivity] = useState(false);
-  const [myRewardsFilter, setMyRewardsFilter] = useState<MyRewardsFilter>('all');
+  const { id = '' } = useParams<{ id: string }>();
+  const { isOwner, preview, link } = useRewardsViewer(id);
+  const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id, ...ON_RETURN });
 
   return (
-    <div style={s.page}>
-      <style>{`
-        .trew-link:hover { text-decoration: underline; text-underline-offset: 2px; }
-        .trew-filter-pill { transition: background 120ms ease, color 120ms ease, border-color 120ms ease; }
-        .trew-filter-pill:hover { background: ${C.slateSoft}; }
-        .trew-cta { transition: background 160ms ease; }
-        .trew-cta:hover { background: ${POINTS_C.deep}; }
-        .trew-cta-ghost { transition: background 140ms ease, border-color 140ms ease; }
-        .trew-cta-ghost:hover { background: ${POINTS_C.soft}; border-color: ${POINTS_C.accent}; }
-      `}</style>
-
-      <div style={s.inner}>
-        {/* Page header */}
-        <div style={{ marginTop: SP.xl, marginBottom: SP.lg }}>
-          <div style={s.eyebrow}>Points & Rewards</div>
-          <h1 style={s.heading}>{teacher?.name ? `${teacher.name}'s Rewards` : 'Rewards'}</h1>
-        </div>
-
-        <BalanceHero teacherId={id!} />
-
-        {/* Goal motivation — only renders when the teacher has pinned
-            a reward from the catalog as their current goal. Sits just
-            below the balance hero so they always see what they're
-            saving toward when they land on the rewards page. */}
-        <MyGoalCard teacherId={id!} />
-
-        {/* Sectioned layout — Owned items first (My Rewards), then
-            the ledger (Recent Activity). The two reference surfaces —
-            "how to earn" and "redeem catalog" — live on their own
-            pages reached from the hero CTAs so this page stays
-            focused on what's already happened. */}
-        <div style={s.sectionStack}>
-          <MyRewards
-            teacherId={id!}
-            filter={myRewardsFilter}
-            onFilterChange={setMyRewardsFilter}
-          />
-          <RecentActivity
-            teacherId={id!}
-            filter={activityFilter}
-            onFilterChange={setActivityFilter}
-            showAll={showAllActivity}
-            onToggleShowAll={() => setShowAllActivity(v => !v)}
-          />
-        </div>
-      </div>
-    </div>
+    <RewardsFrame title="Rewards">
+      {!isOwner && <ViewOnlyBand name={points.data?.name} preview={preview} />}
+      <Balance teacherId={id} points={points} isOwner={isOwner} link={link} />
+      <SavingFor teacherId={id} points={points.data} link={link} />
+      <MyRewards teacherId={id} isOwner={isOwner} link={link} />
+      <Activity teacherId={id} />
+    </RewardsFrame>
   );
 }
 
-// ─── Balance hero ─────────────────────────────────────────────────────────
+type PointsQuery = ReturnType<typeof useQuery<Awaited<ReturnType<typeof fetchTeacherPoints>>>>;
+type LinkFn = (path: string) => string;
 
-function BalanceHero({ teacherId }: { teacherId: string }) {
-  const { data: tp } = useQuery({
-    queryKey: ['points-teacher', teacherId],
-    queryFn: () => fetchTeacherPoints(teacherId),
-    ...ON_RETURN,
-  });
-  const balance = tp?.balance ?? { current: 0, earnedThisMonth: 0, lifetimeEarned: 0 };
-  return (
-    <div className="trew-card" style={{
-      ...s.card,
-      padding: SP.xxl,
-      background: `linear-gradient(135deg, ${POINTS_C.soft} 0%, #fff 65%)`,
-      border: `1px solid ${POINTS_C.border}`,
-    }}>
-      {/* Three regions: identity (icon + balance), divider, secondary
-          stats inline, then the View Catalog CTA pinned to the far
-          right. On narrow widths everything wraps to its own row. */}
-      <div style={{
-        display: 'flex', alignItems: 'center',
-        flexWrap: 'wrap', gap: SP.xl,
-      }}>
-        {/* Identity — icon + balance label + big number */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, minWidth: 0 }}>
-          <div style={{
-            width: 52, height: 52, borderRadius: 14,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: '#fff', color: POINTS_C.accent,
-            border: `1px solid ${POINTS_C.border}`,
-            fontSize: 20, flexShrink: 0,
-            boxShadow: `0 1px 2px ${POINTS_C.accent}1a, 0 4px 14px ${POINTS_C.accent}1f`,
-          }}>
-            <FontAwesomeIcon icon={faSackDollar} />
-          </div>
-          <div style={{ minWidth: 0 }}>
-            <div style={{
-              fontSize: 11, fontWeight: 800, color: POINTS_C.accent,
-              textTransform: 'uppercase', letterSpacing: '0.1em',
-              marginBottom: 4,
-            }}>
-              Points Balance
-            </div>
-            <div style={{
-              fontSize: 36, fontWeight: 800, color: POINTS_C.deep,
-              letterSpacing: '-0.03em', lineHeight: 1.05,
-              fontVariantNumeric: 'tabular-nums',
-            }}>
-              {balance.current.toLocaleString('en-MY')}
-              <span style={{
-                fontSize: 14, fontWeight: 700, color: C.muted,
-                marginLeft: 6, letterSpacing: '0.02em',
-              }}>pts</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Inline stats — compact metadata, divided by hairlines. Sits
-            between identity and CTA so the eye flows left → right
-            without the giant whitespace gap the old layout had. */}
-        <div style={{
-          display: 'flex', alignItems: 'center',
-          gap: SP.lg, flexWrap: 'wrap',
-        }}>
-          <InlineStat label="Earned this month" value={`+${balance.earnedThisMonth.toLocaleString('en-MY')} pts`} tone="success" />
-          <span style={{ width: 1, height: 28, background: POINTS_C.border, alignSelf: 'center' }} aria-hidden />
-          <InlineStat label="Lifetime earned" value={`${balance.lifetimeEarned.toLocaleString('en-MY')} pts`} />
-        </div>
-
-        {/* Spacer pushes the CTA group to the right on wide widths;
-            on narrow widths everything just wraps. */}
-        <div style={{ flex: 1, minWidth: 0 }} />
-
-        {/* CTA pair — secondary "How to earn" (informational) +
-            primary "View redeem catalog" (action). Two distinct
-            destinations, each on its own page. */}
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
-          <Link
-            to={`/teachers/${teacherId}/rewards/earn`}
-            className="trew-cta-ghost"
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              padding: '10px 14px', borderRadius: 10,
-              background: '#fff', color: POINTS_C.deep,
-              border: `1px solid ${POINTS_C.border}`,
-              fontSize: 13, fontWeight: 700, textDecoration: 'none',
-              flexShrink: 0,
-            }}
-          >
-            <FontAwesomeIcon icon={faBolt} style={{ fontSize: 12 }} />
-            How to earn
-          </Link>
-          <Link
-            to={`/teachers/${teacherId}/rewards/catalog`}
-            className="trew-cta"
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 8,
-              padding: '10px 18px', borderRadius: 10,
-              background: POINTS_C.accent, color: '#fff',
-              fontSize: 13, fontWeight: 700, textDecoration: 'none',
-              boxShadow: `0 1px 2px ${POINTS_C.accent}30, 0 4px 12px ${POINTS_C.accent}24`,
-              flexShrink: 0,
-            }}
-          >
-            <FontAwesomeIcon icon={faGift} style={{ fontSize: 12 }} />
-            Redeem rewards
-            <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 10 }} />
-          </Link>
-        </div>
+function Balance({ teacherId, points, isOwner, link }: { teacherId: string; points: PointsQuery; isOwner: boolean; link: LinkFn }) {
+  const { isMobile } = useIsMobile();
+  if (!points.data) {
+    return (
+      <div style={sectionGap}>
+        <LoadState loading={points.isLoading} error={points.isError} onRetry={() => points.refetch()} what="the points" />
       </div>
-    </div>
+    );
+  }
+  const { current, earnedThisMonth, lifetimeEarned } = points.data.balance;
+  return (
+    <section aria-label="Points balance" style={{ ...card, padding: 20, ...sectionGap }}>
+      <div style={{ fontSize: 36, fontWeight: 800, color: RC.text, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
+        {fmtPts(current)} <span style={{ fontSize: 17, fontWeight: 700, color: RC.muted }}>pts</span>
+      </div>
+      <p style={{ margin: '4px 0 16px', fontSize: 13, color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
+        {earnedThisMonth > 0 ? `+${fmtPts(earnedThisMonth)} this month` : 'None this month'} · {fmtPts(lifetimeEarned)} earned in total
+      </p>
+      {/* Phone: full-width button, How to earn under it. Wider: a 320 button with How to earn beside it. */}
+      <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center', gap: isMobile ? 4 : 24 }}>
+        {/* Browsing the catalogue is fine for anyone; redeeming there is the owner's. */}
+        <Link to={link(`/teachers/${teacherId}/rewards/catalog`)} style={isMobile ? primaryButton : { ...primaryButton, width: 320 }}>
+          {isOwner ? 'Redeem rewards' : 'See rewards'}
+        </Link>
+        <Link to={link(`/teachers/${teacherId}/rewards/earn`)}
+          style={{ ...textButton, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, textDecoration: 'none' }}>
+          How to earn <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 11 }} />
+        </Link>
+      </div>
+    </section>
   );
 }
 
-// Inline stat — single-line "LABEL · value" pair. Lighter visual
-// weight than a bordered card so the balance keeps the spotlight.
-function InlineStat({ label, value, tone = 'default' }: {
-  label: string; value: string;
-  tone?: 'default' | 'success';
-}) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-      <div style={{
-        fontSize: 11, fontWeight: 800, color: C.muted,
-        textTransform: 'uppercase', letterSpacing: '0.08em',
-      }}>
-        {label}
-      </div>
-      <div style={{
-        marginTop: 2,
-        fontSize: 16, fontWeight: 800,
-        color: tone === 'success' ? C.success : C.text,
-        fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.015em',
-        whiteSpace: 'nowrap',
-      }}>
-        {value}
-      </div>
-    </div>
-  );
-}
-
-// ─── My Goal (motivation card) ────────────────────────────────────────────
-// Surfaces the teacher's pinned reward goal between the balance hero
-// and the owned-rewards list. Self-hiding when no goal is set or the
-// goal has become affordable / inactive — we don't want a stale
-// "saving for X" message after the teacher has already redeemed it.
-
-function MyGoalCard({ teacherId }: {
-  teacherId: string;
-}) {
-  const qc = useQueryClient();
-  const { showToast } = useToast();
-  const { data: tp } = useQuery({
-    queryKey: ['points-teacher', teacherId],
-    queryFn: () => fetchTeacherPoints(teacherId),
-    ...ON_RETURN,
-  });
-  const { data: catalog = [] } = useQuery({
-    queryKey: ['points-rewards'],
-    queryFn: fetchRewardCatalog,
-  });
-  const goal = tp?.goal ?? null;
-  const item = goal
-    ? catalog.find(r => r.id === goal.rewardId && r.active)
-    : undefined;
-
-  const clearGoal = async () => {
-    try {
-      await clearGoalApi(teacherId);
-      qc.invalidateQueries({ queryKey: ['points-teacher', teacherId] });
-    } catch (e: any) {
-      showToast(e?.message ?? 'Failed to remove goal', 'error');
-    }
-  };
-
-  if (!item) return null;
-  const current = tp?.balance?.current ?? 0;
-  // Goal already reached — surface a quick "ready to redeem" call to
-  // action instead of progress, then clear itself when the teacher
-  // acts. We keep it rendered (not hidden) so the teacher gets the
-  // payoff for hitting their target.
+function SavingFor({ teacherId, points, link }: { teacherId: string; points: PointsQuery['data']; link: LinkFn }) {
+  const { data: catalog } = useQuery({ queryKey: ['points-rewards'], queryFn: fetchRewardCatalog });
+  const goal = points?.goal;
+  const item = goal ? catalog?.find(r => r.id === goal.rewardId && r.active) : undefined;
+  if (!points || !item) return null;
+  const current = points.balance.current;
   const reached = current >= item.cost;
-  const progressPct = reached
-    ? 100
-    : Math.max(1, Math.round((current / item.cost) * 100));
-  const need = reached ? 0 : item.cost - current;
-  // `from=rewards` tells the details page to send the user back here
-  // instead of to the catalog when they hit Back / "Back to …".
-  const detailsHref = `/teachers/${teacherId}/rewards/catalog/${item.id}?from=rewards`;
-
-  const accentColor = reached ? C.success : POINTS_C.deep;
-
+  const pct = item.cost > 0 ? Math.min(100, Math.round((current / item.cost) * 100)) : 100;
   return (
-    <div
-      style={{
-        marginTop: SP.md,
-        padding: SP.lg,
-        background: reached
-          ? `linear-gradient(135deg, ${C.successSoft} 0%, #fff 70%)`
-          : `linear-gradient(135deg, ${POINTS_C.soft} 0%, #fdfcff 60%, #fff 100%)`,
-        border: `1px solid ${reached ? C.successBorder : POINTS_C.border}`,
-        borderRadius: 14,
-        boxShadow: '0 1px 2px rgba(91,33,182,0.04)',
-      }}
-    >
-      <style>{`
-        .trew-goal-clear:hover { color: ${C.text} !important; background: ${C.slateSoft} !important; }
-        .trew-goal-link:hover { color: ${POINTS_C.deep} !important; }
-      `}</style>
-
-      {/* Identity row — icon + eyebrow/title/sub on the left, Remove
-          anchored top-right. The standalone cost is intentionally
-          omitted — the progress row below already shows the target
-          inline as "1,250 / 4,000 pts", so a duplicate big number
-          here was reading as a second balance and competing with the
-          progress stats. */}
-      <div style={{
-        display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap',
-      }}>
-        <div style={{
-          width: 44, height: 44, borderRadius: 12,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          background: '#fff', color: reached ? C.success : POINTS_C.accent,
-          border: `1px solid ${reached ? C.successBorder : POINTS_C.border}`,
-          fontSize: 17, flexShrink: 0,
-          boxShadow: '0 1px 2px rgba(91,33,182,0.05)',
-        }}>
-          <FontAwesomeIcon icon={resolveRewardIcon(item.icon)} />
+    <section aria-labelledby="rw-goal" style={sectionGap}>
+      <SectionLabel id="rw-goal">Saving for</SectionLabel>
+      <Link to={link(`/teachers/${teacherId}/rewards/catalog/${item.id}?from=rewards`)}
+        style={{ ...card, display: 'block', padding: 16, textDecoration: 'none', color: 'inherit' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Tile icon={resolveRewardIcon(item.icon)} />
+          <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: RC.text }}>{item.label}</span>
+          <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: RC.muted }} />
         </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            fontSize: 11, fontWeight: 800,
-            color: accentColor,
-            textTransform: 'uppercase', letterSpacing: '0.1em',
-          }}>
-            <FontAwesomeIcon icon={faBullseye} style={{ fontSize: 10 }} />
-            {reached ? 'Goal reached' : 'Saving toward'}
-          </div>
-          <div style={{
-            marginTop: 2,
-            fontSize: 16, fontWeight: 800, color: C.text,
-            letterSpacing: '-0.015em', lineHeight: 1.2,
-          }}>
-            {item.label}
-          </div>
-          {item.sub && (
-            <div style={{
-              marginTop: 2, fontSize: 12, fontWeight: 500, color: C.textSub,
-              lineHeight: 1.4,
-            }}>
-              {item.sub}
+        <div role="progressbar" aria-valuemin={0} aria-valuemax={item.cost} aria-valuenow={Math.min(current, item.cost)}
+          aria-label={`${fmtPts(Math.min(current, item.cost))} of ${fmtPts(item.cost)} points`}
+          style={{ marginTop: 12, height: 8, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden' }}>
+          <div style={{ width: `${pct}%`, height: '100%', background: reached ? RC.green : RC.accent }} />
+        </div>
+        <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
+          {reached ? (
+            <span style={{ color: RC.green, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <FontAwesomeIcon icon={faCircleCheck} /> Ready to redeem
+            </span>
+          ) : (
+            <span>{fmtPts(item.cost - current)} more to go</span>
+          )}
+          <span>{fmtPts(Math.min(current, item.cost))} of {fmtPts(item.cost)} pts</span>
+        </div>
+      </Link>
+    </section>
+  );
+}
+
+function MyRewards({ teacherId, isOwner, link }: { teacherId: string; isOwner: boolean; link: LinkFn }) {
+  const q = useQuery({ queryKey: ['points-redemptions', teacherId], queryFn: () => fetchMyRewards(teacherId), enabled: !!teacherId, ...ON_RETURN });
+  return (
+    <section aria-labelledby="rw-mine" style={sectionGap}>
+      <SectionLabel id="rw-mine">{isOwner ? 'My rewards' : 'Rewards redeemed'}</SectionLabel>
+      {!q.data ? (
+        <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="the rewards" />
+      ) : q.data.length === 0 ? (
+        <EmptyCard>No rewards yet.</EmptyCard>
+      ) : (
+        <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
+          {q.data.map((r, i) => <RedemptionRow key={r.id} to={link(`/teachers/${teacherId}/rewards/my/${r.id}`)} r={r} first={i === 0} />)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function RedemptionRow({ to, r, first }: { to: string; r: RewardRedemption; first: boolean }) {
+  const status = STAFF_REWARD_STATUS[r.status];
+  return (
+    <li style={{ borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
+      <Link to={to}
+        style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0', textDecoration: 'none', color: 'inherit' }}>
+        <Tile icon={resolveRewardIcon(r.icon)} />
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: RC.text }}>{r.label}</span>
+          <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
+            {fmtDay(r.redeemedDate)} · {fmtPts(r.pointsSpent)} pts
+          </span>
+        </span>
+        <StatusPill {...status} />
+        <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: RC.muted }} />
+      </Link>
+    </li>
+  );
+}
+
+function Activity({ teacherId }: { teacherId: string }) {
+  const [showAll, setShowAll] = useState(false);
+  const q = useQuery({ queryKey: ['points-tx', teacherId], queryFn: () => fetchTransactions(teacherId), enabled: !!teacherId, ...ON_RETURN });
+  const rows = q.data ?? [];
+  const shown = showAll ? rows : rows.slice(0, RECENT_ACTIVITY_LIMIT);
+  return (
+    <section aria-labelledby="rw-activity">
+      <SectionLabel id="rw-activity">Activity</SectionLabel>
+      {!q.data ? (
+        <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="the points history" />
+      ) : rows.length === 0 ? (
+        <EmptyCard>No points yet.</EmptyCard>
+      ) : (
+        <>
+          <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
+            {shown.map((t, i) => <ActivityRow key={t.id} t={t} first={i === 0} />)}
+          </ul>
+          {rows.length > RECENT_ACTIVITY_LIMIT && (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
+              <button type="button" onClick={() => setShowAll(v => !v)} aria-expanded={showAll} style={textButton}>
+                {showAll ? 'Show fewer' : `Show all (${rows.length})`}
+              </button>
             </div>
           )}
-        </div>
-        <button
-          type="button"
-          onClick={clearGoal}
-          className="trew-goal-clear"
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: 5,
-            padding: '4px 10px', borderRadius: 999,
-            background: 'transparent', color: C.muted,
-            border: `1px solid ${C.cardBorder}`,
-            fontSize: 11, fontWeight: 700, fontFamily: 'inherit',
-            cursor: 'pointer', flexShrink: 0,
-            transition: 'background 140ms ease, color 140ms ease',
-          }}
-          title="Stop tracking this as your goal"
-        >
-          <FontAwesomeIcon icon={faXmark} style={{ fontSize: 9 }} />
-          Remove
-        </button>
-      </div>
-
-      {/* Progress bar — full width below the identity block. */}
-      <div style={{ marginTop: SP.md }}>
-        <div style={{
-          position: 'relative',
-          height: 8, borderRadius: 999,
-          background: '#fff',
-          border: `1px solid ${reached ? C.successBorder : POINTS_C.border}`,
-          overflow: 'hidden',
-        }}>
-          <div style={{
-            position: 'absolute', insetBlock: 0, left: 0,
-            width: `${progressPct}%`,
-            background: reached
-              ? `linear-gradient(90deg, ${C.success}, #047857)`
-              : `linear-gradient(90deg, ${POINTS_C.accent}, ${POINTS_C.deep})`,
-            borderRadius: 999,
-            transition: 'width 240ms ease',
-          }} />
-        </div>
-
-        {/* Stats row — progress percentage on the left, gap +
-            View details affordance on the right. The teacher's raw
-            balance isn't repeated here; it already lives in the
-            balance hero above, and showing "1,250 / 4,000" again was
-            making the goal card visually echo the hero. Keeping only
-            the percentage + gap lets the goal card own "progress
-            toward target" without competing for the same attention. */}
-        <div style={{
-          marginTop: 8,
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          gap: 10, flexWrap: 'wrap',
-        }}>
-          <span style={{
-            fontSize: 12, fontWeight: 600, color: C.muted,
-            fontVariantNumeric: 'tabular-nums',
-          }}>
-            <span style={{ color: accentColor, fontWeight: 800 }}>{progressPct}%</span>
-            <span style={{ color: C.mutedSoft, fontWeight: 600, margin: '0 6px' }}>of</span>
-            {item.cost.toLocaleString('en-MY')} pts
-          </span>
-          <span style={{
-            display: 'inline-flex', alignItems: 'center', gap: 10,
-            fontSize: 12, fontWeight: 600, color: C.muted,
-          }}>
-            {reached
-              ? <span style={{ color: C.success, fontWeight: 800 }}>You can redeem this now!</span>
-              : <span>Need <span style={{ color: POINTS_C.deep, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
-                  {need.toLocaleString('en-MY')}
-                </span> more pts</span>}
-            <Link
-              to={detailsHref}
-              className="trew-goal-link"
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 4,
-                color: POINTS_C.accent, fontWeight: 800,
-                textDecoration: 'none',
-                transition: 'color 140ms ease',
-              }}
-            >
-              {reached ? 'Redeem now' : 'View details'}
-              <FontAwesomeIcon icon={faArrowRight} style={{ fontSize: 10 }} />
-            </Link>
-          </span>
-        </div>
-
-        {/* Motivational microcopy — single subtle line below the
-            detailed stats. Softer than the figure-heavy row above so
-            it reads as the brand voice, not another data point. */}
-        <div style={{
-          marginTop: 8,
-          fontSize: 12, fontWeight: 500, color: C.muted,
-          fontStyle: 'italic',
-          lineHeight: 1.45,
-        }}>
-          {reached
-            ? 'Nice work — your reward is ready to redeem.'
-            : `Keep earning — you're ${progressPct}% there.`}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Recent Activity ──────────────────────────────────────────────────────
-
-function RecentActivity({
-  teacherId, filter, onFilterChange, showAll, onToggleShowAll,
-}: {
-  teacherId: string;
-  filter: ActivityFilter;
-  onFilterChange: (f: ActivityFilter) => void;
-  showAll: boolean;
-  onToggleShowAll: () => void;
-}) {
-  const { data: pointTransactions = [] } = useQuery({
-    queryKey: ['points-tx', teacherId],
-    queryFn: () => fetchTransactions(teacherId),
-    ...ON_RETURN,
-  });
-  const filtered = pointTransactions.filter(t => {
-    if (filter === 'earned')   return t.kind === 'earned';
-    if (filter === 'redeemed') return t.kind === 'redeemed';
-    return true;
-  });
-  const visible = showAll ? filtered : filtered.slice(0, RECENT_ACTIVITY_LIMIT);
-  const hasMore = filtered.length > RECENT_ACTIVITY_LIMIT;
-
-  return (
-    <div className="trew-card" style={s.card}>
-      <SectionHeader
-        title="Recent activity"
-        sub="Earn and redeem transactions, newest first."
-        tone="muted"
-        right={
-          <div style={{ display: 'inline-flex', gap: 4 }}>
-            <FilterPill active={filter === 'all'} onClick={() => onFilterChange('all')}>All</FilterPill>
-            <FilterPill active={filter === 'earned'} onClick={() => onFilterChange('earned')}>Earned</FilterPill>
-            <FilterPill active={filter === 'redeemed'} onClick={() => onFilterChange('redeemed')}>Redeemed</FilterPill>
-          </div>
-        }
-      />
-
-      {visible.length === 0 ? (
-        <div style={s.emptyInline}>
-          No {filter === 'all' ? '' : filter} activity yet.
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {/* Column header row — labels the otherwise-unlabelled
-              "amount" and "balance" columns so the rightmost number
-              isn't just a floating figure the teacher has to decode. */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: '32px minmax(0, 1fr) 76px 56px',
-            gap: 10, alignItems: 'center',
-            padding: '4px 0 8px',
-            fontSize: 11, fontWeight: 800, color: C.muted,
-            textTransform: 'uppercase', letterSpacing: '0.08em',
-            borderBottom: `1px solid ${C.divider}`,
-          }}>
-            <span />
-            <span>Activity</span>
-            <span style={{ textAlign: 'right' }}>Amount</span>
-            <span style={{ textAlign: 'right' }}>Balance</span>
-          </div>
-          {visible.map((tx, i) => {
-            const isEarn = tx.kind === 'earned';
-            const arrowColor = isEarn ? C.success : C.danger;
-            const arrowBg = isEarn ? C.successSoft : '#fef2f2';
-            return (
-              <div key={tx.id} style={{
-                display: 'grid',
-                gridTemplateColumns: '32px minmax(0, 1fr) 76px 56px',
-                gap: 10, alignItems: 'center',
-                padding: '10px 0',
-                borderTop: i === 0 ? 'none' : `1px solid ${C.divider}`,
-              }}>
-                <div style={{
-                  width: 28, height: 28, borderRadius: '50%',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  background: arrowBg, color: arrowColor,
-                  fontSize: 11, flexShrink: 0,
-                }}>
-                  <FontAwesomeIcon icon={isEarn ? faArrowUp : faArrowDown} />
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{
-                    fontSize: 13, fontWeight: 600, color: C.text,
-                    letterSpacing: '-0.005em',
-                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                  }}>
-                    {tx.label}
-                  </div>
-                  <div style={{
-                    marginTop: 1, fontSize: 11, color: C.mutedSoft, fontWeight: 500,
-                  }}>
-                    {fmtDate(tx.date)}
-                  </div>
-                </div>
-                <div style={{
-                  fontSize: 13, fontWeight: 800,
-                  color: isEarn ? C.success : C.danger,
-                  fontVariantNumeric: 'tabular-nums',
-                  textAlign: 'right',
-                }}>
-                  {tx.delta > 0 ? '+' : '−'}{Math.abs(tx.delta).toLocaleString('en-MY')}
-                  <span style={{
-                    fontSize: 11, fontWeight: 600, color: C.muted, marginLeft: 3,
-                  }}>pts</span>
-                </div>
-                <div style={{
-                  fontSize: 12, fontWeight: 600, color: C.muted,
-                  fontVariantNumeric: 'tabular-nums', textAlign: 'right',
-                }}>
-                  {tx.balanceAfter.toLocaleString('en-MY')}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        </>
       )}
-
-      {hasMore && (
-        <div style={{
-          marginTop: 12, paddingTop: 12,
-          borderTop: `1px solid ${C.divider}`,
-          textAlign: 'center',
-        }}>
-          <button
-            type="button"
-            onClick={onToggleShowAll}
-            className="trew-link"
-            style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              color: POINTS_C.accent, fontWeight: 700, fontSize: 12,
-              fontFamily: 'inherit',
-            }}
-          >
-            {showAll ? 'Show less' : `View all activity (${filtered.length})`}
-          </button>
-        </div>
-      )}
-    </div>
+    </section>
   );
 }
 
-function FilterPill({
-  active, onClick, children,
-}: {
-  active: boolean; onClick: () => void; children: React.ReactNode;
-}) {
+function ActivityRow({ t, first }: { t: PointTransaction; first: boolean }) {
+  const word = LEDGER_KIND_WORD[t.kind];
+  const plus = t.delta > 0;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className="trew-filter-pill"
-      style={{
-        padding: '4px 10px',
-        borderRadius: 999,
-        fontSize: 11, fontWeight: 700,
-        background: active ? POINTS_C.soft : 'transparent',
-        color: active ? POINTS_C.accent : C.muted,
-        border: `1px solid ${active ? POINTS_C.border : 'transparent'}`,
-        cursor: 'pointer', fontFamily: 'inherit',
-      }}
-    >
-      {children}
-    </button>
+    <li style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: RC.text }}>{word ? `${word}: ${t.label}` : t.label}</span>
+        <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{fmtDay(t.date)}</span>
+      </span>
+      <span style={{ fontSize: 15, fontWeight: 800, color: plus ? RC.green : RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+        {plus ? '+' : '−'}{fmtPts(Math.abs(t.delta))}
+      </span>
+    </li>
   );
 }
-
-// ─── My Rewards (redeemed) ────────────────────────────────────────────────
-
-function MyRewards({ teacherId, filter, onFilterChange }: {
-  teacherId: string;
-  filter: MyRewardsFilter;
-  onFilterChange: (f: MyRewardsFilter) => void;
-}) {
-  const { data: myRewards = [] } = useQuery({
-    queryKey: ['points-redemptions', teacherId],
-    queryFn: () => fetchMyRewards(teacherId),
-    ...ON_RETURN,
-  });
-  const matchesFilter = (r: RewardRedemption) => filter === 'all' ? true : r.status === filter;
-  const filtered = myRewards.filter(matchesFilter);
-
-  return (
-    <div className="trew-card" style={s.card}>
-      <SectionHeader
-        title="My rewards"
-        sub="Your reward wallet — rewards you've already claimed. Tap a card for voucher codes, instructions, and redemption details."
-        right={
-          <div style={{ display: 'inline-flex', gap: 4 }}>
-            <FilterPill active={filter === 'all'}       onClick={() => onFilterChange('all')}>All</FilterPill>
-            <FilterPill active={filter === 'redeemed'}  onClick={() => onFilterChange('redeemed')}>In wallet</FilterPill>
-            <FilterPill active={filter === 'pending'}   onClick={() => onFilterChange('pending')}>Pending</FilterPill>
-            <FilterPill active={filter === 'delivered'} onClick={() => onFilterChange('delivered')}>Delivered</FilterPill>
-          </div>
-        }
-      />
-
-      {filtered.length === 0 ? (
-        <div style={s.emptyInline}>
-          {myRewards.length === 0
-            ? 'Nothing redeemed yet. Spend points from the catalog to start your collection.'
-            : `No ${filter === 'all' ? '' : statusBadge(filter as RedemptionStatus).label.toLowerCase()} rewards.`}
-        </div>
-      ) : (
-        <div style={{
-          display: 'grid', gap: 10,
-          gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))',
-        }}>
-          {filtered.map(r => {
-            const badge = statusBadge(r.status);
-            return (
-              <Link
-                key={r.id}
-                to={`/teachers/${teacherId}/rewards/my/${r.id}`}
-                className="trew-mr-card"
-                style={{
-                  padding: 14,
-                  background: C.card,
-                  border: `1px solid ${C.divider}`,
-                  borderRadius: 12,
-                  display: 'flex', flexDirection: 'column', gap: 10,
-                  textDecoration: 'none', color: 'inherit',
-                  cursor: 'pointer',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                  <div style={{
-                    width: 36, height: 36, borderRadius: 10,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    background: POINTS_C.soft, color: POINTS_C.accent,
-                    border: `1px solid ${POINTS_C.border}`,
-                    fontSize: 14, flexShrink: 0,
-                  }}>
-                    <FontAwesomeIcon icon={resolveRewardIcon(r.icon)} />
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{
-                      fontSize: 14, fontWeight: 700, color: C.text,
-                      letterSpacing: '-0.008em',
-                    }}>
-                      {r.label}
-                    </div>
-                    <div style={{
-                      marginTop: 2, fontSize: 11, fontWeight: 500, color: C.mutedSoft,
-                    }}>
-                      Redeemed {fmtDate(r.redeemedDate)}
-                    </div>
-                  </div>
-                  <span style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 5,
-                    padding: '2px 8px 2px 7px', height: 20, borderRadius: 999,
-                    fontSize: 11, fontWeight: 700,
-                    background: badge.bg, color: badge.color,
-                    border: `1px solid ${badge.border}`,
-                    textTransform: 'uppercase', letterSpacing: '0.06em',
-                    flexShrink: 0,
-                  }}>
-                    {/* Status dot — solid for actionable states
-                        (redeemed/pending), hollow for the terminal
-                        (delivered) state so the eye picks up "still
-                        claimable" vs "history" at a glance. */}
-                    <span style={{
-                      width: 6, height: 6, borderRadius: '50%',
-                      background: r.status !== 'delivered' ? badge.color : 'transparent',
-                      border: `1.5px solid ${badge.color}`,
-                      flexShrink: 0,
-                    }} />
-                    {badge.label}
-                  </span>
-                </div>
-
-                <div style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  gap: 8, paddingTop: 8, borderTop: `1px solid ${C.divider}`,
-                }}>
-                  <span style={{
-                    fontSize: 12, fontWeight: 600, color: C.muted,
-                    fontVariantNumeric: 'tabular-nums',
-                  }}>
-                    <span style={{ color: POINTS_C.deep, fontWeight: 800 }}>
-                      −{r.pointsSpent.toLocaleString('en-MY')}
-                    </span>
-                    <span style={{ marginLeft: 4 }}>pts spent</span>
-                  </span>
-                  <span style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 4,
-                    fontSize: 12, fontWeight: 700,
-                    color: POINTS_C.accent,
-                  }}>
-                    View details
-                    <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 9 }} />
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── Shared section header ────────────────────────────────────────────────
-
-function SectionHeader({
-  title, sub, right, tone = 'primary',
-}: {
-  title: string; sub?: string; right?: React.ReactNode;
-  /** 'primary' uses the violet brand accent (My Rewards). 'muted'
-   *  uses a quieter slate accent so secondary sections like Recent
-   *  Activity sit visually below the primary sections without losing
-   *  the section-header pattern. */
-  tone?: 'primary' | 'muted';
-}) {
-  const accent = tone === 'muted' ? C.mutedSoft : POINTS_C.accent;
-  return (
-    <div style={{
-      display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
-      gap: 12, marginBottom: 14, flexWrap: 'wrap',
-    }}>
-      <div style={{ minWidth: 140, flex: '1 1 180px', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-        <span style={{ width: 3, height: 14, borderRadius: 999, background: accent, flexShrink: 0, marginTop: 3 }} />
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <h3 style={{
-            margin: 0, fontSize: 14, fontWeight: 800, color: C.text,
-            textTransform: 'uppercase', letterSpacing: '0.06em',
-          }}>
-            {title}
-          </h3>
-          {sub && (
-            <p style={{
-              margin: '4px 0 0', fontSize: 12, fontWeight: 500, color: C.muted,
-              lineHeight: 1.45, textTransform: 'none', letterSpacing: 'normal',
-            }}>
-              {sub}
-            </p>
-          )}
-        </div>
-      </div>
-      {right && <div style={{ flexShrink: 0 }}>{right}</div>}
-    </div>
-  );
-}
-
-// ─── Styles ───────────────────────────────────────────────────────────────
-
-const s: Record<string, React.CSSProperties> = {
-  page: {
-    paddingTop: TEACHER_CONTENT_TOP,
-    paddingRight: SP.xxxl,
-    paddingBottom: SP.xxxl + SP.lg,
-    paddingLeft: SP.xxxl,
-    fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-    background: C.bg, minHeight: '100vh', color: C.text,
-  },
-  inner: { maxWidth: 1440, margin: '0 auto' },
-  breadcrumb: { display: 'flex', alignItems: 'center', gap: SP.sm, fontSize: 12, flexWrap: 'wrap', rowGap: 4, minWidth: 0 },
-  crumbLink: { color: C.muted, textDecoration: 'none', fontWeight: 500 },
-  crumbCurrent: { color: C.text, fontWeight: 600 },
-  backBtn: {
-    width: 32, height: 32, borderRadius: 8, border: `1px solid ${C.cardBorder}`,
-    background: '#fff', cursor: 'pointer', color: C.muted, display: 'inline-flex',
-    alignItems: 'center', justifyContent: 'center', fontSize: 12,
-  },
-  eyebrow: {
-    fontSize: 11, fontWeight: 700, color: C.muted,
-    textTransform: 'uppercase' as const, letterSpacing: '0.1em',
-  },
-  heading: {
-    margin: '4px 0 0', fontSize: 26, fontWeight: 800, color: C.text,
-    letterSpacing: '-0.025em', lineHeight: 1.15,
-  },
-  card: {
-    background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 12,
-    padding: `${SP.xxl}px ${SP.xxl}px`,
-    boxShadow: '0 1px 2px rgba(15,23,42,0.03)',
-  },
-  sectionStack: {
-    display: 'flex', flexDirection: 'column' as const, gap: SP.md, marginTop: SP.md,
-  },
-  emptyInline: {
-    padding: '24px 12px', textAlign: 'center' as const,
-    color: C.muted, fontSize: 13,
-  },
-};

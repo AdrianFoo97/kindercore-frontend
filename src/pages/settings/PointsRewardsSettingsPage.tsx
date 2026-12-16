@@ -6,7 +6,7 @@ import {
   faEye, faChartLine,
 } from '@fortawesome/free-solid-svg-icons';
 import {
-  fetchEarningRules, fetchRewardCatalog,
+  fetchAllEarningRules, fetchAllRewards,
   deleteRule as deleteRuleApi, deleteReward as deleteRewardApi,
   PointsEarningRule, PointsRewardItem,
 } from '../../api/points.js';
@@ -74,8 +74,10 @@ export default function PointsRewardsSettingsPage({ embedded = false }: { embedd
   });
   const previewTeacherId = (teachers as any[])[0]?.id ?? null;
 
-  const { data: earningRules = [] } = useQuery({ queryKey: ['points-rules'], queryFn: fetchEarningRules });
-  const { data: rewardCatalog = [] } = useQuery({ queryKey: ['points-rewards'], queryFn: fetchRewardCatalog });
+  // Every rule and reward, live or not. The keys extend the staff lists' keys on purpose: same records, so a change
+  // invalidating ['points-rules'] / ['points-rewards'] refreshes both (ADR 0037).
+  const { data: earningRules = [] } = useQuery({ queryKey: ['points-rules', 'all'], queryFn: fetchAllEarningRules });
+  const { data: rewardCatalog = [] } = useQuery({ queryKey: ['points-rewards', 'all'], queryFn: fetchAllRewards });
 
   // ── Aggregates for the summary cards ────────────────────────────
   const activeRulesCount = earningRules.filter(r => r.active).length;
@@ -163,7 +165,7 @@ export default function PointsRewardsSettingsPage({ embedded = false }: { embedd
           </div>
           {previewTeacherId && (
             <Link
-              to={`/teachers/${previewTeacherId}/rewards`}
+              to={`/teachers/${previewTeacherId}/rewards?preview=1`}
               className="prs-btn-ghost"
               style={s.btnGhost}
               title="See exactly what teachers see"

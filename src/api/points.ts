@@ -6,6 +6,8 @@ export interface TeacherPoints {
   balance: PointsBalance;
   goal: TeacherGoal | null;
   pointsLastSeenAt: string | null;
+  /** Whose points: their display name, else full name — for the view-only band (ADR 0037). */
+  name?: string | null;
 }
 
 export interface PointTransaction {
@@ -164,6 +166,9 @@ export const redeemReward = (teacherId: string, rewardId: string) =>
 // ── Global catalog / rules (read: everyone; write: admin CRUD) ──────────
 export const fetchRewardCatalog = () => apiFetch<PointsRewardItem[]>('/api/points/rewards');
 export const fetchEarningRules = () => apiFetch<PointsEarningRule[]>('/api/points/rules');
+/** Settings (whole-school HR): every rule and reward, live or not. Staff screens read only the live ones above. */
+export const fetchAllEarningRules = () => apiFetch<PointsEarningRule[]>('/api/points/manage/rules');
+export const fetchAllRewards = () => apiFetch<PointsRewardItem[]>('/api/points/manage/rewards');
 
 export const createRule = (body: { icon: string; label: string; description?: string | null; amount: number; category?: string; active?: boolean }) =>
   apiFetch<PointsEarningRule>('/api/points/rules', { method: 'POST', body: JSON.stringify(body) });

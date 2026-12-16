@@ -26,6 +26,12 @@
 | Body text | 13 px | 15–17 px |
 | Page title | 24 px bold (20 px on a phone) | 30 px extra-bold on a phone, 24 px wider |
 
+**Staff font, as the code stands (checked 2026-12-16):** there's no app-wide staff font — each staff page sets its own
+`fontFamily` (Notices, Facilities, Requests: the Nunito stack above; Home `TeacherHomePage.tsx` `FONT`: `"Segoe UI", Roboto,
+Arial` — no Nunito), and **Nunito is never loaded** (no `@font-face`, `@fontsource` or font link), so it only shows on a device
+that has it installed; an iPhone falls through to Arial. Open question for the user: bundle Nunito, or make the staff stack
+system-ui. Until then a new staff page copies the Nunito stack, so one change later fixes them all.
+
 Pay surfaces may add gold accents — and show **real money only** (no points or scores on salary screens).
 
 ## 2. Colour
@@ -796,10 +802,50 @@ with a class, never your own override:
   My appraisal · My training · **Rewards** (`faGift`, `#be185d` / `#fdf2f8`) · **Leaderboard** (`faTrophy`, `#c2410c` /
   `#fff7ed`) — five tiles, so the group wraps to a second row (Next up must still end inside the first screen at 390 × 844,
   above the tab bar). No figure or badge on either tile (no points balance — a tile badge means something waits for you).
-  Same gate as Settings → Points & rewards. Both pages and their spokes are Home spokes: `teacherNavMatch` lights Home for
+  Both tiles show for every staff member, on the board or not (`points-rewards.md` BR-PTS-28, 47) — no module gate. Both pages and their spokes are Home spokes: `teacherNavMatch` lights Home for
   `rewards` and `leaderboard`, with no `STICKY_CTA` exception, so the tab bar shows on every rewards page. The top bar
   shows the back chevron on every one of them: `MAIN_PAGES` is removed and they use `GO_BACK`, falling back to Home on a
   deep link (the bell). One way in per place: the Rewards page has no Leaderboard row.
+  **The Rewards pages' frame** (*built 2026-12-16, not yet released*; `pages/rewards/rewardsUi.tsx` — Rewards, Redeem
+  rewards, Reward, My reward, How to earn): `RewardsFrame` (title 30/800 `#334155`, 24 wider; 16 gutters; max 640; the
+  staff font stack as one `STAFF_FONT`), `SectionLabel` (Home's eyebrow), `card` (white, `1px #eceef2`, radius 16, no shadow),
+  one card with hairline rows ≥ 56 for every list, 24 between sections, `LoadState` (spinner after 250 ms in a 120 px card;
+  "Couldn’t load … Retry"), `EmptyCard`, `Tile` 36 (44 on a reward's own card), `StatusPill` (icon + word; staff words
+  Requested / Being arranged / Received from `pointsMeta.ts` `STAFF_REWARD_STATUS`). **Someone else's points** (a manager,
+  HR, an admin, or Settings' `?preview=1` — `useRewardsViewer`; `link()` keeps `?preview=1` on every rewards link): a grey
+  `ViewOnlyBand` under the title ("Viewing Amelia’s rewards. Only Amelia can redeem or set a goal." / "Preview of …"; on
+  one redeemed reward just "Viewing Amelia’s reward.", and no voucher code — the server leaves it out for viewers),
+  "See rewards" instead of "Redeem rewards", and Redeem / Set as goal shown off (`offStyle`: `#f1f5f9` / `#64748b`, no
+  fade), each `aria-disabled` (still focusable) with `aria-describedby` on the band (`VIEW_ONLY_BAND_ID`), no second
+  reason line. Point amounts: earned `+n` `#047857`, spent `−n` `#334155` — never red. Primary button: full width 48 on a
+  phone, 320 wide on desktop (left-aligned; on the hub with the text link beside it).
+  **A page about one item has no page title — the item's name is the title** (Reward, My reward; as the notice reading
+  view): `RewardsFrame` without `title`, the card's name is the `<h1>` (22/800), and the top bar names the kind of page
+  ("Reward", shown once scrolled). Loading, error and "Reward not found" keep a visible title, as there's no name yet.
+  On a phone a figure beside the name (a reward's cost) moves under the subtitle, 8 above, so the name isn't squeezed.
+  **The Leaderboard** (*agreed 2026-12-16, not built*; `TeacherLeaderboardPage.tsx` on `rewardsUi.tsx`; rules
+  `points-rewards.md` §6.5, BR-PTS-42 to 49). Order: title "Leaderboard" → the band (viewers: "Viewing the Leaderboard as
+  Amelia sees it." / "Preview of …") → `SegmentedControl` **This month · Last month** (full width on a phone, 280 wide on
+  desktop; 44 high on a phone) → 24 → **team card**: "2,340 pts" 28/800 tabular + 13 `#64748b` "earned by the team in
+  December · 320 more than November" ("… fewer than …" / "Same as November" — words, no colour) → **TOP 5** eyebrow + one
+  card, hairline rows ≥ 56 → **YOUR PLACE** (viewer: AMELIA'S PLACE) → **BIGGEST CLIMBERS** (only with any) → the who's-included
+  line last (`faCircleInfo` + 13 `#64748b`: "Staff in the first three steps of each career path. Management isn't included.").
+  *A row:* rank slot 28 — ranks 1–3 a **medal disc** (28 circle, the number 13/800 inside: gold `#fef3c7` / `1px #fcd34d` /
+  `#92400e`, silver `#f1f5f9` / `#cbd5e1` / `#334155`, bronze `#ffedd5` / `#fdba74` / `#9a3412`), 4–5 the plain number
+  15/700 `#475569`; the number always shows (never the medal's colour alone), shared ranks repeat it (screen reader "Joint
+  2nd") · 12 · avatar 32 (their colour, white initial, `aria-hidden`) · name 15/700 one line "…" with, under it, the
+  movement 13: `faArrowUp` "Up 2" `#047857` · "New this month" `#64748b` · the owner's own drop `faArrowDown` "Down 1"
+  `#64748b` (never red); no movement → no line, no dash · points right 15/800 tabular "640 pts". The owner's own row in
+  the top 5: `#f5f3ff` across the card + "You" (13/700 accent) after the name. **Your place** (owner, not in the top 5):
+  the same row in its own card; 0 points → "No points yet this month." (Last month: "No points in November."), no rank,
+  medal or movement. A viewer always gets the place card, in or out of the top 5 (the same row for Amelia, no "You",
+  no drop; 0 points → "Amelia has no points yet this month."), and the top-5 rows get no tint. **Not on the board:** the place card becomes `faCircleInfo` + "You're not on the Leaderboard. It's for
+  staff in the first three steps of each career path. Management isn't included." (viewer: "Amelia isn't on …") and the
+  last line is left out. **Climbers:** rows avatar · name · "Up 3 places" `#047857` at the right. **States:** the segmented
+  control always drawn; first load `LoadState` under it; switching month keeps the last month on screen until the new one
+  arrives (no spinner flash); error "Couldn’t load the leaderboard. Retry"; nobody with points that month → one card "No
+  points granted yet this month." / "No points were granted in November." in place of the team card, list and climbers
+  (the place card only when not on the board). Points only — never RM.
 - **Editor-style tool (e.g. Operations Planner):** the thing's name as the title (rename in place), save status beside
   it, a text menu bar (File · Edit · Details) for rare / destructive actions, only the 1–2 main actions as buttons top-right,
   one tinted toolbar for what's on screen.

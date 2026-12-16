@@ -20,6 +20,8 @@ export interface ConfirmDialogProps {
   disabled?: boolean;
   /** Wider modal for richer content (e.g. tables, forms). */
   size?: 'sm' | 'md' | 'lg';
+  /** The confirm button's colour when not destructive — the admin indigo by default; the staff app passes its violet. */
+  accent?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -53,6 +55,7 @@ export default function ConfirmDialog({
   loading = false,
   disabled = false,
   size = 'md',
+  accent = '#5a67d8',
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -131,7 +134,7 @@ export default function ConfirmDialog({
             disabled={confirmDisabled}
             style={{
               ...button(true),
-              background: destructive ? '#dc2626' : '#5a67d8', color: '#fff',
+              background: destructive ? '#dc2626' : accent, color: '#fff',
               cursor: confirmDisabled ? 'default' : 'pointer', opacity: confirmDisabled ? 0.5 : 1,
             }}
           >

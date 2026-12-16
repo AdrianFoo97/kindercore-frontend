@@ -17,8 +17,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../api/points.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/points.js')>()),
-  fetchEarningRules: async () => api.rules,
-  fetchRewardCatalog: async () => api.rewards,
+  fetchAllEarningRules: async () => api.rules,
+  fetchAllRewards: async () => api.rewards,
   createRule: api.createRule,
   createReward: api.createReward,
   updateRule: api.updateRule,

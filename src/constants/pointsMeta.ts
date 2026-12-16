@@ -6,10 +6,12 @@
 // api/points.ts consumers and the admin add/edit forms.
 
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
+import type { PointTransaction, RedemptionStatus } from '../api/points.js';
 import {
   faRoad, faCalendarCheck, faStar, faGraduationCap, faUserPlus,
   faMugSaucer, faUtensils, faGift, faBriefcaseMedical, faLeaf,
   faBusinessTime, faTrophy, faMedal, faHandshake, faBookOpen,
+  faClock, faHourglassHalf, faCircleCheck,
 } from '@fortawesome/free-solid-svg-icons';
 
 export type RuleCategory =
@@ -82,3 +84,21 @@ export function resolveRuleIcon(name: string): IconDefinition {
 export function resolveRewardIcon(name: string): IconDefinition {
   return REWARD_ICON_OPTIONS.find(o => o.name === name)?.icon ?? faGift;
 }
+
+/**
+ * What staff read for a reward they redeemed (UI-CONVENTIONS §5): sentence case, an icon beside the word — never colour
+ * alone. HR's list uses its own words for the same states.
+ */
+export const STAFF_REWARD_STATUS: Record<RedemptionStatus, { label: string; color: string; bg: string; icon: IconDefinition }> = {
+  redeemed:  { label: 'Requested',      color: '#b45309', bg: '#fffbeb', icon: faClock },
+  pending:   { label: 'Being arranged', color: '#b45309', bg: '#fffbeb', icon: faHourglassHalf },
+  delivered: { label: 'Received',       color: '#047857', bg: '#ecfdf5', icon: faCircleCheck },
+};
+
+/** The word a history row leads with when it isn't a grant (a grant just shows its reason). */
+export const LEDGER_KIND_WORD: Partial<Record<PointTransaction['kind'], string>> = {
+  deducted: 'Deduction',
+  redeemed: 'Redeemed',
+  refunded: 'Redemption cancelled',
+  lapsed: 'Points lapsed',
+};
