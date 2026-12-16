@@ -91,28 +91,35 @@ export interface PointsEarningRule {
 /** A row on the Leaderboard (backend services/pointsStandings.logic.ts; BR-PTS-42 to 45). */
 export interface BoardRow {
   teacherId: string;
+  /** The name they set on My Profile, or their real name (BR-PTS-49). */
   displayName: string;
+  /** Their real name — shown smaller under a different display name. */
+  realName: string;
   color: string;
   pts: number;
-  /** Shared ranks (1, 2, 2, 4); 0 = no points that month. */
+  /** Shared ranks (1, 2, 2, 4); 0 = no points in the period. */
   rank: number;
-  /** Joined that month. */
+  /** Joined this month (This month only). */
   isNew: boolean;
   /** Places moved since the month before (+ up). Someone else's row only ever rises; null = nothing to show. */
   movement: number | null;
   isMe: boolean;
 }
+/** This Malaysian month, or every point ever granted (BR-PTS-18, 52). */
+export type BoardPeriod = 'current' | 'all';
 export interface Standings {
-  period: { start: string; end: string; label: string; kind: 'current' | 'previous' };
+  /** All time has no start; `end` is today. */
+  period: { start: string | null; end: string; label: string; kind: BoardPeriod };
   /** The top 5 with points (more when people tie at 5th). */
   rows: BoardRow[];
   /** The person's own row when it isn't in `rows`. */
   me: BoardRow | null;
   /** Whether the person is on the board at all (BR-PTS-47). */
   onBoard: boolean;
-  climbers: { teacherId: string; displayName: string; color: string; movement: number }[];
-  /** Points granted that month to the people on the board, and the change from the month before. */
-  team: { totalPts: number; vsPrevious: number };
+  /** This month only (empty on All time). */
+  climbers: { teacherId: string; displayName: string; realName: string; color: string; movement: number }[];
+  /** Points granted in the period to the people on the board; the change from last month (null on All time). */
+  team: { totalPts: number; vsPrevious: number | null };
 }
 
 /**
@@ -135,7 +142,7 @@ export function pointsProblem(text: string, min: number, max: number): string | 
 export const fetchTeacherPoints = (teacherId: string) =>
   apiFetch<TeacherPoints>(`/api/teachers/${teacherId}/points`);
 
-export const fetchStandings = (teacherId: string, period: 'current' | 'previous' = 'current') =>
+export const fetchStandings = (teacherId: string, period: BoardPeriod = 'current') =>
   apiFetch<Standings>(`/api/teachers/${teacherId}/points/standings?period=${period}`);
 
 export const fetchTransactions = (teacherId: string) =>

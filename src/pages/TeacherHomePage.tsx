@@ -31,6 +31,7 @@ import { latestScore } from './appraisals/scoreBands.js';
 import { useIsHighPerformer } from './teacherHome/useHighPerformer.js';
 import { useSignedInUser } from '../utils/signedInUser.js';
 import { teacherPageBg } from '../components/common/teacherPageBg.js';
+import { staffAvatarColor } from '../utils/avatarColor.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher Home — a warm, motivating landing. Answers three things at a
@@ -59,23 +60,6 @@ const C = {
   pDeep: '#5b21b6',
 };
 
-
-// Avatar palette — kept in sync with the Leaderboard page so the teacher
-// sees the same colour wherever their initial appears in the app.
-const AVATAR_PALETTE = [
-  '#7c3aed', '#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#6366f1',
-  '#f43f5e', '#14b8a6', '#0ea5e9', '#f97316', '#06b6d4', '#d946ef',
-];
-
-// Cheap stable hash → palette index. Only used as a fallback when the
-// teacher isn't in the standings set (so we can't reuse Standings'
-// sorted-id assignment). One teacher per Home page, so uniqueness
-// across teachers doesn't matter here.
-function hashAvatarColor(id: string): string {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  return AVATAR_PALETTE[h % AVATAR_PALETTE.length];
-}
 
 // Level stars — visualises the teacher's current LEVEL within their
 // position (0..maxLevel), not the position's titleWeight. Stars actually
@@ -139,7 +123,7 @@ export default function TeacherHomePage() {
     queryKey: ['planner-teachers'],
     queryFn: fetchTeachers,
   });
-  const teacher = (teachers as { id: string; name: string }[]).find(t => t.id === id);
+  const teacher = (teachers as { id: string; name: string; color?: string }[]).find(t => t.id === id);
 
   const { data: career } = useQuery({
     queryKey: ['teacher-career', id],
@@ -190,9 +174,9 @@ export default function TeacherHomePage() {
   }, [teamPool.monthlyPools, teamPool.hitsCount, teamPool.elapsedCount, teamPool.poolAmount]);
   const annualBonus = useAnnualBonusSummary(id);
 
-  // Personal avatar colour — stable hash so the avatar always looks
-  // vibrant without depending on the (currently hidden) leaderboard cohort.
-  const myAvatarColor = useMemo(() => (id ? hashAvatarColor(id) : '#94a3b8'), [id]);
+  // Personal avatar colour — the same as on the Leaderboard (staffAvatarColor); the neutral default until the teacher
+  // has loaded, so it never flashes a different colour first.
+  const myAvatarColor = useMemo(() => (id && teacher ? staffAvatarColor(id, teacher.color) : '#94a3b8'), [id, teacher]);
 
   const pageStyle: React.CSSProperties = {
     // Longhand only — never combine the `padding` shorthand with the

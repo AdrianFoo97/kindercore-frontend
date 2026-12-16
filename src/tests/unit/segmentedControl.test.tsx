@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import SegmentedControl from '../../components/common/SegmentedControl.js';
 
-// The iOS-style segmented control (e.g. the Leaderboard's This month / Last month): each segment is at least 44 high
+// The iOS-style segmented control (e.g. the Leaderboard's This month / All time): each segment is at least 44 high
 // on a phone — the touch-target minimum — and keeps the desktop's compact 36 on a wider screen (UI-CONVENTIONS §5).
 
 const DESKTOP = window.innerWidth;
@@ -10,8 +10,8 @@ afterEach(() => { window.innerWidth = DESKTOP; });
 
 const heights = () => {
   render(
-    <SegmentedControl ariaLabel="Month" value="current" onChange={() => {}}
-      segments={[{ key: 'current', label: 'This month' }, { key: 'previous', label: 'Last month' }]} />,
+    <SegmentedControl ariaLabel="Period" value="current" onChange={() => {}}
+      segments={[{ key: 'current', label: 'This month' }, { key: 'all', label: 'All time' }]} />,
   );
   return screen.getAllByRole('tab').map(t => t.style.minHeight);
 };

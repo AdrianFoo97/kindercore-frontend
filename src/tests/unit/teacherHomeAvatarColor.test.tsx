@@ -1,0 +1,66 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+// Staff Home's own avatar colour matches the Leaderboard's (utils/avatarColor.ts → staffAvatarColor): the colour picked
+// for the teacher, or their stable hashed colour when theirs is the unpicked grey default; the neutral grey until the
+// staff list has loaded, so it never flashes one colour and then another. The real Home page runs; the server's answers
+// are faked, and the identity card is replaced by one that shows the colour it is given.
+
+vi.mock('../../pages/teacherHome/IdentityHero.js', () => ({
+  default: ({ avatarColor }: { avatarColor: string }) => <span data-testid="avatar-colour">{avatarColor}</span>,
+}));
+vi.mock('../../pages/teacherHome/useHighPerformer.js', () => ({ useIsHighPerformer: () => () => false }));
+vi.mock('../../hooks/useMissionTargets.js', () => ({ useMissionTargets: () => ({ isTargeted: () => false, toggle: () => {}, canPinMore: true }) }));
+vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: true, isTablet: true, width: 390 }) }));
+vi.mock('../../hooks/usePermissions.js', () => ({ usePermissions: () => ({ isAdmin: false, hasAnyModule: true, hasModule: () => false, hasView: () => false, loading: false }) }));
+vi.mock('../../hooks/useTeamPoolSummary.js', () => ({ useTeamPoolSummary: () => ({ monthlyPools: [], hitsCount: 0, elapsedCount: 0, poolAmount: 0 }) }));
+vi.mock('../../hooks/useAnnualBonusSummary.js', () => ({ useAnnualBonusSummary: () => ({ isLoading: false, monthlyPools: [], hitsCount: 0, elapsedCount: 0 }) }));
+/** The staff list Home reads the teacher from: a test sets it, or leaves it loading. */
+const staff = vi.hoisted(() => ({ list: [] as unknown[] | null }));
+vi.mock('../../api/planner.js', async orig => ({
+  ...(await orig<typeof import('../../api/planner.js')>()),
+  fetchTeachers: () => (staff.list ? Promise.resolve(staff.list) : new Promise(() => {})),
+}));
+vi.mock('../../api/career-missions.js', async orig => ({ ...(await orig<typeof import('../../api/career-missions.js')>()), fetchTeacherCareer: async () => null }));
+vi.mock('../../api/teacher-appraisals.js', async orig => ({ ...(await orig<typeof import('../../api/teacher-appraisals.js')>()), fetchTeacherAppraisals: async () => ({ items: [] }) }));
+vi.mock('../../api/sop-observations.js', async orig => ({ ...(await orig<typeof import('../../api/sop-observations.js')>()), fetchMyTraining: async () => ({ asTrainer: [], asTrainee: [] }) }));
+vi.mock('../../api/staffOnboarding.js', async orig => ({ ...(await orig<typeof import('../../api/staffOnboarding.js')>()), fetchMyOnboarding: async () => ({ tasks: [] }) }));
+vi.mock('../../api/appraisal-runs.js', async orig => ({ ...(await orig<typeof import('../../api/appraisal-runs.js')>()), fetchMyAppraisalTasks: async () => [] }));
+vi.mock('../../api/schoolNews.js', async orig => ({ ...(await orig<typeof import('../../api/schoolNews.js')>()), fetchSchoolNews: async () => [] }));
+vi.mock('../../api/schoolEvents.js', async orig => ({ ...(await orig<typeof import('../../api/schoolEvents.js')>()), fetchComingUp: async () => ({ items: [], eventsCategoryId: null }) }));
+vi.mock('../../api/staffTimetable.js', async orig => ({
+  ...(await orig<typeof import('../../api/staffTimetable.js')>()),
+  fetchStaffTimetable: async () => ({ teacherName: 'Tina', workHours: { startMinute: null, endMinute: null, days: [] }, branches: [], blocks: [] }),
+}));
+const { default: TeacherHomePage } = await import('../../pages/TeacherHomePage.js');
+
+const showHome = () => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter initialEntries={['/teachers/t-me/home']}>
+      <Routes><Route path="/teachers/:id/home" element={<TeacherHomePage />} /></Routes>
+    </MemoryRouter>
+  </QueryClientProvider>,
+);
+const tina = (color: string) => [{ id: 't-other', name: 'Other', color: '#ef4444' }, { id: 't-me', name: 'Tina Tan', color }];
+
+describe('Staff Home — the avatar colour', () => {
+  it('draws the avatar in the colour picked for the teacher, as the Leaderboard does', async () => {
+    staff.list = tina('#10b981');
+    showHome();
+    expect(await screen.findByText('#10b981')).toBeTruthy();
+  });
+
+  it('draws a teacher with the unpicked grey default in their own stable colour — the one Home always gave them', async () => {
+    staff.list = tina('#94a3b8');
+    showHome();
+    expect(await screen.findByText('#6366f1')).toBeTruthy(); // t-me's hashed colour
+  });
+
+  it('keeps the neutral grey until the staff list has loaded, so the colour never changes in front of them', async () => {
+    staff.list = null;
+    showHome();
+    expect((await screen.findByTestId('avatar-colour')).textContent).toBe('#94a3b8');
+  });
+});

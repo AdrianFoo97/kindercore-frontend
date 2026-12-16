@@ -1,31 +1,33 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowDown, faArrowUp, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
-import { fetchStandings, fetchTeacherPoints, type BoardRow, type Standings } from '../api/points.js';
+import { fetchStandings, fetchTeacherPoints, type BoardPeriod, type BoardRow, type Standings } from '../api/points.js';
 import { CALM } from '../api/refresh.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import SegmentedControl from '../components/common/SegmentedControl.js';
+import StaffAvatar from '../components/common/StaffAvatar.js';
 import { scrollParent } from '../utils/scrollParent.js';
 import {
   RC, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, card, sectionGap, fmtPts, useRewardsViewer,
 } from './rewards/rewardsUi.js';
 
-// The Leaderboard (FB-102; points-rewards.md §6.5; UI-CONVENTIONS §5): this or last Malaysian month's top 5 by points
-// granted, the person's own place, the biggest climbers and the team total. It never shames: the server sends only the
-// top 5 with points, rises, and the person's own row (BR-PTS-42 to 47). Points only — no money (BR-PTS-21).
-
-type Period = 'current' | 'previous';
+// The Leaderboard (FB-102; points-rewards.md; UI-CONVENTIONS §5): this Malaysian month's or all-time top 5 by points
+// granted — the first three on a podium — the person's own place, this month's biggest climbers and the team total. It
+// never shames: the server sends only the top 5 with points, rises, and the person's own row (BR-PTS-42 to 47).
+// Points only — no money (BR-PTS-21).
 
 const WHO_IS_ON = 'Staff in the first three steps of each career path. Management isn’t included.';
 
-/** Medal discs for ranks 1–3: the number always shows, so the rank is never colour alone. */
+/** Medal discs and rings for ranks 1–3: the number always shows, so the rank is never colour alone. */
 const MEDAL: Record<number, { bg: string; border: string; text: string }> = {
   1: { bg: '#fef3c7', border: '#fcd34d', text: '#92400e' },
   2: { bg: '#f1f5f9', border: '#cbd5e1', text: '#334155' },
   3: { bg: '#ffedd5', border: '#fdba74', text: '#9a3412' },
 };
+/** Secondary text on the owner's violet tint: RC.muted is under 4.5:1 there. */
+const MUTED_ON_TINT = '#475569';
 
 const monthName = (isoDay: string) => {
   const [y, m] = isoDay.split('-').map(Number);
@@ -44,7 +46,7 @@ export default function TeacherLeaderboardPage() {
   const { id = '' } = useParams<{ id: string }>();
   const { isMobile } = useIsMobile();
   const { isOwner, preview } = useRewardsViewer(id);
-  const [period, setPeriod] = useState<Period>('current');
+  const [period, setPeriod] = useState<BoardPeriod>('current');
   // Tapping the Ranking tab while on it (TeacherMobileNav sends focusNow) starts again: This month, at the top (iOS).
   const { state } = useLocation() as { state: { focusNow?: number } | null };
   const retap = state?.focusNow ?? null;
@@ -56,7 +58,8 @@ export default function TeacherLeaderboardPage() {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     scrollParent(top.current)?.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
   }, [retap]);
-  // Switching month keeps the last one on screen until the new one arrives — no spinner flash.
+  // Switching period keeps the last board on screen until the new one arrives — no spinner flash. Every period word on
+  // the board comes from the data it shows, never from the segment just tapped.
   const board = useQuery({
     queryKey: ['points-standings', id, period], queryFn: () => fetchStandings(id, period), enabled: !!id,
     placeholderData: keepPreviousData, ...CALM,
@@ -72,53 +75,57 @@ export default function TeacherLeaderboardPage() {
           text={`${preview ? 'Preview of' : 'Viewing'} the Leaderboard as ${name ? `${name} sees` : 'they see'} it.`} />
       )}
       <div ref={top} style={{ ...sectionGap, ...(isMobile ? {} : { width: 280 }) }}>
-        <SegmentedControl<Period> ariaLabel="Month" accent={RC.accent} value={period} onChange={setPeriod}
-          segments={[{ key: 'current', label: 'This month' }, { key: 'previous', label: 'Last month' }]} />
+        <SegmentedControl<BoardPeriod> ariaLabel="Period" accent={RC.accent} value={period} onChange={setPeriod}
+          segments={[{ key: 'current', label: 'This month' }, { key: 'all', label: 'All time' }]} />
       </div>
       {!board.data ? (
         <LoadState loading={board.isLoading} error={board.isError} onRetry={() => board.refetch()} what="the leaderboard" />
       ) : (
-        <Board data={board.data} isOwner={isOwner} name={name} />
+        <div aria-busy={board.isPlaceholderData || undefined}>
+          <Board data={board.data} id={id} isOwner={isOwner} name={name} isMobile={isMobile} />
+        </div>
       )}
     </RewardsFrame>
   );
 }
 
-function Board({ data, isOwner, name }: { data: Standings; isOwner: boolean; name: string | null }) {
-  const month = monthName(data.period.start);
+function Board({ data, id, isOwner, name, isMobile }: { data: Standings; id: string; isOwner: boolean; name: string | null; isMobile: boolean }) {
   const current = data.period.kind === 'current';
   const shared = (rank: number) => data.rows.filter(r => r.rank === rank).length > 1;
   const nobody = data.rows.length === 0;
+  const podium = data.rows.slice(0, 3);
+  const rest = data.rows.slice(3);
 
   return (
     <>
       {nobody ? (
         <div style={{ ...card, padding: 20, fontSize: 15, color: RC.muted, ...sectionGap }}>
-          {current ? 'No points granted yet this month.' : `No points were granted in ${month}.`}
+          {current ? 'No points granted yet this month.' : 'No points granted yet.'}
         </div>
       ) : (
-        <>
-          <TeamCard data={data} month={month} />
-          <section aria-labelledby="lb-top" style={sectionGap}>
-            <SectionLabel id="lb-top">Top 5</SectionLabel>
-            <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
-              {data.rows.map((r, i) => (
-                <li key={r.teacherId} style={{
-                  borderTop: i === 0 ? 'none' : `1px solid ${RC.hairline}`,
-                  // The owner's own row: a tint across the card (BR-PTS-44); a viewer sees no "You".
-                  ...(r.isMe && isOwner ? { margin: '0 -16px', padding: '0 16px', background: RC.accentSoft } : {}),
-                }}>
-                  <Row r={r} you={r.isMe && isOwner} shared={shared(r.rank)} month={month} current={current} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        </>
+        <section aria-labelledby="lb-top" style={sectionGap}>
+          <SectionLabel id="lb-top">Top 5</SectionLabel>
+          <div style={{ ...card, overflow: 'hidden' }}>
+            <Podium rows={podium} isOwner={isOwner} shared={shared} current={current} isMobile={isMobile} />
+            {rest.length > 0 && (
+              <ul style={{ listStyle: 'none', margin: 0, padding: '0 16px' }}>
+                {rest.map(r => (
+                  // The owner's own row: a tint across the card (BR-PTS-44); a viewer sees no "You". The divider sits
+                  // inside the row, so it stays inset like the others.
+                  <li key={r.teacherId} style={r.isMe && isOwner ? { margin: '0 -16px', padding: '0 16px', background: RC.accentSoft } : undefined}>
+                    <Row r={r} you={r.isMe && isOwner} shared={shared(r.rank)} current={current} divider />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
       )}
 
-      <Place data={data} isOwner={isOwner} name={name} month={month} current={current} nobody={nobody} />
+      <Place data={data} isOwner={isOwner} name={name} current={current} nobody={nobody} />
 
-      {!nobody && data.climbers.length > 0 && (
+      {/* This month only: All time has nothing to climb from, so the section isn't there at all (not "nobody rose"). */}
+      {current && !nobody && data.climbers.length > 0 && (
         <section aria-labelledby="lb-climb" style={sectionGap}>
           <SectionLabel id="lb-climb">Biggest climbers</SectionLabel>
           <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
@@ -127,8 +134,8 @@ function Board({ data, isOwner, name }: { data: Standings; isOwner: boolean; nam
                 display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0',
                 borderTop: i === 0 ? 'none' : `1px solid ${RC.hairline}`,
               }}>
-                <Avatar name={c.displayName} color={c.color} />
-                <span style={nameStyle}>{c.displayName}</span>
+                <StaffAvatar teacherId={c.teacherId} name={c.displayName} color={c.color} size={32} />
+                <span style={{ flex: 1, minWidth: 0 }}><Names display={c.displayName} real={c.realName} you={isOwner && c.teacherId === id} /></span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: RC.green, whiteSpace: 'nowrap' }}>
                   <FontAwesomeIcon icon={faArrowUp} style={{ fontSize: 11 }} /> Up {c.movement} {c.movement === 1 ? 'place' : 'places'}
                 </span>
@@ -138,31 +145,89 @@ function Board({ data, isOwner, name }: { data: Standings; isOwner: boolean; nam
         </section>
       )}
 
+      {!nobody && <TeamCard data={data} />}
+
       {/* Who's on it — unless the place card above already says it (the viewer or owner isn't on the board). */}
       {data.onBoard && <Info>{WHO_IS_ON}</Info>}
     </>
   );
 }
 
-function TeamCard({ data, month }: { data: Standings; month: string }) {
-  const before = monthBeforeName(data.period.start);
+/**
+ * The first three, laid out 2-1-3 but read 1, 2, 3 (the DOM keeps rank order; the grid places them). Size follows the
+ * rank, so a shared 1st is two big ones; an empty step stays empty.
+ */
+function Podium({ rows, isOwner, shared, current, isMobile }: {
+  rows: BoardRow[]; isOwner: boolean; shared: (rank: number) => boolean; current: boolean; isMobile: boolean;
+}) {
+  const SLOT = [2, 1, 3]; // grid column for the 1st, 2nd and 3rd row
+  return (
+    <ol style={{
+      listStyle: 'none', margin: 0, display: 'grid', alignItems: 'start',
+      ...(isMobile
+        ? { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, padding: '20px 12px 16px' }
+        : { gridTemplateColumns: 'repeat(3, minmax(0, 160px))', justifyContent: 'center', gap: 16, padding: '24px 16px 16px' }),
+    }}>
+      {rows.map((r, i) => {
+        const you = r.isMe && isOwner;
+        const bg = you ? RC.accentSoft : '#fff';
+        const big = r.rank === 1;
+        const medal = MEDAL[r.rank];
+        return (
+          <li key={r.teacherId} style={{
+            gridRow: 1, gridColumn: SLOT[i], display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center',
+            padding: '12px 4px', borderRadius: 12, background: bg, minWidth: 0,
+          }}>
+            <span style={srOnly}>{`${shared(r.rank) ? 'Joint ' : ''}${ordinal(r.rank)}`}</span>
+            <span aria-hidden style={{ position: 'relative', marginTop: big ? 0 : 16, marginBottom: 14 + 8 }}>
+              <StaffAvatar teacherId={r.teacherId} name={r.displayName} color={r.color} size={big ? 64 : 48} initialLift={medal ? 8 : undefined}
+                ring={medal ? `0 0 0 2px ${bg}, 0 0 0 4px ${medal.border}` : undefined} />
+              {medal && (
+                <span style={{
+                  position: 'absolute', left: '50%', bottom: -14, transform: 'translateX(-50%)',
+                  width: 28, height: 28, boxSizing: 'border-box', borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  background: medal.bg, border: `1px solid ${medal.border}`, boxShadow: `0 0 0 2px ${bg}`,
+                  color: medal.text, fontSize: 13, fontWeight: 800,
+                }}>{r.rank}</span>
+              )}
+            </span>
+            <Names display={r.displayName} real={r.realName} tinted={you} podium />
+            {you && <span style={{ marginTop: 2, fontSize: 13, fontWeight: 700, color: RC.accent }}>You</span>}
+            <span style={{ marginTop: 4, fontSize: 15, fontWeight: 800, color: RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+              {fmtPts(r.pts)} pts
+            </span>
+            {current && <Movement r={r} tinted={you} centred />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function TeamCard({ data }: { data: Standings }) {
   const diff = data.team.vsPrevious;
-  const vs = diff > 0 ? `${fmtPts(diff)} more than ${before}` : diff < 0 ? `${fmtPts(-diff)} fewer than ${before}` : `Same as ${before}`;
+  const start = data.period.start;
+  let sub: string;
+  if (data.period.kind === 'all' || diff === null || !start) {
+    sub = 'earned by the team in total'; // All time compares with nothing (BR-PTS-54)
+  } else {
+    const before = monthBeforeName(start);
+    const vs = diff > 0 ? `${fmtPts(diff)} more than ${before}` : diff < 0 ? `${fmtPts(-diff)} fewer than ${before}` : `Same as ${before}`;
+    sub = `earned by the team in ${monthName(start)} · ${vs}`;
+  }
   return (
     <section aria-label="Team total" style={{ ...card, padding: 20, ...sectionGap }}>
       <div style={{ fontSize: 28, fontWeight: 800, color: RC.text, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
         {fmtPts(data.team.totalPts)} pts
       </div>
-      <p style={{ margin: '4px 0 0', fontSize: 13, color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
-        earned by the team in {month} · {vs}
-      </p>
+      <p style={{ margin: '4px 0 0', fontSize: 13, color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>{sub}</p>
     </section>
   );
 }
 
 /** The person's own place: the owner's only when it isn't in the top 5; a viewer's always (BR-PTS-44, 47). */
-function Place({ data, isOwner, name, month, current, nobody }: {
-  data: Standings; isOwner: boolean; name: string | null; month: string; current: boolean; nobody: boolean;
+function Place({ data, isOwner, name, current, nobody }: {
+  data: Standings; isOwner: boolean; name: string | null; current: boolean; nobody: boolean;
 }) {
   const row = data.me ?? data.rows.find(r => r.isMe) ?? null;
   const who = name ?? 'They';
@@ -179,10 +244,10 @@ function Place({ data, isOwner, name, month, current, nobody }: {
   } else if (nobody || (isOwner && !data.me)) {
     return null; // nobody has points (the card above says so), or the owner is already in the top 5
   } else if (!row || row.rank === 0) {
-    const none = current ? 'no points yet this month' : `no points in ${month}`;
+    const none = current ? 'no points yet this month' : 'no points yet';
     body = <span style={{ fontSize: 15, color: RC.muted }}>{isOwner ? `${none[0].toUpperCase()}${none.slice(1)}.` : `${who} ${name ? 'has' : 'have'} ${none}.`}</span>;
   } else {
-    body = <Row r={row} you={isOwner} shared={false} month={month} current={current} />;
+    body = <Row r={row} you={isOwner} tinted={false} shared={false} current={current} />;
   }
   return (
     <section aria-labelledby="lb-place" style={sectionGap}>
@@ -194,23 +259,47 @@ function Place({ data, isOwner, name, month, current, nobody }: {
   );
 }
 
-function Row({ r, you, shared, month, current }: { r: BoardRow; you: boolean; shared: boolean; month: string; current: boolean }) {
+/** `tinted`: on the owner's violet row in the top 5, where secondary text needs the darker grey. */
+function Row({ r, you, tinted = you, shared, current, divider = false }: {
+  r: BoardRow; you: boolean; tinted?: boolean; shared: boolean; current: boolean; divider?: boolean;
+}) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0', ...(divider ? { borderTop: `1px solid ${RC.hairline}` } : {}) }}>
       <Rank rank={r.rank} shared={shared} />
-      <Avatar name={r.displayName} color={r.color} />
+      <StaffAvatar teacherId={r.teacherId} name={r.displayName} color={r.color} size={32} />
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
-          {/* The name takes only its width, so "You" sits right after it, not against the points. */}
-          <span style={{ ...nameStyle, flex: '0 1 auto' }}>{r.displayName}</span>
-          {you && <span style={{ fontSize: 13, fontWeight: 700, color: RC.accent }}>You</span>}
-        </span>
-        <Movement r={r} month={month} current={current} />
+        <Names display={r.displayName} real={r.realName} tinted={tinted} you={you} />
+        {current && <Movement r={r} tinted={tinted} />}
       </span>
       <span style={{ fontSize: 15, fontWeight: 800, color: RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
         {fmtPts(r.pts)} pts
       </span>
     </div>
+  );
+}
+
+/**
+ * The name they set on My Profile, and their real name smaller below it — just the one when they're the same
+ * (BR-PTS-49). On the podium the display name may take two lines; elsewhere each is one line with "…".
+ */
+function Names({ display, real, tinted = false, you = false, podium = false }: {
+  display: string; real: string; tinted?: boolean; you?: boolean; podium?: boolean;
+}) {
+  const same = display.trim().toLowerCase() === real.trim().toLowerCase();
+  const oneLine: CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 };
+  const main: CSSProperties = podium
+    ? { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }
+    : { ...oneLine, flex: '0 1 auto' }; // takes only its width, so "You" sits right after it
+  return (
+    <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, maxWidth: '100%' }}>
+      <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0, justifyContent: podium ? 'center' : undefined }}>
+        <span style={{ ...main, fontSize: 15, fontWeight: 700, color: RC.text, lineHeight: 1.3 }}>{display}</span>
+        {you && <span style={{ fontSize: 13, fontWeight: 700, color: RC.accent }}>You</span>}
+      </span>
+      {!same && (
+        <span style={{ ...oneLine, marginTop: 2, fontSize: 13, fontWeight: 600, color: tinted ? MUTED_ON_TINT : RC.muted }}>{real}</span>
+      )}
+    </span>
   );
 }
 
@@ -230,28 +319,18 @@ function Rank({ rank, shared }: { rank: number; shared: boolean }) {
   );
 }
 
-/** A rise, "New", or the person's own drop — the server sends no one else's drop (BR-PTS-45). Nothing = no line. */
-function Movement({ r, month, current }: { r: BoardRow; month: string; current: boolean }) {
-  const line = { display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, fontSize: 13 } as const;
-  if (r.isNew) return <span style={{ ...line, color: RC.muted }}>{current ? 'New this month' : `New in ${month}`}</span>;
+/** This month only: a rise, "New", or the person's own drop — the server sends no one else's drop (BR-PTS-45). */
+function Movement({ r, tinted = false, centred = false }: { r: BoardRow; tinted?: boolean; centred?: boolean }) {
+  const muted = tinted ? MUTED_ON_TINT : RC.muted;
+  const line = { display: 'flex', alignItems: 'center', justifyContent: centred ? 'center' : undefined, flexWrap: 'wrap', gap: 6, marginTop: 2, fontSize: 13 } as const;
+  if (r.isNew) return <span style={{ ...line, color: muted }}>New this month</span>;
   if (r.movement === null) return null;
   const up = r.movement > 0;
   const n = Math.abs(r.movement);
   return (
-    <span style={{ ...line, color: up ? RC.green : RC.muted }}>
+    <span style={{ ...line, color: up ? RC.green : muted }}>
       <FontAwesomeIcon icon={up ? faArrowUp : faArrowDown} style={{ fontSize: 11 }} /> {up ? 'Up' : 'Down'} {n}
       <span style={srOnly}>{n === 1 ? ' place' : ' places'} since the month before</span>
-    </span>
-  );
-}
-
-function Avatar({ name, color }: { name: string; color: string }) {
-  return (
-    <span aria-hidden style={{
-      width: 32, height: 32, borderRadius: 999, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: color, color: '#fff', fontSize: 13, fontWeight: 800,
-    }}>
-      {name.trim().charAt(0).toUpperCase()}
     </span>
   );
 }
@@ -264,11 +343,6 @@ function Info({ children }: { children: ReactNode }) {
     </p>
   );
 }
-
-const nameStyle = {
-  flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: RC.text,
-  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-} as const;
 
 const srOnly = {
   position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', border: 0,

@@ -886,8 +886,8 @@ with a class, never your own override:
   view): `RewardsFrame` without `title`, the card's name is the `<h1>` (22/800), and the top bar names the kind of page
   ("Reward", shown once scrolled). Loading, error and "Reward not found" keep a visible title, as there's no name yet.
   On a phone a figure beside the name (a reward's cost) moves under the subtitle, 8 above, so the name isn't squeezed.
-  **The Leaderboard** (*built 2026-12-16, not yet released; the podium, All time and photos agreed 2026-12-16 (user), not
-  built*; `TeacherLeaderboardPage.tsx` on `rewardsUi.tsx`; rules `points-rewards.md` §6.5, BR-PTS-42 to 49). Order: title
+  **The Leaderboard** (*built 2026-12-16 with the podium and All time, not yet released; photos agreed 2026-12-16 (user),
+  not built — ADR 0038*; `TeacherLeaderboardPage.tsx` on `rewardsUi.tsx`; rules `points-rewards.md` §6.5, BR-PTS-42 to 49). Order: title
   "Leaderboard" → the band (viewers: "Viewing the Leaderboard as Amelia sees it." / "Preview of …" — the same in both
   periods) → `SegmentedControl` **This month · All time** (`ariaLabel` "Period"; full width on a phone, 280 wide on
   desktop; 44 high on a phone) → 24 → **TOP 5** eyebrow + one card: the **podium**, then a hairline (inset 16) and the
@@ -897,13 +897,14 @@ with a class, never your own override:
   *Medal disc* (ranks 1–3): 28 circle, the number 13/800 inside — gold `#fef3c7` / `1px #fcd34d` / `#92400e`, silver
   `#f1f5f9` / `#cbd5e1` / `#334155`, bronze `#ffedd5` / `#fdba74` / `#9a3412`. The number always shows (never the colour
   alone); shared ranks repeat it (screen reader "Joint 2nd").
-  *Podium* (the first three rows in the server's order — rank, then name): a `<ul>` grid, `repeat(3, minmax(0, 1fr))` on a
+  *Podium* (the first three rows in the server's order — rank, then name): an `<ol>` grid, `repeat(3, minmax(0, 1fr))` on a
   phone (gap 8, padding `20px 12px 16px`), `repeat(3, minmax(0, 160px))` centred on desktop (gap 16, padding `24px 16px
   16px`). **DOM order 1st, 2nd, 3rd; laid out 2-1-3** with `gridRow: 1` and `gridColumn` 2 / 1 / 3 — screen readers read
   1, 2, 3. Each column centred, padding `12px 4px`, radius 12: avatar **64 for rank 1, 48 for any other rank** (size by
   rank, not slot — a shared 1st is two 64s), a 48 column gets 16 on top so every avatar's bottom lines up; a ring
   `0 0 0 2px <column bg>, 0 0 0 4px <medal border colour>`; the medal disc centred on the avatar's bottom edge (half
-  over it) with a 2px ring in the column's background → 8 → the names (below), centred → the owner's "You" 13/700
+  over it) with a 2px ring in the column's background; an initial (no photo) sits 4 higher in the circle
+  (`paddingBottom: 8`) so the disc never covers it → 8 → the names (below), centred → the owner's "You" 13/700
   accent on its own line → 4 → points 15/800 tabular "740 pts", no wrap → movement 13 centred (This month only; may
   wrap). The owner's column: `#f5f3ff`. 1 person → the centre only; 2 → centre and left; an empty slot stays empty (no placeholder). Ties: two at 2nd → both sides silver
   "2"; two at 1st → centre and left gold "1"; someone else sharing a podium rank (1, 2, 3, 3) continues in the rows below
@@ -925,12 +926,14 @@ with a class, never your own override:
   month." / "Amelia has no points yet."), and nothing gets the tint. **Not on the board:** the place card becomes
   `faCircleInfo` + "You're not on the Leaderboard. It's for staff in the first three steps of each career path.
   Management isn't included." (viewer: "Amelia isn't on …") and the last line is left out. **Climbers:** rows avatar ·
-  the names · "Up 3 places" `#047857` at the right; All time has no climbers section at all (not an empty one).
+  the names (the owner's own with "You", no tint) · "Up 3 places" `#047857` at the right; All time has no climbers section at all (not an empty one).
   **Team card:** "4,080 pts" 28/800 tabular + 13 `#64748b` "earned by the team in December · 1,130 more than November"
   ("… fewer than …" / "Same as November" — words, no colour); All time "earned by the team in total", no comparison.
   **Avatars** (`StaffAvatar`, shared beside `MyAvatar`): the profile photo, `object-fit: cover`, `alt=""` in an
   `aria-hidden` circle (the name is beside it); with no photo, until it arrives, or if it fails — the white initial
-  (800, ~0.42 × size) on their colour, in the same circle, so the photo swaps in with no shift, fade or spinner. Same
+  (800, ~0.42 × size) on their colour (`staffAvatarColor` in `utils/avatarColor.ts`: the colour picked for them, or a
+  stable hashed one when it's the unpicked default `#94a3b8` — the same rule everywhere their initial shows, Home
+  included), in the same circle, so the photo swaps in with no shift, fade or spinner. Same
   sizes on phone and desktop. Staff can't opt out (user, 2026-12-16): My Profile says so under the position, 13
   `#64748b`: "All staff see your photo on the Leaderboard." (only for someone on the board).
   **States:** the segmented control always drawn; first load `LoadState` under it; switching period keeps the board on
