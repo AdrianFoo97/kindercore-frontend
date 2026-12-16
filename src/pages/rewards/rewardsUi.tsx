@@ -8,6 +8,7 @@ import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useSignedInUser } from '../../utils/signedInUser.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
+import { isOwnRewardsView, isPreview } from './rewardsViewer.js';
 
 // The staff Rewards pages' shared frame (UI-CONVENTIONS §5; FB-102): Home's section eyebrow, white hairline cards,
 // 24 between sections, the four states, and the view-only band for anyone who isn't the owner (BR-PTS-33, 34).
@@ -45,10 +46,10 @@ export function useRewardsViewer(teacherId: string | undefined): {
 } {
   const user = useSignedInUser();
   const { search } = useLocation();
-  const preview = new URLSearchParams(search).get('preview') === '1';
+  const preview = isPreview(search);
   // A preview stays a preview on every rewards page it opens.
   const link = (path: string) => (preview ? `${path}${path.includes('?') ? '&' : '?'}preview=1` : path);
-  return { isOwner: !!teacherId && user?.teacherId === teacherId && !preview, preview, link };
+  return { isOwner: isOwnRewardsView(teacherId, user?.teacherId, search), preview, link };
 }
 
 /** The staff app's font stack (as Notices); one place to change when the staff font is settled. */

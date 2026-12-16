@@ -149,11 +149,13 @@ export const grantPoints = (teacherId: string, body: { amount: number; label: st
 export const markPointsSeen = (teacherId: string) =>
   apiFetch<{ pointsLastSeenAt: string }>(`/api/teachers/${teacherId}/points/seen`, { method: 'POST' });
 
-export const updateTransaction = (id: string, body: Partial<{ amount: number; label: string; note: string | null }>) =>
+/** Correct a grant or deduction; the reason is required and logged (BR-PTS-8, 36). */
+export const updateTransaction = (id: string, body: Partial<{ amount: number; label: string; note: string | null }> & { reason: string }) =>
   apiFetch<PointTransaction>(`/api/transactions/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 
-export const deleteTransaction = (id: string) =>
-  apiFetch<{ ok: true }>(`/api/transactions/${id}`, { method: 'DELETE' });
+/** Remove a grant or deduction; the reason is required and logged (BR-PTS-8, 36). */
+export const removeTransaction = (id: string, reason: string) =>
+  apiFetch<{ ok: true }>(`/api/transactions/${id}/remove`, { method: 'POST', body: JSON.stringify({ reason }) });
 
 export const setGoal = (teacherId: string, rewardId: string) =>
   apiFetch<TeacherGoal>(`/api/teachers/${teacherId}/points/goal`, {

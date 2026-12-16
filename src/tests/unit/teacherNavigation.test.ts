@@ -3,9 +3,10 @@ import { teacherNavMatch } from '../../components/common/TeacherMobileNav';
 import { teacherTopBar } from '../../components/common/TeacherTopBar';
 import { hasInAppHistory } from '../../hooks/useGoBack';
 
-// The teacher app on a phone: the bottom bar (Home · Timetable · Notices · Guides) highlights the tab a screen
+// The teacher app on a phone: the bottom bar (Home · Timetable · Notices · Ranking · Guides) highlights the tab a screen
 // belongs to, and the top-left back arrow returns to where you came from. Notices took Career's tab (staff-noticeboard.md
-// BR-NB-25); Career opens from Home's identity card, so its pages light Home and have a back arrow.
+// BR-NB-25); Career opens from Home's identity card, so its pages light Home and have a back arrow. Ranking is the
+// signed-in person's own Leaderboard (points-rewards.md BR-PTS-28, 29; AC-PTS-43) — signed in here as t-1; "t" is a colleague.
 
 const TEACHER_ID = 't-1';
 const GO_BACK = '__history_back__';
@@ -49,12 +50,24 @@ describe('Teacher app — which bottom tab is highlighted', () => {
     }
   });
 
-  it('keeps Rewards, every page opened from it and the Leaderboard under Home, as they open from Home tiles, not tabs (AC-PTS-16)', () => {
+  it('keeps Rewards and every page opened from it under Home, as Rewards opens from a Home tile, not a tab (AC-PTS-16)', () => {
     // The tab bar shows on all of them — a reward and a redeemed reward included (they used to hide it).
-    for (const tail of ['rewards', 'rewards/', 'rewards/catalog', 'rewards/catalog/r-1', 'rewards/earn', 'rewards/my/m-1', 'rewards/my/m-1/',
-      'leaderboard', 'leaderboard/']) {
+    for (const tail of ['rewards', 'rewards/', 'rewards/catalog', 'rewards/catalog/r-1', 'rewards/earn', 'rewards/my/m-1', 'rewards/my/m-1/']) {
       expect(teacherNavMatch(`/teachers/t/${tail}`), tail).toEqual({ teacherId: 't', activeSeg: 'home' });
     }
+  });
+
+  it('lights the Ranking tab on your own Leaderboard, with or without a trailing slash (AC-PTS-43)', () => {
+    expect(teacherNavMatch(`/teachers/${TEACHER_ID}/leaderboard`)).toEqual({ teacherId: TEACHER_ID, activeSeg: 'leaderboard' });
+    expect(teacherNavMatch(`/teachers/${TEACHER_ID}/leaderboard/`)).toEqual({ teacherId: TEACHER_ID, activeSeg: 'leaderboard' });
+    // Only "preview=1" is the Settings preview.
+    expect(teacherNavMatch(`/teachers/${TEACHER_ID}/leaderboard`, '?preview=0')?.activeSeg).toBe('leaderboard');
+  });
+
+  it('lights no tab on a colleague’s Leaderboard, or on the Settings preview of your own — those are pages you were taken to', () => {
+    expect(teacherNavMatch('/teachers/t/leaderboard')).toEqual({ teacherId: 't', activeSeg: '' });
+    expect(teacherNavMatch('/teachers/t/leaderboard/')).toEqual({ teacherId: 't', activeSeg: '' });
+    expect(teacherNavMatch(`/teachers/${TEACHER_ID}/leaderboard`, '?preview=1')).toEqual({ teacherId: TEACHER_ID, activeSeg: '' });
   });
 
   it('highlights the Notices tab on the board and every page opened from it', () => {
@@ -117,12 +130,27 @@ describe('Teacher app — the back arrow', () => {
     expect(teacherTopBar('/teachers/t/my-compensation/appraisal')).toEqual({ title: 'My Appraisal', showBack: true, backTo: GO_BACK });
   });
 
-  it('gives Rewards, each page opened from it and the Leaderboard their own title and a back arrow to wherever they were opened from (Home, or the bell) (AC-PTS-16)', () => {
+  it('gives Rewards and each page opened from it their own title and a back arrow to wherever they were opened from (Home, or the bell) (AC-PTS-16)', () => {
     const cases: [string, string][] = [
       ['rewards', 'Rewards'], ['rewards/', 'Rewards'], ['rewards/catalog', 'Redeem Rewards'], ['rewards/catalog/r-1', 'Reward'],
-      ['rewards/earn', 'How to Earn Points'], ['rewards/my/m-1', 'My Reward'], ['leaderboard', 'Leaderboard'],
+      ['rewards/earn', 'How to Earn Points'], ['rewards/my/m-1', 'My Reward'],
     ];
-    for (const [tail, title] of cases) expect(teacherTopBar(`/teachers/t/${tail}`), tail).toEqual({ title, showBack: true, backTo: GO_BACK });
+    for (const [tail, title] of cases) {
+      expect(teacherTopBar(`/teachers/t/${tail}`), tail).toEqual({ title, showBack: true, backTo: GO_BACK });
+      expect(teacherTopBar(`/teachers/${TEACHER_ID}/${tail}`), `own ${tail}`).toEqual({ title, showBack: true, backTo: GO_BACK });
+    }
+  });
+
+  it('shows no back arrow on your own Leaderboard — it’s the Ranking tab — and titles it “Leaderboard” (AC-PTS-43)', () => {
+    const own = { title: 'Leaderboard', showBack: false, backTo: `/teachers/${TEACHER_ID}/leaderboard` };
+    expect(teacherTopBar(`/teachers/${TEACHER_ID}/leaderboard`)).toEqual(own);
+    expect(teacherTopBar(`/teachers/${TEACHER_ID}/leaderboard/`)).toEqual(own);
+  });
+
+  it('gives a colleague’s Leaderboard, and the Settings preview of your own, a back arrow to wherever it was opened from', () => {
+    const page = { title: 'Leaderboard', showBack: true, backTo: GO_BACK };
+    expect(teacherTopBar('/teachers/t/leaderboard')).toEqual(page);
+    expect(teacherTopBar(`/teachers/${TEACHER_ID}/leaderboard`, '?preview=1')).toEqual(page);
   });
 
   it('only uses the fallback screen when the page was opened directly, with nothing to go back to', () => {

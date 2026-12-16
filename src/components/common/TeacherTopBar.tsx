@@ -10,6 +10,8 @@ import { useScrolledPast } from '../../hooks/useScrolledPast.js';
 import { useManagerAreas, MANAGER_HOME } from '../../pages/manage/useManagerAreas.js';
 import NotificationBell from './NotificationBell.js';
 import StaffMoreMenu from './StaffMoreMenu.js';
+import { teacherNavMatch } from './TeacherMobileNav.js';
+import { readSignedInUser } from '../../utils/signedInUser.js';
 
 // The staff app is the same for everyone, whatever their position. Anyone who
 // also manages something gets one extra ⋯ item, "Manager view": the tiles
@@ -18,10 +20,10 @@ import StaffMoreMenu from './StaffMoreMenu.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher top bar — the single app header for the whole gamified
 // teacher experience. Fixed to the top, centered title. The back
-// chevron is hidden on the tab roots (Home / Timetable / Notices) since
-// you switch those via the tab bar. Every spoke — My Pay, Rewards and
-// Leaderboard included, as they open from Home tiles — shows the
-// chevron, mostly as real history back (GO_BACK).
+// chevron is hidden on the tab roots (Home / Timetable / Notices / your
+// own Leaderboard) since you switch those via the tab bar. Every spoke —
+// My Pay and Rewards included, as they open from Home tiles, and someone
+// else's Leaderboard — shows the chevron, mostly as real history back (GO_BACK).
 //
 // Mounted once in ProtectedLayout; the layout reserves an equal strip
 // of top padding so page content never sits under the bar. Pages no
@@ -178,15 +180,6 @@ function teacherSopTopBar(pathname: string, search: string): TopBarState | null 
  * Resolve the top bar for a teacher path. Returns null when the path
  * is not a teacher gamified surface (the admin Navbar handles those).
  */
-/** The signed-in teacher's id (stashed at sign-in), for pages outside /teachers/:id. */
-function signedInTeacherId(): string | null {
-  try {
-    return (JSON.parse(localStorage.getItem('user') ?? 'null') as { teacherId?: string | null } | null)?.teacherId ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export function teacherTopBar(pathname: string, search: string = ''): TopBarState | null {
   if (pathname.startsWith('/operations/sops')) return teacherSopTopBar(pathname, search);
   // One appraisal, opened from Home or My Appraisal (tagged ?app=teacher) — back to whichever it was.
@@ -222,6 +215,10 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
   if (tail === 'timetable') {
     // A tab of its own — no back chevron, like Home.
     return { title: 'Timetable', showBack: false, backTo: `/teachers/${teacherId}/timetable` };
+  }
+  if (tail === 'leaderboard' && teacherNavMatch(pathname, search)?.activeSeg === 'leaderboard') {
+    // Your own board is a tab — no back chevron. Someone else's, or the Settings preview, falls through to a spoke's.
+    return { title: 'Leaderboard', showBack: false, backTo: `/teachers/${teacherId}/leaderboard` };
   }
   if (tail === 'notices') {
     // A tab of its own — no back chevron.
@@ -364,7 +361,7 @@ export default function TeacherTopBar() {
   // rather than threading it through TopBarState.
   const teacherIdMatch = pathname.match(/^\/teachers\/([^/]+)\//);
   // Off /teachers/:id (e.g. the Guides list), the signed-in teacher's own id.
-  const menuTeacherId = teacherIdMatch?.[1] ?? signedInTeacherId();
+  const menuTeacherId = teacherIdMatch?.[1] ?? readSignedInUser()?.teacherId ?? null;
   // Top-right bell + "⋯" (StaffMoreMenu — the same one the manager view uses):
   // My Profile (with Logout), Report a Bug, Request a Feature, and "Manager
   // view" first for anyone who manages something. On every tab root, the

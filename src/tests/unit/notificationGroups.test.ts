@@ -42,8 +42,13 @@ describe('Notification bell — grouped like Facebook', () => {
     expect(groupSummary(two.groups[0])).toEqual({ title: '2 new leads', detail: 'A and B' });
 
     // No names in the titles ("You received 5 points") → the newest title instead.
+    // "Points updates", not "grants": the group also holds deductions and corrections (BR-PTS-36).
     const [points] = notificationSections([n('MY_POINTS', 'You received 5 points', '/r'), n('MY_POINTS', 'You received 2 points', '/r')]);
-    expect(groupSummary(points.groups[0])).toEqual({ title: '2 points grants', detail: 'You received 5 points' });
+    expect(groupSummary(points.groups[0])).toEqual({ title: '2 points updates', detail: 'You received 5 points' });
+    const [mixed] = notificationSections([
+      n('MY_POINTS', 'A grant was corrected from 30 points to 20 points', '/r'), n('MY_POINTS', 'You received 30 points', '/r'),
+    ]);
+    expect(groupSummary(mixed.groups[0])).toEqual({ title: '2 points updates', detail: 'A grant was corrected from 30 points to 20 points' });
     expect(subjectOf('New lead: Cayden: Jr')).toBe('Cayden: Jr');
   });
 });

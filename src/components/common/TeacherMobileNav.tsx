@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faHouse, faCalendarDays, faThumbtack, faBookOpen,
+  faHouse, faCalendarDays, faThumbtack, faBookOpen, faTrophy,
 } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
@@ -10,6 +10,8 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchUnread, noticeUnreadKey } from '../../api/staffNotices.js';
 import { badgeText } from './notificationDisplay.js';
 import { FRESH } from '../../api/refresh.js';
+import { readSignedInUser } from '../../utils/signedInUser.js';
+import { isOwnRewardsView } from '../../pages/rewards/rewardsViewer.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher mobile bottom nav — the app tab bar for the gamified
@@ -51,18 +53,9 @@ const TEACHER_SOP_PATH = /^\/operations\/sops(?:\/|$)/;
 // Guide pages that belong to Home, not Guides: My guide ideas (+ a suggestion) and the new-guide form it opens.
 const HOME_SOP_PATH = /^\/operations\/sops\/(?:my-suggestions(?:\/|$)|propose\/?$)/;
 
-// Guides has no teacherId in its own URL — read the logged-in
-// teacher's id from the same place LoginPage stashes it at sign-in, so
-// the bar's other tabs (Home/Timetable/Notices) still know where to go.
-function currentTeacherId(): string | null {
-  try {
-    const raw = localStorage.getItem('user');
-    if (!raw) return null;
-    return (JSON.parse(raw) as { teacherId?: string | null }).teacherId ?? null;
-  } catch {
-    return null;
-  }
-}
+// Guides has no teacherId in its own URL — the signed-in teacher's id (saved at sign-in) tells the bar's other tabs
+// where to go.
+const currentTeacherId = (): string | null => readSignedInUser()?.teacherId ?? null;
 
 /**
  * For a teacher gamified path, which bottom tab is active. Returns
@@ -92,14 +85,17 @@ export function teacherNavMatch(
     : (section === 'home' || section === 'incidents' || section === 'facilities' || section === 'purchases' || section === 'my-training' || section === 'my-compensation') ? 'home'
     // An event opened from Home's Coming up keeps Home lit (?from=home); from the board, Notices.
     : section === 'notices' ? (new URLSearchParams(search).get('from') === 'home' ? 'home' : 'notices')
-    // Everything else keeps Home lit: Rewards and Leaderboard (Home tiles, and the bell's points notices), and
+    // The Leaderboard is a tab (user, 2026-12-16) — but only your own: someone else's, or the Settings preview, lights
+    // no tab (it's a page you were taken to, with a back chevron).
+    : section === 'leaderboard' ? (isOwnRewardsView(teacherId, currentTeacherId(), search) ? 'leaderboard' : '')
+    // Everything else keeps Home lit: Rewards (a Home tile, and the bell's points notices), and
     // My Career (+ its journey / skill-badges spokes and missions, from Home's identity card).
     : 'home';
   return { teacherId, activeSeg };
 }
 
-// Rewards and Leaderboard are not tabs: they open from Home's "Pay & growth" tiles (user, 2026-12-16,
-// UI-CONVENTIONS §5), so their pages keep Home lit (teacherNavMatch).
+// Rewards is not a tab: it opens from Home's "Pay & growth" tiles, so its pages keep Home lit. The Leaderboard is a tab,
+// labelled "Ranking" — "Leaderboard" doesn't fit a fifth of a 360 px phone (user, 2026-12-16; UI-CONVENTIONS §5).
 //
 // Guides links into the shared admin SOP Library (/operations/sops),
 // tagged ?app=teacher so that page keeps showing this same floating
@@ -111,7 +107,8 @@ const TABS = [
   { seg: 'timetable',       label: 'Timetable', icon: faCalendarDays },
   // Notices replaced Career (user, 2026-12-01) — Career opens from Home's identity card. Its badge counts what's unread.
   { seg: 'notices',         label: 'Notices',   icon: faThumbtack },
-  // Guides need the Operation module (like the page itself) — no role, no tab.
+  { seg: 'leaderboard',     label: 'Ranking',   icon: faTrophy },
+  // A tab only some people have goes last, so the others keep their places. Guides need the Operation module (like the page itself) — no role, no tab.
   { seg: 'sop',             label: 'Guides', icon: faBookOpen, href: '/operations/sops?app=teacher', module: MODULES.OPERATION },
 ] as const;
 
@@ -128,6 +125,8 @@ export default function TeacherMobileNav() {
   if (!isMobile || !match) return null;
 
   const { teacherId, activeSeg } = match;
+  // The tabs are always your own app — on someone else's page (their board, their rewards) too.
+  const homeId = currentTeacherId() ?? teacherId;
 
   return (
     <nav
@@ -187,12 +186,12 @@ export default function TeacherMobileNav() {
             aria-current={active ? 'page' : undefined}
             aria-label={t.seg === 'notices' && noticesBadge ? `Notices, ${unread.data?.unread} unread` : undefined}
             // Tapping the tab you're on again goes back to its home position (iOS): Timetable opens at now again.
-            onClick={() => navigate('href' in t ? t.href : `/teachers/${teacherId}/${t.seg}`, active ? { state: { focusNow: Date.now() } } : undefined)}
+            onClick={() => navigate('href' in t ? t.href : `/teachers/${homeId}/${t.seg}`, active ? { state: { focusNow: Date.now() } } : undefined)}
             className={`tnav-tab${active ? ' tnav-tab--active' : ''}`}
             style={{
               flex: 1,
-              // minWidth:0 stops a long label (e.g. "Leaderboard")
-              // from forcing its tab wider than an equal fifth.
+              // minWidth:0 stops a long label from forcing its tab
+              // wider than an equal fifth.
               minWidth: 0,
               display: 'flex',
               flexDirection: 'column',

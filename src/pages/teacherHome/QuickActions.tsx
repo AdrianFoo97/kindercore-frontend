@@ -7,14 +7,13 @@ import { MODULES } from '../../constants/authModules.js';
 import { trainingToGive } from './myTraining.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faBookMedical, faCartShopping, faChalkboardUser, faClipboardCheck, faGift, faLightbulb, faSackDollar, faTrophy, faWrench } from '@fortawesome/free-solid-svg-icons';
+import { faBookMedical, faCartShopping, faChalkboardUser, faClipboardCheck, faGift, faLightbulb, faSackDollar, faWrench } from '@fortawesome/free-solid-svg-icons';
 import { CALM } from '../../api/refresh.js';
 
 // Teacher Home → quick actions: one-tap shortcuts to the things a teacher
-// does that aren't already on the bottom nav (Timetable / Career / Guides) —
-// nothing is both a tab and a tile. In two groups, the school's daily work and the
-// person's own HR matters; four per row. Pay & growth has five (Rewards and Leaderboard joined it), so it wraps to a
-// second row on a phone.
+// does that aren't already on the bottom nav (Timetable / Notices / Ranking / Guides) —
+// nothing is both a tab and a tile, so the Leaderboard is a tab only. In two groups, the school's daily work and the
+// person's own HR matters; four per row.
 
 const PER_ROW = 4;
 /** Darker than the other Home headings: these sit on the top of the violet wash, where that grey is too faint. */
@@ -48,7 +47,6 @@ function actionGroups(teacherId: string, toTrain: number, canOpenGuides: boolean
         { label: 'My training', icon: faChalkboardUser, to: `/teachers/${teacherId}/my-training${toTrain ? '?tab=trainer' : ''}`, color: '#0f766e', bg: '#f0fdfa', waiting: toTrain },
         // Points (FB-102): for every staff member, on the board or not (BR-PTS-28, 47) — no gate, no badge.
         { label: 'Rewards', icon: faGift, to: `/teachers/${teacherId}/rewards`, color: '#be185d', bg: '#fdf2f8' },
-        { label: 'Leaderboard', icon: faTrophy, to: `/teachers/${teacherId}/leaderboard`, color: '#c2410c', bg: '#fff7ed' },
       ],
     },
   ];

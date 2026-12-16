@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-// The top bar on a computer, for a staff member signed in to their own app: the same four places as the phone's tab
-// bar — Home, Timetable, Notices, Guides (Guides only with the Operation module) — and no My Pay or My Career, which open
+// The top bar on a computer, for a staff member signed in to their own app: the same places as the phone's tab
+// bar — Home, Timetable, Notices, Ranking (their own Leaderboard), Guides (Guides only with the Operation module) — and no My Pay or My Career, which open
 // from Home (the "My pay" tile, the identity card). Notices carries a red pill with the unread count. Exactly one of them is lit, the same one the phone's tab bar lights (teacherNavMatch), and only
 // on their OWN pages: HR opening a colleague's pages lights none. The Navbar renders for real; what it asks the server
 // for (permissions, settings, the bell) is faked, and jsdom draws nothing, so the bar is given room to show in full.
@@ -40,7 +40,7 @@ vi.mock('../../components/common/MyAvatar.js', async importOriginal => ({
 const { default: Navbar } = await import('../../components/common/Navbar.js');
 
 const ME = 't-me';
-const STAFF = ['Home', 'Timetable', 'Notices', 'Guides', 'My Career', 'My Pay'];
+const STAFF = ['Home', 'Timetable', 'Notices', 'Ranking', 'Guides', 'My Career', 'My Pay', 'Leaderboard'];
 
 // The bar measures whether its row fits; jsdom has no sizes, so give the bar a wide screen.
 let savedWidth: PropertyDescriptor | undefined;
@@ -74,12 +74,14 @@ const staffLinks = () => screen.getAllByRole('link').filter(a => STAFF.includes(
 const lit = () => [...document.querySelectorAll('[aria-current="page"]')].map(labelOf);
 
 describe('Top bar — a staff member’s own links', () => {
-  it('shows Home, Timetable, Notices and Guides in that order — and no My Career or My Pay', () => {
+  it('shows Home, Timetable, Notices, Ranking and Guides in that order — and no My Career or My Pay', () => {
     openAt(`/teachers/${ME}/home`);
     expect(staffLinks().map(a => [labelOf(a), a.getAttribute('href')])).toEqual([
       ['Home', `/teachers/${ME}/home`],
       ['Timetable', `/teachers/${ME}/timetable`],
       ['Notices', `/teachers/${ME}/notices`],
+      // "Ranking", as on the phone — "Leaderboard" would push a full admin + staff bar into the ☰ menu.
+      ['Ranking', `/teachers/${ME}/leaderboard`],
       ['Guides', '/operations/sops?app=teacher'],
     ]);
     expect(screen.queryByRole('link', { name: 'My Pay' })).toBeNull();
@@ -106,7 +108,7 @@ describe('Top bar — a staff member’s own links', () => {
   it('leaves out Guides for someone without the Operation module', () => {
     perms.modules = new Set();
     openAt(`/teachers/${ME}/home`);
-    expect(staffLinks().map(labelOf)).toEqual(['Home', 'Timetable', 'Notices']);
+    expect(staffLinks().map(labelOf)).toEqual(['Home', 'Timetable', 'Notices', 'Ranking']);
   });
 
   it('lights exactly one link — the one the phone’s tab bar lights for the page they are on', () => {
@@ -122,6 +124,8 @@ describe('Top bar — a staff member’s own links', () => {
       [`/teachers/${ME}/my-compensation`, 'Home'], // My pay opens from a Home tile
       [`/teachers/${ME}/my-compensation/pools`, 'Home'],
       [`/teachers/${ME}/incidents`, 'Home'],
+      [`/teachers/${ME}/leaderboard`, 'Ranking'],
+      [`/teachers/${ME}/rewards`, 'Home'], // Rewards opens from a Home tile
       ['/operations/sops?app=teacher', 'Guides'],
       ['/operations/sops/g-1?app=teacher', 'Guides'],
     ];
@@ -151,11 +155,24 @@ describe('Top bar — a staff member’s own links', () => {
   });
 
   it('lights none of their links on a colleague’s pages (HR opening someone else’s record)', () => {
-    for (const address of ['/teachers/t-other/career/missions', '/teachers/t-other/home', '/teachers/t-other/timetable', '/teachers/t-other/my-compensation', '/teachers/t-other/notices']) {
+    for (const address of ['/teachers/t-other/career/missions', '/teachers/t-other/home', '/teachers/t-other/timetable', '/teachers/t-other/my-compensation', '/teachers/t-other/notices', '/teachers/t-other/leaderboard']) {
       const { unmount } = openAt(address);
       expect(lit(), address).toEqual([]);
       unmount();
     }
+  });
+});
+
+describe('Top bar — Ranking', () => {
+  it('lights no link on the Settings preview of their own Leaderboard — a view-only page, not their own', () => {
+    openAt(`/teachers/${ME}/leaderboard?preview=1`);
+    expect(lit()).toEqual([]);
+  });
+
+  it('keeps every staff link pointing at their own pages on a colleague’s Leaderboard', () => {
+    openAt('/teachers/t-other/leaderboard');
+    expect(staffLinks().filter(a => a.getAttribute('href')?.startsWith('/teachers/')).map(a => a.getAttribute('href')))
+      .toEqual([`/teachers/${ME}/home`, `/teachers/${ME}/timetable`, `/teachers/${ME}/notices`, `/teachers/${ME}/leaderboard`]);
   });
 });
 

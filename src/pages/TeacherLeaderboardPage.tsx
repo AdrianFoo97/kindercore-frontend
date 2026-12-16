@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { useParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowDown, faArrowUp, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
@@ -7,6 +7,7 @@ import { fetchStandings, fetchTeacherPoints, type BoardRow, type Standings } fro
 import { CALM } from '../api/refresh.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import SegmentedControl from '../components/common/SegmentedControl.js';
+import { scrollParent } from '../utils/scrollParent.js';
 import {
   RC, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, card, sectionGap, fmtPts, useRewardsViewer,
 } from './rewards/rewardsUi.js';
@@ -44,6 +45,17 @@ export default function TeacherLeaderboardPage() {
   const { isMobile } = useIsMobile();
   const { isOwner, preview } = useRewardsViewer(id);
   const [period, setPeriod] = useState<Period>('current');
+  // Tapping the Ranking tab while on it (TeacherMobileNav sends focusNow) starts again: This month, at the top (iOS).
+  const { state } = useLocation() as { state: { focusNow?: number } | null };
+  const retap = state?.focusNow ?? null;
+  const [lastTap, setLastTap] = useState(retap);
+  if (lastTap !== retap) { setLastTap(retap); setPeriod('current'); } // React's "state from a changed prop" pattern
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (retap === null) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    scrollParent(top.current)?.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+  }, [retap]);
   // Switching month keeps the last one on screen until the new one arrives — no spinner flash.
   const board = useQuery({
     queryKey: ['points-standings', id, period], queryFn: () => fetchStandings(id, period), enabled: !!id,
@@ -59,7 +71,7 @@ export default function TeacherLeaderboardPage() {
         <ViewOnlyBand name={name} preview={preview}
           text={`${preview ? 'Preview of' : 'Viewing'} the Leaderboard as ${name ? `${name} sees` : 'they see'} it.`} />
       )}
-      <div style={{ ...sectionGap, ...(isMobile ? {} : { width: 280 }) }}>
+      <div ref={top} style={{ ...sectionGap, ...(isMobile ? {} : { width: 280 }) }}>
         <SegmentedControl<Period> ariaLabel="Month" accent={RC.accent} value={period} onChange={setPeriod}
           segments={[{ key: 'current', label: 'This month' }, { key: 'previous', label: 'Last month' }]} />
       </div>

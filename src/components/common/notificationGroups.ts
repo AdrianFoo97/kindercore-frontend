@@ -40,7 +40,7 @@ const NOUN: Record<string, [string, string]> = {
   MY_REQUEST_UPDATE: ['update on your requests', 'updates on your requests'],
   MY_REPORT_UPDATE: ['update on your reports', 'updates on your reports'],
   MY_APPRAISAL_READY: ['appraisal to confirm', 'appraisals to confirm'],
-  MY_POINTS: ['points grant', 'points grants'],
+  MY_POINTS: ['points update', 'points updates'],
   MY_REWARD_DELIVERED: ['reward delivered', 'rewards delivered'],
 };
 

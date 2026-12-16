@@ -11,7 +11,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { MODULES } from '../../constants/authModules.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faXmark, faCalendarCheck, faCartShopping, faArrowUpRightFromSquare, faUsers, faGraduationCap, faBars, faClipboardList, faClipboardCheck, faUserPlus, faBullhorn, faChartLine, faCoins, faLink, faCopy, faCircleCheck, faMoneyBillTrendUp, faReceipt, faChartPie, faGift, faChalkboardUser, faSliders, faScrewdriverWrench, faChildren, faGears, faIdCard, faStar, faCalendarDays, faBookOpen, faBug, faLightbulb, faBell, faFileLines, faInbox, faRightFromBracket, faVial, faDatabase, faSitemap, faCode, faTriangleExclamation, faListCheck, faHouse, faThumbtack, faTableCells, faCalendarWeek } from '@fortawesome/free-solid-svg-icons';
+import { faXmark, faCalendarCheck, faCartShopping, faArrowUpRightFromSquare, faUsers, faGraduationCap, faBars, faClipboardList, faClipboardCheck, faUserPlus, faBullhorn, faChartLine, faCoins, faLink, faCopy, faCircleCheck, faMoneyBillTrendUp, faReceipt, faChartPie, faGift, faChalkboardUser, faSliders, faScrewdriverWrench, faChildren, faGears, faIdCard, faStar, faCalendarDays, faBookOpen, faBug, faLightbulb, faBell, faFileLines, faInbox, faRightFromBracket, faVial, faDatabase, faSitemap, faCode, faTriangleExclamation, faListCheck, faHouse, faThumbtack, faTrophy, faTableCells, faCalendarWeek } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import MessageTemplatesModal from './MessageTemplatesModal.js';
 import FormLinksModal from './FormLinksModal.js';
@@ -34,6 +34,8 @@ const STAFF_LINKS = [
   { seg: 'timetable', label: 'Timetable', icon: faCalendarDays },
   // Notices replaced My Career (user, 2026-12-01); Career opens from Home's identity card.
   { seg: 'notices', label: 'Notices', icon: faThumbtack },
+  // "Ranking", as the phone tab: "Leaderboard" pushes a full admin + staff Navbar into ☰ at 1440 (the page keeps its name).
+  { seg: 'leaderboard', label: 'Ranking', icon: faTrophy },
   { seg: 'sop', label: 'Guides', icon: faBookOpen },
 ] as const;
 /** Small uppercase heading that groups items inside a nav dropdown (Tools, Operation). */

@@ -81,7 +81,8 @@ const page = (address = MAIN) => {
     </QueryClientProvider>,
   );
 };
-const loaded = async (address?: string) => { const r = page(address); await screen.findByRole('button', { name: 'Save' }); return r; };
+// 4 s, not the 1-second default: the first render in this file is cold and a busy machine (the full run) can take longer.
+const loaded = async (address?: string) => { const r = page(address); await screen.findByRole('button', { name: 'Save' }, { timeout: 4000 }); return r; };
 const saveBtn = () => screen.getByRole('button', { name: /^(Save|Saving…)$/ }) as HTMLButtonElement;
 const box = (i: number) => screen.getByRole('textbox', { name: BOX_LABELS[i] }) as HTMLInputElement;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
@@ -127,7 +128,7 @@ describe('Settings → Talent matrix — a fresh school', () => {
     type(box(8), NINE[8]);
     expect(saveBtn()).toBeEnabled();
     expect(screen.queryByText(/still blank/)).toBeNull();
-  });
+  }, 20_000); // the file's first, cold render plus nine boxes named — 1.5 s idle, past the 5-second default on a busy machine
 
   it('already numbers the nine boxes as a ranking, 1 the best — inside each blank field, on a computer and on a phone — with Save still off, and naming boxes or moving a cut-off changes no number (AC-AA-61, 62)', async () => {
     /** The number shown in a box's field (hidden from screen readers — the field's own name says it). */
@@ -153,7 +154,7 @@ describe('Settings → Talent matrix — a fresh school', () => {
       fake.view = fresh();
       r.unmount();
     }
-  });
+  }, 20_000); // drawn twice (computer, phone), nine boxes named each time — past the 5-second default on a busy machine
 
   it('shows the score range of each row and column under the cut-offs, in whole numbers — 62 and 80 read “Low 0–61 · Middle 62–79 · High 80–100” (AC-AA-34)', async () => {
     await loaded();

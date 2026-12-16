@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { BoardRow, Standings } from '../../api/points.js';
 
@@ -148,5 +148,57 @@ describe('Leaderboard — the list', () => {
     });
     expect(await screen.findByText('Zara')).toBeTruthy();
     expect(screen.queryByText('Ben')).toBeNull();
+  });
+});
+
+describe('Leaderboard — tapping the Ranking tab again', () => {
+  /** What the tab bar does on a second tap of Ranking: the same page again, with "start again" (focusNow) in its state. */
+  function RankingTab() {
+    const navigate = useNavigate();
+    return <button type="button" onClick={() => navigate('/teachers/t-1/leaderboard', { state: { focusNow: Date.now() } })}>Ranking</button>;
+  }
+  /** Every scroll asked for, and on which box — watched from before the page first draws. */
+  let scrolls: { box: HTMLElement; to: ScrollToOptions }[];
+  const saved = HTMLElement.prototype.scrollTo;
+  beforeEach(() => {
+    scrolls = [];
+    HTMLElement.prototype.scrollTo = function (this: HTMLElement, to?: ScrollToOptions | number) { scrolls.push({ box: this, to: to as ScrollToOptions }); };
+  });
+  afterEach(() => { HTMLElement.prototype.scrollTo = saved; });
+  /** Amelia's board inside the box that scrolls, as the staff layout has it. */
+  function openInScroller() {
+    const r = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/teachers/t-1/leaderboard']}>
+          <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+            <Routes><Route path="/teachers/:id/leaderboard" element={<TeacherLeaderboardPage />} /></Routes>
+          </div>
+          <RankingTab />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return r;
+  }
+
+  it('goes back to This month and scrolls to the top when Ranking is tapped again after picking Last month', async () => {
+    openInScroller();
+    await screen.findByText('Ben');
+    fireEvent.click(screen.getByRole('tab', { name: 'Last month' }));
+    expect(screen.getByRole('tab', { name: 'Last month' }).getAttribute('aria-selected')).toBe('true');
+    expect(scrolls).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Ranking' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'This month' }).getAttribute('aria-selected')).toBe('true'));
+    expect(screen.getByRole('tab', { name: 'Last month' }).getAttribute('aria-selected')).toBe('false');
+    // Once, on the box that scrolls — the page itself scrolls inside the layout, not the window.
+    expect(scrolls).toHaveLength(1);
+    expect(scrolls[0].box).toBe(screen.getByTestId('scroller'));
+    expect(scrolls[0].to).toMatchObject({ top: 0 });
+  });
+
+  it('doesn’t scroll or change the month on a plain open', async () => {
+    openInScroller();
+    await screen.findByText('Ben');
+    expect(scrolls).toEqual([]);
+    expect(screen.getByRole('tab', { name: 'This month' }).getAttribute('aria-selected')).toBe('true');
   });
 });
