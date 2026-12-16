@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
+import { useGoBack } from '../hooks/useGoBack.js';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -64,7 +65,8 @@ function statusBadge(status: RedemptionStatus): { label: string; bg: string; col
 
 export default function TeacherRedeemedRewardPage() {
   const { id, redemptionId } = useParams<{ id: string; redemptionId: string }>();
-  const navigate = useNavigate();
+  // Done = back to wherever they came from (real history), never a pushed copy of Rewards.
+  const goBack = useGoBack(`/teachers/${id}/rewards`);
   const { data: myRewards, isLoading } = useQuery({
     queryKey: ['points-redemptions', id], queryFn: () => fetchMyRewards(id!), enabled: !!id,
   });
@@ -276,7 +278,7 @@ export default function TeacherRedeemedRewardPage() {
           }}>
             <button
               type="button"
-              onClick={() => navigate(`/teachers/${id}/rewards`)}
+              onClick={goBack}
               className="trr-done"
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 6,
@@ -299,9 +301,6 @@ export default function TeacherRedeemedRewardPage() {
 
 const s: Record<string, React.CSSProperties> = {
   page: {
-    // Bottom padding intentionally untouched here — see STICKY_CTA in
-    // TeacherMobileNav.tsx, which suppresses the bottom tab bar on this
-    // route.
     paddingTop: TEACHER_CONTENT_TOP,
     paddingRight: SP.xxxl,
     paddingBottom: SP.xxxl + SP.lg,

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useGoBack } from '../hooks/useGoBack.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -68,6 +69,8 @@ export default function TeacherRewardDetailsPage() {
     ? `/teachers/${id}/rewards`
     : `/teachers/${id}/rewards/catalog`;
   const backLabel = fromRewards ? 'Back to rewards' : 'Back to catalog';
+  // Back to wherever they came from (real history), never a pushed copy of it — Rewards has a back chevron.
+  const goBack = useGoBack(backPath);
 
   const { data: catalog, isLoading: catalogLoading } = useQuery({
     queryKey: ['points-rewards'], queryFn: fetchRewardCatalog,
@@ -106,9 +109,9 @@ export default function TeacherRewardDetailsPage() {
             <p style={{ margin: '0 0 16px', fontSize: 13, color: C.muted }}>
               This reward may have been removed from the catalog.
             </p>
-            <Link to={backPath} style={primaryLinkBtn}>
+            <button type="button" onClick={goBack} style={primaryBtn}>
               {backLabel}
-            </Link>
+            </button>
           </div>
         </div>
       </div>
@@ -157,8 +160,8 @@ export default function TeacherRewardDetailsPage() {
       qc.invalidateQueries({ queryKey: ['points-tx', id] });
       qc.invalidateQueries({ queryKey: ['points-redemptions', id] });
       // Land the teacher on the redeemed-reward page so they can see
-      // the voucher code / instructions immediately.
-      navigate(`/teachers/${id}/rewards/my/${created.id}`);
+      // the voucher code / instructions immediately. Replace: this page has done its job, so Back skips it.
+      navigate(`/teachers/${id}/rewards/my/${created.id}`, { replace: true });
     } catch {
       setRedeeming(false);
       showToast('Could not redeem this item', 'error');
@@ -250,18 +253,19 @@ export default function TeacherRewardDetailsPage() {
             gap: 10, flexWrap: 'wrap',
           }}>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <Link
-                to={backPath}
+              <button
+                type="button"
+                onClick={goBack}
                 style={{
                   padding: '10px 18px', borderRadius: 10,
                   background: '#fff', color: C.textSub,
                   border: `1px solid ${C.cardBorder}`,
                   fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
-                  textDecoration: 'none',
+                  cursor: 'pointer',
                 }}
               >
                 {backLabel}
-              </Link>
+              </button>
               <button
                 type="button"
                 onClick={toggleGoal}
@@ -359,18 +363,15 @@ export default function TeacherRewardDetailsPage() {
 }
 
 
-const primaryLinkBtn: React.CSSProperties = {
+const primaryBtn: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6,
   padding: '8px 16px', borderRadius: 10,
   background: POINTS_C.accent, color: '#fff',
-  fontSize: 13, fontWeight: 700, textDecoration: 'none',
+  fontSize: 13, fontWeight: 700, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
 };
 
 const s: Record<string, React.CSSProperties> = {
   page: {
-    // Bottom padding intentionally untouched here — see STICKY_CTA in
-    // TeacherMobileNav.tsx, which suppresses the bottom tab bar on this
-    // route.
     paddingTop: TEACHER_CONTENT_TOP,
     paddingRight: SP.xxxl,
     paddingBottom: SP.xxxl + SP.lg,

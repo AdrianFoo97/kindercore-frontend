@@ -14,12 +14,8 @@ import { FRESH } from '../../api/refresh.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher mobile bottom nav — the app tab bar for the gamified
 // teacher experience. Renders on mobile across the whole teacher app
-// (hubs AND their spokes — e.g. Grow My Pay, Pay Breakdown, Rewards
-// history), with the active tab derived from the section. The only
-// exceptions are the two redeem flows that own a sticky bottom action
-// bar (reward detail / my-reward detail) — stacking a tab bar under a
-// "Redeem"/"Done" bar would be two competing bottom bars, so those
-// stay full-screen with just their back chevron.
+// (hubs AND their spokes — e.g. Grow My Pay, Pay Breakdown, Rewards and
+// its redeem pages), with the active tab derived from the section.
 //
 // It is `position: fixed` to the visual viewport bottom (with iOS
 // safe-area inset) so it stays put regardless of the page's own
@@ -55,12 +51,6 @@ const TEACHER_SOP_PATH = /^\/operations\/sops(?:\/|$)/;
 // Guide pages that belong to Home, not Guides: My guide ideas (+ a suggestion) and the new-guide form it opens.
 const HOME_SOP_PATH = /^\/operations\/sops\/(?:my-suggestions(?:\/|$)|propose\/?$)/;
 
-// Focused redeem flows that own a sticky bottom action bar — the nav
-// is suppressed here so there's never a tab bar stacked under a
-// "Redeem"/"Done" bar. Reward detail (catalog/:rewardId) and the
-// my-reward detail (rewards/my/:redemptionId).
-const STICKY_CTA = /^\/teachers\/[^/]+\/rewards\/(catalog\/[^/]+|my\/[^/]+)\/?$/;
-
 // Guides has no teacherId in its own URL — read the logged-in
 // teacher's id from the same place LoginPage stashes it at sign-in, so
 // the bar's other tabs (Home/Timetable/Notices) still know where to go.
@@ -77,14 +67,12 @@ function currentTeacherId(): string | null {
 /**
  * For a teacher gamified path, which bottom tab is active. Returns
  * { teacherId, activeSeg } or null when the nav should not show
- * (non-teacher route, a sticky-CTA redeem flow, or Guides reached
- * outside the teacher app).
+ * (non-teacher route, or Guides reached outside the teacher app).
  */
 export function teacherNavMatch(
   pathname: string,
   search: string = '',
 ): { teacherId: string; activeSeg: string } | null {
-  if (STICKY_CTA.test(pathname)) return null;
   if (TEACHER_SOP_PATH.test(pathname)) {
     if (new URLSearchParams(search).get('app') !== 'teacher') return null;
     const teacherId = currentTeacherId();
@@ -98,25 +86,20 @@ export function teacherNavMatch(
   if (!m) return null;
   const [, teacherId, section] = m;
   const activeSeg =
-    section === 'leaderboard' ? 'leaderboard'
-    : section === 'timetable' ? 'timetable'
+    section === 'timetable' ? 'timetable'
     // Opened from Home's quick actions and cards: Incidents, Facilities, Requests, Training, and My pay (the Pay hub
     // and its spokes — My appraisal, the pools and the annual bonus open from Home too).
     : (section === 'home' || section === 'incidents' || section === 'facilities' || section === 'purchases' || section === 'my-training' || section === 'my-compensation') ? 'home'
     // An event opened from Home's Coming up keeps Home lit (?from=home); from the board, Notices.
     : section === 'notices' ? (new URLSearchParams(search).get('from') === 'home' ? 'home' : 'notices')
-    : section === 'rewards' ? 'rewards'
-    // My Career (+ its journey / skill-badges spokes) and its missions open from Home's identity card.
+    // Everything else keeps Home lit: Rewards and Leaderboard (Home tiles, and the bell's points notices), and
+    // My Career (+ its journey / skill-badges spokes and missions, from Home's identity card).
     : 'home';
   return { teacherId, activeSeg };
 }
 
-// Rewards and Leaderboard are built and working (see TeacherRewardsPage,
-// TeacherLeaderboardPage) but deliberately held back from the primary
-// tab bar for now — deferred to a future rollout. Their routes and every
-// existing deep link into them (e.g. the points chip on the Pay hero,
-// Home's preview cards) stay fully functional; they're just not one of
-// the tabs a teacher lands on by default.
+// Rewards and Leaderboard are not tabs: they open from Home's "Pay & growth" tiles (user, 2026-12-16,
+// UI-CONVENTIONS §5), so their pages keep Home lit (teacherNavMatch).
 //
 // Guides links into the shared admin SOP Library (/operations/sops),
 // tagged ?app=teacher so that page keeps showing this same floating

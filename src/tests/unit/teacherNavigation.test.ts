@@ -49,6 +49,14 @@ describe('Teacher app — which bottom tab is highlighted', () => {
     }
   });
 
+  it('keeps Rewards, every page opened from it and the Leaderboard under Home, as they open from Home tiles, not tabs (AC-PTS-16)', () => {
+    // The tab bar shows on all of them — a reward and a redeemed reward included (they used to hide it).
+    for (const tail of ['rewards', 'rewards/', 'rewards/catalog', 'rewards/catalog/r-1', 'rewards/earn', 'rewards/my/m-1', 'rewards/my/m-1/',
+      'leaderboard', 'leaderboard/']) {
+      expect(teacherNavMatch(`/teachers/t/${tail}`), tail).toEqual({ teacherId: 't', activeSeg: 'home' });
+    }
+  });
+
   it('highlights the Notices tab on the board and every page opened from it', () => {
     for (const tail of ['notices', 'notices/', 'notices/past', 'notices/drafts', 'notices/new', 'notices/n-1', 'notices/n-1/edit', 'notices/n-1/read-list', 'notices/n-1/history']) {
       expect(teacherNavMatch(`/teachers/t/${tail}`), tail).toEqual({ teacherId: 't', activeSeg: 'notices' });
@@ -107,6 +115,14 @@ describe('Teacher app — the back arrow', () => {
     expect(teacherTopBar('/teachers/t/my-compensation')).toEqual({ title: 'My Pay', showBack: true, backTo: GO_BACK });
     expect(teacherTopBar('/teachers/t/my-compensation/')).toEqual({ title: 'My Pay', showBack: true, backTo: GO_BACK });
     expect(teacherTopBar('/teachers/t/my-compensation/appraisal')).toEqual({ title: 'My Appraisal', showBack: true, backTo: GO_BACK });
+  });
+
+  it('gives Rewards, each page opened from it and the Leaderboard their own title and a back arrow to wherever they were opened from (Home, or the bell) (AC-PTS-16)', () => {
+    const cases: [string, string][] = [
+      ['rewards', 'Rewards'], ['rewards/', 'Rewards'], ['rewards/catalog', 'Redeem Rewards'], ['rewards/catalog/r-1', 'Reward'],
+      ['rewards/earn', 'How to Earn Points'], ['rewards/my/m-1', 'My Reward'], ['leaderboard', 'Leaderboard'],
+    ];
+    for (const [tail, title] of cases) expect(teacherTopBar(`/teachers/t/${tail}`), tail).toEqual({ title, showBack: true, backTo: GO_BACK });
   });
 
   it('only uses the fallback screen when the page was opened directly, with nothing to go back to', () => {

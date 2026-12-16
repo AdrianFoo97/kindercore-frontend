@@ -18,10 +18,10 @@ import StaffMoreMenu from './StaffMoreMenu.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher top bar — the single app header for the whole gamified
 // teacher experience. Fixed to the top, centered title. The back
-// chevron is hidden on the tab roots (Home / Timetable / My Career, plus
-// the held-back Rewards / Leaderboard) since you switch those via the tab
-// bar. Every spoke — My Pay included, as it opens from a Home tile —
-// shows the chevron, mostly as real history back (GO_BACK).
+// chevron is hidden on the tab roots (Home / Timetable / Notices) since
+// you switch those via the tab bar. Every spoke — My Pay, Rewards and
+// Leaderboard included, as they open from Home tiles — shows the
+// chevron, mostly as real history back (GO_BACK).
 //
 // Mounted once in ProtectedLayout; the layout reserves an equal strip
 // of top padding so page content never sits under the bar. Pages no
@@ -77,11 +77,6 @@ const TITLES: Record<string, string> = {
   'settings/request-feature': 'Request a Feature',
   'settings/notifications': 'Notifications',
 };
-
-// Tails that ARE a bottom-nav tab destination → no back chevron. My Pay and My Career aren't any more — they open from
-// Home (the "My pay" tile, the identity card), so they're spokes with a back chevron (UI-CONVENTIONS §5 "Staff tab
-// bar"). Timetable and Notices are tabs (below).
-const MAIN_PAGES = new Set(['rewards', 'leaderboard']);
 
 // Sentinel backTo value meaning "real browser-history back" rather than
 // a deterministic route — for spokes reachable from more than one hub,
@@ -256,7 +251,7 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
     const title = tail === 'purchases' ? 'Requests' : tail === 'purchases/new' ? 'Request an Item' : 'Edit Request';
     return { title, showBack: true, backTo: GO_BACK };
   }
-  // Which section this tail belongs to (drives the back target).
+  // Which section this tail belongs to (picks the default title; every spoke goes back through history).
   const section: 'my-career' | 'my-compensation' | 'rewards' | 'home' | 'leaderboard' | null =
     tail === 'home' ? 'home'
     : tail === 'leaderboard' ? 'leaderboard'
@@ -272,19 +267,13 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
     TITLES[tail] ??
     (tail.startsWith('rewards/catalog/') ? 'Reward'
       : tail.startsWith('rewards/my/') ? 'My Reward'
-      : section === 'home' ? 'Home'
-      : section === 'leaderboard' ? 'Leaderboard'
       : section === 'my-compensation' ? 'My Pay'
       : section === 'rewards' ? 'Rewards'
       : 'My Career');
 
   if (tail === 'home') {
-    // Home is the teacher's landing — no back chevron, ever. It's a
-    // bottom-nav tab destination like the other MAIN_PAGES.
+    // Home is the teacher's landing — no back chevron, ever. It's a bottom-nav tab destination.
     return { title, showBack: false, backTo: '/teachers' };
-  }
-  if (MAIN_PAGES.has(tail)) {
-    return { title, showBack: false, backTo: `/teachers/${teacherId}/${section}` };
   }
   // Spoke → real browser history, same as Settings above. Used to be a
   // deterministic backTo of the section hub, but spokes increasingly
@@ -492,7 +481,7 @@ export default function TeacherTopBar() {
             // replace, not push: "back" is an undo, and pushing a new
             // entry for it left a duplicate hub entry sitting in
             // history. Invisible for most spokes (their hub is a
-            // MAIN_PAGES tab with no back button of its own to expose
+            // tab with no back button of its own to expose
             // it), but Settings' own back button reads real browser
             // history (GO_BACK below — it's reachable from several
             // tabs, so it can't have one fixed destination), and that
