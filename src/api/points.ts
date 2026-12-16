@@ -11,7 +11,8 @@ export interface TeacherPoints {
 export interface PointTransaction {
   id: string;
   teacherId: string;
-  kind: 'earned' | 'redeemed';
+  // Only 'earned' is a grant; a deduction, refund or lapse just moves the balance (backend points.logic.ts).
+  kind: 'earned' | 'redeemed' | 'deducted' | 'refunded' | 'lapsed';
   label: string;
   delta: number;
   balanceAfter: number;
@@ -101,6 +102,22 @@ export interface Standings {
   team: { totalPts: number; vsPrevious: number };
   rows: StandingsRow[];
   climbers: { teacherId: string; displayName: string; delta: number }[];
+}
+
+/**
+ * The server's limits (backend services/points.logic.ts), so the forms keep Save off with the reason instead of
+ * failing on save. A reward costs at least 1 point here (the server would take 0).
+ */
+export const POINTS_LIMITS = { grantMax: 10_000, ruleMin: 1, ruleMax: 10_000, costMin: 1, costMax: 100_000 } as const;
+
+/** What's wrong with a typed number of points, or null when it's fine. Reads what was typed; never changes it. */
+export function pointsProblem(text: string, min: number, max: number): string | null {
+  const t = text.trim();
+  if (t === '') return 'Enter the points.';
+  if (!/^-?\d+$/.test(t)) return 'Use a whole number.';
+  const n = Number(t);
+  if (n < min || n > max) return `Use ${min.toLocaleString('en-MY')} to ${max.toLocaleString('en-MY')} points.`;
+  return null;
 }
 
 // ── Teacher-scoped points ────────────────────────────────────────────────

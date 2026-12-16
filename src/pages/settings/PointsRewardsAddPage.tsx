@@ -10,7 +10,7 @@ import {
   fetchEarningRules, fetchRewardCatalog,
   createRule, updateRule as updateRuleApi,
   createReward, updateReward as updateRewardApi,
-  PointsEarningRule, PointsRewardItem,
+  PointsEarningRule, PointsRewardItem, POINTS_LIMITS, pointsProblem,
 } from '../../api/points.js';
 import {
   REWARD_ICON_OPTIONS, RULE_ICON_OPTIONS,
@@ -80,7 +80,8 @@ export default function PointsRewardsAddPage() {
   // and reward is hidden behind the save function below.
   const [sub, setSub] = useState('');
   const [category, setCategory] = useState<RuleCategory>('mission');
-  const [amount, setAmount] = useState<number>(mode === 'rule' ? 50 : 100);
+  // Kept as typed (never clamped); `amountProblem` says what's wrong and keeps Save off.
+  const [amountText, setAmountText] = useState<string>(mode === 'rule' ? '50' : '100');
   const [stock, setStock] = useState<PointsRewardItem['stock']>('in');
   // Active state is editable here. New items default to active so they
   // immediately surface to teachers; admins can flip them off here or
@@ -99,18 +100,22 @@ export default function PointsRewardsAddPage() {
       const r = existing as PointsEarningRule;
       setSub(r.description ?? '');
       setCategory((r.category as RuleCategory) ?? 'mission');
-      setAmount(r.amount);
+      setAmountText(String(r.amount));
     } else {
       const r = existing as PointsRewardItem;
       setSub(r.sub ?? '');
-      setAmount(r.cost);
+      setAmountText(String(r.cost));
       setStock(r.stock);
     }
     setActive(existing.active);
     setHydrated(true);
   }, [existing, isEdit, hydrated, mode]);
 
-  const canSave = label.trim().length > 0 && amount > 0 && !saving;
+  const amountProblem = mode === 'rule'
+    ? pointsProblem(amountText, POINTS_LIMITS.ruleMin, POINTS_LIMITS.ruleMax)
+    : pointsProblem(amountText, POINTS_LIMITS.costMin, POINTS_LIMITS.costMax);
+  const amount = Number(amountText.trim());
+  const canSave = label.trim().length > 0 && !amountProblem && !saving;
 
   const selectedIcon = iconOptions.find(o => o.name === iconName)?.icon
     ?? iconOptions[0].icon;
@@ -360,15 +365,25 @@ export default function PointsRewardsAddPage() {
             display: 'grid', gap: SP.md,
             gridTemplateColumns: mode === 'reward' ? 'minmax(0, 1fr) minmax(0, 1fr)' : '1fr',
           }}>
-            <Field label={amountLabel}>
-              <input
-                className="pra-input"
-                type="number" min={1}
-                value={amount}
-                onChange={e => setAmount(Math.max(0, parseInt(e.target.value || '0', 10)))}
-                style={{ ...inputStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
-              />
-            </Field>
+            {/* The problem line sits outside the <label> so it describes the field rather than naming it. */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+              <Field label={amountLabel}>
+                <input
+                  className="pra-input"
+                  type="text" inputMode="numeric"
+                  value={amountText}
+                  onChange={e => setAmountText(e.target.value)}
+                  aria-invalid={!!amountProblem}
+                  aria-describedby={amountProblem ? 'pra-amount-problem' : undefined}
+                  style={{ ...inputStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+                />
+              </Field>
+              {amountProblem && (
+                <span id="pra-amount-problem" role="alert" style={{ fontSize: 12, fontWeight: 600, color: '#b91c1c', lineHeight: 1.4 }}>
+                  {amountProblem}
+                </span>
+              )}
+            </div>
             {mode === 'reward' && (
               <Field label="Stock">
                 <select
