@@ -88,22 +88,31 @@ export interface PointsEarningRule {
   updatedAt: string;
 }
 
-export interface StandingsRow {
+/** A row on the Leaderboard (backend services/pointsStandings.logic.ts; BR-PTS-42 to 45). */
+export interface BoardRow {
   teacherId: string;
   displayName: string;
   color: string;
   pts: number;
+  /** Shared ranks (1, 2, 2, 4); 0 = no points that month. */
   rank: number;
-  prevRank: number | null;
-  delta: number | null;
-  ptsToAbove: number;
+  /** Joined that month. */
+  isNew: boolean;
+  /** Places moved since the month before (+ up). Someone else's row only ever rises; null = nothing to show. */
+  movement: number | null;
   isMe: boolean;
 }
 export interface Standings {
   period: { start: string; end: string; label: string; kind: 'current' | 'previous' };
+  /** The top 5 with points (more when people tie at 5th). */
+  rows: BoardRow[];
+  /** The person's own row when it isn't in `rows`. */
+  me: BoardRow | null;
+  /** Whether the person is on the board at all (BR-PTS-47). */
+  onBoard: boolean;
+  climbers: { teacherId: string; displayName: string; color: string; movement: number }[];
+  /** Points granted that month to the people on the board, and the change from the month before. */
   team: { totalPts: number; vsPrevious: number };
-  rows: StandingsRow[];
-  climbers: { teacherId: string; displayName: string; delta: number }[];
 }
 
 /**

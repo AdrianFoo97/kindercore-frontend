@@ -6,7 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // Staff app → Home: the ways out of Home that changed with the Timetable tab (UI-CONVENTIONS §5 "Staff tab bar").
 // The quick-action tiles hold nothing that is also a tab — no Timetable tile — and Pay, no longer a tab, is a
 // "My pay" tile. They sit in two groups, Around school and Pay & growth, each under a heading; "My guide ideas" shows only with the
-// Operation module. Home places each group on its own (user, 2026-12-15: Next up and the rest can sit between them), so
+// Operation module. Rewards and the Leaderboard are Pay & growth tiles for every staff member — no gate, no count
+// (points-rewards.md BR-PTS-28, 47; AC-PTS-15). Home places each group on its own (user, 2026-12-15: Next up and the rest can sit between them), so
 // each `QuickActions` draws one group; most tests draw the two one after the other, as Home does. The identity card at
 // the top opens My Career when Home gives it somewhere to go. The tiles and the card render for real; only the training
 // and "what may I open" requests are faked (no server here).
@@ -73,12 +74,12 @@ describe('Staff Home — quick actions', () => {
     const groups = screen.getAllByRole('region');
     expect(groups.map(g => [g.tagName, within(g).getByRole('heading').textContent, within(g).getAllByRole('button').map(b => b.textContent)])).toEqual([
       ['SECTION', 'Around school', ['Incident Log', 'Facilities', 'Request an item', 'My guide ideas']],
-      ['SECTION', 'Pay & growth', ['My pay', 'My appraisal', 'My training']],
+      ['SECTION', 'Pay & growth', ['My pay', 'My appraisal', 'My training', 'Rewards', 'Leaderboard']],
     ]);
     // A screen reader names each group by its heading.
     expect(screen.getByRole('region', { name: 'Around school' })).toBe(groups[0]);
     expect(screen.getByRole('region', { name: 'Pay & growth' })).toBe(groups[1]);
-    // Four to a row, so a group is one row on a phone.
+    // Four to a row: Around school is one row on a phone, Pay & growth's five wrap to a second.
     for (const g of groups) expect((g.querySelector('button')!.parentElement as HTMLElement).style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))');
   });
 
@@ -92,7 +93,7 @@ describe('Staff Home — quick actions', () => {
     showAt(<QuickActions teacherId="t-1" group="hr" />);
     await answered('success');
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Pay & growth']);
-    expect(tileNames()).toEqual(['My pay', 'My appraisal', 'My training']);
+    expect(tileNames()).toEqual(['My pay', 'My appraisal', 'My training', 'Rewards', 'Leaderboard']);
   });
 
   it('asks for the training count once, though both groups are on Home', async () => {
@@ -108,6 +109,7 @@ describe('Staff Home — quick actions', () => {
       'Incident Log': '/teachers/t-1/incidents', Facilities: '/teachers/t-1/facilities', 'Request an item': '/teachers/t-1/purchases',
       'My guide ideas': '/operations/sops/my-suggestions?app=teacher', 'My pay': '/teachers/t-1/my-compensation',
       'My appraisal': '/teachers/t-1/my-compensation/appraisal', 'My training': '/teachers/t-1/my-training',
+      Rewards: '/teachers/t-1/rewards', Leaderboard: '/teachers/t-1/leaderboard',
     };
     for (const [name, page] of Object.entries(PAGES)) {
       const home = showAt(<HomeTiles />);
@@ -115,7 +117,7 @@ describe('Staff Home — quick actions', () => {
       expect(screen.getByText(`Now at ${page}`)).toBeTruthy();
       home.unmount();
     }
-    expect(Object.keys(PAGES)).toHaveLength(7);
+    expect(Object.keys(PAGES)).toHaveLength(9);
   });
 
   it('counts the training waiting for you to give on My training, and opens it on the trainer’s tab', async () => {
@@ -128,7 +130,7 @@ describe('Staff Home — quick actions', () => {
     expect(screen.getByText('Now at /teachers/t-1/my-training?tab=trainer')).toBeTruthy();
   });
 
-  const SIX = ['Incident Log', 'Facilities', 'Request an item', 'My pay', 'My appraisal', 'My training'];
+  const EIGHT = ['Incident Log', 'Facilities', 'Request an item', 'My pay', 'My appraisal', 'My training', 'Rewards', 'Leaderboard'];
   /** The answer about what they may open is in (or has failed). */
   const answered = (status: 'success' | 'error') => waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ['my-permissions'] }).map(q => q.state.status)).toEqual([status]));
 
@@ -137,27 +139,27 @@ describe('Staff Home — quick actions', () => {
       may(modules, isAdmin);
       const home = showAt(<HomeTiles />);
       await screen.findByRole('button', { name: 'My guide ideas' });
-      expect(tileNames()).toEqual([...SIX.slice(0, 3), 'My guide ideas', ...SIX.slice(3)]);
+      expect(tileNames()).toEqual([...EIGHT.slice(0, 3), 'My guide ideas', ...EIGHT.slice(3)]);
       home.unmount();
     }
   });
 
-  it('hides My guide ideas from someone without the Operation module — whatever else they hold — and keeps the other six', async () => {
+  it('hides My guide ideas from someone without the Operation module — whatever else they hold — and keeps the other eight', async () => {
     for (const modules of [[], ['HR', 'STUDENTS', 'MARKETING', 'FINANCE', 'ANALYSIS', 'TOOLS']]) {
       may(modules);
       const home = showAt(<HomeTiles />);
       await answered('success');
-      expect(tileNames()).toEqual(SIX);
+      expect(tileNames()).toEqual(EIGHT);
       expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Around school', 'Pay & growth']);
       home.unmount();
     }
   });
 
-  it('keeps My guide ideas hidden, and the other six there, while it isn’t yet known what they may open — or that couldn’t be found out', async () => {
+  it('keeps My guide ideas hidden, and the other eight there, while it isn’t yet known what they may open — or that couldn’t be found out', async () => {
     let answer: (p: Permissions) => void = () => {};
     me.permissions = () => new Promise(r => { answer = r; });
     const waiting = showAt(<HomeTiles />);
-    expect(tileNames()).toEqual(SIX);
+    expect(tileNames()).toEqual(EIGHT);
     answer({ isAdmin: false, modules: ['OPERATION'], views: [] }); // …then it arrives
     expect(await screen.findByRole('button', { name: 'My guide ideas' })).toBeTruthy();
     waiting.unmount();
@@ -165,7 +167,31 @@ describe('Staff Home — quick actions', () => {
     me.permissions = async () => { throw new Error('The server is down'); };
     showAt(<HomeTiles />);
     await answered('error');
-    expect(tileNames()).toEqual(SIX);
+    expect(tileNames()).toEqual(EIGHT);
+  });
+});
+
+describe('Staff Home — Rewards and the Leaderboard', () => {
+  it('shows Rewards and Leaderboard in Pay & growth to every staff member, whatever they may open, with no count, and opens their pages (AC-PTS-15)', async () => {
+    for (const [modules, isAdmin] of [[[], false], [['HR'], false], [[], true]] as [string[], boolean][]) {
+      may(modules, isAdmin);
+      const home = showAt(<QuickActions teacherId="t-1" group="hr" />);
+      // Shown at once — not waiting on what they may open.
+      for (const name of ['Rewards', 'Leaderboard']) {
+        const tile = screen.getByRole('button', { name });
+        expect(tile.textContent, name).toBe(name);
+      }
+      // … and still there once it is known.
+      await waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ['my-permissions'] }).map(q => q.state.status)).toEqual(['success']));
+      expect(tileNames().slice(-2)).toEqual(['Rewards', 'Leaderboard']);
+      home.unmount();
+    }
+    for (const [name, page] of [['Rewards', '/teachers/t-1/rewards'], ['Leaderboard', '/teachers/t-1/leaderboard']]) {
+      const home = showAt(<QuickActions teacherId="t-1" group="hr" />);
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(screen.getByText(`Now at ${page}`)).toBeTruthy();
+      home.unmount();
+    }
   });
 });
 

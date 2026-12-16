@@ -798,7 +798,7 @@ with a class, never your own override:
   same columns in both groups; a group with no tiles is left out, heading too. Each group is placed on its own (§5
   "Staff Home order" — today side by side, right under the identity card; built 2026-12-15): `QuickActions` takes `group: 'operations' |
   'hr'` and renders that one `<section aria-labelledby>`; the training query is shared by its key (no second fetch).
-  **Rewards and Leaderboard are Home tiles** (user, 2026-12-16, FB-102 — *agreed, not built*): Pay & growth becomes My pay ·
+  **Rewards and Leaderboard are Home tiles** (user, 2026-12-16, FB-102 — *built 2026-12-16, not yet released*): Pay & growth becomes My pay ·
   My appraisal · My training · **Rewards** (`faGift`, `#be185d` / `#fdf2f8`) · **Leaderboard** (`faTrophy`, `#c2410c` /
   `#fff7ed`) — five tiles, so the group wraps to a second row (Next up must still end inside the first screen at 390 × 844,
   above the tab bar). No figure or badge on either tile (no points balance — a tile badge means something waits for you).
@@ -823,7 +823,7 @@ with a class, never your own override:
   view): `RewardsFrame` without `title`, the card's name is the `<h1>` (22/800), and the top bar names the kind of page
   ("Reward", shown once scrolled). Loading, error and "Reward not found" keep a visible title, as there's no name yet.
   On a phone a figure beside the name (a reward's cost) moves under the subtitle, 8 above, so the name isn't squeezed.
-  **The Leaderboard** (*agreed 2026-12-16, not built*; `TeacherLeaderboardPage.tsx` on `rewardsUi.tsx`; rules
+  **The Leaderboard** (*built 2026-12-16, not yet released*; `TeacherLeaderboardPage.tsx` on `rewardsUi.tsx`; rules
   `points-rewards.md` §6.5, BR-PTS-42 to 49). Order: title "Leaderboard" → the band (viewers: "Viewing the Leaderboard as
   Amelia sees it." / "Preview of …") → `SegmentedControl` **This month · Last month** (full width on a phone, 280 wide on
   desktop; 44 high on a phone) → 24 → **team card**: "2,340 pts" 28/800 tabular + 13 `#64748b` "earned by the team in
@@ -1203,7 +1203,7 @@ Order: **loading → error → empty → content.**
   Team & access (users, roles, access log, year rollover) is a Settings group. A settings page embedded as a tab (e.g. under
   Payroll) drops its own inner max-width box when `embedded`.
 - **Staff app** pages live under `/teachers/:id/…` (bottom-nav tabs: `home`, `timetable`, `notices` and the Guides library;
-  `my-career` opens from Home; `rewards` and `leaderboard` open from Home tiles — agreed 2026-12-16, not built, §5); anything else opens from Home (quick
+  `my-career` opens from Home; `rewards` and `leaderboard` open from Home tiles — built 2026-12-16, not yet released, §5); anything else opens from Home (quick
   actions) or from its tab with a back chevron. A tab's spokes stay under its path (e.g. `/teachers/:id/notices/past`,
   `…/drafts`, `…/new`, `…/:noticeId`, `…/:noticeId/edit`, `…/read-list`, `…/history` — literal routes before `:noticeId`).
 - **Naming of paired pages:** `TeacherXyzPage` = the admin / legacy view (`/teachers/:id/career`); `TeacherMyXyzPage` /

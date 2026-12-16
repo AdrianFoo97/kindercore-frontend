@@ -132,10 +132,11 @@ export const VIEW_ONLY_BAND_ID = 'rewards-view-only';
 
 /**
  * Shown under the title when the person looking isn't the owner. `item` is for one redeemed reward, where there's
- * nothing to redeem: just "Viewing Amelia's reward."
+ * nothing to redeem: just "Viewing Amelia's reward." `text` replaces the sentence on a page with nothing to spend
+ * (the Leaderboard: "Viewing the Leaderboard as Amelia sees it.").
  */
-export function ViewOnlyBand({ name, preview, item = false }: {
-  name: string | null | undefined; preview: boolean; item?: boolean;
+export function ViewOnlyBand({ name, preview, item = false, text }: {
+  name: string | null | undefined; preview: boolean; item?: boolean; text?: string;
 }) {
   const whose = name ? `${name}’s` : 'someone else’s';
   return (
@@ -144,7 +145,7 @@ export function ViewOnlyBand({ name, preview, item = false }: {
       background: '#f1f5f9', borderRadius: 12, fontSize: 13, color: RC.sub, lineHeight: 1.45,
     }}>
       <FontAwesomeIcon icon={faEye} style={{ marginTop: 2, color: RC.muted }} />
-      <span>{preview ? 'Preview of' : 'Viewing'} {whose} {item ? 'reward.' : <>rewards. {onlyOwnerCan(name)}</>}</span>
+      <span>{text ?? <>{preview ? 'Preview of' : 'Viewing'} {whose} {item ? 'reward.' : <>rewards. {onlyOwnerCan(name)}</>}</>}</span>
     </div>
   );
 }

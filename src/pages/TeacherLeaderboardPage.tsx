@@ -1,245 +1,263 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import {
-  faTrophy, faCrown, faArrowTrendUp, faArrowTrendDown, faMinus,
-} from '@fortawesome/free-solid-svg-icons';
-import { fetchStandings, StandingsRow } from '../api/points.js';
-import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
-import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import { faArrowDown, faArrowUp, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
+import { fetchStandings, fetchTeacherPoints, type BoardRow, type Standings } from '../api/points.js';
 import { CALM } from '../api/refresh.js';
+import { useIsMobile } from '../hooks/useIsMobile.js';
+import SegmentedControl from '../components/common/SegmentedControl.js';
+import {
+  RC, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, card, sectionGap, fmtPts, useRewardsViewer,
+} from './rewards/rewardsUi.js';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Leaderboard — monthly standings for points earned. Points-only, no
-// money attached (see CLAUDE.md's "Pay surfaces — honest-money only"
-// rule — this tab is the gamified/points side, kept deliberately
-// separate from the Pay tab's real RM numbers). Current/previous month
-// toggle; full ranked list so a teacher outside the top 3 can still see
-// their own movement, which is the actual motivational lever.
-// ─────────────────────────────────────────────────────────────────────────────
+// The Leaderboard (FB-102; points-rewards.md §6.5; UI-CONVENTIONS §5): this or last Malaysian month's top 5 by points
+// granted, the person's own place, the biggest climbers and the team total. It never shames: the server sends only the
+// top 5 with points, rises, and the person's own row (BR-PTS-42 to 47). Points only — no money (BR-PTS-21).
 
-const FONT =
-  '"Segoe UI", Roboto, Arial, sans-serif';
+type Period = 'current' | 'previous';
 
-const C = {
-  bg: '#f8fafc',
-  card: '#ffffff',
-  cardBorder: '#eceef2',
-  text: '#475569',
-  textStrong: '#334155',
-  muted: '#64748b',
-  mutedSoft: '#64748b',
-  slateSoft: '#f1f5f9',
-  pAccent: '#7c3aed',
-  pSoft: '#f5f3ff',
-  pBorder: '#ddd6fe',
-  pDeep: '#5b21b6',
-  meBg: '#f5f3ff',
-  meBorder: '#c4b5fd',
-  green: '#16a34a',
-  red: '#dc2626',
+const WHO_IS_ON = 'Staff in the first three steps of each career path. Management isn’t included.';
+
+/** Medal discs for ranks 1–3: the number always shows, so the rank is never colour alone. */
+const MEDAL: Record<number, { bg: string; border: string; text: string }> = {
+  1: { bg: '#fef3c7', border: '#fcd34d', text: '#92400e' },
+  2: { bg: '#f1f5f9', border: '#cbd5e1', text: '#334155' },
+  3: { bg: '#ffedd5', border: '#fdba74', text: '#9a3412' },
 };
 
-const GOLD = '#d4af37';
-const SILVER = '#a8a9ad';
-const BRONZE = '#b87333';
+const monthName = (isoDay: string) => {
+  const [y, m] = isoDay.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-MY', { month: 'long', timeZone: 'UTC' });
+};
+const monthBeforeName = (isoDay: string) => {
+  const [y, m] = isoDay.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 2, 1)).toLocaleString('en-MY', { month: 'long', timeZone: 'UTC' });
+};
+const ordinal = (n: number) => {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+  return `${n}${s}`;
+};
 
-function rankBadgeColor(rank: number): string {
-  if (rank === 1) return GOLD;
-  if (rank === 2) return SILVER;
-  if (rank === 3) return BRONZE;
-  return C.pAccent;
+export default function TeacherLeaderboardPage() {
+  const { id = '' } = useParams<{ id: string }>();
+  const { isMobile } = useIsMobile();
+  const { isOwner, preview } = useRewardsViewer(id);
+  const [period, setPeriod] = useState<Period>('current');
+  // Switching month keeps the last one on screen until the new one arrives — no spinner flash.
+  const board = useQuery({
+    queryKey: ['points-standings', id, period], queryFn: () => fetchStandings(id, period), enabled: !!id,
+    placeholderData: keepPreviousData, ...CALM,
+  });
+  // Only for a viewer: whose board this is.
+  const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id && !isOwner });
+  const name = points.data?.name ?? null;
+
+  return (
+    <RewardsFrame title="Leaderboard">
+      {!isOwner && (
+        <ViewOnlyBand name={name} preview={preview}
+          text={`${preview ? 'Preview of' : 'Viewing'} the Leaderboard as ${name ? `${name} sees` : 'they see'} it.`} />
+      )}
+      <div style={{ ...sectionGap, ...(isMobile ? {} : { width: 280 }) }}>
+        <SegmentedControl<Period> ariaLabel="Month" accent={RC.accent} value={period} onChange={setPeriod}
+          segments={[{ key: 'current', label: 'This month' }, { key: 'previous', label: 'Last month' }]} />
+      </div>
+      {!board.data ? (
+        <LoadState loading={board.isLoading} error={board.isError} onRetry={() => board.refetch()} what="the leaderboard" />
+      ) : (
+        <Board data={board.data} isOwner={isOwner} name={name} />
+      )}
+    </RewardsFrame>
+  );
 }
 
-function DeltaBadge({ delta, prevRank }: { delta: number | null; prevRank: number | null }) {
-  if (prevRank === null) {
-    return <span style={{ fontSize: 11, fontWeight: 700, color: C.mutedSoft }}>New</span>;
-  }
-  if (delta === null || delta === 0) {
-    return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 700, color: C.mutedSoft }}>
-        <FontAwesomeIcon icon={faMinus} style={{ fontSize: 8 }} />
-      </span>
-    );
-  }
-  const up = delta > 0;
+function Board({ data, isOwner, name }: { data: Standings; isOwner: boolean; name: string | null }) {
+  const month = monthName(data.period.start);
+  const current = data.period.kind === 'current';
+  const shared = (rank: number) => data.rows.filter(r => r.rank === rank).length > 1;
+  const nobody = data.rows.length === 0;
+
   return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 800,
-      color: up ? C.green : C.red,
-      fontVariantNumeric: 'tabular-nums',
-    }}>
-      <FontAwesomeIcon icon={up ? faArrowTrendUp : faArrowTrendDown} style={{ fontSize: 9 }} />
-      {Math.abs(delta)}
+    <>
+      {nobody ? (
+        <div style={{ ...card, padding: 20, fontSize: 15, color: RC.muted, ...sectionGap }}>
+          {current ? 'No points granted yet this month.' : `No points were granted in ${month}.`}
+        </div>
+      ) : (
+        <>
+          <TeamCard data={data} month={month} />
+          <section aria-labelledby="lb-top" style={sectionGap}>
+            <SectionLabel id="lb-top">Top 5</SectionLabel>
+            <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
+              {data.rows.map((r, i) => (
+                <li key={r.teacherId} style={{
+                  borderTop: i === 0 ? 'none' : `1px solid ${RC.hairline}`,
+                  // The owner's own row: a tint across the card (BR-PTS-44); a viewer sees no "You".
+                  ...(r.isMe && isOwner ? { margin: '0 -16px', padding: '0 16px', background: RC.accentSoft } : {}),
+                }}>
+                  <Row r={r} you={r.isMe && isOwner} shared={shared(r.rank)} month={month} current={current} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+
+      <Place data={data} isOwner={isOwner} name={name} month={month} current={current} nobody={nobody} />
+
+      {!nobody && data.climbers.length > 0 && (
+        <section aria-labelledby="lb-climb" style={sectionGap}>
+          <SectionLabel id="lb-climb">Biggest climbers</SectionLabel>
+          <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
+            {data.climbers.map((c, i) => (
+              <li key={c.teacherId} style={{
+                display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0',
+                borderTop: i === 0 ? 'none' : `1px solid ${RC.hairline}`,
+              }}>
+                <Avatar name={c.displayName} color={c.color} />
+                <span style={nameStyle}>{c.displayName}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: RC.green, whiteSpace: 'nowrap' }}>
+                  <FontAwesomeIcon icon={faArrowUp} style={{ fontSize: 11 }} /> Up {c.movement} {c.movement === 1 ? 'place' : 'places'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Who's on it — unless the place card above already says it (the viewer or owner isn't on the board). */}
+      {data.onBoard && <Info>{WHO_IS_ON}</Info>}
+    </>
+  );
+}
+
+function TeamCard({ data, month }: { data: Standings; month: string }) {
+  const before = monthBeforeName(data.period.start);
+  const diff = data.team.vsPrevious;
+  const vs = diff > 0 ? `${fmtPts(diff)} more than ${before}` : diff < 0 ? `${fmtPts(-diff)} fewer than ${before}` : `Same as ${before}`;
+  return (
+    <section aria-label="Team total" style={{ ...card, padding: 20, ...sectionGap }}>
+      <div style={{ fontSize: 28, fontWeight: 800, color: RC.text, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
+        {fmtPts(data.team.totalPts)} pts
+      </div>
+      <p style={{ margin: '4px 0 0', fontSize: 13, color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
+        earned by the team in {month} · {vs}
+      </p>
+    </section>
+  );
+}
+
+/** The person's own place: the owner's only when it isn't in the top 5; a viewer's always (BR-PTS-44, 47). */
+function Place({ data, isOwner, name, month, current, nobody }: {
+  data: Standings; isOwner: boolean; name: string | null; month: string; current: boolean; nobody: boolean;
+}) {
+  const row = data.me ?? data.rows.find(r => r.isMe) ?? null;
+  const who = name ?? 'They';
+  const label = isOwner ? 'Your place' : name ? `${name}’s place` : 'Their place';
+
+  let body: ReactNode;
+  if (!data.onBoard) {
+    body = (
+      <Info>
+        <strong style={{ color: RC.strong }}>{isOwner ? 'You’re not on the Leaderboard.' : `${who} ${name ? 'isn’t' : 'aren’t'} on the Leaderboard.`}</strong>
+        {' '}It’s for staff in the first three steps of each career path. Management isn’t included.
+      </Info>
+    );
+  } else if (nobody || (isOwner && !data.me)) {
+    return null; // nobody has points (the card above says so), or the owner is already in the top 5
+  } else if (!row || row.rank === 0) {
+    const none = current ? 'no points yet this month' : `no points in ${month}`;
+    body = <span style={{ fontSize: 15, color: RC.muted }}>{isOwner ? `${none[0].toUpperCase()}${none.slice(1)}.` : `${who} ${name ? 'has' : 'have'} ${none}.`}</span>;
+  } else {
+    body = <Row r={row} you={isOwner} shared={false} month={month} current={current} />;
+  }
+  return (
+    <section aria-labelledby="lb-place" style={sectionGap}>
+      <SectionLabel id="lb-place">
+        <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+      </SectionLabel>
+      <div style={{ ...card, padding: row && row.rank > 0 && data.onBoard ? '0 16px' : 20 }}>{body}</div>
+    </section>
+  );
+}
+
+function Row({ r, you, shared, month, current }: { r: BoardRow; you: boolean; shared: boolean; month: string; current: boolean }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0' }}>
+      <Rank rank={r.rank} shared={shared} />
+      <Avatar name={r.displayName} color={r.color} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
+          {/* The name takes only its width, so "You" sits right after it, not against the points. */}
+          <span style={{ ...nameStyle, flex: '0 1 auto' }}>{r.displayName}</span>
+          {you && <span style={{ fontSize: 13, fontWeight: 700, color: RC.accent }}>You</span>}
+        </span>
+        <Movement r={r} month={month} current={current} />
+      </span>
+      <span style={{ fontSize: 15, fontWeight: 800, color: RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+        {fmtPts(r.pts)} pts
+      </span>
+    </div>
+  );
+}
+
+function Rank({ rank, shared }: { rank: number; shared: boolean }) {
+  const medal = MEDAL[rank];
+  const spoken = `${shared ? 'Joint ' : ''}${ordinal(rank)}`;
+  return (
+    <span style={{ width: 28, flexShrink: 0, display: 'flex', justifyContent: 'center' }}>
+      <span aria-hidden style={medal ? {
+        width: 28, height: 28, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: medal.bg, border: `1px solid ${medal.border}`, color: medal.text, fontSize: 13, fontWeight: 800,
+      } : { fontSize: 15, fontWeight: 700, color: RC.sub, fontVariantNumeric: 'tabular-nums' }}>
+        {rank}
+      </span>
+      <span style={srOnly}>{spoken}</span>
     </span>
   );
 }
 
-function StandingRow({ row }: { row: StandingsRow }) {
+/** A rise, "New", or the person's own drop — the server sends no one else's drop (BR-PTS-45). Nothing = no line. */
+function Movement({ r, month, current }: { r: BoardRow; month: string; current: boolean }) {
+  const line = { display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, fontSize: 13 } as const;
+  if (r.isNew) return <span style={{ ...line, color: RC.muted }}>{current ? 'New this month' : `New in ${month}`}</span>;
+  if (r.movement === null) return null;
+  const up = r.movement > 0;
+  const n = Math.abs(r.movement);
   return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 12,
-      padding: '12px 14px', borderRadius: 14,
-      background: row.isMe ? C.meBg : C.card,
-      border: `1px solid ${row.isMe ? C.meBorder : C.cardBorder}`,
+    <span style={{ ...line, color: up ? RC.green : RC.muted }}>
+      <FontAwesomeIcon icon={up ? faArrowUp : faArrowDown} style={{ fontSize: 11 }} /> {up ? 'Up' : 'Down'} {n}
+      <span style={srOnly}>{n === 1 ? ' place' : ' places'} since the month before</span>
+    </span>
+  );
+}
+
+function Avatar({ name, color }: { name: string; color: string }) {
+  return (
+    <span aria-hidden style={{
+      width: 32, height: 32, borderRadius: 999, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      background: color, color: '#fff', fontSize: 13, fontWeight: 800,
     }}>
-      <div style={{
-        width: 26, textAlign: 'center', flexShrink: 0,
-        fontSize: 13, fontWeight: 800, color: rankBadgeColor(row.rank),
-        fontVariantNumeric: 'tabular-nums',
-      }}>
-        {row.rank <= 3 ? <FontAwesomeIcon icon={row.rank === 1 ? faCrown : faTrophy} /> : row.rank}
-      </div>
-      <div style={{
-        width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
-        background: row.color, color: '#fff',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontWeight: 800, fontSize: 14,
-      }}>
-        {row.displayName.charAt(0).toUpperCase()}
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{
-          fontSize: 13.5, fontWeight: row.isMe ? 800 : 700, color: C.textStrong,
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }}>
-          {row.displayName}{row.isMe ? ' (You)' : ''}
-        </div>
-        <div style={{ marginTop: 1, fontSize: 11, color: C.muted, fontVariantNumeric: 'tabular-nums' }}>
-          {row.pts.toLocaleString('en-MY')} pts
-        </div>
-      </div>
-      <DeltaBadge delta={row.delta} prevRank={row.prevRank} />
-    </div>
+      {name.trim().charAt(0).toUpperCase()}
+    </span>
   );
 }
 
-export default function TeacherLeaderboardPage() {
-  const { id } = useParams<{ id: string }>();
-  const [period, setPeriod] = useState<'current' | 'previous'>('current');
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['points-standings', id, period],
-    queryFn: () => fetchStandings(id!, period),
-    enabled: !!id,
-    ...CALM,
-  });
-
-  const pageStyle: React.CSSProperties = {
-    paddingTop: TEACHER_CONTENT_TOP,
-    paddingRight: 16,
-    paddingBottom: 40,
-    paddingLeft: 16,
-    minHeight: '100vh',
-    fontFamily: FONT,
-    color: C.text,
-    background: C.bg,
-  };
-
+function Info({ children }: { children: ReactNode }) {
   return (
-    <div style={pageStyle}>
-      <div style={{ maxWidth: 640, margin: '0 auto' }}>
-        {/* Page title — lives here as plain content, not in the shared
-            floating bar (which suppresses its own at-rest title for
-            every teacher page now — see TeacherTopBar.tsx's
-            titleMovedToPage). Same treatment as Home/Pay hub/Guides. */}
-        <h1 style={{
-          margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800,
-          color: C.textStrong, letterSpacing: '-0.02em',
-        }}>
-          Leaderboard
-        </h1>
-
-        {/* ── Period toggle ─────────────────────────────────────── */}
-        <div style={{
-          display: 'inline-flex', padding: 4, borderRadius: 12,
-          background: C.slateSoft, marginBottom: 16,
-        }}>
-          {(['current', 'previous'] as const).map(p => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setPeriod(p)}
-              style={{
-                padding: '7px 16px', borderRadius: 9, border: 'none',
-                background: period === p ? C.card : 'transparent',
-                color: period === p ? C.textStrong : C.muted,
-                fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
-                boxShadow: period === p ? '0 1px 2px rgba(15,23,42,0.08)' : 'none',
-              }}
-            >
-              {p === 'current' ? 'This month' : 'Last month'}
-            </button>
-          ))}
-        </div>
-
-        {isLoading && (
-          <div style={{ padding: 40, textAlign: 'center', color: C.mutedSoft, fontSize: 13 }}>
-            <LoadingSpinner label="Loading standings" />
-          </div>
-        )}
-
-        {data && (
-          <>
-            {/* ── Team total card ──────────────────────────────── */}
-            <div style={{
-              background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 16,
-              padding: '16px 18px', marginBottom: 20,
-              boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
-            }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                {data.period.label} · Team total
-              </div>
-              <div style={{ marginTop: 4, display: 'flex', alignItems: 'baseline', gap: 10 }}>
-                <span style={{ fontSize: 26, fontWeight: 800, color: C.textStrong, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
-                  {data.team.totalPts.toLocaleString('en-MY')}
-                </span>
-                <span style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>pts earned</span>
-                {data.team.vsPrevious !== 0 && (
-                  <span style={{
-                    marginLeft: 'auto', fontSize: 12, fontWeight: 800,
-                    color: data.team.vsPrevious > 0 ? C.green : C.red,
-                    fontVariantNumeric: 'tabular-nums',
-                  }}>
-                    {data.team.vsPrevious > 0 ? '+' : ''}{data.team.vsPrevious.toLocaleString('en-MY')} vs last
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* ── Climbers strip ───────────────────────────────── */}
-            {data.climbers.length > 0 && (
-              <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-                {data.climbers.map(c => (
-                  <div key={c.teacherId} style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 6,
-                    padding: '6px 12px', borderRadius: 999,
-                    background: C.pSoft, border: `1px solid ${C.pBorder}`,
-                    fontSize: 11.5, fontWeight: 700, color: C.pDeep,
-                  }}>
-                    <FontAwesomeIcon icon={faArrowTrendUp} style={{ fontSize: 10, color: C.green }} />
-                    {c.displayName} +{c.delta}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* ── Ranked list ───────────────────────────────────── */}
-            {data.rows.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: C.mutedSoft, fontSize: 13 }}>
-                No one's on the leaderboard yet this {period === 'current' ? 'month' : 'period'}.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {data.rows.map(row => (
-                  <StandingRow key={row.teacherId} row={row} />
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </div>
+    <p style={{ display: 'flex', alignItems: 'flex-start', gap: 8, margin: '0 2px', fontSize: 13, color: RC.muted, lineHeight: 1.45 }}>
+      <FontAwesomeIcon icon={faCircleInfo} style={{ fontSize: 12, marginTop: 3 }} />
+      <span>{children}</span>
+    </p>
   );
 }
+
+const nameStyle = {
+  flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: RC.text,
+  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+} as const;
+
+const srOnly = {
+  position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', border: 0,
+} as const;
