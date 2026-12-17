@@ -32,22 +32,64 @@ export const NAME_MISSING = 'Give the form a name.';
 /** Same words as the server's check. */
 export const POSITIONS_MISSING = 'Pick who it’s for — at least one position.';
 
+// ── Who it's for: only a LIVE form holds a position (appraisal-forms.md BR-AF-2, 4–6; ADR 0040) ──
+// Same words as the server (services/appraisalForms.logic.ts), kept in step by a parity test.
+
+/** Positions held by another live form → that form's name, from the forms list. `ownFamilyId` is '' for an unsaved form. */
+export function liveHolders(forms: { familyId: string; name: string; status: string; positionIds: string[] }[], ownFamilyId: string): Map<string, string> {
+  const held = new Map<string, string>();
+  for (const f of forms) {
+    if (f.status !== 'ACTIVE' || f.familyId === ownFamilyId) continue;
+    for (const id of f.positionIds) held.set(id, f.name);
+  }
+  return held;
+}
+
+/** "A", "A and B", "A, B and C". */
+export const joinNames = (names: string[]): string =>
+  (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** The picked positions another live form holds, one group per form, in the position list's order. */
+export function clashGroups(picked: string[], held: Map<string, string>, positions: { positionId: string; name: string }[]): { form: string; names: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const p of positions) {
+    const form = held.get(p.positionId);
+    if (form !== undefined && picked.includes(p.positionId)) groups.set(form, [...(groups.get(form) ?? []), p.name]);
+  }
+  return [...groups].map(([form, names]) => ({ form, names }));
+}
+
+/** What stops the form going live (Basics) — the server's Make-live refusal says the same. */
+export const clashProblem = ({ form, names }: { form: string; names: string[] }): string => (names.length === 1
+  ? `${names[0]} is on the live form “${form}” — untick it, or take it off that form first.`
+  : `${joinNames(names)} are on the live form “${form}” — untick them, or take them off that form first.`);
+
+/** The same clash on the forms list: "Junior EI is live on “X”". */
+export const clashLine = ({ form, names }: { form: string; names: string[] }): string =>
+  `${joinNames(names)} ${names.length === 1 ? 'is' : 'are'} live on “${form}”`;
+
+/** The Basics problems for positions picked on the page that another live form holds. */
+export const positionClashProblems = (picked: string[], held: Map<string, string>, positions: { positionId: string; name: string }[]): string[] =>
+  clashGroups(picked, held, positions).map(clashProblem);
+
 /**
  * The three steps with what each still needs. `overWeight` is checked on the
  * screen as you type; the rest is the server's verdict on the last autosave.
  */
-export function formSteps({ name, overWeight, positionCount, stages, problemsByArea }: {
+export function formSteps({ name, overWeight, positionCount, clashes = [], stages, problemsByArea }: {
   name: string;
   overWeight: string[];
   /** Positions picked on the page right now (may not be saved yet). */
   positionCount: number;
+  /** Picked positions another live form holds (positionClashProblems) — checked on the page as they're picked. */
+  clashes?: string[];
   /** The approval chain as it is on the page right now. */
   stages: ChainStep[];
   problemsByArea: { basics?: string[]; scoring: string[]; approval: string[] } | undefined;
 }): FormStep[] {
   const unique = (xs: string[]) => [...new Set(xs)];
   return [
-    { key: 'basics', number: 1, title: 'Basics', issues: [...(name.trim() ? [] : [NAME_MISSING]), ...(positionCount ? [] : [POSITIONS_MISSING])] },
+    { key: 'basics', number: 1, title: 'Basics', issues: [...(name.trim() ? [] : [NAME_MISSING]), ...(positionCount ? [] : [POSITIONS_MISSING]), ...clashes] },
     { key: 'scoring', number: 2, title: 'What’s scored', issues: unique([...overWeight, ...(problemsByArea?.scoring ?? [])]) },
     // Checked on the page (as positions are picked); the server's other chain checks are about its shape, which the editor keeps right.
     { key: 'approval', number: 3, title: 'Who appraises', issues: unique([...chainProblems(stages), ...(problemsByArea?.approval ?? []).filter(p => !/position/.test(p))]) },

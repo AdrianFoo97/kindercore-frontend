@@ -90,7 +90,8 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, ...(bod
 
 export const fetchAppraisalTemplates = () => apiFetch<AppraisalTemplateSummary[]>('/api/appraisal-templates');
 export const fetchAppraisalTemplate = (id: string) => apiFetch<AppraisalTemplate>(`/api/appraisal-templates/${id}`);
-export const createAppraisalTemplate = (data: { name: string; description?: string | null }) =>
+/** A new draft — just a name (the usual chain), or its whole content and who it's for in one go (never half-made). */
+export const createAppraisalTemplate = (data: { name: string; description?: string | null } | (TemplateSavePayload & { positionIds: string[] })) =>
   apiFetch<AppraisalTemplate>('/api/appraisal-templates', json('POST', data));
 export const saveAppraisalTemplate = (id: string, data: TemplateSavePayload) =>
   apiFetch<AppraisalTemplate>(`/api/appraisal-templates/${id}`, json('PUT', data));

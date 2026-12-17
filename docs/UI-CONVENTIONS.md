@@ -82,7 +82,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Confirm a hard-to-undo action | `ConfirmDialog` | Verb button ("Withdraw"), exactly "Cancel" — never `window.confirm()`. `message` may hold a field (a reason): `disabled` keeps the button off until it's valid, with the reason under the field; Return in a text box is a new line, never the confirm. **One exception to "Cancel"** — when the action itself is a cancel, the dismiss button would sit beside its twin: cancelling a school event reads "Keep event" / **"Cancel event"** (red, `cancelLabel="Keep event"`) |
 | Delete something | `DeleteDialog` / `useDeleteDialog()` | Destructive red, not the default. Title `Delete “Name”?` + one line of consequence, button "Delete". Any dependency → the *blocked* state: title `Can’t delete “Name”`, no Delete. Look up dependencies before opening it; the button that opens it reads "Checking…" (disabled) meanwhile, and the pop-up it sits in closes only once the answer is in. A refusal with no list (e.g. the last category) passes `blocked: true` + `blockedHint` — never a made-up "1 category" row. **Blocked because it's on timetables** (`places` + `intro` + `blockedAction`; rows from `pages/planner/plannedWhere.ts` `deletePlaces` / `deleteHint` — BR-PLAN-34; BR-LIST-22/26 reuse it): intro "It’s planned on these timetables:", rows `Published “Term 2”` · `Scheduled “Term 3” · 1 Jan` · `Working copy` · `Draft “Term 2 v2”` with the count right-aligned ("12 times", tabular), in that order, grouped under branch names (headings only when more than one branch; the branch on screen first); the first 5 rows, then "Show all 14". The hint says how to clear them. When one place can be fixed from where you are (the editor's own week), `blockedAction` makes that jump the filled button ("Show in this week") with "Close" beside it; otherwise "Close" alone. **A removal that needs a reason** (*agreed 2026-12-16, not built* — removing a points grant): the component form `<DeleteDialog>` (not the hook — the reason is state), the reason textarea in `extra`, a new `confirmDisabled` keeping the button off until it's filled, `actionLabel` "Remove" |
 | A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Escape closes the innermost thing: an open list inside it (`SearchSelect`, `MultiSearchSelect`, a menu) calls `preventDefault()` on its Escape so only the list closes, never the half-filled form. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog — built as a quiet line (12 px, `role="status"`; Confirm event, §6): desktop the footer's leading slot (not shown with `destructive`), phone the strip under the header / tabs, which a `problemText` takes while there is one. The amber warning form of §6 (BR-PLAN-36) is *not in the code yet*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6 |
-| "Saved" / "Request withdrawn" | `useToast().showToast(…)` | Under 4 words; anything needing action is a banner, not a toast |
+| "Saved" / "Request withdrawn" | `useToast().showToast(message, type, link, action)` | Under 4 words; anything needing action is a banner, not a toast. `type` (`ToastType`): `success` (default; dark `#0f172a`, `faCircleCheck` `#4ade80`) · `error` (red `#b91c1c`, `faCircleXmark`, `role="alert"`) · **`info`** (built 2026-12-17, FB-106; dark, `faCircleInfo` `#cbd5e1`, `role="status"`) — a heads-up with nothing to celebrate, e.g. what opening a saved timetable left out or found ("3 blocks are on Aisyah, who has left."). An info toast may run past 4 words, but only when something on screen keeps saying it (the Planner's red chip); 5 s, with its ✕ |
 | Loading | `LoadingSpinner` | Page / section / `inline` |
 | A long list that grows as you scroll | `LoadMoreSentinel` (`components/common/LoadMoreSentinel.tsx`, `onReach`) at the end of the rows — the Notices board, Past notices, the SOP library | Fires 200 px before the end; give it `key={count}` so it fires again if the new rows still don't fill the screen. No "Load more" button, no spinner when the rows are already loaded. Only under the rows — never under an error card |
 | An event's date (month over day) | `schoolEvents/EventDateTile.tsx` (`day`, `size` 36 / 44, `tone`) — Home's Coming up (44) and the board / Past notices rows (36) | `upcoming` `#f1f5f9`, month 11 px 800 `#475569`, day 800 `#0f172a` · `today` `#f5f3ff`, both violet · `off` (cancelled) white, `1px #e2e8f0`, `#64748b`, the day struck through · `ended` the same outline, not struck. `aria-hidden` — the row says the date in words |
@@ -91,6 +91,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart |
 | Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it; an item with an icon and a colour shows its 24 px tile instead (the notice form's Category, `staffNotices/NoticeFormPage.tsx`, with the category's starting values as a 12 px caption under it on a new notice). E.g. the task pop-up's Category (`planner/EditTaskModal.tsx`, from Settings → Task categories, in list order). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
 | A choice a rule rules out, in a native select (why isn't X here?) | `<optgroup>` per group, built — Settings → Positions "Reports to" (`settings/PositionsPage.tsx` `reportsTo`; reasons from `settings/orgStructure.ts` `blockedChoices`) | Greyed out with the reason, **never just missing**. A whole group ruled out → one `<optgroup disabled label="Academic · not Management">` holding its items (reason after a `·`, 2–3 words, in the label — not on every item). One item ruled out in an open group → a disabled option with the reason in brackets: "Principal (already reports to this line)". Order: the empty choice ("Nobody — top of its line") → the saved value if the rules now refuse it, "(needs changing)" → its own group (a flat list, no labels, when no other group shows) → the other groups, open or ruled out, in their Settings order. A rule that hides a whole kind of choice says so as the **last, disabled option** — "Only the head, Supervisor, reports outside Academic" — no full stop, never a tooltip |
+| A toggle chip a rule affects (*built 2026-12-17*: Settings → Appraisal forms "Who it’s for", `appraisalForms/PositionChips.tsx` `notes` (`ChipNote { text, locked }`); a position is held only by a **live** form — user, 2026-12-17) | The chip stays, with the reason after its name: `Junior EI · Live on “Teachers 2026”` (12 px 400 `#64748b`, ellipsis past 220 px, full text in `title`). Allowed but blocking a later step (a draft) → still tickable; ticked it turns amber (`#fffbeb`, `1px #b45309`, text and note `#b45309`, ✓ kept) and the step's problem list says how to fix it ("Junior EI is on the live form “X” — untick it, or take it off that form first."). Not allowed (a live form, or a live form's next draft) → `#f8fafc`, `1px #e2e8f0`, a 10 px `faLock` `#94a3b8` before the name, name and note `#64748b`, `aria-disabled`, `cursor: default`, stays focusable; a ticked chip can always be unticked. Never hidden. Phone 44 px, `padding: 0 16px`. The same rule on the list row (`AppraisalFormsPage`, drafts only): an amber `faTriangleExclamation` line under "For …" — "Junior EI is live on “X”" (one line per holding form). *Gap: the 220 px cut hides a long reason on a phone, where there is no `title` — fix when touched* |
 | An item's colour (subject, task category, notice category, teacher, placeholder) | `ItemColorField` (`components/common/ItemColorField.tsx`; `color`, `onChange`, `sharedWith`, `isMobile`) — used by the task and notice category pop-ups; older colour fields adopt it when touched | Set by the system, never a grid or a hex box (`item-colours.md`). 24 px circle (inset `1px rgba(15,23,42,0.08)` ring) · "Change colour" text button (accent, 13 px 600; 44 px on a phone). `onChange` = the caller's next unused colour in its group (`utils/freeColor.ts` `changedColor`). Shared with another item in its group → one quiet line under it, 12 px `#64748b` (`sharedColorText`): "Malay has this colour too." / "A and B have…" / "A, B and 3 more have…" — never a warning, Save stays on |
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
 | A list page's toolbar controls (year, month, view, a filter that's on / off) | `components/common/FilterPill.tsx` — `PillSelect` (a styled native select, optional icon), `PillToggle` (2–3 views), `PILL_HEIGHT` 36; include `<FilterPillStyles />` once | Operating costs, the Analysis pages, School events. A list of presets plus a list that grows (the Talent matrix's period) is one `PillSelect` with an `<optgroup>` for the growing part (built: `PillOption.group` — consecutive options with the same `group` share one `<optgroup>`), never a toggle + a second pill. One height, border and radius for every control in a toolbar — never a bare checkbox or native select beside them. Hover = background `#f8fafc` + border `#cbd5e1` only — **no shadow growth** (house rule); focus = border `#5a67d8` + 3 px soft ring. **Disabled** (`disabled`; built 2026-12-06 — no fade, as opacity would take a shown value under 4.5:1): background `#f8fafc`, border `#e2e8f0`, no shadow, no opacity; text `#64748b` 13 px 600 (still readable — it may show a value, e.g. the one form); icon and chevron `#94a3b8`; no hover, no focus ring, `cursor: default`, not a tab stop; same size and place as when on. `title` / `describedBy` props carry the reason (§6 "0–1 choices"). In a filter bar (built): `prefix`, `clearValue` (applied look + ✕) and `PillOption.short` (the closed text, "All") — "A filter bar" below |
@@ -468,12 +469,34 @@ with a class, never your own override:
   "Couldn’t load these settings." + Retry, the two in one wrapper `div` (a bare button directly in the page wrapper misses
   `.settings-frame`'s centred column and sits 40 px left of the title), never the default as if saved. *Staff notices still
   turns Save off when unchanged and has no grey / red split — fix when touched.*
+- **An on / off per item, over a list that can grow** (built 2026-12-17, FB-106: Settings → Operations → Staff to plan,
+  `settings/StaffToPlanPage.tsx`; BR-PLAN-64–67). Not the "dropdown for many" case — that rule is for a field's value; here
+  the list *is* the page, and a closed "7 selected" would hide what people come to check (what's off). Title → `SettingsNote`
+  caveat → "7 of 9 planned" (13 px `#64748b`, tabular, `aria-live`) → **one card** (`<fieldset>`, radius 12, rows split by
+  hairlines, no double line at the top) → footer. Rows: a `<label>` 48 px (56 phone) — checkbox 16 (20 phone, accent) · 12 ·
+  name 13 px 600 (15 phone) · the count right ("6 people" / "1 person" / "No one", 12 px `#64748b`, tabular; counts only,
+  never names). Grouped (positions by department, Settings order; "No department", then "Other" → "Staff with no position"
+  last) under 32 px eyebrow headings (11 px 800 uppercase `#64748b` on `#f8fafc`) — headings only when there are more than
+  two groups. Row hover `#f8fafc` only under `@media (hover: hover)`. **No "Select all"** when the default is all on and
+  unticking everything empties something. All off → amber `SettingsNote tone="warning"` under the card: "**Nobody will be
+  planned.** The Planner will show only placeholder teachers." Footer (24 above): "Last changed by … on …" left · Discard
+  (only after an edit) · **Save** always on (unchanged → toast "Saved", no request); saving "Saving…" and the whole
+  `fieldset` disabled, so no tick is lost; failed → the server's words in red under it. Phone: Save full width, Discard
+  under it, the line last. **Only this person's changes are kept, over the latest saved copy** (a map of id → on / off,
+  dropping any that come back to the saved value) — a refetch still shows a colleague's save on every row not touched here,
+  and a refused save refetches and drops only changes on items that are gone. `beforeunload` while changed. States:
+  `ListLoading`; "Couldn’t load the positions. Retry" (44 px on a phone) only with nothing to show; no positions → "No
+  positions yet." + "Add positions ↗" (new tab, refetch on return, only for people who may open it).
 - **A settings detail page** (an item of a settings list — Appraisal forms, Rating scales, Talent matrix forms): routed
   under the list's path, so the sidebar highlight and access follow (`itemForPath` prefix) — no `settingsNav` item. Above
   the title the parent's name as a link (13 px `#64748b`), after a `.back-btn` `faChevronLeft` on a phone (hidden on desktop by
   `main.tsx`; `useGoBack(parentPath)`); no `SettingsBreadcrumb`. Title = the item's name + its status pill. On a phone
-  the back button and the parent's name are **one 44 px button** ("‹ Talent matrix"; built in `TalentMatrixFormPage`;
-  `AppraisalFormEditPage` still has a 32 px box + a 13 px link, fix when touched). While the item loads, no title (never the parent's name standing in for it).
+  the back button and the parent's name are **one 44 px button** ("‹ Talent matrix", 15 px 600 `#475569`; built in
+  `TalentMatrixFormPage` and `AppraisalFormEditPage` — the latter in the accent today, align when touched). While the item loads, no title (never the parent's name standing in for it).
+  An unsaved new item's status line reads **"Not saved yet"**; a copy reads **"Not saved yet — a copy of “X”"** — with no
+  save state after it (no "· Unsaved changes"; agreed 2026-12-17). Its red
+  button reads "Discard" — nothing to delete yet (`AppraisalFormEditPage` says "Discard copy" on a copy). Built in `RatingScalePage`,
+  `ScoringFormPage` and `AppraisalFormEditPage`.
 - **An ordered settings list saved item by item** (built: Settings → Operations → Task categories, Settings → Employee
   Relations → Notice categories; shared parts in `pages/settings/orderedList/` — `useListReorder`, `DragHandle`,
   `ReorderArrows`, `ListLoading`, `ReorderAnnouncer`, `openRowProps`, `listRow` / `listCard`; the older How-to guide /
@@ -562,6 +585,21 @@ with a class, never your own override:
   first line of the chip's breakdown card ("All planned this week"), never a second native tooltip. A teacher over their working
   time is a problem, not finished: a red `faTriangleExclamation` in place of "N left", normal chip look, sorted with the
   unfinished ones, not draggable ("Over their working time this week").
+  The Teachers tab ends with one add chip, **"+ Placeholder"** (a stand-in teacher, `AddButton`) — the exception to "no
+  + New chip"; *open question for the user: keep it, or move it to Details.*
+  **Who's listed** (FB-106, built 2026-12-17): planned staff only (not left, in a position ticked in Settings → Staff to
+  plan) plus placeholders — one list for the tray, the filters and Details → Teachers (`plannerStaff.ts`
+  `plannedTeachers`). Anyone else is simply not listed: no counter, no banner. "Where did Mei go?" is answered in three
+  places: the Teachers tab's tooltip ("Staff who have left or aren’t in a planned position aren’t listed"); a 12 px
+  `#64748b` line in Details → Teachers, "Only planned staff who haven’t left are listed. Staff to plan ↗" (new tab), 8 above
+  the "Working days and hours…" line as one group; and the empty tab, "No staff to plan here." + "Staff to plan ↗".
+  **Error** (who's planned didn't load): the tab reads "Teachers" with no count, the placeholders and "+ Placeholder" stay,
+  then "Couldn’t load who’s planned. Retry" — never everyone instead; Details → Teachers… is disabled with that reason.
+  Text after the chips is `inline-flex`, `minHeight: 28`, so it sits on the chips' line.
+  **"Last day"** (a planned person leaving soon, BR-PLAN-71): the chip's last segment after a 1 × 12 hairline,
+  "Last day 31 Dec" 11 px 600 `#475569` ("Last day today"; the year only outside this one — `lastDayText`) — neutral,
+  never amber: nothing is wrong yet. The same fact in full is the first line of the chip's breakdown and at the top of
+  their Details, "Last day: Wed 31 Dec" (`lastDayLine`).
 - **Staff-app page:** `TEACHER_CONTENT_TOP` padding under the top bar, 16 px gutters, cards stacked in one column,
   the main "add" is the floating `TeacherFab`; content clears the bottom nav (`ProtectedLayout` adds `TEACHER_NAV_SPACE`).
   The page scrolls inside `ProtectedLayout`'s scroll box, not the window — to bring something into view use
@@ -977,6 +1015,20 @@ with a class, never your own override:
     It does **not** open the hover card and shows no "2 of 4" (decided 2026-12-17, FB-106) — resting on the block shows why,
     as anywhere else; the card lists its `problems` first (red `faTriangleExclamation` / amber `faCircleExclamation`,
     12 px 600), above Teacher / Class / When. Tooltips and hover cards use FA icons — never "⚠" characters.
+    **A block on someone not planned** (left, or their position unticked — FB-106, BR-PLAN-62; built 2026-12-17) is the
+    red level: kept, never dropped. Cues: the red outline, a leading `faTriangleExclamation` `#b91c1c` (stays when the text
+    is cut), the person's name stays on it. One red `#b91c1c` for every red block (clashes included). Selected + red keeps
+    the red edge with the selection as a 4 px accent ring inside it (`inset` shadow). Reason (`plannerStaff.ts`, the server's
+    words): "Aisyah has left." / "Kamal’s position isn’t planned (Settings → Operations → Staff to plan)." / "That teacher
+    isn’t available any more." + "Give it to another teacher, or delete it." — one problem line in the hover card. The drag
+    hint in a lane uses the short form, without the Settings path (`shortReason`); moving it is refused. By teacher, their
+    blocks sit in the No teacher lane, which then stays even with unassigned blocks hidden. Opening a saved timetable that
+    holds them: it opens, and one **info toast** names who ("3 blocks are on Aisyah, who has left." · "5 blocks are on
+    staff who aren’t planned: Aisyah and Kamal."), joined with any left-out-tasks sentence — the red chip is the signal
+    that stays. Planner home, Working copy card: a red `faTriangleExclamation` line first, "45 blocks on staff who aren’t
+    planned"; who's planned didn't load → amber "Couldn’t check who’s planned" and never the green all-clear.
+    *As built, the red chip and Publish count only these blocks — a double-booking is red on the block but not in the
+    chip, and the home lists it amber ("2 double-booked"). Gap against the table above; fix when touched.*
   - *A setup flag* (something that can't be planned yet: a teacher with no working hours, a class with no hours or lessons):
     an amber `faCircleExclamation` after the name — on the resource chip and the lane name — with the reason as its tooltip;
     clicking it opens where it's fixed — the Details pop-up for a class's hours or lessons; the teacher's staff record
@@ -991,9 +1043,13 @@ with a class, never your own override:
     and toast's words). The day is Malaysia's (`malaysiaDay`), "14 Dec", the year only outside this year. No
     `lastAction` (or a kind that doesn't fit the status) → no name, the line as before. Same at every width; it wraps,
     never cut. Planners only — never on a staff screen.
-  - *A refused main action* (Publish while blocks break a rule): `aria-disabled`, muted, `cursor: default`, the reason as the
-    tooltip ("4 blocks break a rule — fix them to publish"); the count chip beside the title is the way to fix it. If the
-    server refuses anyway: a `ConfirmDialog` "Can’t publish “Term 2” yet" · "Cancel" / "Go to the first".
+  - *A refused main action* (Publish while blocks break a rule; built in `PlannerHeader.tsx`): `aria-disabled` (stays
+    focusable), label `#64748b`, icon `#94a3b8`, `cursor: default`; the reason as its `title` **and** a hidden description
+    (`aria-describedby`) naming who and how many — "3 blocks are on Aisyah, who has left — give them to another teacher to
+    publish" (`publishBlockedReason`; several people: "… on staff who aren’t planned (Aisyah 3 and Kamal 2) — give them to
+    other teachers to publish"). The red chip beside the title is the way to fix it. If the server refuses anyway
+    (`notPlannedRefusal`): a `ConfirmDialog` "Can’t publish “Term 2” yet" (Schedule: "Can’t schedule …") · "Cancel" /
+    "Go to the first" in the editor; on the Planner home "Open in the editor".
 - **Charts:** follow the `dataviz` skill — one colour per series, legend for ≥ 2 series, a table view, hover tooltip.
 - **A named grid of score bands** (built: Analysis → Talent matrix, `/hr/appraisal-analysis`, `appraisals/analysis/TalentMatrixView.tsx`;
   its settings `settings/TalentMatrixPage.tsx`; helpers `talentMatrix.ts`; `appraisal-analysis.md` Part B):
@@ -1290,8 +1346,9 @@ Order: **loading → error → empty → content.**
   `faCalendarDays`, `OPERATION_EVENTS_MANAGE`) and **Upcoming Events** (`/operations/school-events`, `faCalendarCheck`,
   `OPERATION_EVENTS_TRACK` or the planners' view); its heading shows when any item does. The Manager view's Planning
   group holds the Planner only (`managerAreas.ts`), shown at every width: the Planner home works on a phone; the editor
-  opens there too (cramped, not blocked). The planning pages in Settings (Classes, Subjects, Task categories, Working day)
-  follow the same function (`settingsNav.ts` `SETTINGS_ACCESS`).
+  opens there too (cramped, not blocked). The planning pages in Settings (Classes, Subjects, Task categories, Working day,
+  **Staff to plan** — `/settings/staff-to-plan`, `faUserClock`, right after Working day) follow the same function
+  (`settingsNav.ts` `SETTINGS_ACCESS`).
 - **Analysis** (Navbar "Analysis" menu) — the `/analysis/*` pages (Analysis module), then **Talent Matrix** last (user,
   2026-12-08, moved from HRMS; *built, not yet released*). It keeps its older address `/hr/appraisal-analysis` and still
   needs the **HR** module, so the menu shows with either module: HR only → just Talent Matrix; Analysis only → all but it.

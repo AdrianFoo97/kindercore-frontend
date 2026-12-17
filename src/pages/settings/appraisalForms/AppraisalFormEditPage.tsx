@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useGoBack } from '../../../hooks/useGoBack.js';
+import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronLeft, faCircleCheck, faCircleExclamation, faCircleInfo, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import {
-  activateAppraisalTemplate, createAppraisalTemplate, deleteAppraisalTemplate, fetchAppraisalTemplate, newAppraisalTemplateVersion,
+  activateAppraisalTemplate, createAppraisalTemplate, deleteAppraisalTemplate, fetchAppraisalTemplate, fetchAppraisalTemplates, newAppraisalTemplateVersion,
   retireAppraisalTemplate, saveAppraisalTemplate, setAppraisalTemplatePositions, type AppraisalTemplate,
 } from '../../../api/appraisal-templates.js';
 import { fetchPositions } from '../../../api/salary.js';
@@ -18,7 +19,8 @@ import FormTabs from './FormTabs.js';
 import SectionsCard from './SectionsCard.js';
 import UsedForField from './UsedForCard.js';
 import { STATUS_LABEL, draftFromTemplate, overWeightProblems, payloadFromDraft, type FormDraft } from './appraisalFormDraft.js';
-import { firstStepToFix, formSteps, saveBlocker, saveStatusText, type SaveState, type StepKey } from './formSteps.js';
+import { POSITIONS_MISSING, firstStepToFix, formSteps, liveHolders, positionClashProblems, saveBlocker, saveStatusText, type SaveState, type StepKey } from './formSteps.js';
+import type { ChipNote } from './PositionChips.js';
 import { C, STATUS_TONE, btn, pill } from './formTheme.js';
 import { copyName } from './listFilters.js';
 
@@ -78,6 +80,11 @@ export default function AppraisalFormEditPage() {
     }
     : loaded), [isCopy, loaded]);
   const { data: positions = [] } = useQuery({ queryKey: ['salary-positions'], queryFn: fetchPositions });
+  // Which positions another LIVE form holds (only a live form holds one — BR-AF-2) — so the clash shows before saving.
+  // While the list loads or if it fails: no notes; the server still checks at Make live.
+  const { data: forms = [], isSuccess: formsLoaded } = useQuery({ queryKey: ['appraisal-templates'], queryFn: fetchAppraisalTemplates });
+  const held = useMemo(() => liveHolders(forms, template?.familyId ?? ''), [forms, template?.familyId]);
+  const { isMobile } = useIsMobile();
 
   const [draft, setDraft] = useState<FormDraft | null>(null);
   /** "Who it's for" as picked on the page (saved with the draft). */
@@ -112,19 +119,23 @@ export default function AppraisalFormEditPage() {
   const fail = (e: Error) => setActionError(e.message);
 
   // "Save draft": the form, then who it's for if that changed (then reloaded, so its checks are fresh).
-  // An unsaved copy is created now — and the page moves to it.
+  // An unsaved copy (or new form) is created with its content and who it's for in ONE call — a refused or failed save
+  // leaves nothing behind (BR-AF-7) — and the page moves to it straight away, so another press edits that draft.
   const save = useMutation({
     mutationFn: async (): Promise<AppraisalTemplate> => {
-      const targetId = isCopy ? (await createAppraisalTemplate({ name: payload!.name })).id : id;
-      const t = await saveAppraisalTemplate(targetId, payload!);
+      if (isCopy) return createAppraisalTemplate({ ...payload!, positionIds: picked });
+      const t = await saveAppraisalTemplate(id, payload!);
       if (!positionsChanged) return t;
       await setAppraisalTemplatePositions(t.familyId, picked);
-      return fetchAppraisalTemplate(targetId);
+      return fetchAppraisalTemplate(id);
     },
     onSuccess: t => {
       setActionError('');
       show(t);
-      if (isCopy) showToast('Copy saved');
+      if (isCopy) {
+        showToast('Copy saved');
+        navigate(`${LIST_PATH}/${t.id}?tab=${tab}`, { replace: true });
+      }
     },
   });
   // A live form's "who it's for" has no draft to wait for — it's saved as soon as it's tapped.
@@ -145,13 +156,16 @@ export default function AppraisalFormEditPage() {
     mutationFn: async () => {
       const latest = dirty ? await save.mutateAsync() : template!;
       if (latest.problems.length) return latest;
-      return activateAppraisalTemplate(id);
+      return activateAppraisalTemplate(latest.id); // a copy saved a moment ago has its own id now
     },
     onSuccess: t => {
       setConfirming(null);
       show(t);
       setActionError('');
-      if (t.status === 'ACTIVE') { showToast('Form is live'); navigate(listAt('live')); }
+      if (t.status === 'ACTIVE') { showToast('Form is live'); navigate(listAt('live')); return; }
+      // The server found something the page didn't (e.g. a form went live meanwhile): say it, never close silently.
+      refreshList();
+      setActionError(`Not made live — ${t.problems[0] ?? 'fix what the tabs show first.'}`);
     },
     onError: e => { setConfirming(null); fail(e as Error); },
   });
@@ -189,7 +203,15 @@ export default function AppraisalFormEditPage() {
   const patch = (p: Partial<FormDraft>) => setDraft(d => (d ? { ...d, ...p } : d));
   const tone = STATUS_TONE[template.status];
   const busy = save.isPending || makeLive.isPending || editLive.isPending || retire.isPending || remove.isPending;
-  const steps = formSteps({ name: draft.name, overWeight, positionCount: picked.length, stages: draft.stages, problemsByArea: template.problemsByArea });
+  // Clashes seen on the page — or, while the forms list isn't there (loading / failed), the server's for the saved
+  // positions. (The template isn't refetched on focus, so its copy could be stale once the list is in.)
+  const serverClashes = formsLoaded || isCopy || positionsChanged ? [] : (template.problemsByArea?.basics ?? []).filter(p => p !== POSITIONS_MISSING);
+  const clashes = [...new Set([...positionClashProblems(picked, held, positions), ...serverClashes])];
+  const steps = formSteps({ name: draft.name, overWeight, positionCount: picked.length, clashes, stages: draft.stages, problemsByArea: template.problemsByArea });
+  // A position another live form holds: noted on its chip; on a live form (or its next draft — positions are per
+  // form) it can't be ticked, on a draft-only form it can (and Make live stays off until it's sorted).
+  const locked = !isCopy && (template.status === 'ACTIVE' || !!template.activeId);
+  const notes: Record<string, ChipNote> = Object.fromEntries([...held].map(([positionId, form]) => [positionId, { text: `Live on “${form}”`, locked }]));
   const issuesOf = (key: StepKey) => (isDraft ? steps.find(s => s.key === key)!.issues : undefined);
   const saveState: SaveState = save.isPending ? 'saving' : save.isError && dirty ? 'error' : dirty ? 'pending' : 'saved';
 
@@ -200,7 +222,7 @@ export default function AppraisalFormEditPage() {
     if (dirty && !blocker) {
       try {
         const latest = await save.mutateAsync();
-        const target = firstStepToFix(formSteps({ name: draft.name, overWeight, positionCount: latest.positionIds.length, stages: draft.stages, problemsByArea: latest.problemsByArea }));
+        const target = firstStepToFix(formSteps({ name: draft.name, overWeight, positionCount: latest.positionIds.length, clashes, stages: draft.stages, problemsByArea: latest.problemsByArea }));
         if (target) { openTab(target.key); return; }
       } catch (e) { fail(e as Error); return; }
     }
@@ -211,12 +233,19 @@ export default function AppraisalFormEditPage() {
 
   return (
     <Shell>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <button className="back-btn" onClick={goBack} style={backBtn} aria-label="Back" title="Back">
-          <FontAwesomeIcon icon={faChevronLeft} style={{ fontSize: 13 }} />
+      {isMobile ? (
+        // Phone: one 44 px back button, not a small box and a small link.
+        <button type="button" className="back-btn" onClick={goBack} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 8px 0 0', marginBottom: 8, border: 'none', background: 'none', fontSize: 15, fontWeight: 600, color: '#475569', cursor: 'pointer', fontFamily: 'inherit' }}>
+          <FontAwesomeIcon icon={faChevronLeft} style={{ fontSize: 13 }} /> Appraisal Forms
         </button>
-        <Link to={LIST_PATH} style={{ fontSize: 13, color: C.muted, textDecoration: 'none' }}>Appraisal Forms</Link>
-      </div>
+      ) : (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <button className="back-btn" onClick={goBack} style={backBtn} aria-label="Back" title="Back">
+            <FontAwesomeIcon icon={faChevronLeft} style={{ fontSize: 13 }} />
+          </button>
+          <Link to={LIST_PATH} style={{ fontSize: 13, color: C.muted, textDecoration: 'none' }}>Appraisal Forms</Link>
+        </div>
+      )}
 
       <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
         <div style={{ minWidth: 0 }}>
@@ -227,8 +256,9 @@ export default function AppraisalFormEditPage() {
           </h1>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8, fontSize: 13, color: C.muted }}>
             <span style={pill(tone.fg, tone.bg)}>{STATUS_LABEL[template.status]}</span>
-            {isCopy && <span>Not saved yet — a copy of “{loaded?.name}”</span>}
-            {isDraft && (
+            {isCopy && <span>{isBlank ? 'Not saved yet' : `Not saved yet — a copy of “${loaded?.name ?? ''}”`}</span>}
+            {/* Not on an unsaved form ("Not saved yet" already says it) — but saving and a failed save still show. */}
+            {isDraft && !(isCopy && saveState === 'pending') && (
               <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: saveState === 'error' ? C.red : C.muted }}>
                 · {saveState === 'saved' && <FontAwesomeIcon icon={faCircleCheck} style={{ color: C.green }} />}
                 {saveState === 'error' && <FontAwesomeIcon icon={faCircleExclamation} />}
@@ -240,11 +270,12 @@ export default function AppraisalFormEditPage() {
         {isDraft ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {isCopy
-              ? <button type="button" style={btn('danger', false, busy)} disabled={busy} onClick={() => navigate(LIST_PATH)}>Discard copy</button>
+              ? <button type="button" style={btn('danger', false, busy)} disabled={busy} onClick={() => navigate(LIST_PATH)}>{isBlank ? 'Discard' : 'Discard copy'}</button>
               : <button type="button" style={btn('danger', false, busy)} disabled={busy} onClick={() => setConfirming('delete')}>Delete draft</button>}
-            {/* Off when there's nothing new to save, or while it can't be saved (says why). */}
-            <button type="button" style={btn('secondary', false, busy || !dirty || !!blocker)} disabled={busy || !dirty || !!blocker}
-              title={blocker ? `Can’t save yet — ${blocker}` : !dirty ? 'No changes to save' : undefined} onClick={() => save.mutate(undefined, { onSuccess: () => navigate(listAt('draft')) })}>
+            {/* Off only while it can't be saved (says why); with nothing changed it just goes back to the drafts. */}
+            <button type="button" style={btn('secondary', false, busy || !!blocker)} disabled={busy || !!blocker}
+              title={blocker ? `Can’t save yet — ${blocker}` : undefined}
+              onClick={() => (dirty ? save.mutate(undefined, { onSuccess: () => navigate(listAt('draft')) }) : navigate(listAt('draft')))}>
               {save.isPending ? 'Saving…' : 'Save draft'}
             </button>
             <button type="button" style={btn('primary', false, busy || !ready)} disabled={busy || !ready} onClick={onMakeLive}
@@ -270,7 +301,7 @@ export default function AppraisalFormEditPage() {
         {tab === 'basics' && (
           <AboutCard draft={draft} onChange={isDraft ? patch : undefined} issues={issuesOf('basics')}>
             <UsedForField positions={positions} selected={picked} onChange={template.status === 'RETIRED' ? undefined : onPick}
-              status={isDraft ? undefined : liveStatus} error={livePositions.isError} />
+              status={isDraft ? undefined : liveStatus} error={livePositions.isError} notes={notes} />
           </AboutCard>
         )}
         {tab === 'scoring' && (

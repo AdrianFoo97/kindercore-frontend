@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -10,19 +10,22 @@ import { applyFilter, formFilterFrom, formFilterOf, type FormFilter } from './li
 import { fetchPositions } from '../../../api/salary.js';
 import type { Position } from '../../../types/index.js';
 import { STATUS_LABEL } from './appraisalFormDraft.js';
+import { clashGroups, clashLine, liveHolders } from './formSteps.js';
 import { C, STATUS_TONE, btn, iconBtn, input, label, pill } from './formTheme.js';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
+import { useIsMobile } from '../../../hooks/useIsMobile.js';
 
 const EDIT_PATH = '/settings/appraisal-forms';
 
 /** Settings → Appraisals → Appraisal forms: every form, live ones first; filter by live / draft / retired; duplicate any. */
 export default function AppraisalFormsPage() {
-  const { data: forms = [], isLoading, error } = useQuery({ queryKey: ['appraisal-templates'], queryFn: fetchAppraisalTemplates });
+  const { data: forms = [], isLoading, error, refetch } = useQuery({ queryKey: ['appraisal-templates'], queryFn: fetchAppraisalTemplates });
   const { data: positions = [] } = useQuery({ queryKey: ['salary-positions'], queryFn: fetchPositions });
   // Opened after Save draft / Make live / Retire: on that filter (?filter=draft|live|retired).
   const [params] = useSearchParams();
   const [filter, setFilter] = useState<FormFilter>(() => formFilterFrom(params.get('filter')));
   const navigate = useNavigate();
+  const { isMobile } = useIsMobile();
   // Duplicate opens an unsaved copy — it's only created if it's saved.
   const duplicate = (id: string) => navigate(`${EDIT_PATH}/${NEW_COPY_ID}?from=${id}`);
   const { shown, counts } = applyFilter<AppraisalTemplateSummary, Exclude<FormFilter, 'all'>>(forms, filter, formFilterOf);
@@ -43,7 +46,12 @@ export default function AppraisalFormsPage() {
         </header>
 
         {isLoading && <p style={{ color: C.muted, fontSize: 14 }}><LoadingSpinner /></p>}
-        {error && <p role="alert" style={{ color: C.red, fontSize: 14 }}>{(error as Error).message}</p>}
+        {error && (
+          <p role="alert" style={{ color: C.red, fontSize: 14 }}>
+            Couldn’t load the appraisal forms.{' '}
+            <button type="button" onClick={() => void refetch()} style={{ border: 'none', background: 'none', padding: '0 4px', minHeight: isMobile ? 44 : 32, color: C.primary, fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
+          </p>
+        )}
         {forms.length > 0 && (
           <div style={{ marginBottom: 16 }}>
             <SegmentedControl<FormFilter> ariaLabel="Show" accent={C.primary} value={filter} onChange={setFilter} segments={[
@@ -72,7 +80,7 @@ export default function AppraisalFormsPage() {
         {shown.length > 0 && (
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, background: '#fff', border: `1px solid ${C.border}`, borderRadius: 12, overflow: 'hidden' }}>
             {shown.map((f, i) => (
-              <FormRow key={f.familyId} form={f} positions={positions} first={i === 0}
+              <FormRow key={f.familyId} form={f} forms={forms} positions={positions} first={i === 0}
                 onDuplicate={() => duplicate(f.id)} />
             ))}
           </ul>
@@ -82,11 +90,13 @@ export default function AppraisalFormsPage() {
   );
 }
 
-function FormRow({ form: f, positions, first, onDuplicate }: {
-  form: AppraisalTemplateSummary; positions: Position[]; first: boolean; onDuplicate: () => void;
+function FormRow({ form: f, forms, positions, first, onDuplicate }: {
+  form: AppraisalTemplateSummary; forms: AppraisalTemplateSummary[]; positions: Position[]; first: boolean; onDuplicate: () => void;
 }) {
   const tone = STATUS_TONE[f.status];
   const used = positions.filter(p => f.positionIds.includes(p.positionId)).map(p => p.name);
+  // A draft's positions another live form holds (only a live form holds one — BR-AF-2): said here, before it's opened.
+  const clashes = useMemo(() => (f.status === 'DRAFT' ? clashGroups(f.positionIds, liveHolders(forms, f.familyId), positions) : []), [f, forms, positions]);
   return (
     // The whole row (link and its button) highlights together.
     <li className="af-row" style={{ display: 'flex', alignItems: 'center', borderTop: first ? 'none' : `1px solid ${C.border}` }}>
@@ -100,11 +110,17 @@ function FormRow({ form: f, positions, first, onDuplicate }: {
           <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>
             {f.sectionCount} {f.sectionCount === 1 ? 'section' : 'sections'} · {f.criterionCount} {f.criterionCount === 1 ? 'criterion' : 'criteria'}
           </div>
-          <div style={{ fontSize: 13, marginTop: 4, color: used.length || f.status === 'RETIRED' ? C.sub : C.amber }}>
-            {used.length
-              ? `Used for ${used.join(', ')}`
-              : f.status === 'RETIRED' ? 'Not used' : <><FontAwesomeIcon icon={faTriangleExclamation} /> Not used by any position yet</>}
+          {/* Live: who it's used for (none is a problem). Draft: who it's for (none isn't — it's not used yet). Retired: not used. */}
+          <div style={{ fontSize: 13, marginTop: 4, color: f.status === 'ACTIVE' && !used.length ? C.amber : f.status === 'ACTIVE' || (f.status === 'DRAFT' && used.length) ? C.sub : C.muted }}>
+            {f.status === 'ACTIVE'
+              ? (used.length ? `Used for ${used.join(', ')}` : <><FontAwesomeIcon icon={faTriangleExclamation} /> Not used by any position yet</>)
+              : f.status === 'DRAFT'
+                ? (used.length ? `For ${used.join(', ')}` : 'No positions picked yet')
+                : (used.length ? `Not used — was for ${used.join(', ')}` : 'Not used')}
           </div>
+          {clashes.map(g => (
+            <div key={g.form} style={{ fontSize: 13, marginTop: 4, color: C.amber }}><FontAwesomeIcon icon={faTriangleExclamation} /> {clashLine(g)}</div>
+          ))}
         </div>
         <FontAwesomeIcon icon={faChevronRight} style={{ color: C.muted, fontSize: 13 }} aria-hidden />
       </Link>
