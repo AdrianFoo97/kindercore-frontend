@@ -7,6 +7,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { createPlaceholder, deletePlaceholder, replacePlaceholder, updatePlaceholder, createTask, deleteTask, updateBlock, deleteBlock, updateTask, swapBlocks, fetchTaskPlannedWhere, type PlannedPlace, type SavedTimetable } from '../../api/planner.js';
 import { ApiError } from '../../api/client.js';
 import { deleteHint, deletePlaces, leftOutNotice } from './plannedWhere.js';
+import { notPlannedRefusal, notPlannedToast, plannedTeachers, publishBlockedReason } from './plannerStaff.js';
 import type { PlannerTask, ScheduleBlock } from '../../types/index.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
@@ -129,7 +130,8 @@ export default function PlannerPage() {
     if (action === 'delete') setSelectedIds([]);
   };
 
-  const lanes = useMemo(() => lanesFor(view, shown, data.classrooms, data.teachers, data.tasks, showUnassigned), [view, shown, data.classrooms, data.teachers, data.tasks, showUnassigned]);
+  const hasMarked = data.notPlanned.byBlock.size > 0;
+  const lanes = useMemo(() => lanesFor(view, shown, data.classrooms, data.teachers, data.tasks, showUnassigned, hasMarked), [view, shown, data.classrooms, data.teachers, data.tasks, showUnassigned, hasMarked]);
   // Edit teacher (the staff record, where working hours are set) is behind the HR module.
   const { hasModule } = usePermissions();
   const canOpenStaffRecord = hasModule(MODULES.HR);
@@ -212,7 +214,7 @@ export default function PlannerPage() {
   };
 
   /** Every block shown in this view (its rows and days, with the filters applied) — Ctrl+A / Edit → Select all shown. */
-  const selectAllShown = () => { const shownRows = new Set(lanes.map(l => l.id)); setSelectedIds(data.blocks.filter(b => dayShown(shownDays, b.dayOfWeek) && lanesOfBlock(b, view).some(l => shownRows.has(l))).map(b => b.id)); };
+  const selectAllShown = () => { const shownRows = new Set(lanes.map(l => l.id)); setSelectedIds(data.blocks.filter(b => dayShown(shownDays, b.dayOfWeek) && lanesOfBlock(b, view, data.isPlanned).some(l => shownRows.has(l))).map(b => b.id)); };
   // ── Keyboard: undo / redo, delete the selected block ──
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -231,15 +233,32 @@ export default function PlannerPage() {
   });
 
   // ── Blocks missing a subject / teacher: counted in the header; tap to go to each in turn (by day, then time) ──
-  const incomplete = useMemo(() => data.blocks.filter(b => missingIn(b)).sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.startMinute - b.startMinute), [data.blocks]);
-  const goToNextIncomplete = () => {
-    if (!incomplete.length) return;
-    const at = selectedIds.length ? incomplete.findIndex(b => b.id === selectedIds[0]) : -1;
-    const next = incomplete[(at + 1) % incomplete.length];
-    if (view !== 'classroom' || (shown.length && next.classroomId && !shown.includes(next.classroomId))) { setView('classroom'); setShown([]); }
+  // Same day and time: in class-row order, so the chips walk the week top to bottom as it is drawn.
+  const walkOrder = useMemo(() => {
+    const row = new Map(data.classrooms.map((c, i) => [c.id, i]));
+    const rowOf = (b: ScheduleBlock) => (b.classroomId ? row.get(b.classroomId) ?? row.size : row.size);
+    return (a: ScheduleBlock, b: ScheduleBlock) => a.dayOfWeek - b.dayOfWeek || a.startMinute - b.startMinute || rowOf(a) - rowOf(b);
+  }, [data.classrooms]);
+  const incomplete = useMemo(() => data.blocks.filter(b => missingIn(b)).sort(walkOrder), [data.blocks, walkOrder]);
+  // ── Blocks on someone who isn't planned (left / position unticked): they stop Publish; the red chip goes to each ──
+  const broken = useMemo(() => data.blocks.filter(b => data.notPlanned.byBlock.has(b.id)).sort(walkOrder), [data.blocks, data.notPlanned, walkOrder]);
+  /** Select the next block of `list` (or its first) and bring it into view — By class, or By task for a block with no class. */
+  const goToNextOf = (list: ScheduleBlock[], first = false) => {
+    if (!list.length) return;
+    const at = !first && selectedIds.length ? list.findIndex(b => b.id === selectedIds[0]) : -1;
+    const next = list[(at + 1) % list.length];
+    if (!next.classroomId && next.taskId) {
+      if (view !== 'task' || (shown.length && !shown.includes(next.taskId))) { setView('task'); setShown([next.taskId]); }
+    } else if (view !== 'classroom' || (shown.length && next.classroomId && !shown.includes(next.classroomId))) { setView('classroom'); setShown([]); }
+    if (!dayShown(shownDays, next.dayOfWeek)) setShownDays([]); // its day is filtered out — show every day again
     setSelectedIds([next.id]);
     requestAnimationFrame(() => document.querySelector(`[data-block-id="${next.id}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }));
   };
+  const goToNextBroken = () => goToNextOf(broken);
+  const goToNextIncomplete = () => goToNextOf(incomplete);
+  // A dialog's action runs later — through a ref, so it sees the list as it is then (not when the dialog opened).
+  const goToFirstBrokenRef = useRef(() => goToNextOf(broken, true));
+  goToFirstBrokenRef.current = () => goToNextOf(broken, true);
 
   /** Task view opens on the first task (A–Z) — one task at a time is easiest to read; All shows every task. */
   const firstTask = () => { const t = [...data.tasks].sort((x, y) => x.name.localeCompare(y.name))[0]; return t ? [t.id] : []; };
@@ -258,10 +277,11 @@ export default function PlannerPage() {
   };
   const loadSaved = async (t: SavedTimetable) => {
     if (!(await autoSave.saveNow())) return;
-    const leftOut = await data.load(t.id);
-    if (!leftOut) return;
-    const notice = leftOutNotice(leftOut);
-    if (notice) showToast(notice);
+    const loaded = await data.load(t.id);
+    if (!loaded) return;
+    // One heads-up: who on it isn't planned (their blocks are kept and marked), then any deleted tasks left out.
+    const notice = [notPlannedToast(loaded.notPlanned), leftOutNotice(loaded.leftOut)].filter(Boolean).join(' ');
+    if (notice) showToast(notice, 'info');
     // Start from exactly the loaded week — the working copy is now that timetable.
     writeSynced(branchId, { id: t.id, key: autoSave.startFrom(data.currentBlocks()) });
     setTimetable({ id: t.id, name: t.name });
@@ -293,6 +313,7 @@ export default function PlannerPage() {
         saveState={autoSave.state} onRetrySave={() => void autoSave.saveNow()}
         branchUnpublished={data.savedLoaded && !data.savedTimetables.some(t => t.status === 'published')}
         incomplete={incomplete.length} onNextIncomplete={goToNextIncomplete}
+        broken={broken.length} onNextBroken={goToNextBroken} publishBlocked={publishBlockedReason(data.notPlanned.summary)}
         view={view} onView={v => { setView(v); setShown(v === 'task' ? firstTask() : []); }}
         filters={filters} shown={shown} onFilter={id => setShown(s => toggleFilter(s, id))}
         showUnassigned={showUnassigned} onShowUnassigned={on => { setShowUnassigned(on); try { localStorage.setItem(UNASSIGNED_KEY, on ? 'on' : 'off'); } catch { /* fine */ } }}
@@ -314,12 +335,13 @@ export default function PlannerPage() {
         onSelectAll={selectAllShown}
         onDetails={setDetails}
         onTasks={openTasks} onNewTask={() => openTask('new')} taskCount={data.tasks.length}
+        staffError={data.staffError}
         detailCounts={{ class: data.classrooms.length, subject: data.subjects.length, teacher: data.teachers.filter(t => !t.isPlaceholder).length }}
         onPublish={() => void publishNow()} canPublish={data.blocks.length > 0 && (openInfo?.status !== 'published' || autoSave.dirty)} isPublished={openInfo?.status === 'published' && !autoSave.dirty}
         draftLimit={draftLimitProblem(data.savedTimetables.filter(t => t.status === 'draft').length)}
         saved={data.savedTimetables} onLoad={loadSaved} hasBlocks={data.blocks.length > 0}
         onDeleteSaved={() => timetable && setConfirm({ title: `Delete “${timetable.name}”?`, message: 'The saved copy is deleted. The week on screen stays.', label: 'Delete', destructive: true, onConfirm: () => { data.deleteSaved(timetable.id); setTimetable(null); } })}
-        onExport={() => exportTimetable(data.blocks, data.classrooms, data.allTeachers, timetable?.name ?? null)}
+        onExport={() => exportTimetable(data.blocks, data.classrooms, data.allTeachers, timetable?.name ?? null, data.isPlanned)}
       />
       <ResourceBar
         teachers={data.teachers} subjects={data.subjects} classrooms={data.classrooms} tasks={data.tasks} everyBlock={data.everyBlock} branchBlocks={data.blocks}
@@ -328,6 +350,7 @@ export default function PlannerPage() {
         onEditPlaceholder={id => setEditPlaceholder(id)} onNewPlaceholder={() => setEditPlaceholder('new')}
         onOpenSettings={type => navigate(`/settings/timetable/${type}`)}
         onOpenStaffRecord={canOpenStaffRecord ? id => navigate(`/teachers/${id}`) : undefined}
+        lastDays={data.lastDays} staffLoading={data.staffLoading} staffError={data.staffError} onRetryStaff={data.retryStaff}
       />
       {data.loading ? (
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LoadingSpinner /></div>
@@ -342,6 +365,7 @@ export default function PlannerPage() {
           onSelectBlock={selectBlock}
           onSelectMany={(ids, add) => setSelectedIds(cur => (add ? [...new Set([...cur, ...ids])] : ids))}
           onBlockMenu={openMenu}
+          notPlanned={data.notPlanned.byBlock} isPlanned={data.isPlanned}
         />
       )}
 
@@ -353,7 +377,7 @@ export default function PlannerPage() {
 
       {confirm && (
         <ConfirmDialog title={confirm.title} message={confirm.message} confirmLabel={confirm.label} destructive={confirm.destructive}
-          onConfirm={() => { confirm.onConfirm(); setConfirm(null); }} onCancel={() => setConfirm(null)} />
+          onConfirm={() => { const go = confirm.onConfirm; setConfirm(null); go(); }} onCancel={() => setConfirm(null)} />
       )}
       {saveName !== null && (
         <ConfirmDialog title={timetable ? 'Save as a new draft' : 'Save this timetable'} confirmLabel="Save" disabled={!saveName.trim()} loading={data.saving}
@@ -372,7 +396,15 @@ export default function PlannerPage() {
         <PublishDialog name={publishing.name} branchName={branchName}
           current={data.savedTimetables.find(t => t.status === 'published' && t.id !== publishing.id)?.name ?? null}
           onCancel={() => setPublishing(null)}
-          onPublish={async at => { const id = publishing.id; setPublishing(null); if (await data.publish(id, at)) showToast(at ? publishesOn(at.toISOString()) : 'Published'); }} />
+          onPublish={async at => {
+            const { id, name } = publishing; setPublishing(null);
+            const r = await data.publish(id, at);
+            if (r === true) showToast(at ? publishesOn(at.toISOString()) : 'Published');
+            else if (r) {
+              const d = notPlannedRefusal(r.notPlanned, { name, scheduling: !!at, inEditor: true });
+              setConfirm({ title: d.title, message: d.message, label: 'Go to the first', onConfirm: () => goToFirstBrokenRef.current() });
+            }
+          }} />
       )}
       {renaming !== null && timetable && (
         <ConfirmDialog title="Rename timetable" confirmLabel="Rename" disabled={!renaming.trim() || renaming.trim() === timetable.name}
@@ -388,8 +420,8 @@ export default function PlannerPage() {
       )}
       {details && (
         <PlanningDetailsModal kind={details}
-          teachers={data.rawTeachers.filter(t => t.isActive && (!branchId || (t.branchIds ?? []).includes(branchId)))} subjects={data.subjects} classes={data.classrooms}
-          allSubjects={data.allSubjects} allClasses={data.allClassrooms} lunchDefault={data.lunchDefault} canOpenStaffRecord={canOpenStaffRecord} onClose={() => setDetails(null)} />
+          teachers={plannedTeachers(data.rawTeachers, data.isPlanned, branchId)} subjects={data.subjects} classes={data.classrooms}
+          allSubjects={data.allSubjects} allClasses={data.allClassrooms} lunchDefault={data.lunchDefault} canOpenStaffRecord={canOpenStaffRecord} onClose={() => setDetails(null)} lastDays={data.lastDays} />
       )}
       {lengthOf && (
         <ConfirmDialog title={lengthOf.blocks.length > 1 ? `Edit duration of ${lengthOf.blocks.length} blocks` : 'Edit duration'} confirmLabel="Save" disabled={lengthOf.blocks.every(b => b.durationMinutes === lengthOf.minutes)}

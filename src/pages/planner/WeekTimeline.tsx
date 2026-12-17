@@ -2,6 +2,8 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation, faLock, faMagnifyingGlassMinus, faMagnifyingGlassPlus, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
+import { NOT_PLANNED_FIX, notPlannedMessage, shortReason } from './plannerStaff.js';
+import type { NotPlannedReason } from '../../api/planner.js';
 import { busyTimes, clashesIn, laneProblem, missingIn, teachersOn, type Interval } from './plannerRules.js';
 import type { BranchHours } from '../branches/branchHours.js';
 import { hasBranchHours } from '../branches/branchHours.js';
@@ -110,6 +112,10 @@ interface Props {
   /** Select many at once (a row, a day, a column, a Shift-click range); add = keep what's selected too. */
   onSelectMany: (ids: string[], add: boolean) => void;
   onBlockMenu: (block: ScheduleBlock, x: number, y: number) => void;
+  /** Blocks on someone who isn't planned (left, or position unticked): block id → who and why — marked red (BR-PLAN-62). */
+  notPlanned?: Map<string, { name: string; reason: NotPlannedReason }>;
+  /** Planned staff and placeholders — anyone else has no lane in By teacher. */
+  isPlanned?: (id: string) => boolean;
 }
 
 /** The teacher being dragged (a teacher chip, or a block's teacher), for shading where they can't go. */
@@ -186,7 +192,7 @@ function WeekTimeline(p: Props) {
     const el = scrollRef.current;
     if (scrolledFor.current === shownKey || !el || !viewWidth) return;
     const laneIds = new Set(p.lanes.map(l => l.id));
-    const shown = p.blocks.filter(b => lanesOfBlock(b, p.view).some(id => laneIds.has(id)));
+    const shown = p.blocks.filter(b => lanesOfBlock(b, p.view, p.isPlanned).some(id => laneIds.has(id)));
     if (!shown.length) return;
     scrolledFor.current = shownKey;
     const first = Math.min(...shown.map(b => b.startMinute));
@@ -212,9 +218,9 @@ function WeekTimeline(p: Props) {
   // The rows (day + lane) of the selected blocks — their names light up so it's clear which row you're working in.
   const activeRows = useMemo(() => {
     const rows = new Set<string>(); const days = new Set<number>();
-    for (const b of p.blocks) if (p.selectedIds.includes(b.id)) for (const lane of lanesOfBlock(b, p.view)) { rows.add(`${b.dayOfWeek}|${lane}`); days.add(b.dayOfWeek); }
+    for (const b of p.blocks) if (p.selectedIds.includes(b.id)) for (const lane of lanesOfBlock(b, p.view, p.isPlanned)) { rows.add(`${b.dayOfWeek}|${lane}`); days.add(b.dayOfWeek); }
     return { rows, days };
-  }, [p.blocks, p.selectedIds, p.view]);
+  }, [p.blocks, p.selectedIds, p.view, p.isPlanned]);
   // Hovering a block lights up its row and day too, so it’s clear which row it’s in.
   const [hoverRow, setHoverRow] = useState<{ day: number; laneId: string } | null>(null);
   const rowLit = (day: number, laneId: string) => activeRows.rows.has(`${day}|${laneId}`) || (hoverRow?.day === day && hoverRow.laneId === laneId);
@@ -223,12 +229,12 @@ function WeekTimeline(p: Props) {
   // Blocks per day + lane, stacked when they overlap.
   const byLane = useMemo(() => {
     const map = new Map<string, ScheduleBlock[]>();
-    for (const b of p.blocks) for (const lane of lanesOfBlock(b, p.view)) {
+    for (const b of p.blocks) for (const lane of lanesOfBlock(b, p.view, p.isPlanned)) {
       const key = `${b.dayOfWeek}|${lane}`;
       map.set(key, [...(map.get(key) ?? []), b]);
     }
     return map;
-  }, [p.blocks, p.view]);
+  }, [p.blocks, p.view, p.isPlanned]);
 
   // Each day's rows ("No teacher" only on days that have such a block), and how tall a row is:
   // when the week is shorter than the screen, rows stretch so it fills the whole height.
@@ -260,6 +266,9 @@ function WeekTimeline(p: Props) {
    */
   const problemOf = (d: DragItem | null, target: DropTarget): string | null => {
     if (!d) return null;
+    // A block on someone who isn't planned can't be moved (it would put them at a new time) — the short reason fits a lane.
+    const stuck = d.type === 'block' ? p.notPlanned?.get(d.id) : undefined;
+    if (stuck) return shortReason(stuck.name, stuck.reason);
     // Task view: its rows are tasks — only a teacher (or a block moved along) can go in.
     if (p.view === 'task' && (d.type === 'subject' || d.type === 'task')) return 'In the Task view, drag a teacher onto a task.';
     const plan = dropAction(d, target, { view: p.view, blocks: p.blocks, subjects: p.subjects, tasks: p.tasks });
@@ -412,6 +421,8 @@ function WeekTimeline(p: Props) {
                       const width = pctOf(b.startMinute + b.durationMinutes, range) - left;
                       const selected = p.selectedIds.includes(b.id);
                       const clash = clashes.get(b.id);
+                      const off = p.notPlanned?.get(b.id);
+                      const offText = off ? `${notPlannedMessage(off.name, off.reason)} ${NOT_PLANNED_FIX}` : null;
                       const missing = missingIn(b);
                       return (
                         <div key={b.id} draggable data-block-id={b.id}
@@ -462,7 +473,8 @@ function WeekTimeline(p: Props) {
                               ...(p.view === 'task' && b.taskId ? { title: people.join(', ') || 'Needs a teacher', taskName: b.task?.name ?? title } : { title }),
                               teachers: people, className: b.classroom?.name ?? null,
                               when: `${DAYS[b.dayOfWeek]} · ${clock(b.startMinute)}–${clock(b.startMinute + b.durationMinutes)}`,
-                              notes: [clash && `⚠ ${clash}`, missing && `⚠ ${missing}`, b.isLocked && 'Locked — Auto-plan keeps it', b.notes].filter(Boolean).join(' — ') || null, color,
+                              notes: [b.isLocked && 'Locked — Auto-plan keeps it', b.notes].filter(Boolean).join(' — ') || null, color,
+                              problems: [offText && { tone: 'red' as const, text: offText }, clash && { tone: 'red' as const, text: clash }, missing && { tone: 'amber' as const, text: missing }].filter(x => !!x) as { tone: 'red' | 'amber'; text: string }[],
                               // Task view: how much time each teacher on it spends on this task — each day and the week.
                               taskTime: p.view === 'task' && b.taskId ? teachersOn(b).map(id => {
                                 const t = taskTimeFor(id, b.taskId!, p.everyBlock);
@@ -477,13 +489,16 @@ function WeekTimeline(p: Props) {
                             display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, lineHeight: 1,
                             // One look everywhere (utils/blockFill): a task striped, a lesson a light wash; the Task view stays plain (the row is the task).
                             background: blockFill(color, !!b.taskId && p.view !== 'task'),
-                            // Something wrong must catch the eye: red for a double-booking, amber dashed for a missing subject / teacher.
-                            outline: selected ? `2px solid ${C.primary}` : clash ? '2px solid #dc2626' : missing ? `2px dashed ${MISSING}` : 'none', outlineOffset: -2, // drawn inside the block, so neighbouring selected blocks never overlap
+                            // Something wrong must catch the eye: red for a double-booking or someone not planned, amber dashed for a missing subject / teacher.
+                            // Selected + red keeps the red edge, with the selection as a ring just inside it (both inside the block,
+                            // so neighbouring selected blocks never overlap).
+                            outline: off || clash ? '2px solid #b91c1c' : selected ? `2px solid ${C.primary}` : missing ? `2px dashed ${MISSING}` : 'none', outlineOffset: -2,
+                            ...(selected && (off || clash) && { boxShadow: `inset 0 0 0 4px ${C.primary}` }),
                           }}>
-                          {clash && <FontAwesomeIcon icon={faTriangleExclamation} aria-label={clash} style={{ color: '#dc2626', fontSize: 11, flexShrink: 0 }} />}
+                          {(offText || clash) && <FontAwesomeIcon icon={faTriangleExclamation} aria-label={offText ?? clash} style={{ color: '#b91c1c', fontSize: 11, flexShrink: 0 }} />}
                           {b.taskId && p.view !== 'task' && <FontAwesomeIcon icon={taskIcon(p.tasks.find(k => k.id === b.taskId)?.icon ?? b.task?.icon)} aria-label="Task" style={{ color: C.text, fontSize: 10, flexShrink: 0 }} />}
                           {b.isLocked && <FontAwesomeIcon icon={faLock} aria-label="Locked — Auto-plan keeps it" style={{ color: C.muted, fontSize: 9, flexShrink: 0 }} />}
-                          {!clash && missing && <FontAwesomeIcon icon={faCircleExclamation} aria-label={missing} style={{ color: MISSING, fontSize: 11, flexShrink: 0 }} />}
+                          {!clash && !off && missing && <FontAwesomeIcon icon={faCircleExclamation} aria-label={missing} style={{ color: MISSING, fontSize: 11, flexShrink: 0 }} />}
                           {/* Task view: the row is the task — so the block shows WHO (the teacher), not the task name again. */}
                           {p.view === 'task' && b.taskId ? (
                             <span style={{ fontWeight: 700, color: people.length ? C.text : MISSING, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{people.length ? people.join(', ') : 'Needs a teacher'}</span>
@@ -491,7 +506,7 @@ function WeekTimeline(p: Props) {
                             <>
                             <span style={{ fontWeight: 700, color: !b.subjectId && !b.taskId ? MISSING : C.text, flexShrink: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{!b.subjectId && !b.taskId ? 'Needs a subject' : title}</span>
                             {/* Teacher view: the row already is the teacher — don't repeat the name. */}
-                            {people.length > 0 && p.view !== 'teacher' && <span style={{ color: ON_FILL, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>· {people.join(', ')}</span>}
+                            {people.length > 0 && (p.view !== 'teacher' || lane.kind === 'none') && <span style={{ color: ON_FILL, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>· {people.join(', ')}</span>}
                             {people.length === 0 && p.view !== 'teacher' && <span style={{ color: MISSING, fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>· Needs a teacher</span>}
                             </>
                           )}

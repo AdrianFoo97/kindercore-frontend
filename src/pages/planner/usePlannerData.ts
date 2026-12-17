@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   applyBlockChanges, autoPlan, fetchPlaceholders, createBlock, deleteBlock, deleteSavedTimetable, fetchBlocks, fetchClassrooms, fetchSavedTimetables, fetchSubjects,
-  fetchTasks, fetchTeachers, loadSavedTimetable, publishTimetable, replaceBlocks, saveTimetable, updateBlock,
-  type AutoPlanResult, type BlockChanges, type CreateBlockPayload, type TimetableStatus, type UpdateBlockPayload,
+  fetchPlannerStaff, fetchTasks, fetchTeachers, loadSavedTimetable, publishTimetable, replaceBlocks, saveTimetable, updateBlock,
+  type AutoPlanResult, type BlockChanges, type LeftOut, type NotPlanned, type CreateBlockPayload, type TimetableStatus, type UpdateBlockPayload,
 } from '../../api/planner.js';
 import type { ScheduleBlock, Teacher } from '../../types/index.js';
 import { inBranch } from '../branches/useBranch.js';
 import { fetchSettings } from '../../api/settings.js';
 import { defaultLunch, lunchOf } from '../../utils/lunchBreak.js';
+import { ON_RETURN } from '../../api/refresh.js';
+import { notPlannedIn, notPlannedRefusalOf, plannedTeachers } from './plannerStaff.js';
 import { changesBetween, isEmpty, renamed, snapshotKey, snapshotOf, type Snapshot } from './undoHistory.js';
 
 // Operations Planner — all of its data in one place: the branch's blocks
@@ -28,12 +30,12 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
   const blocksQ = useQuery({ queryKey: blocksKey, queryFn: () => fetchBlocks(PLANNER_WEEK, branchId), enabled: !!branchId });
   // Every branch's blocks — a teacher booked at another branch is busy here too.
   const everyQ = useQuery({ queryKey: everyKey, queryFn: () => fetchBlocks(PLANNER_WEEK) });
-  const { data: rawTeachers = [] } = useQuery({ queryKey: ['planner-teachers'], queryFn: fetchTeachers });
+  const { data: rawTeachers = [], isSuccess: teachersLoaded } = useQuery({ queryKey: ['planner-teachers'], queryFn: fetchTeachers });
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
   // Each teacher's lunch break worked out once (theirs, or the default) — the rules and "time left" read it from here.
   const lunchDefault = defaultLunch(settings as Record<string, unknown> | undefined);
   // Placeholder teachers plan like teachers (every rule applies) — marked so they're easy to spot and replace.
-  const { data: placeholders = [] } = useQuery({ queryKey: ['planner-placeholders'], queryFn: fetchPlaceholders });
+  const { data: placeholders = [], isSuccess: placeholdersLoaded } = useQuery({ queryKey: ['planner-placeholders'], queryFn: fetchPlaceholders });
   const allTeachers = useMemo(() => [
     ...rawTeachers.map(t => ({ ...t, lunchBreakMinutes: lunchOf(t, lunchDefault) })),
     ...placeholders.map(p => ({ ...p, isActive: true, isPlaceholder: true, lunchBreakMinutes: lunchOf(p, lunchDefault) }) as unknown as Teacher),
@@ -43,9 +45,27 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
   const { data: tasks = [], isSuccess: tasksLoaded } = useQuery({ queryKey: ['planner-tasks'], queryFn: fetchTasks });
   const { data: savedTimetables = [], isSuccess: savedLoaded, isFetching: savedFetching } = useQuery({ queryKey: ['saved-timetables', branchId], queryFn: () => fetchSavedTimetables(branchId, PLANNER_WEEK), enabled: !!branchId });
 
+  // Who is planned (BR-PLAN-60–68): leavers and unticked positions are left out. Fresh whenever the editor is opened or
+  // returned to, so someone whose last day has passed drops out without a reload. Fails closed — never everyone.
+  const staffQ = useQuery({ queryKey: ['planner-staff'], queryFn: fetchPlannerStaff, ...ON_RETURN });
+  const plannedIds = useMemo(() => new Set(staffQ.data?.plannedIds ?? []), [staffQ.data]);
+  const placeholderIds = useMemo(() => new Set(placeholders.map(p => p.id)), [placeholders]);
+  // Stable, so memos that place blocks in lanes can depend on it.
+  const isPlanned = useCallback((id: string) => plannedIds.has(id) || placeholderIds.has(id), [plannedIds, placeholderIds]);
+
   const blocks = blocksQ.data ?? [];
   const everyBlock = everyQ.data ?? [];
-  const teachers = useMemo(() => allTeachers.filter(t => t.isActive && (!branchId || (t.branchIds ?? []).includes(branchId))), [allTeachers, branchId]);
+  const teachers = useMemo(() => plannedTeachers(allTeachers, isPlanned, branchId), [allTeachers, isPlanned, branchId]);
+  // The red markers: blocks still on someone who isn't planned (they stay visible; Publish waits until they're moved).
+  // Only once who is planned, the staff and the placeholders are all in — else a placeholder's block would flash red.
+  const markersReady = !!staffQ.data && teachersLoaded && placeholdersLoaded;
+  const notPlanned = useMemo(() => {
+    if (!markersReady || !staffQ.data) return { byBlock: new Map(), summary: null } as ReturnType<typeof notPlannedIn>;
+    const reasons = new Map(staffQ.data.notPlanned.map(n => [n.id, n.reason]));
+    const names = new Map(rawTeachers.map(t => [t.id, t.name]));
+    return notPlannedIn(blocks, isPlanned, id => reasons.get(id), id => names.get(id));
+  }, [blocks, staffQ.data, rawTeachers, isPlanned, markersReady]);
+  const lastDays = staffQ.data?.lastDays ?? {};
   const classrooms = useMemo(() => allClassrooms.filter(c => c.isActive && inBranch(c, branchId)), [allClassrooms, branchId]);
   const subjects = useMemo(() => allSubjects.filter(s => inBranch(s, branchId)), [allSubjects, branchId]);
 
@@ -147,7 +167,8 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
     onSuccess: () => qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] }),
     onError: fail,
   });
-  const load = useMutation({ mutationFn: (id: string) => loadSavedTimetable(id, PLANNER_WEEK), onSuccess: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] })]), onError: fail });
+  // A loaded week may bring back blocks on people who aren't planned — refetch why, for their markers.
+  const load = useMutation({ mutationFn: (id: string) => loadSavedTimetable(id, PLANNER_WEEK), onSuccess: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] }), qc.invalidateQueries({ queryKey: ['planner-staff'] })]), onError: fail });
   const deleteSaved = useMutation({
     mutationFn: (id: string) => deleteSavedTimetable(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] }),
@@ -155,7 +176,8 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
   });
 
   return {
-    loading: blocksQ.isLoading, loadError: blocksQ.isError,
+    // The week waits for who is planned too — otherwise By teacher draws everyone under No teacher for a moment.
+    loading: blocksQ.isLoading || staffQ.isPending, loadError: blocksQ.isError,
     /** The working copy is being (re)fetched — a cached week isn't trusted as "what's there" until this is false. */
     blocksFetching: blocksQ.isFetching,
     /** The saved list (and its matchesWorkingCopy) is being refetched — not trusted until this is false. */
@@ -163,6 +185,8 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
     blocks, everyBlock, teachers, allTeachers, placeholders, classrooms, subjects, tasks, tasksLoaded, savedTimetables, savedLoaded,
     /** For the Details pop-ups: staff as stored (lunch not filled in), and every branch's subjects and classes. */
     rawTeachers, allSubjects, allClassrooms, lunchDefault,
+    /** Who is planned: blocks on someone who isn't (by block, and as a summary), planned staff's upcoming last days. */
+    notPlanned, lastDays, isPlanned, staffLoading: staffQ.isLoading, staffError: staffQ.isError, retryStaff: () => { void staffQ.refetch(); },
     create: (d: Omit<CreateBlockPayload, 'weekDate'>) => create.mutate(d),
     update: (id: string, data: UpdateBlockPayload & { skipConflictCheck?: boolean }) => update.mutate({ id, data }),
     /** Several changes at once (a swap or merge) — then one refresh; a refusal puts everything back. */
@@ -185,15 +209,20 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
     // mutateAsync, not mutate(…, { onSuccess }): React Query drops per-call callbacks once the page has gone, and the
     // save made on leaving the editor must still resolve (so the Planner home learns the working copy is saved).
     save: (name: string, id?: string): Promise<{ id: string; name: string; status: TimetableStatus } | null> => save.mutateAsync({ name, id }).catch(() => null),
-    /** Publish now, or schedule for `at`. */
-    publish: async (id: string, at?: Date | null) => {
+    /** Publish now, or schedule for `at`. A NOT_PLANNED refusal comes back (for its dialog) rather than as a toast. */
+    publish: async (id: string, at?: Date | null): Promise<true | false | { notPlanned: NotPlanned }> => {
       try { await publishTimetable(id, at); await qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] }); return true; }
-      catch (e) { fail(e); return false; }
+      catch (e) {
+        const refused = notPlannedRefusalOf(e);
+        // Fresh reasons first, so the markers and "Go to the first" have the blocks the server named.
+        if (refused) { await qc.invalidateQueries({ queryKey: ['planner-staff'] }); return { notPlanned: refused }; }
+        fail(e); return false;
+      }
     },
     saving: save.isPending,
-    /** Load a saved timetable into the working copy; resolves (true) once the new week is fetched. */
-    /** Loads a saved timetable into the working copy — what it left out (deleted tasks), or null when it failed. */
-    load: (id: string) => load.mutateAsync(id).then(r => r.leftOut ?? [], () => null),
+    /** Loads a saved timetable into the working copy — what it left out (deleted tasks) and who on it isn't planned, or null when it failed. */
+    load: (id: string): Promise<{ leftOut: LeftOut[]; notPlanned: NotPlanned | null } | null> =>
+      load.mutateAsync(id).then(r => ({ leftOut: r.leftOut ?? [], notPlanned: r.notPlanned ?? null }), () => null),
     /** The working copy as fetched right now (after a load has resolved). */
     currentBlocks: (): ScheduleBlock[] => qc.getQueryData<ScheduleBlock[]>(blocksKey) ?? [],
     deleteSaved: (id: string) => deleteSaved.mutate(id),
@@ -201,3 +230,4 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
 }
 
 export type PlannerData = ReturnType<typeof usePlannerData>;
+

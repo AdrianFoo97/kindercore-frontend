@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCircleExclamation, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 
 // Operations Planner → rest on a block (1 s) to see everything about it — the week
 // view's blocks are too narrow to show it all. The card lives outside the grid
@@ -12,6 +14,8 @@ export interface BlockDetails {
   className: string | null;
   when: string;
   notes: string | null;
+  /** What is wrong with the block, worst first: red = breaks a rule / on someone not planned, amber = missing a subject or teacher. */
+  problems?: { tone: 'red' | 'amber'; text: string }[];
   /** Task view: the title is the teacher, so the task shows as a row instead of "Teacher". */
   taskName?: string;
   /** Task view: each teacher's time on this task — per day and the week. */
@@ -64,6 +68,16 @@ export default function BlockHoverCard() {
       boxShadow: '0 8px 24px rgba(15,23,42,0.14)', padding: '10px 12px', fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
     }}>
       <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{d.title}</div>
+      {!!d.problems?.length && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 8 }}>
+          {d.problems.map(p => (
+            <div key={p.text} style={{ display: 'flex', gap: 6, fontSize: 12, lineHeight: 1.4, fontWeight: 600, color: p.tone === 'red' ? '#b91c1c' : '#b45309' }}>
+              <FontAwesomeIcon icon={p.tone === 'red' ? faTriangleExclamation : faCircleExclamation} style={{ marginTop: 2, flexShrink: 0 }} />
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{p.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {d.taskName ? <Row label="Task">{d.taskName}</Row> : <Row label="Teacher">{d.teachers.length ? d.teachers.join(', ') : 'Not assigned'}</Row>}
       {d.className && <Row label="Class">{d.className}</Row>}
       <Row label="When">{d.when}</Row>

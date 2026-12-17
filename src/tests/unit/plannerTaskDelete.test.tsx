@@ -62,7 +62,9 @@ vi.mock('../../pages/planner/usePlannerData.js', () => ({
     savedTimetables: [], rawTeachers: [], allSubjects: [], allClassrooms: [], lunchDefault: 0,
     create: () => {}, update: () => {}, together: async () => {}, remove: () => {}, bulk: async () => {}, clearAll: async () => true,
     canUndo: false, canRedo: false, undo: () => {}, redo: () => {}, autoPlan: async () => null, autoPlanning: false,
-    save: async () => null, publish: async () => true, saving: false, load: async () => [], currentBlocks: () => [], deleteSaved: () => {},
+    save: async () => null, publish: async () => true, saving: false, load: async () => ({ leftOut: [], notPlanned: null }), currentBlocks: () => [], deleteSaved: () => {},
+    // Who is planned (ADR 0039): everyone here, nobody marked.
+    notPlanned: { byBlock: new Map(), summary: null }, lastDays: {}, isPlanned: () => true, staffLoading: false, staffError: false, retryStaff: () => {},
   }),
 }));
 const { default: PlannerPage } = await import('../../pages/planner/PlannerPage.js');

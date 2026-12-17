@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBookOpen, faChalkboardTeacher, faCheck, faListCheck, faPen, faPlus, faTriangleExclamation, faUserClock } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUpRightFromSquare, faBookOpen, faChalkboardTeacher, faCheck, faListCheck, faPen, faPlus, faTriangleExclamation, faUserClock } from '@fortawesome/free-solid-svg-icons';
 import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
 import { DAYS } from './timeline.js';
 import { hoursText, timeLeftByDay } from './teacherTime.js';
@@ -8,6 +8,8 @@ import { lessonsByClass, lessonsLeft } from './subjectLessons.js';
 import { tasksLeft, weeklyTarget } from './taskRules.js';
 import { taskIcon } from './taskIcons.js';
 import { C } from './plannerStyle.js';
+import { lastDayLine, lastDayText } from './plannerStaff.js';
+import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 
 // Operations Planner → the resources, as a row above the timetable: who and
 // what can be planned at this branch. Drag one onto the week. Each chip shows
@@ -42,8 +44,10 @@ interface Progress {
 
 /** How long the pointer rests on a chip before its breakdown shows. */
 const TIP_DELAY_MS = 1000;
+/** Settings → Operations → Staff to plan — who the Planner plans (BR-PLAN-64). */
+export const STAFF_TO_PLAN = '/settings/staff-to-plan';
 
-export default function ResourceBar({ teachers, subjects, classrooms, tasks, everyBlock, branchBlocks, onDragStart, onDragEnd, onNewTask, onEditPlaceholder, onNewPlaceholder, onOpenSettings, onOpenStaffRecord }: {
+export default function ResourceBar({ teachers, subjects, classrooms, tasks, everyBlock, branchBlocks, onDragStart, onDragEnd, onNewTask, onEditPlaceholder, onNewPlaceholder, onOpenSettings, onOpenStaffRecord, lastDays = {}, staffLoading, staffError, onRetryStaff }: {
   teachers: Teacher[]; subjects: PlannerSubject[]; classrooms: Classroom[]; tasks: PlannerTask[]; everyBlock: ScheduleBlock[];
   /** This branch's blocks (a task's times a week for the branch counts these). */
   branchBlocks: ScheduleBlock[];
@@ -55,7 +59,12 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
   onOpenSettings: (type: 'teachers' | 'subjects') => void;
   /** Open a teacher's staff record (only for people with HR access — Edit teacher is HR's). */
   onOpenStaffRecord?: (teacherId: string) => void;
+  /** Planned staff leaving soon: id → Last Working Day (Malaysian date) — a quiet "Last day 31 Dec" on their chip (BR-PLAN-71). */
+  lastDays?: Record<string, string>;
+  /** Who is planned couldn't be loaded — show the error with Retry, never everyone. */
+  staffLoading?: boolean; staffError?: boolean; onRetryStaff?: () => void;
 }) {
+  const today = todayInMalaysia();
   const [tab, setTab] = useState<Tab>('teachers');
   // A–Z, so a name is easy to find without searching — with what's done at the end.
   const order = <T extends { id: string; name: string }>(list: T[], done: (x: { id: string }) => boolean) => [...list].sort((a, b) => Number(done(a)) - Number(done(b)) || a.name.localeCompare(b.name));
@@ -98,8 +107,9 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
 
   const isDone = (m: Map<string, Progress | null>) => (x: { id: string }) => !!m.get(x.id)?.done;
   const drag = { onDragStart, onDragEnd };
-  const tabs: { key: Tab; label: string; count: number; icon: typeof faPen }[] = [
-    { key: 'teachers', label: 'Teachers', count: teachers.length, icon: faChalkboardTeacher },
+  // While who-is-planned can't load, the Teachers tab shows no count (it would be placeholders only — not true).
+  const tabs: { key: Tab; label: string; count: number | null; icon: typeof faPen }[] = [
+    { key: 'teachers', label: 'Teachers', count: staffError ? null : teachers.length, icon: faChalkboardTeacher },
     { key: 'subjects', label: 'Subjects', count: subjects.length, icon: faBookOpen },
     { key: 'tasks', label: 'Tasks', count: tasks.length, icon: faListCheck },
   ];
@@ -109,8 +119,9 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
       <div role="tablist" aria-label="Resources" style={{ display: 'flex', gap: 2, padding: 2, background: '#f1f5f9', borderRadius: 8, flexShrink: 0 }}>
         {tabs.map(t => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+            title={t.key === 'teachers' ? 'Staff who have left or aren’t in a planned position aren’t listed' : undefined}
             style={{ minHeight: 28, padding: '0 10px', border: 'none', borderRadius: 6, background: tab === t.key ? '#fff' : 'transparent', boxShadow: tab === t.key ? '0 1px 2px rgba(15,23,42,0.08)' : 'none', fontSize: 12, fontWeight: 600, color: tab === t.key ? C.text : C.muted, cursor: 'pointer', fontFamily: 'inherit' }}>
-            <FontAwesomeIcon icon={t.icon} style={{ fontSize: 11, marginRight: 6 }} />{t.label} <span style={{ color: C.muted, fontWeight: 500 }}>{t.count}</span>
+            <FontAwesomeIcon icon={t.icon} style={{ fontSize: 11, marginRight: 6 }} />{t.label}{t.count !== null && <> <span style={{ color: C.muted, fontWeight: 500 }}>{t.count}</span></>}
           </button>
         ))}
       </div>
@@ -122,13 +133,21 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
             missing={teacherProgress.get(t.id) ? undefined : 'Set working hours'}
             missingHint={onOpenStaffRecord ? 'No working hours yet — set them on their Edit teacher page' : 'No working hours yet — ask HR to set them'}
             onMissing={!t.isPlaceholder && onOpenStaffRecord ? () => onOpenStaffRecord(t.id) : undefined}
-            onEdit={t.isPlaceholder ? () => onEditPlaceholder(t.id) : undefined} />
+            onEdit={t.isPlaceholder ? () => onEditPlaceholder(t.id) : undefined}
+            note={lastDays[t.id] ? lastDayText(lastDays[t.id], today) : undefined}
+            noteLine={lastDays[t.id] ? lastDayLine(lastDays[t.id], today) : undefined} />
         ))}
         {tab === 'teachers' && (
           <AddButton label="Placeholder" title="A stand-in teacher for planning ahead — replace with a real teacher later" onClick={onNewPlaceholder} />
         )}
-        {tab === 'teachers' && teachers.length === 0 && (
-          <span style={{ fontSize: 13, color: C.muted }}>No teachers at this branch — tick it on their Edit teacher page.</span>
+        {tab === 'teachers' && staffError && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', minHeight: 28, fontSize: 13, color: C.muted, whiteSpace: 'nowrap' }}>Couldn’t load who’s planned.{onRetryStaff && <TextLink onClick={onRetryStaff}>Retry</TextLink>}</span>
+        )}
+        {tab === 'teachers' && !staffError && !staffLoading && teachers.length === 0 && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', minHeight: 28, fontSize: 13, color: C.muted, whiteSpace: 'nowrap' }}>No staff to plan here.
+            {/* A new tab, so the editor stays as it is; the list refreshes on coming back. */}
+            <TextLink onClick={() => window.open(STAFF_TO_PLAN, '_blank', 'noopener')}>Staff to plan <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10, marginLeft: 2 }} /></TextLink>
+          </span>
         )}
         {tab === 'subjects' && order(subjects, isDone(subjectProgress)).map(s => (
           <Chip key={s.id} item={{ type: 'subject', id: s.id }} label={s.name} color={s.color} {...drag} progress={subjectProgress.get(s.id) ?? null} />
@@ -171,12 +190,16 @@ function AddButton({ label, title, onClick }: { label: string; title?: string; o
 }
 
 /** One resource: drag it onto the week — unless it's done (nothing left to plan). */
-function Chip({ item, label, color, icon, placeholder, progress, missing, missingHint, onMissing, onEdit, onDragStart, onDragEnd }: {
+function Chip({ item, label, color, icon, placeholder, progress, missing, missingHint, onMissing, onEdit, onDragStart, onDragEnd, note, noteLine }: {
   item: DragItem; label: string; color: string; icon?: typeof faPen; placeholder?: boolean;
   progress: Progress | null; missing?: string; missingHint?: string;
   /** Where `missing` gets fixed (e.g. the staff record) — the text becomes a button. */
   onMissing?: () => void;
   onEdit?: () => void; onDragStart: (item: DragItem) => void; onDragEnd: () => void;
+  /** A neutral fact last on the chip, after a hairline ("Last day 31 Dec") — never amber: nothing is wrong yet. */
+  note?: string;
+  /** The same fact in full, as the breakdown's first line ("Last day: Wed 31 Dec"). */
+  noteLine?: string;
 }) {
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
   // The breakdown shows after resting on the chip for a second — not while the pointer just passes over (or drags).
@@ -222,6 +245,12 @@ function Chip({ item, label, color, icon, placeholder, progress, missing, missin
             onMouseEnter={e => { e.currentTarget.style.background = '#fffbeb'; }} onMouseLeave={e => { e.currentTarget.style.background = 'none'; }}
             style={{ minHeight: 28, padding: '0 4px', border: 'none', borderRadius: 6, background: 'none', fontSize: 11, fontWeight: 600, color: '#b45309', cursor: 'pointer', fontFamily: 'inherit' }}>{missing}</button>
         : <span title={missingHint} style={{ fontSize: 11, fontWeight: 600, color: '#b45309' }}>{missing}</span>)}
+      {note && (
+        <>
+          <span aria-hidden style={{ width: 1, height: 12, background: C.border, margin: '0 2px', flexShrink: 0 }} />
+          <span style={{ fontSize: 11, fontWeight: 600, color: '#475569', whiteSpace: 'nowrap' }}>{note}</span>
+        </>
+      )}
       {onEdit && (
         <button type="button" onClick={onEdit} aria-label={`Edit ${label}`} title={`Edit ${label}`}
           style={{ width: 22, height: 22, marginRight: -6, border: 'none', background: 'none', color: C.muted, cursor: 'pointer', borderRadius: 6, fontSize: 10 }}>
@@ -237,6 +266,7 @@ function Chip({ item, label, color, icon, placeholder, progress, missing, missin
       {tip && progress && (
         // Fixed, so the scrolling chip row doesn't clip it.
         <span role="tooltip" style={{ position: 'fixed', left: tip.x, top: tip.y, zIndex: 50, display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 12, rowGap: 2, padding: '8px 10px', background: '#fff', border: `1px solid ${C.border}`, borderRadius: 8, boxShadow: '0 4px 14px rgba(15,23,42,0.12)', fontSize: 12, color: C.text, pointerEvents: 'none' }}>
+          {noteLine && <span style={{ gridColumn: '1 / -1', color: '#475569', paddingBottom: 4, marginBottom: 2, borderBottom: `1px solid ${C.border}` }}>{noteLine}</span>}
           {blocked && <span style={{ gridColumn: '1 / -1', fontWeight: 700, color: over ? OVER_BOOKED : DONE, marginBottom: 2 }}>{progress.doneHint}</span>}
           {progress.rows.map(r => [
             <span key={`n${r.key}`} style={{ color: C.muted }}>{r.label}</span>,

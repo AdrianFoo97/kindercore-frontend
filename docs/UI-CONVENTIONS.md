@@ -972,8 +972,11 @@ with a class, never your own override:
     | Block | `2px dashed #b45309` outline + `faCircleExclamation` | `2px solid #b91c1c` outline + `faTriangleExclamation` (a double-booking is one of these) |
     | Reason | "Needs a teacher" | the refusal sentence, word for word ("Aisyah works 8 AM–3 PM.") |
     | Header chip | "3 need a subject or teacher" | "4 break a rule" — sits first; red `#fef2f2` / `#fca5a5` / `#b91c1c` |
-    A chip click goes to the next one (by day, then time): selects it, scrolls it to the centre, opens its hover card at once
-    with "2 of 4", and clears only the filter that hid it. Tooltips and hover cards use FA icons — never "⚠" characters.
+    A chip click goes to the next one (by day, then time; `PlannerPage.tsx` `goToNextOf`): switches to By class (By task,
+    on that task, for a block with no class), clears only the filter that hid it, selects it and scrolls it to the centre.
+    It does **not** open the hover card and shows no "2 of 4" (decided 2026-12-17, FB-106) — resting on the block shows why,
+    as anywhere else; the card lists its `problems` first (red `faTriangleExclamation` / amber `faCircleExclamation`,
+    12 px 600), above Teacher / Class / When. Tooltips and hover cards use FA icons — never "⚠" characters.
   - *A setup flag* (something that can't be planned yet: a teacher with no working hours, a class with no hours or lessons):
     an amber `faCircleExclamation` after the name — on the resource chip and the lane name — with the reason as its tooltip;
     clicking it opens where it's fixed — the Details pop-up for a class's hours or lessons; the teacher's staff record

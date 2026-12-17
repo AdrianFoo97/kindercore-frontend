@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleCheck, faCircleXmark, faArrowUpRightFromSquare, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faCircleInfo, faCircleXmark, faArrowUpRightFromSquare, faXmark } from '@fortawesome/free-solid-svg-icons';
 
 interface ToastAction {
   label: string;
@@ -9,13 +9,13 @@ interface ToastAction {
 
 interface ToastData {
   message: string;
-  type: 'success' | 'error';
+  type: ToastType;
   link?: string;
   action?: ToastAction;
 }
 
 interface ToastContextType {
-  showToast: (message: string, type?: 'success' | 'error', link?: string, action?: ToastAction) => void;
+  showToast: (message: string, type?: ToastType, link?: string, action?: ToastAction) => void;
 }
 
 const ToastContext = createContext<ToastContextType>({ showToast: () => {} });
@@ -24,10 +24,13 @@ export function useToast() {
   return useContext(ToastContext);
 }
 
+/** success = done (green ✓); error = failed (red); info = a heads-up with nothing to celebrate (e.g. what a load left out). */
+export type ToastType = 'success' | 'error' | 'info';
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastData | null>(null);
 
-  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success', link?: string, action?: ToastAction) => {
+  const showToast = useCallback((message: string, type: ToastType = 'success', link?: string, action?: ToastAction) => {
     setToast({ message, type, link, action });
     setTimeout(() => setToast(null), 5000);
   }, []);
@@ -50,12 +53,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           `}</style>
           <div className="kc-toast" role={toast.type === 'error' ? 'alert' : 'status'} style={{
             pointerEvents: 'auto', maxWidth: 480,
-            background: toast.type === 'success' ? '#0f172a' : '#b91c1c', color: '#fff',
+            background: toast.type === 'error' ? '#b91c1c' : '#0f172a', color: '#fff',
             padding: '10px 8px 10px 14px', borderRadius: 12, fontSize: 14, fontWeight: 500, lineHeight: 1.4,
             boxShadow: '0 8px 24px rgba(15,23,42,0.22)',
             display: 'flex', alignItems: 'center', gap: 10,
           }}>
-            <FontAwesomeIcon icon={toast.type === 'success' ? faCircleCheck : faCircleXmark} style={{ flexShrink: 0, color: toast.type === 'success' ? '#4ade80' : '#fff' }} />
+            <FontAwesomeIcon icon={toast.type === 'success' ? faCircleCheck : toast.type === 'info' ? faCircleInfo : faCircleXmark} style={{ flexShrink: 0, color: toast.type === 'success' ? '#4ade80' : toast.type === 'info' ? '#cbd5e1' : '#fff' }} />
             <span style={{ minWidth: 0 }}>
               {toast.message}
               {toast.action && (

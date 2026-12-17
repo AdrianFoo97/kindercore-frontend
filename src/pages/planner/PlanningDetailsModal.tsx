@@ -17,6 +17,10 @@ import {
   MAX_LESSONS_A_WEEK, MAX_PER_DAY, classDetails, classIssue, classPatch, subjectDetails, subjectIssue, subjectPatch, teacherDetails, teacherIssue, teacherPatch, timeChoices, weeklyTotal,
   type ClassDetails, type DetailsKind, type SubjectDetails, type TeacherDetails,
 } from './planningDetails.js';
+import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons';
+import { lastDayLine } from './plannerStaff.js';
+import { STAFF_TO_PLAN } from './ResourceBar.js';
+import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 
 // Operations Planner → Details menu: a teacher's, subject's or class's planning
 // details, edited in place. The picker IS the title ("Subject / Maths ⌄"); while
@@ -30,7 +34,7 @@ const NOUN: Record<DetailsKind, string> = { teacher: 'teacher', subject: 'subjec
 const TITLE: Record<DetailsKind, string> = { teacher: 'Teacher details', subject: 'Subject details', class: 'Class details' };
 const KEY: Record<DetailsKind, string> = { teacher: 'planner-teachers', subject: 'planner-subjects', class: 'planner-classrooms' };
 
-export default function PlanningDetailsModal({ kind, teachers, subjects, classes, allSubjects, allClasses, lunchDefault, canOpenStaffRecord, onClose }: {
+export default function PlanningDetailsModal({ kind, teachers, subjects, classes, allSubjects, allClasses, lunchDefault, canOpenStaffRecord, onClose, lastDays = {} }: {
   kind: DetailsKind;
   /** May open the staff record (Edit teacher needs the HR module) — for the working-hours note's link. */
   canOpenStaffRecord: boolean;
@@ -40,6 +44,8 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   allSubjects: PlannerSubject[]; allClasses: Classroom[];
   lunchDefault: number;
   onClose: () => void;
+  /** Planned staff leaving soon: id → Last Working Day (Malaysian date), shown at the top of their details (BR-PLAN-71). */
+  lastDays?: Record<string, string>;
 }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
@@ -87,13 +93,14 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
 
   return (
     <FormModal title={TITLE[kind]} header={list.length ? header : undefined} onClose={onClose} width={480}
-      primary={{ label: save.isPending ? 'Saving…' : 'Save', busy: save.isPending, onClick: () => save.mutate(), disabled: !dirty || !!issue, hint: issue?.message ?? (!dirty ? 'Nothing changed yet' : undefined) }}>
+      primary={{ label: save.isPending ? 'Saving…' : 'Save', busy: save.isPending, onClick: () => (dirty ? save.mutate() : onClose()), disabled: dirty && !!issue, hint: dirty ? issue?.message : undefined }}>
       {!list.length ? (
         <p style={{ margin: 0, fontSize: 14, color: C.muted }}>No {noun === 'class' ? 'classes' : `${noun}s`} at this branch yet — add them in Settings → Timetable.</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           {kind === 'teacher' && td && (
             <>
+              {lastDays[id] && <p style={{ margin: 0, fontSize: 12, color: C.muted }}>{lastDayLine(lastDays[id], todayInMalaysia())}.</p>}
               <div>
                 <span style={label}>Subjects they can teach</span>
                 <AnyOrSome noun="subject" any={td.anySubject} onChange={any => setTd({ ...td, anySubject: any })} />
@@ -130,12 +137,19 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
               </div>
               {/* Working days and hours aren't edited in the Planner (HR's, on the staff record) — say where they are, only to
                   people who can edit the staff record (user, 2026-11-30). */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <p style={{ margin: 0, fontSize: 12, color: C.muted }}>
+                Only planned staff who haven’t left are listed.{' '}
+                {/* A new tab, so what's typed here isn't lost. */}
+                <a href={STAFF_TO_PLAN} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600, color: C.primary }}>Staff to plan <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10 }} /></a>
+              </p>
               {canOpenStaffRecord && (
                 <p style={{ margin: 0, fontSize: 12, color: C.muted }}>
                   Working days and hours are on their staff record{!dirty
                     ? <>. <Link to={`/teachers/${id}`} style={{ fontWeight: 600, color: C.primary }}>Edit teacher</Link></> : '.'}
                 </p>
               )}
+              </div>
             </>
           )}
 

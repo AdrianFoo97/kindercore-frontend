@@ -135,3 +135,20 @@ describe('Planner — the week as rows', () => {
     expect([rowOf.get('a'), rowOf.get('b'), rowOf.get('c')]).toEqual([0, 1, 0]);
   });
 });
+
+describe('Planner — blocks on staff who aren’t planned, By teacher (BR-PLAN-62, 63)', () => {
+  const planned = (id: string) => id === 'amy';
+
+  it('puts a block on someone who isn’t planned under No teacher — they have no lane of their own — and keeps a planned co-teacher’s lane', () => {
+    expect(lanesOfBlock(block({ teacherId: 'lea' }), 'teacher', planned)).toEqual([NONE_LANE]);
+    expect(lanesOfBlock(block({ teacherId: 'amy', assignedTeacherIds: ['kim'] }), 'teacher', planned)).toEqual(['amy']);
+    expect(lanesOfBlock(block({ teacherId: 'amy', assignedTeacherIds: ['ben'] }), 'teacher')).toEqual(['amy', 'ben']); // not told: everyone counts
+    expect(lanesOfBlock(block({ teacherId: 'lea', classroomId: 'n1' }), 'classroom', planned)).toEqual(['n1']); // By class is unchanged
+  });
+
+  it('keeps the No-teacher lane while unassigned blocks are hidden when it holds them — so their blocks never drop out of view', () => {
+    expect(lanesFor('teacher', [], [], [amy], [], false).map(l => l.id)).toEqual(['amy']);
+    expect(lanesFor('teacher', [], [], [amy], [], false, true).map(l => l.id)).toEqual(['amy', NONE_LANE]);
+    expect(lanesFor('teacher', ['amy'], [], [amy], [], false, true).map(l => l.id)).toEqual(['amy']); // a teacher filter on: only theirs
+  });
+});

@@ -165,6 +165,7 @@ import TalentMatrixPage from './pages/settings/TalentMatrixPage.js';
 import TalentMatrixFormPage from './pages/settings/TalentMatrixFormPage.js';
 import SchoolNewsSettingsPage from './pages/settings/SchoolNewsSettingsPage.js';
 import WorkingDaySettingsPage from './pages/settings/WorkingDaySettingsPage.js';
+import StaffToPlanPage from './pages/settings/StaffToPlanPage.js';
 import StaffNoticesSettingsPage from './pages/settings/StaffNoticesSettingsPage.js';
 import NoticeCategoriesPage from './pages/settings/NoticeCategoriesPage.js';
 import TeacherNoticesPage from './pages/staffNotices/TeacherNoticesPage.js';
@@ -388,6 +389,7 @@ export default function App() {
             <Route path="/settings/onboarding" element={<ErrorBoundary><OnboardingSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/school-news" element={<ErrorBoundary><SchoolNewsSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/working-day" element={<ErrorBoundary><WorkingDaySettingsPage /></ErrorBoundary>} />
+            <Route path="/settings/staff-to-plan" element={<ErrorBoundary><StaffToPlanPage /></ErrorBoundary>} />
             <Route path="/settings/staff-notices" element={<ErrorBoundary><StaffNoticesSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/notice-categories" element={<ErrorBoundary><NoticeCategoriesPage /></ErrorBoundary>} />
             <Route path="/settings/staff-onboarding" element={<ErrorBoundary><OnboardingSettingsPage title="Staff Onboarding" sections={STAFF_ONBOARDING_SECTIONS} /></ErrorBoundary>} />

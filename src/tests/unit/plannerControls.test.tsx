@@ -356,3 +356,87 @@ describe('Planner — an empty week', () => {
     expect(screen.getByRole('status').textContent).toBe('Nothing to show yet.');
   });
 });
+
+describe('Planner — staff who aren’t planned, in the header and the side bar (BR-PLAN-62, 63, 71; ADR 0039)', () => {
+  it('the red “break a rule” chip goes to the next such block and never reaches the page behind — nor does the “needs a subject or teacher” chip', () => {
+    const pageClick = vi.fn(), next = vi.fn(), nextIncomplete = vi.fn();
+    plannerHeader({ broken: 2, onNextBroken: next, incomplete: 1, onNextIncomplete: nextIncomplete }, pageClick);
+    fireEvent.click(screen.getByRole('button', { name: /2 break a rule/ }));
+    fireEvent.click(screen.getByRole('button', { name: /1 needs a subject or teacher/ }));
+    expect([next.mock.calls.length, nextIncomplete.mock.calls.length, pageClick.mock.calls.length]).toEqual([1, 1, 0]);
+  });
+
+  it('says “1 breaks a rule” for one, and shows no chip when none', () => {
+    const { unmount } = plannerHeader({ broken: 1 });
+    expect(screen.getByRole('button', { name: /1 breaks a rule/ })).toBeTruthy();
+    unmount();
+    plannerHeader({ broken: 0 });
+    expect(screen.queryByRole('button', { name: /a rule/ })).toBeNull();
+  });
+
+  it('while blocks are on them, Publish stays reachable but off, and says why — a tap publishes nothing', () => {
+    const publish = vi.fn();
+    const why = '3 blocks are on Lea, who has left — give them to another teacher to publish';
+    plannerHeader({ canPublish: true, publishBlocked: why, broken: 3, onPublish: publish });
+    const button = screen.getByRole('button', { name: 'Publish' });
+    expect([button.getAttribute('aria-disabled'), button.title, (button as HTMLButtonElement).disabled]).toEqual(['true', why, false]);
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)!.textContent).toBe(why);
+    fireEvent.click(button);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('with nothing blocking, Publish is on and publishes', () => {
+    const publish = vi.fn();
+    plannerHeader({ canPublish: true, publishBlocked: null, onPublish: publish });
+    const button = screen.getByRole('button', { name: 'Publish' });
+    expect([button.getAttribute('aria-disabled'), button.getAttribute('aria-describedby')]).toEqual(['false', null]);
+    fireEvent.click(button);
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('Details → Teachers… off with no staff to plan says why — “Couldn’t load who’s planned” when the list failed', () => {
+    const { unmount } = plannerHeader({ detailCounts: { class: 1, subject: 1, teacher: 0 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByRole('menuitem', { name: /Teachers…/ }).title).toBe('No staff to plan at this branch');
+    unmount();
+    plannerHeader({ detailCounts: { class: 1, subject: 1, teacher: 0 }, staffError: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByRole('menuitem', { name: /Teachers…/ }).title).toBe('Couldn’t load who’s planned');
+  });
+
+  const amy = { id: 'amy', name: 'Amy', color: '#7c3aed', isActive: true, workStartMinute: 480, workEndMinute: 1020, workDays: [0] } as unknown as Teacher;
+  const ben = { id: 'ben', name: 'Ben', color: '#0ea5e9', isActive: true, workStartMinute: 480, workEndMinute: 1020, workDays: [0] } as unknown as Teacher;
+  const sideBar = (over: Partial<React.ComponentProps<typeof ResourceBar>> = {}) => render(<ResourceBar teachers={[]} subjects={[]} classrooms={[]} tasks={[]} everyBlock={[]} branchBlocks={[]}
+    onDragStart={() => {}} onDragEnd={() => {}} onNewTask={() => {}} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}} {...over} />);
+
+  it('the side bar says when who’s planned couldn’t load, with Retry — no “no staff” line and no count on the Teachers tab', () => {
+    const retry = vi.fn();
+    sideBar({ staffError: true, onRetryStaff: retry });
+    expect(screen.getByText(/Couldn’t load who’s planned\./)).toBeTruthy();
+    expect(screen.queryByText(/No staff to plan here/)).toBeNull();
+    expect(screen.getByRole('tab', { name: /Teachers/ }).textContent).toBe('Teachers');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('with nobody to plan, the side bar says so and opens Staff to plan in a new tab — and says nothing while it’s still loading', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const { unmount } = sideBar();
+    expect(screen.getByRole('tab', { name: /Teachers/ }).textContent).toBe('Teachers 0');
+    fireEvent.click(screen.getByRole('button', { name: /Staff to plan/ }));
+    expect(open).toHaveBeenCalledWith('/settings/staff-to-plan', '_blank', 'noopener');
+    open.mockRestore();
+    unmount();
+    sideBar({ staffLoading: true });
+    expect(screen.queryByText(/No staff to plan here/)).toBeNull();
+    expect(screen.queryByText(/Couldn’t load/)).toBeNull();
+  });
+
+  it('a planned teacher leaving soon gets a quiet “Last day” note on their chip — “today” on the day (Malaysian date)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-16T17:00:00Z')); // 1 AM, 17 Dec in Malaysia — still the 16th in UTC
+    sideBar({ teachers: [amy, ben], lastDays: { amy: '2026-12-31', ben: '2026-12-17' } });
+    expect(screen.getByText('Amy').closest('[draggable]')!.textContent).toContain('Last day 31 Dec');
+    expect(screen.getByText('Ben').closest('[draggable]')!.textContent).toContain('Last day today');
+  });
+});

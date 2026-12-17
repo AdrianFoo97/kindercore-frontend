@@ -12,6 +12,7 @@ import FileMenu from './FileMenu.js';
 import { HeaderMenu, MenuDivider, MenuItem } from './HeaderMenu.js';
 import TimetableTitle from './TimetableTitle.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { SR_ONLY } from '../../utils/srOnly.js';
 import type { DetailsKind } from './planningDetails.js';
 import type { SaveState } from './useAutoSave.js';
 
@@ -38,6 +39,8 @@ const pill: React.CSSProperties = { ...btn, minHeight: 36, padding: '0 16px', bo
 /** The toolbar: one soft-tinted bar; its controls are borderless. */
 const TOOLBAR_BG = '#f1f4f9';
 const toolBtn: React.CSSProperties = { ...iconBtn, border: 'none', background: 'transparent', width: 30, minHeight: 30 };
+/** A block breaks a rule — red, the first of the alert chips (never colour alone: icon + words). */
+const brokenChip = (base: React.CSSProperties): React.CSSProperties => ({ ...base, border: 'solid 1px #fca5a5', background: '#fef2f2', color: '#b91c1c' });
 const alertChip: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 28, padding: '0 10px', borderRadius: 999, border: '1px solid #fcd34d', background: '#fffbeb', color: '#b45309', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0 };
 /** A segment in the toolbar (view, day): white when on. */
 const segment = (on: boolean): React.CSSProperties => ({
@@ -57,6 +60,10 @@ interface Props {
   branchUnpublished: boolean;
   /** Blocks still missing a subject / teacher — tap to go to the next one. */
   incomplete: number; onNextIncomplete: () => void;
+  /** Blocks on someone who isn't planned (left, or position unticked) — they stop Publish; tap to go to the next one. */
+  broken?: number; onNextBroken?: () => void;
+  /** Why Publish is off while `broken` > 0 (its title and hidden description), or null. */
+  publishBlocked?: string | null;
   view: ViewMode; onView: (v: ViewMode) => void;
   filters: { id: string; label: string }[]; /** Chips on (none = All). */ shown: string[]; onFilter: (id: string) => void;
   showUnassigned: boolean; onShowUnassigned: (on: boolean) => void; unassignedLabel: string;
@@ -77,13 +84,21 @@ interface Props {
   taskCount: number;
   /** How many of each there are at this branch (0 = that Details item is disabled). */
   detailCounts: Record<DetailsKind, number>;
+  /** Who is planned couldn't load — the teacher count is unknown, so say that instead of "No staff". */
+  staffError?: boolean;
   onPublish: () => void; canPublish: boolean; isPublished: boolean;
+  /** Why Publish is off when there's nothing to publish (no blocks yet). */
+  publishOffReason?: string;
   saved: SavedTimetable[]; onLoad: (t: SavedTimetable) => void; onDeleteSaved: () => void; hasBlocks: boolean;
   onExport: () => void;
 }
 
 export default function PlannerHeader(p: Props) {
   const { isMobile } = useIsMobile();
+  // Publish on / off and why — one answer for the Publish button and the "No timetable published" chip.
+  const blocked = p.canPublish ? p.publishBlocked ?? null : null;
+  const publishOn = p.canPublish && !blocked;
+  const publishWhy = blocked ?? (p.isPublished ? 'This is the branch’s published timetable' : publishOn ? 'Make this the branch’s timetable — only one is published at a time' : p.publishOffReason ?? 'Plan the week first, then publish it');
   // "By …": how the week's rows are arranged — so it isn't read as one more filter next to the chips that list the
   // classes / tasks themselves (and it's the staff app's word, "By class"). Text only (a segment is text or an icon).
   const views: { key: ViewMode; label: string }[] = [
@@ -110,15 +125,21 @@ export default function PlannerHeader(p: Props) {
                 branch doesn't slide sideways each time "Saving…" comes and goes. */}
             <BranchPicker branches={p.branches} value={p.branchId} onChange={p.onBranch} quiet />
             <SaveStatus state={p.saveState} onRetry={p.onRetrySave} />
+            {!!p.broken && (
+              <button type="button" onClick={e => { e.stopPropagation(); p.onNextBroken?.(); }} title="Go to the next block that breaks a rule" style={brokenChip(alertChip)}>
+                <FontAwesomeIcon icon={faTriangleExclamation} style={{ fontSize: 11 }} />
+                {p.broken} {p.broken === 1 ? 'breaks' : 'break'} a rule
+              </button>
+            )}
             {p.branchUnpublished && (
-              <button type="button" onClick={p.canPublish ? p.onPublish : undefined} aria-disabled={!p.canPublish}
-                title={p.canPublish ? 'Staff have no timetable to follow yet — publish this one' : 'Plan the week first, then publish it'}
-                style={{ ...alertChip, cursor: p.canPublish ? 'pointer' : 'default' }}>
+              <button type="button" onClick={publishOn ? p.onPublish : undefined} aria-disabled={!publishOn}
+                title={publishOn ? 'Staff have no timetable to follow yet — publish this one' : publishWhy}
+                style={{ ...alertChip, cursor: publishOn ? 'pointer' : 'default' }}>
                 <FontAwesomeIcon icon={faTriangleExclamation} style={{ fontSize: 11 }} /> No timetable published
               </button>
             )}
             {p.incomplete > 0 && (
-              <button type="button" onClick={p.onNextIncomplete} title="Go to the next block missing a subject or teacher" style={alertChip}>
+              <button type="button" onClick={e => { e.stopPropagation(); p.onNextIncomplete(); }} title="Go to the next block missing a subject or teacher" style={alertChip}>
                 <FontAwesomeIcon icon={faCircleExclamation} style={{ fontSize: 11 }} />
                 {p.incomplete} {p.incomplete === 1 ? 'needs' : 'need'} a subject or teacher
               </button>
@@ -149,7 +170,8 @@ export default function PlannerHeader(p: Props) {
                   {/* Set-up order: a class's hours → its lessons → who teaches what. Disabled (with the reason) when there's nothing to edit. */}
                   {([['class', faSchool, 'Classes…', 'classes'], ['subject', faBookOpen, 'Subjects…', 'subjects'], ['teacher', faChalkboardTeacher, 'Teachers…', 'teachers']] as const).map(([kind, icon, text, plural]) => {
                     const none = p.detailCounts[kind] === 0;
-                    return <MenuItem key={kind} icon={icon} label={text} disabled={none} hint={none ? `No ${plural} at this branch yet — add them in Settings → Timetable` : undefined} onClick={() => { close(); p.onDetails(kind); }} />;
+                    const why = kind === 'teacher' ? (p.staffError ? 'Couldn’t load who’s planned' : 'No staff to plan at this branch') : `No ${plural} at this branch yet — add them in Settings → Timetable`;
+                    return <MenuItem key={kind} icon={icon} label={text} disabled={none} hint={none ? why : undefined} onClick={() => { close(); p.onDetails(kind); }} />;
                   })}
                   <MenuDivider />
                   <MenuItem icon={faListCheck} label="Tasks…" disabled={!p.taskCount} hint={p.taskCount ? undefined : 'No tasks yet — add one with New task…'} onClick={() => { close(); p.onTasks(); }} />
@@ -159,11 +181,12 @@ export default function PlannerHeader(p: Props) {
             </HeaderMenu>
           </nav>
         </div>
-        <button type="button" onClick={p.onPublish} disabled={!p.canPublish}
-          title={p.isPublished ? 'This is the branch’s published timetable' : 'Make this the branch’s timetable — only one is published at a time'}
-          style={{ ...pill, ...(isMobile ? { minHeight: 44 } : {}), color: p.canPublish ? '#15803d' : '#94a3b8', borderColor: p.canPublish ? '#86efac' : C.border, cursor: p.canPublish ? 'pointer' : 'default' }}>
-          <FontAwesomeIcon icon={p.isPublished ? faCircleCheck : faBullhorn} /> {p.isPublished ? 'Published' : 'Publish'}
+        {/* Off stays focusable with its reason (aria-disabled + title + a hidden description beside it) — never a bare greyed button. */}
+        <button type="button" onClick={publishOn ? p.onPublish : undefined} aria-disabled={!publishOn} title={publishWhy} aria-describedby={publishOn ? undefined : 'publish-off-reason'}
+          style={{ ...pill, ...(isMobile ? { minHeight: 44 } : {}), color: publishOn || p.isPublished ? '#15803d' : '#64748b', borderColor: publishOn ? '#86efac' : C.border, cursor: publishOn ? 'pointer' : 'default' }}>
+          <FontAwesomeIcon icon={p.isPublished ? faCircleCheck : faBullhorn} style={publishOn || p.isPublished ? undefined : { color: '#94a3b8' }} /> {p.isPublished ? 'Published' : 'Publish'}
         </button>
+        {!publishOn && <span id="publish-off-reason" style={SR_ONLY}>{publishWhy}</span>}
         <button type="button" onClick={p.onAutoPlan} disabled={p.autoPlanning || !p.branchId}
           title="Plan the week again around locked blocks: each class’s lessons per week, with teachers who may teach them and are free. Locked blocks and by-hand tasks stay as they are."
           style={{ ...pill, ...(isMobile ? { minHeight: 44 } : {}), background: C.primary, borderColor: C.primary, color: '#fff', opacity: p.autoPlanning ? 0.6 : 1, cursor: p.autoPlanning ? 'default' : 'pointer' }}>

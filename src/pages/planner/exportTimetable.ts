@@ -33,7 +33,8 @@ export function timetableRows(blocks: ScheduleBlock[], text: CellText): string[]
 /** A class's own timetable: just the subject (or the task). */
 export const classCell: CellText = b => b.subject?.name ?? b.task?.name ?? '';
 
-export function exportTimetable(blocks: ScheduleBlock[], classrooms: Classroom[], teachers: Teacher[], currentTimetableName: string | null): void {
+/** `isPlanned`: only planned staff (and placeholders) get a sheet — someone who has left or isn't planned doesn't (BR-PLAN-62). */
+export function exportTimetable(blocks: ScheduleBlock[], classrooms: Classroom[], teachers: Teacher[], currentTimetableName: string | null, isPlanned: (id: string) => boolean = () => true): void {
   const wb = XLSX.utils.book_new();
   const addSheet = (rows: string[][], name: string) => {
     const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -46,7 +47,7 @@ export function exportTimetable(blocks: ScheduleBlock[], classrooms: Classroom[]
     addSheet(timetableRows(blocks.filter(b => b.classroomId === cls.id), classCell), cls.name);
   }
   // A sheet per teacher — what and where.
-  for (const t of teachers.filter(x => x.isActive)) {
+  for (const t of teachers.filter(x => x.isActive && isPlanned(x.id))) {
     const mine = blocks.filter(b => teachersOn(b).includes(t.id));
     if (!mine.length) continue;
     addSheet(timetableRows(mine, b => [b.subject?.name ?? b.task?.name, b.classroom?.name && `(${b.classroom.name})`].filter(Boolean).join(' ')), `Teacher - ${t.name}`);

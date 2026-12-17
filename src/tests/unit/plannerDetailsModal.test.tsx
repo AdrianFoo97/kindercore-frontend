@@ -16,11 +16,11 @@ const { default: PlanningDetailsModal } = await import('../../pages/planner/Plan
 const amy = { id: 'amy', name: 'Amy', isActive: true, branchIds: ['a'], workStartMinute: 480, workEndMinute: 1020, workDays: [0, 1, 2, 3, 4], lunchBreakMinutes: null, allowedSubjectIds: [], allowedClassroomIds: [] } as unknown as Teacher;
 const math = { id: 'math-a', name: 'Math', color: '#ef4444', branchId: 'a' } as unknown as PlannerSubject;
 const n1 = { id: 'n1', name: 'N1', isActive: true, branchId: 'a' } as unknown as Classroom;
-const show = (canOpenStaffRecord: boolean) => render(
+const show = (canOpenStaffRecord: boolean, lastDays?: Record<string, string>) => render(
   <QueryClientProvider client={new QueryClient()}>
     <MemoryRouter>
       <PlanningDetailsModal kind="teacher" teachers={[amy]} subjects={[math]} classes={[n1]} allSubjects={[math]} allClasses={[n1]} lunchDefault={60}
-        canOpenStaffRecord={canOpenStaffRecord} onClose={() => {}} />
+        canOpenStaffRecord={canOpenStaffRecord} onClose={() => {}} lastDays={lastDays} />
     </MemoryRouter>
   </QueryClientProvider>,
 );
@@ -47,10 +47,11 @@ describe('Planner — Details: the teacher pop-up', () => {
     expect(screen.queryByRole('link', { name: 'Edit teacher' })).toBeNull(); // leaving now would lose it
   });
 
-  it('without access to staff records it says nothing about the staff record — no note they can’t act on, no link', () => {
+  it('without access to staff records it says nothing about the staff record — no note they can’t act on, no link to it', () => {
     show(false);
     expect(screen.queryByText(/staff record/)).toBeNull();
-    expect(screen.queryByRole('link')).toBeNull();
+    // The only link left is Staff to plan (every planner may open it) — nothing leads to the staff record.
+    expect(screen.getAllByRole('link').map(a => a.getAttribute('href'))).toEqual(['/settings/staff-to-plan']);
     expect(screen.getByRole('combobox', { name: 'Lunch break' })).toBeTruthy(); // the rest of the pop-up is there
   });
 
@@ -60,5 +61,23 @@ describe('Planner — Details: the teacher pop-up', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Lunch minutes' }), { target: { value: '45' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.updateTeacher).toHaveBeenCalledWith('amy', { lunchBreakMinutes: 45 }));
+  });
+});
+
+describe('Planner — Details: who is listed (BR-PLAN-62, 71; ADR 0039)', () => {
+  it('says only planned staff who haven’t left are listed, with Staff to plan opening in a new tab (so nothing typed is lost)', () => {
+    show(true);
+    expect(screen.getByText(/Only planned staff who haven’t left are listed\./)).toBeTruthy();
+    const link = screen.getByRole('link', { name: /Staff to plan/ });
+    expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['/settings/staff-to-plan', '_blank', 'noopener noreferrer']);
+  });
+
+  it('shows a planned person’s Last Working Day at the top of their details — and nothing for someone not leaving', async () => {
+    const { todayInMalaysia } = await import('../../utils/malaysiaDate.js');
+    const { unmount } = show(true, { amy: todayInMalaysia() });
+    expect(screen.getByText('Last day: today.')).toBeTruthy();
+    unmount();
+    show(true, {});
+    expect(screen.queryByText(/Last day/)).toBeNull();
   });
 });

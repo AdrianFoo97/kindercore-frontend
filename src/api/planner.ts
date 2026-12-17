@@ -277,7 +277,7 @@ export function saveTimetable(data: { name: string; weekDate: string; branchId?:
 
 /** What Load left out: tasks deleted since the timetable was saved (they can't come back — BR-PLAN-35). */
 export interface LeftOut { name: string; count: number }
-export interface LoadResult { message: string; blockCount: number; leftOut: LeftOut[] }
+export interface LoadResult { message: string; blockCount: number; leftOut: LeftOut[]; notPlanned?: NotPlanned | null }
 
 export function loadSavedTimetable(id: string, weekDate: string) {
   return apiFetch<LoadResult>(`/api/planner/timetables/${id}/load?weekDate=${weekDate}`, {
@@ -317,3 +317,32 @@ export const deletePlaceholder = (id: string) => apiFetch<{ message: string }>(`
 /** Hand every block of this placeholder (this branch's week) to a real teacher — refused (with why) if any would break a rule. */
 export const replacePlaceholder = (id: string, teacherId: string, weekDate: string, branchId: string) =>
   apiFetch<{ replaced: number }>(`/api/planner/placeholders/${id}/replace`, { method: 'POST', body: JSON.stringify({ teacherId, weekDate, branchId }) });
+
+// ── Who is planned (BR-PLAN-60–68; ADR 0039) ─────────────────────────────────
+
+export type NotPlannedReason = 'left' | 'position' | 'removed';
+/** Someone with blocks who isn't planned, and how many of the blocks are theirs. */
+export interface NotPlannedPerson { id: string; name: string; reason: NotPlannedReason; count: number }
+/** Blocks on people who aren't planned — on Load, and in a NOT_PLANNED refusal (publish, schedule). */
+export interface NotPlanned { count: number; people: NotPlannedPerson[] }
+export const NOT_PLANNED_CODE = 'NOT_PLANNED';
+
+export interface PlannerStaff {
+  plannedIds: string[];
+  /** A planned person's Last Working Day (Malaysian YYYY-MM-DD), only while it's today or later. */
+  lastDays: Record<string, string>;
+  /** Why the people on working-copy blocks aren't planned. */
+  notPlanned: { id: string; reason: NotPlannedReason }[];
+}
+export const fetchPlannerStaff = () => apiFetch<PlannerStaff>('/api/planner/staff');
+
+/** Settings → Operations → Staff to plan: positions (no pay) with how many current staff hold each — counts only. */
+export interface StaffToPlanView {
+  departments: { id: string; name: string }[];
+  positions: { id: string; name: string; departmentId: string | null; planned: boolean; staffCount: number }[];
+  noPosition: { planned: boolean; staffCount: number };
+  lastChanged: { byName: string; at: string } | null;
+}
+export const fetchStaffToPlan = () => apiFetch<StaffToPlanView>('/api/planner/staff-to-plan');
+export const saveStaffToPlan = (d: { unplannedPositionIds: string[]; noPositionPlanned: boolean }) =>
+  apiFetch<StaffToPlanView>('/api/planner/staff-to-plan', { method: 'PUT', body: JSON.stringify(d) });

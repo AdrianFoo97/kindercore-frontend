@@ -95,7 +95,9 @@ export function toggleFilter(shown: string[], id: string): string[] {
 }
 
 /** The lanes in each day band, for the view and the filters on (none on = all). Only what's SHOWN — the plan itself is untouched. */
-export function lanesFor(view: ViewMode, shown: string[], classes: Classroom[], teachers: Teacher[], tasks: PlannerTask[], showUnassigned: boolean): Lane[] {
+/** `keepNoTeacher`: show the No-teacher lane in By teacher even when unassigned blocks are hidden — a block on someone who
+ * isn't planned goes there, and is never dropped from view. */
+export function lanesFor(view: ViewMode, shown: string[], classes: Classroom[], teachers: Teacher[], tasks: PlannerTask[], showUnassigned: boolean, keepNoTeacher = false): Lane[] {
   const all = shown.length === 0;
   const picked = (id: string) => all || shown.includes(id);
   if (view === 'task') {
@@ -104,7 +106,7 @@ export function lanesFor(view: ViewMode, shown: string[], classes: Classroom[], 
   if (view === 'teacher') {
     const list = teachers.filter(t => t.isActive && picked(t.id)).sort((a, b) => a.name.localeCompare(b.name));
     return [...list.map(t => ({ id: t.id, label: t.name, kind: 'teacher' as const, color: t.color })),
-      ...(all && showUnassigned ? [{ id: NONE_LANE, label: 'No teacher', kind: 'none' as const }] : [])];
+      ...(all && (showUnassigned || keepNoTeacher) ? [{ id: NONE_LANE, label: 'No teacher', kind: 'none' as const }] : [])];
   }
   const list = classes.filter(c => c.isActive && picked(c.id)).sort((a, b) => a.name.localeCompare(b.name));
   // Class view: one row per class only — blocks without a class (e.g. a duty) show in the Teacher and Task views.
@@ -112,8 +114,9 @@ export function lanesFor(view: ViewMode, shown: string[], classes: Classroom[], 
 }
 
 /** The lanes a block shows in (a block with two teachers shows in both teacher lanes). */
-export function lanesOfBlock(b: ScheduleBlock, view: ViewMode): string[] {
-  if (view === 'teacher') { const ts = teachersOn(b); return ts.length ? ts : [NONE_LANE]; }
+/** The lanes a block shows in. By teacher, someone who isn't planned has no lane — their block shows under No teacher (BR-PLAN-62). */
+export function lanesOfBlock(b: ScheduleBlock, view: ViewMode, isPlanned: (id: string) => boolean = () => true): string[] {
+  if (view === 'teacher') { const ts = teachersOn(b).filter(isPlanned); return ts.length ? ts : [NONE_LANE]; }
   if (view === 'task') return b.taskId ? [b.taskId] : [];
   return [b.classroomId ?? NONE_LANE];
 }

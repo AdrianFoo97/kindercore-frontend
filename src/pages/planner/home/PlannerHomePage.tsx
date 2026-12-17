@@ -8,6 +8,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { loadSavedTimetable, replaceBlocks, unpublishTimetable, type SavedTimetable } from '../../../api/planner.js';
 import { leftOutNotice } from '../plannedWhere.js';
+import { notPlannedRefusal, notPlannedToast } from '../plannerStaff.js';
 import ConfirmDialog from '../../../components/common/ConfirmDialog.js';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import { useToast } from '../../../components/common/Toast.js';
@@ -98,12 +99,13 @@ export default function PlannerHomePage() {
       setBusy(true);
       try {
         const loaded = await loadSavedTimetable(t.id, PLANNER_WEEK);
-        const notice = leftOutNotice(loaded.leftOut);
-        if (notice) showToast(notice);
+        // One heads-up: who on it isn't planned (their blocks are kept and marked), then any deleted tasks left out.
+        const notice = [notPlannedToast(loaded.notPlanned), leftOutNotice(loaded.leftOut)].filter(Boolean).join(' ');
+        if (notice) showToast(notice, 'info');
         markLoaded(branchId, t.id);
         writeOpenTimetable(branchId, { id: t.id, name: t.name });
         // The editor starts from the loaded week (and knows it's that timetable), not a cached one.
-        await Promise.all([qc.invalidateQueries({ queryKey: ['planner-blocks'] }), qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] })]);
+        await Promise.all([qc.invalidateQueries({ queryKey: ['planner-blocks'] }), qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] }), qc.invalidateQueries({ queryKey: ['planner-staff'] })]);
         navigate(`${EDITOR}?t=${t.id}`);
       } catch (e) {
         // The server's reason when it gives one (e.g. "This timetable can’t be read — nothing was changed.").
@@ -201,7 +203,7 @@ export default function PlannerHomePage() {
 
             <Section title="Working copy">
               {/* "From T1" only when the working copy really is T1 (it's shared — another browser may have loaded something else). */}
-              <WorkingCopy health={health} blocks={data.blocks.length} from={inSync ? openSaved : matching} onContinue={() => { const from = inSync ? openSaved : matching; navigate(from ? `${EDITOR}?t=${from.id}` : EDITOR); }} />
+              <WorkingCopy health={health} notPlanned={data.notPlanned.summary?.count ?? 0} staffError={data.staffError} blocks={data.blocks.length} from={inSync ? openSaved : matching} onContinue={() => { const from = inSync ? openSaved : matching; navigate(from ? `${EDITOR}?t=${from.id}` : EDITOR); }} />
             </Section>
 
             <Section title={`Drafts · ${drafts.length} of ${MAX_DRAFTS}`}>
@@ -246,11 +248,21 @@ export default function PlannerHomePage() {
       {publishing && (
         <PublishDialog name={publishing.name} branchName={branchName} current={published && published.id !== publishing.id ? published.name : null}
           onCancel={() => setPublishing(null)}
-          onPublish={async at => { const id = publishing.id; setPublishing(null); if (await data.publish(id, at)) showToast(at ? publishesOn(at.toISOString()) : 'Published'); }} />
+          onPublish={async at => {
+            const target = publishing; setPublishing(null);
+            const r = await data.publish(target.id, at);
+            if (r === true) showToast(at ? publishesOn(at.toISOString()) : 'Published');
+            else if (r) {
+              // Blocks on someone who isn't planned — say who, and offer the editor to move them.
+              const d = notPlannedRefusal(r.notPlanned, { name: target.name, scheduling: !!at, inEditor: false });
+              setConfirm({ title: d.title, message: d.message, label: 'Open in the editor', onConfirm: () => openTimetable(target) });
+            }
+          }} />
       )}
       {confirm && (
         <ConfirmDialog title={confirm.title} message={confirm.message} confirmLabel={confirm.label} destructive={confirm.destructive}
-          onConfirm={() => { void confirm.onConfirm(); setConfirm(null); }} onCancel={() => setConfirm(null)} />
+          // Close first, then run — an action that asks again (Open → "the working copy will be replaced") opens its own dialog.
+          onConfirm={() => { const go = confirm.onConfirm; setConfirm(null); void go(); }} onCancel={() => setConfirm(null)} />
       )}
     </div>
   );
@@ -329,7 +341,7 @@ function PublishedCard({ t, onOpen, onUnpublish }: { t: SavedTimetable; onOpen: 
   );
 }
 
-function WorkingCopy({ health, blocks, from, onContinue }: { health: WeekHealth; blocks: number; from: SavedTimetable | null; onContinue: () => void }) {
+function WorkingCopy({ health, notPlanned, staffError, blocks, from, onContinue }: { health: WeekHealth; notPlanned: number; staffError: boolean; blocks: number; from: SavedTimetable | null; onContinue: () => void }) {
   const { isMobile, btn } = useRowButton();
   if (!blocks) return <Empty text="The editor is empty." hint="Start a new timetable, or open a draft or the published one." />;
   const problems = [
@@ -347,7 +359,14 @@ function WorkingCopy({ health, blocks, from, onContinue }: { health: WeekHealth;
         <button type="button" onClick={onContinue} style={btn(true)}><FontAwesomeIcon icon={faPenToSquare} /> Continue editing</button>
       </div>
       <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.border}`, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {problems.length === 0
+        {notPlanned > 0 && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: C.red }}><FontAwesomeIcon icon={faTriangleExclamation} /> {notPlanned} block{notPlanned === 1 ? '' : 's'} on staff who aren’t planned</span>
+        )}
+        {/* Who's planned couldn't load: no all-clear — blocks on leavers can't be ruled out. */}
+        {staffError && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: C.amber }}><FontAwesomeIcon icon={faCircleExclamation} /> Couldn’t check who’s planned</span>
+        )}
+        {problems.length === 0 && notPlanned === 0 && !staffError
           ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: C.green }}><FontAwesomeIcon icon={faCircleCheck} /> Every lesson is complete, nothing double-booked, every class has its lessons.</span>
           : problems.map(p => (
             <span key={p} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: C.amber }}><FontAwesomeIcon icon={faCircleExclamation} /> {p}</span>

@@ -15,11 +15,14 @@ import { snapshotKey, snapshotOf } from '../../pages/planner/undoHistory.js';
 
 // Like the server: Load says what it loaded, and which deleted tasks it left out (none here unless a test says so).
 const api = vi.hoisted(() => ({ loadSavedTimetable: vi.fn(async (): Promise<unknown> => ({ message: 'Timetable loaded', blockCount: 3, leftOut: [] })), replaceBlocks: vi.fn(async () => {}), unpublishTimetable: vi.fn(async () => {}) }));
-const fake = vi.hoisted(() => ({ showToast: (..._a: unknown[]) => {}, blocks: [] as unknown[], saved: [] as unknown[], deleteSaved: (_id: string) => {}, branches: [{ id: 'a', name: 'Bukit Indah' }] as { id: string; name: string }[], branchesLoaded: true, isAdmin: true, mobile: false }));
+const fake = vi.hoisted(() => ({ showToast: (..._a: unknown[]) => {}, blocks: [] as unknown[], saved: [] as unknown[], deleteSaved: (_id: string) => {}, branches: [{ id: 'a', name: 'Bukit Indah' }] as { id: string; name: string }[], branchesLoaded: true, isAdmin: true, mobile: false,
+  notPlanned: { byBlock: new Map(), summary: null } as { byBlock: Map<string, unknown>; summary: { count: number; people: unknown[] } | null }, staffError: false,
+  publish: (async () => true) as (id: string, at?: Date | null) => Promise<unknown> }));
 vi.mock('../../api/planner.js', async orig => ({ ...(await orig<typeof import('../../api/planner.js')>()), ...api }));
 vi.mock('../../pages/planner/usePlannerData.js', async orig => ({
   ...(await orig<typeof import('../../pages/planner/usePlannerData.js')>()),
-  usePlannerData: () => ({ loading: false, blocks: fake.blocks, everyBlock: fake.blocks, allTeachers: [], classrooms: [], subjects: [], savedTimetables: fake.saved, deleteSaved: (id: string) => fake.deleteSaved(id), publish: vi.fn() }),
+  usePlannerData: () => ({ loading: false, blocks: fake.blocks, everyBlock: fake.blocks, allTeachers: [], classrooms: [], subjects: [], savedTimetables: fake.saved, deleteSaved: (id: string) => fake.deleteSaved(id),
+    publish: (id: string, at?: Date | null) => fake.publish(id, at), notPlanned: fake.notPlanned, staffError: fake.staffError }),
 }));
 vi.mock('../../pages/branches/useBranch.js', () => ({ useBranch: () => ({ branches: fake.branches, branchId: fake.branches[0]?.id ?? null, branchName: fake.branches[0]?.name ?? null, pick: () => {}, loaded: fake.branchesLoaded }) }));
 vi.mock('../../hooks/usePermissions.js', () => ({ usePermissions: () => ({ isAdmin: fake.isAdmin }) }));
@@ -64,6 +67,9 @@ beforeEach(() => {
   fake.branchesLoaded = true;
   fake.isAdmin = true;
   fake.showToast = () => {};
+  fake.notPlanned = { byBlock: new Map(), summary: null };
+  fake.staffError = false;
+  fake.publish = async () => true;
 });
 
 describe('Planner home — opening a timetable that held a deleted task', () => {
@@ -75,7 +81,7 @@ describe('Planner home — opening a timetable that held a deleted task', () => 
     show();
     fireEvent.click(openOn('Term 2'));
     expect(await screen.findByText('Editor ?t=d2')).toBeTruthy();
-    expect(toasts).toEqual([['Left out: Lunch duty (2), deleted.']]);
+    expect(toasts).toEqual([['Left out: Lunch duty (2), deleted.', 'info']]); // a heads-up, not a success
   });
 
   it('says nothing extra when nothing was left out', async () => {
@@ -354,5 +360,70 @@ describe('Planner home — who changed each timetable’s status, and the phone 
     expect(screen.getByRole('link', { name: 'Back' }).style.width).toBe('32px');
     expect((screen.getByRole('button', { name: /New timetable/ }) as HTMLElement).style.minHeight).toBe('36px');
     expect(screen.getByRole('button', { name: 'Delete Draft A' }).style.minHeight).toBe('32px');
+  });
+});
+
+describe('Planner home — staff who aren’t planned (BR-PLAN-63; AC-PLAN-75, 76)', () => {
+  const ALL_CLEAR = /Every lesson is complete, nothing double-booked/;
+  const lea = { id: 'lea', name: 'Lea', reason: 'left', count: 3 };
+  const kim = { id: 'kim', name: 'Kim', reason: 'position', count: 2 };
+  /** A week with nothing else wrong (tasks with a teacher), so only the not-planned count can stop the all-clear. */
+  const complete = () => [540, 600, 660].map((start, i) => ({ ...block(`t${i}`, start), taskId: 'gate', teacherId: 'amy' }));
+
+  it('opening a timetable that still has them says who and how many as a heads-up — together with any deleted tasks left out', async () => {
+    term1SavedAs(fake.blocks);
+    const toasts: unknown[][] = [];
+    fake.showToast = (...a) => { toasts.push(a); };
+    api.loadSavedTimetable.mockResolvedValueOnce({ message: 'Timetable loaded', blockCount: 6, leftOut: [{ name: 'Lunch duty', count: 2 }], notPlanned: { count: 5, people: [lea, kim] } });
+    show();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    fireEvent.click(openOn('Term 2'));
+    expect(await screen.findByText('Editor ?t=d2')).toBeTruthy(); // it still opens
+    expect(toasts).toEqual([['5 blocks are on staff who aren’t planned: Lea and Kim. Left out: Lunch duty (2), deleted.', 'info']]);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['planner-staff'] }); // so the editor marks the loaded blocks
+  });
+
+  it('the working copy says how many blocks are on staff who aren’t planned — and gives no all-clear then', () => {
+    fake.blocks = complete();
+    fake.notPlanned = { byBlock: new Map(), summary: { count: 2, people: [kim] } };
+    show();
+    expect(screen.getByText(/2 blocks on staff who aren’t planned/)).toBeTruthy();
+    expect(screen.queryByText(ALL_CLEAR)).toBeNull();
+  });
+
+  it('says “1 block”, and gives the all-clear only once none are left', () => {
+    fake.blocks = complete();
+    fake.notPlanned = { byBlock: new Map(), summary: { count: 1, people: [{ ...kim, count: 1 }] } };
+    const { unmount } = show();
+    expect(screen.getByText(/1 block on staff who aren’t planned/)).toBeTruthy();
+    unmount();
+    fake.notPlanned = { byBlock: new Map(), summary: null };
+    show();
+    expect(screen.queryByText(/on staff who aren’t planned/)).toBeNull();
+    expect(screen.getByText(ALL_CLEAR)).toBeTruthy();
+  });
+
+  it('when it couldn’t check who is planned, says so instead of the all-clear', () => {
+    fake.blocks = complete();
+    fake.staffError = true;
+    show();
+    expect(screen.getByText(/Couldn’t check who’s planned/)).toBeTruthy();
+    expect(screen.queryByText(ALL_CLEAR)).toBeNull();
+  });
+
+  it('a Publish the server refuses for them says who, and offers to open it in the editor — which opens it', async () => {
+    term1SavedAs(fake.blocks);
+    const toasts: unknown[][] = [];
+    fake.showToast = (...a) => { toasts.push(a); };
+    fake.publish = async () => ({ notPlanned: { count: 5, people: [lea, kim] } });
+    show();
+    fireEvent.click(rowOf('Term 2').getByRole('button', { name: /Publish/ }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Publish' }));
+    const refused = await screen.findByRole('alertdialog', { name: /Can’t publish “Term 2” yet/ });
+    expect(refused.textContent).toContain('5 blocks are on staff who aren’t planned: Lea (3, has left) and Kim (2, position not planned). Open it in the editor to move them.');
+    expect(toasts).toEqual([]); // no “Published”
+    fireEvent.click(within(refused).getByRole('button', { name: 'Open in the editor' }));
+    expect(await screen.findByText('Editor ?t=d2')).toBeTruthy();
+    expect(api.loadSavedTimetable).toHaveBeenCalledWith('d2', expect.anything());
   });
 });
