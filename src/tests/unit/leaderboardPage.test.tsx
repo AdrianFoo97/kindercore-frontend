@@ -20,7 +20,7 @@ vi.mock('../../api/points.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/points.js')>()),
   fetchStandings: async (_id: string, period: BoardPeriod = 'current') => { api.asked.push(period); return api.boards[period]; },
   fetchTeacherPoints: async () => ({
-    balance: { current: 0, earnedThisMonth: 0, lifetimeEarned: 0 }, goal: null, pointsLastSeenAt: null, name: 'Amelia',
+    balance: { current: 0, earnedThisMonth: 0, lifetimeEarned: 0 }, pointsLastSeenAt: null, name: 'Amelia',
   }),
 }));
 const { default: TeacherLeaderboardPage } = await import('../../pages/TeacherLeaderboardPage.js');

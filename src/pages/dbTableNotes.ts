@@ -101,7 +101,6 @@ export const TABLE_NOTES: Record<string, { domain: Domain; about: string }> = {
   PointsTransaction: { domain: 'Points & rewards', about: 'The points ledger — every grant (+) and redemption/adjustment (−) with the running balance.' },
   PointsTransactionChange: { domain: 'Points & rewards', about: 'The correction log — every grant or deduction corrected or removed: before, after, reason and who. Never changed.' },
   RewardRedemption: { domain: 'Points & rewards', about: 'A reward a teacher has claimed: redeemed → pending (applied to use) → delivered.' },
-  TeacherRewardGoal: { domain: 'Points & rewards', about: 'The one reward a teacher has pinned as their goal.' },
 
   // How-to guides (SOPs)
   SopTemplate: { domain: 'How-to guides (SOPs)', about: 'A how-to guide (standard operating procedure) in the shared library.' },

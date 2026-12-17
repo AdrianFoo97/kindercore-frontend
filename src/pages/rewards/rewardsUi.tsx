@@ -38,8 +38,8 @@ export function fmtDay(iso: string): string {
 }
 
 /**
- * Whether the person looking is the owner of these points. Only the owner redeems or sets a goal; a manager, HR, an
- * admin or the Settings preview (?preview=1) sees the page with those controls off (BR-PTS-33, 34).
+ * Whether the person looking is the owner of these points. Only the owner redeems; a manager, HR, an admin or the
+ * Settings preview (?preview=1) sees the page with Redeem off (BR-PTS-33, 34).
  */
 export function useRewardsViewer(teacherId: string | undefined): {
   isOwner: boolean; preview: boolean; link: (path: string) => string;
@@ -126,7 +126,7 @@ export function EmptyCard({ children }: { children: ReactNode }) {
 }
 
 /** Why a viewer can't redeem: "Only Amelia can …", or "Only they can …" before the name has loaded. */
-export const onlyOwnerCan = (name: string | null | undefined) => `Only ${name ?? 'they'} can redeem or set a goal.`;
+export const onlyOwnerCan = (name: string | null | undefined) => `Only ${name ?? 'they'} can redeem.`;
 
 /** The band's id, for a control that's off because the viewer isn't the owner to point aria-describedby at. */
 export const VIEW_ONLY_BAND_ID = 'rewards-view-only';

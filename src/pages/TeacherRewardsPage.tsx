@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronRight, faCircleCheck } from '@fortawesome/free-solid-svg-icons';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import {
-  fetchTeacherPoints, fetchTransactions, fetchMyRewards, fetchRewardCatalog,
+  fetchTeacherPoints, fetchTransactions, fetchMyRewards,
   type PointTransaction, type RewardRedemption,
 } from '../api/points.js';
 import { LEDGER_KIND_WORD, STAFF_REWARD_STATUS, resolveRewardIcon } from '../constants/pointsMeta.js';
@@ -15,8 +15,8 @@ import {
   fmtPts, fmtDay, useRewardsViewer, Tile, StatusPill,
 } from './rewards/rewardsUi.js';
 
-// Rewards (FB-102; UI-CONVENTIONS §5): balance → Saving for → My rewards → Activity. Opened from Home's Rewards tile
-// and the bell's points notices. Only the owner redeems or sets a goal; anyone else sees the page with a band.
+// Rewards (FB-102; UI-CONVENTIONS §5): balance → My rewards → Activity. Opened from Home's Rewards tile and the bell's
+// points notices. Only the owner redeems; anyone else sees the page with a band.
 
 const RECENT_ACTIVITY_LIMIT = 5;
 
@@ -29,7 +29,6 @@ export default function TeacherRewardsPage() {
     <RewardsFrame title="Rewards">
       {!isOwner && <ViewOnlyBand name={points.data?.name} preview={preview} />}
       <Balance teacherId={id} points={points} isOwner={isOwner} link={link} />
-      <SavingFor teacherId={id} points={points.data} link={link} />
       <MyRewards teacherId={id} isOwner={isOwner} link={link} />
       <Activity teacherId={id} />
     </RewardsFrame>
@@ -68,44 +67,6 @@ function Balance({ teacherId, points, isOwner, link }: { teacherId: string; poin
           How to earn <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 11 }} />
         </Link>
       </div>
-    </section>
-  );
-}
-
-function SavingFor({ teacherId, points, link }: { teacherId: string; points: PointsQuery['data']; link: LinkFn }) {
-  const { data: catalog } = useQuery({ queryKey: ['points-rewards'], queryFn: fetchRewardCatalog });
-  const goal = points?.goal;
-  const item = goal ? catalog?.find(r => r.id === goal.rewardId && r.active) : undefined;
-  if (!points || !item) return null;
-  const current = points.balance.current;
-  const reached = current >= item.cost;
-  const pct = item.cost > 0 ? Math.min(100, Math.round((current / item.cost) * 100)) : 100;
-  return (
-    <section aria-labelledby="rw-goal" style={sectionGap}>
-      <SectionLabel id="rw-goal">Saving for</SectionLabel>
-      <Link to={link(`/teachers/${teacherId}/rewards/catalog/${item.id}?from=rewards`)}
-        style={{ ...card, display: 'block', padding: 16, textDecoration: 'none', color: 'inherit' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Tile icon={resolveRewardIcon(item.icon)} />
-          <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: RC.text }}>{item.label}</span>
-          <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: RC.muted }} />
-        </div>
-        <div role="progressbar" aria-valuemin={0} aria-valuemax={item.cost} aria-valuenow={Math.min(current, item.cost)}
-          aria-label={`${fmtPts(Math.min(current, item.cost))} of ${fmtPts(item.cost)} points`}
-          style={{ marginTop: 12, height: 8, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden' }}>
-          <div style={{ width: `${pct}%`, height: '100%', background: reached ? RC.green : RC.accent }} />
-        </div>
-        <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
-          {reached ? (
-            <span style={{ color: RC.green, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <FontAwesomeIcon icon={faCircleCheck} /> Ready to redeem
-            </span>
-          ) : (
-            <span>{fmtPts(item.cost - current)} more to go</span>
-          )}
-          <span>{fmtPts(Math.min(current, item.cost))} of {fmtPts(item.cost)} pts</span>
-        </div>
-      </Link>
     </section>
   );
 }

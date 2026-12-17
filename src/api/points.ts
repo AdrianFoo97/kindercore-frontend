@@ -1,10 +1,8 @@
 import { apiFetch } from './client.js';
 
 export interface PointsBalance { current: number; earnedThisMonth: number; lifetimeEarned: number; }
-export interface TeacherGoal { rewardId: string; setAt: string; }
 export interface TeacherPoints {
   balance: PointsBalance;
-  goal: TeacherGoal | null;
   pointsLastSeenAt: string | null;
   /** Whose points: their display name, else full name — for the view-only band (ADR 0037). */
   name?: string | null;
@@ -163,14 +161,6 @@ export const updateTransaction = (id: string, body: Partial<{ amount: number; la
 /** Remove a grant or deduction; the reason is required and logged (BR-PTS-8, 36). */
 export const removeTransaction = (id: string, reason: string) =>
   apiFetch<{ ok: true }>(`/api/transactions/${id}/remove`, { method: 'POST', body: JSON.stringify({ reason }) });
-
-export const setGoal = (teacherId: string, rewardId: string) =>
-  apiFetch<TeacherGoal>(`/api/teachers/${teacherId}/points/goal`, {
-    method: 'PUT', body: JSON.stringify({ rewardId }),
-  });
-
-export const clearGoal = (teacherId: string) =>
-  apiFetch<{ ok: true }>(`/api/teachers/${teacherId}/points/goal`, { method: 'DELETE' });
 
 // ── Teacher-scoped rewards / redemptions ─────────────────────────────────
 export const fetchMyRewards = (teacherId: string) =>

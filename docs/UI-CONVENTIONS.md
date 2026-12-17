@@ -426,12 +426,15 @@ with a class, never your own override:
     rewards.". *Phone*: segments full width; each group an eyebrow + one card of hairline rows — reward + points, staff +
     pill, "Redeemed 3 Dec · 13 days ago · RM 15.00", then Deliver (`flex: 1`, 44) · Mark as pending · ⋯.
 - **A staff-app page seen by someone who isn't its owner** (a manager, HR or an admin on `/teachers/:id/rewards…`, and the
-  Settings preview `?preview=1`; *agreed 2026-12-16, not built*; BR-PTS-33, 34): one neutral band under the title
-  (`#f1f5f9`, radius 12, `12px 16px`, `faEye` `#475569` + 13 px `#334155`): "Viewing Aisyah’s rewards. Only Aisyah can
-  redeem." (preview: "Preview of Aisyah’s rewards. …"; *the goal words dropped with the goal feature, user 2026-12-16*).
-  Every owner-only control — Redeem — **stays in place, disabled** (opacity .45, `aria-disabled`, `cursor: default`, `title` "Only
-  Aisyah can redeem"), never hidden; a page with one such button (a reward's page) also puts the reason in words under it.
-  Navigation (Redeem rewards, How to earn, a reward's page) stays live. Owner = `user.teacherId === id` and not preview.
+  Settings preview `?preview=1`; *built 2026-12-16*; BR-PTS-33, 34; `ViewOnlyBand` in `pages/rewards/rewardsUi.tsx`):
+  one neutral band under the title (`#f1f5f9`, radius 12, `12px 16px`, 24 below, `faEye` `#64748b` + 13 px `#475569`):
+  "Viewing Aisyah’s rewards. Only Aisyah can redeem." (preview: "Preview of Aisyah’s rewards. …"; *the goal words
+  removed with the goal feature, built 2026-12-16*). Every owner-only control — Redeem — **stays in place, shown off**
+  (`offStyle`: `#f1f5f9` / `#64748b`, `cursor: default`, no fade), `aria-disabled` (still focusable, pressing does
+  nothing), `aria-describedby` on the band (`VIEW_ONLY_BAND_ID`), `title` "Only Aisyah can redeem." (`onlyOwnerCan`);
+  never hidden, and no second reason line under it — the band is the reason. Navigation (See rewards, How to earn, a
+  reward's page) stays live. Owner = `useRewardsViewer` (`user.teacherId === id` and not preview); `link()` keeps
+  `?preview=1` on every rewards link.
 - **Settings page:** inside `SettingsLayout`, listed in `settingsNav.ts`; title only (24 px, no breadcrumb, no subtitle).
   **Fixed parts first, a growing list last** (first Settings → Talent matrix, §5 "A named grid"): sections of a known
   size go on top; a list that grows (forms, branches…) goes last, one row per item with a one-line summary. *Built
@@ -846,12 +849,12 @@ with a class, never your own override:
   "Couldn’t load … Retry"), `EmptyCard`, `Tile` 36 (44 on a reward's own card), `StatusPill` (icon + word; staff words
   Requested / Being arranged / Received from `pointsMeta.ts` `STAFF_REWARD_STATUS`). **Someone else's points** (a manager,
   HR, an admin, or Settings' `?preview=1` — `useRewardsViewer`; `link()` keeps `?preview=1` on every rewards link): a grey
-  `ViewOnlyBand` under the title ("Viewing Amelia’s rewards. Only Amelia can redeem." — *built with "or set a goal", which goes with the goal* —
-  / "Preview of …"; on
+  `ViewOnlyBand` under the title ("Viewing Amelia’s rewards. Only Amelia can redeem." / "Preview of …"; on
   one redeemed reward just "Viewing Amelia’s reward.", and no voucher code — the server leaves it out for viewers),
-  "See rewards" instead of "Redeem rewards" (*that button goes with the new Rewards page, below*), and Redeem (built also: Set as goal — *to be removed, user 2026-12-16*) shown off (`offStyle`: `#f1f5f9` / `#64748b`, no
-  fade), each `aria-disabled` (still focusable) with `aria-describedby` on the band (`VIEW_ONLY_BAND_ID`), no second
-  reason line. Point amounts: earned `+n` `#047857`, spent `−n` `#334155` — never red. Points that come back (a
+  "See rewards" instead of "Redeem rewards" (*that button goes with the new Rewards page, below*), and Redeem shown off
+  (`offStyle`: `#f1f5f9` / `#64748b`, no fade), `aria-disabled` (still focusable) with `aria-describedby` on the band
+  (`VIEW_ONLY_BAND_ID`) and `title` "Only Amelia can redeem." (`onlyOwnerCan`), no second reason line. *The goal
+  ("Saving for", Set / Replace / Remove goal) was removed, built 2026-12-16 — below.* Point amounts: earned `+n` `#047857`, spent `−n` `#334155` — never red. Points that come back (a
   cancelled reward, a removed deduction) are `+n` in `#334155`: green is for earned only, as "earned" counts grants only
   (BR-PTS-9).
   **The Rewards page** (`TeacherRewardsPage.tsx`; user, 2026-12-16; *agreed, not built* — spec FB-102
@@ -860,7 +863,7 @@ with a class, never your own override:
   between, 16 from the control to the view. *Balance card*: the figure with **"How to earn ›"** at its right on the
   same line, the earned line under it; **no Redeem button** (the catalogue is on the page; Redeem is on a reward's
   page); nothing else in it. **No goal** anywhere (user, 2026-12-16: "remove the save for, no need the set goal
-  feature") — no "Saving for", no "Goal" badge, no "Set as goal" on a reward's page, and no stand-in "next reward"
+  feature"; *removed, built 2026-12-16*) — no "Saving for", no "Goal" badge, no "Set as goal" on a reward's page, and no stand-in "next reward"
   line: "Save up for" rows' bars are the saving cue. *In progress*: redemptions Requested or Being arranged, newest first, eyebrow
   "In progress · 2", in every view, left out at 0, never capped. *All rewards*: the catalogue groups (You can redeem ·
   Save up for · Sold out, cheapest first) — **the Redeem rewards page `/rewards/catalog` is folded in** and redirects

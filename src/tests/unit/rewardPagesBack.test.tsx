@@ -18,7 +18,7 @@ vi.mock('../../api/points.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/points.js')>()),
   fetchRewardCatalog: async () => api.catalog,
   fetchTeacherPoints: async () => ({
-    balance: { current: 500, earnedThisMonth: 0, lifetimeEarned: 500 }, goal: null, pointsLastSeenAt: null, name: 'Amelia',
+    balance: { current: 500, earnedThisMonth: 0, lifetimeEarned: 500 }, pointsLastSeenAt: null, name: 'Amelia',
   }),
   redeemReward: async (_teacherId: string, rewardId: string) => { api.redeemed.push(rewardId); return { id: 'm-1' }; },
   fetchMyRewards: async () => api.mine,

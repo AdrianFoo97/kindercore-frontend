@@ -2,13 +2,10 @@ import { useState, type CSSProperties } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBullseye, faGift, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faGift } from '@fortawesome/free-solid-svg-icons';
 import { useGoBack } from '../hooks/useGoBack.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
-import {
-  fetchTeacherPoints, fetchRewardCatalog, redeemReward as redeemRewardApi,
-  setGoal as setGoalApi, clearGoal as clearGoalApi,
-} from '../api/points.js';
+import { fetchTeacherPoints, fetchRewardCatalog, redeemReward as redeemRewardApi } from '../api/points.js';
 import { resolveRewardIcon } from '../constants/pointsMeta.js';
 import { ON_RETURN } from '../api/refresh.js';
 import ConfirmDialog from '../components/common/ConfirmDialog.js';
@@ -18,8 +15,8 @@ import {
   onlyOwnerCan,
 } from './rewards/rewardsUi.js';
 
-// A reward (FB-102; UI-CONVENTIONS §5): what it is, what it costs, what's left after. Only the owner redeems or sets a
-// goal; anyone else sees the controls off, the band above saying why (BR-PTS-33, 34). The top bar's back chevron is
+// A reward (FB-102; UI-CONVENTIONS §5): what it is, what it costs, what's left after. Only the owner redeems; anyone
+// else sees Redeem off, the band above saying why (BR-PTS-33, 34). The top bar's back chevron is
 // the way out; after redeeming, the redeemed reward replaces this page so Back skips a page already used (BR-PTS-29).
 
 const REASON_ID = 'rd-redeem-reason';
@@ -36,7 +33,7 @@ export default function TeacherRewardDetailsPage() {
   const goBack = useGoBack(fromRewards ? `/teachers/${id}/rewards` : `/teachers/${id}/rewards/catalog`);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [busy, setBusy] = useState<'redeem' | 'goal' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id, ...ON_RETURN });
@@ -70,12 +67,9 @@ export default function TeacherRewardDetailsPage() {
   const after = balance - item.cost;
   const soldOut = item.stock === 'out';
   const affordable = balance >= item.cost;
-  const goal = points.data.goal;
-  const isGoal = goal?.rewardId === item.id;
   // A lasting reason (not the owner, sold out, too few points) keeps the button focusable with aria-disabled, so its
   // reason is reachable; native disabled is only for the moment a request is in flight.
   const canRedeem = isOwner && affordable && !soldOut;
-  const canGoal = isOwner;
 
   // The owner's reason Redeem is off, under it. A viewer's reason is the band above — not said twice.
   const redeemReason = !isOwner ? null
@@ -89,23 +83,8 @@ export default function TeacherRewardDetailsPage() {
     qc.invalidateQueries({ queryKey: ['points-rewards'] });
   };
 
-  const toggleGoal = async () => {
-    if (!canGoal) return;
-    setBusy('goal');
-    setProblem(null);
-    try {
-      if (isGoal) await clearGoalApi(id); else await setGoalApi(id, item.id);
-      showToast(isGoal ? 'Goal removed' : 'Goal set');
-      qc.invalidateQueries({ queryKey: ['points-teacher', id] });
-    } catch (e) {
-      setProblem(e instanceof Error ? e.message : 'Couldn’t change your goal.');
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const redeem = async () => {
-    setBusy('redeem');
+    setBusy(true);
     setProblem(null);
     try {
       const created = await redeemRewardApi(id, item.id);
@@ -121,11 +100,10 @@ export default function TeacherRewardDetailsPage() {
       setProblem(e instanceof Error ? e.message : 'Couldn’t redeem this reward.');
       refresh();
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
-  const goalLabel = isGoal ? 'Remove goal' : goal ? 'Replace goal' : 'Set as goal';
   // Phone: full width. Wider: 320, left-aligned (as the Rewards hub).
   const width: CSSProperties = isMobile ? {} : { width: 320 };
   const cost = (
@@ -164,10 +142,10 @@ export default function TeacherRewardDetailsPage() {
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16 }}>
-          <button type="button" disabled={busy !== null} aria-disabled={!canRedeem || undefined}
+          <button type="button" disabled={busy} aria-disabled={!canRedeem || undefined}
             aria-describedby={redeemDescribedBy} title={isOwner ? redeemReason ?? undefined : onlyOwnerCan(name)}
             onClick={() => { if (canRedeem) setConfirmOpen(true); }}
-            style={{ ...primaryButton, ...width, ...(canRedeem && busy === null ? {} : offStyle) }}>
+            style={{ ...primaryButton, ...width, ...(canRedeem && !busy ? {} : offStyle) }}>
             <FontAwesomeIcon icon={faGift} /> Redeem
           </button>
           {redeemReason && (
@@ -175,16 +153,6 @@ export default function TeacherRewardDetailsPage() {
               {redeemReason}
             </p>
           )}
-          <button type="button" disabled={busy !== null} aria-disabled={!canGoal || undefined} onClick={toggleGoal}
-            aria-describedby={canGoal ? undefined : VIEW_ONLY_BAND_ID} title={canGoal ? undefined : onlyOwnerCan(name)}
-            style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', minHeight: 44,
-              borderRadius: 12, border: `1px solid ${RC.border}`, background: '#fff', color: RC.strong,
-              fontSize: 15, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
-              ...width, ...(canGoal && busy === null ? {} : offStyle),
-            }}>
-            <FontAwesomeIcon icon={isGoal ? faXmark : faBullseye} /> {busy === 'goal' ? 'Saving…' : goalLabel}
-          </button>
           {problem && <p role="alert" style={{ margin: 0, fontSize: 13, color: RC.red }}>{problem}</p>}
         </div>
       </div>
@@ -195,9 +163,9 @@ export default function TeacherRewardDetailsPage() {
           message={`${fmtPts(item.cost)} pts will come off your balance, leaving ${fmtPts(after)}.`}
           confirmLabel="Redeem"
           accent={RC.accent}
-          loading={busy === 'redeem'}
+          loading={busy}
           onConfirm={redeem}
-          onCancel={() => { if (busy !== 'redeem') setConfirmOpen(false); }}
+          onCancel={() => { if (!busy) setConfirmOpen(false); }}
         />
       )}
     </RewardsFrame>

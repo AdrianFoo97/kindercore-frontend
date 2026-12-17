@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Settings → Points & rewards: the page lists every rule and reward from the whole-school HR "manage" lists — retired
 // ones too — and "Preview teacher view" opens a staff member's Rewards as a preview (?preview=1), so the person
-// previewing can't redeem or set a goal on someone else's points (points-rewards.md BR-PTS-33, 34; ADR 0037).
+// previewing can't redeem on someone else's points (points-rewards.md BR-PTS-33, 34; ADR 0037).
 // The requests are faked (no server here); the page renders for real.
 
 const api = vi.hoisted(() => ({ staffRulesRead: 0, staffRewardsRead: 0 }));

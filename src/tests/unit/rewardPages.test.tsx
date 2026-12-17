@@ -3,32 +3,32 @@ import { render, screen, fireEvent, within, act, waitFor } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-// Staff app → Rewards, rebuilt (points-rewards.md BR-PTS-13, 33, 34, 40; ADR 0037; UI-CONVENTIONS §5): a reward's page
-// (only the owner redeems or sets a goal — anyone else sees both controls off with the reason in the view-only band),
-// the catalogue's groups, a redeemed reward's page (the code to copy, the note that fits its status) and who counts
-// as the owner. Only the points requests are faked (no server here); the pages render for real.
+// Staff app → Rewards, rebuilt (points-rewards.md BR-PTS-13, 33, 34, 40, 76; ADR 0037; UI-CONVENTIONS §5): a reward's page
+// (only the owner redeems — anyone else sees Redeem off with the reason in the view-only band), the catalogue's groups,
+// a redeemed reward's page (the code to copy, the note that fits its status), who counts as the owner, and no reward
+// goal anywhere (AC-PTS-74). Only the points requests are faked (no server here); the pages render for real.
 
 const api = vi.hoisted(() => ({
   balance: 500,
-  goal: null as null | { rewardId: string; setAt: string },
+  /** A goal as the server sent one before it was removed (BR-PTS-76) — null today; set only to show it's ignored. */
+  staleGoal: null as null | { rewardId: string; setAt: string },
   catalog: [] as unknown[],
   mine: [] as unknown[],
   redeem: vi.fn(async (_teacherId: string, _rewardId: string): Promise<{ id: string }> => ({ id: 'm-new' })),
-  setGoal: vi.fn(async () => ({})),
-  clearGoal: vi.fn(async () => ({})),
 }));
 vi.mock('../../api/points.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/points.js')>()),
   fetchRewardCatalog: async () => api.catalog,
   fetchTeacherPoints: async () => ({
-    balance: { current: api.balance, earnedThisMonth: 0, lifetimeEarned: api.balance }, goal: api.goal, pointsLastSeenAt: null, name: 'Amelia',
+    balance: { current: api.balance, earnedThisMonth: 0, lifetimeEarned: api.balance }, pointsLastSeenAt: null, name: 'Amelia',
+    ...(api.staleGoal ? { goal: api.staleGoal } : {}),
   }),
+  fetchTransactions: async () => [],
   fetchMyRewards: async () => api.mine,
   redeemReward: api.redeem,
-  setGoal: api.setGoal,
-  clearGoal: api.clearGoal,
 }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: () => {} }) }));
+const { default: TeacherRewardsPage } = await import('../../pages/TeacherRewardsPage.js');
 const { default: TeacherRewardDetailsPage } = await import('../../pages/TeacherRewardDetailsPage.js');
 const { default: TeacherRedeemCatalogPage } = await import('../../pages/TeacherRedeemCatalogPage.js');
 const { default: TeacherRedeemedRewardPage } = await import('../../pages/TeacherRedeemedRewardPage.js');
@@ -52,6 +52,7 @@ const open = (path: string) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryRouter initialEntries={[path]}>
       <Routes>
+        <Route path="/teachers/:id/rewards" element={<TeacherRewardsPage />} />
         <Route path="/teachers/:id/rewards/catalog" element={<TeacherRedeemCatalogPage />} />
         <Route path="/teachers/:id/rewards/catalog/:rewardId" element={<TeacherRewardDetailsPage />} />
         <Route path="/teachers/:id/rewards/my/:redemptionId" element={<TeacherRedeemedRewardPage />} />
@@ -66,31 +67,27 @@ const description = (el: HTMLElement) => (el.getAttribute('aria-describedby') ??
   .map(id => document.getElementById(id)?.textContent ?? '').join(' ');
 
 beforeEach(() => {
-  api.balance = 500; api.goal = null; api.catalog = []; api.mine = [];
+  api.balance = 500; api.staleGoal = null; api.catalog = []; api.mine = [];
   api.redeem.mockReset(); api.redeem.mockImplementation(async () => ({ id: 'm-new' }));
-  api.setGoal.mockClear(); api.clearGoal.mockClear();
   signedInAs('t-1');
 });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('A reward’s page — someone looking at another person’s rewards', () => {
-  it('keeps Redeem and the goal button reachable but switched off, explained by the view-only band, and pressing them does nothing', async () => {
+  it('keeps Redeem reachable but switched off, explained by the view-only band, and pressing it does nothing', async () => {
     signedInAs('t-boss');
     api.catalog = [reward('r-1', 'Coffee voucher', 100)];
     open('/teachers/t-1/rewards/catalog/r-1');
     const band = await screen.findByRole('note');
     expect(band.id).toBe(VIEW_ONLY_BAND_ID);
-    expect(band.textContent).toBe('Viewing Amelia’s rewards. Only Amelia can redeem or set a goal.');
-    for (const name of ['Redeem', 'Set as goal']) {
-      const b = button(name);
-      expect(b.disabled, `${name} stays focusable`).toBe(false);
-      expect(b.getAttribute('aria-disabled'), name).toBe('true');
-      expect(description(b), name).toBe(band.textContent);
-      fireEvent.click(b);
-    }
+    expect(band.textContent).toBe('Viewing Amelia’s rewards. Only Amelia can redeem.');
+    const redeem = button('Redeem');
+    expect(redeem.disabled, 'stays focusable').toBe(false);
+    expect(redeem.getAttribute('aria-disabled')).toBe('true');
+    expect(description(redeem)).toBe(band.textContent);
+    fireEvent.click(redeem);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(api.redeem).not.toHaveBeenCalled();
-    expect(api.setGoal).not.toHaveBeenCalled();
     expect(screen.getByText('Amelia has 500 pts')).toBeTruthy();
   });
 });
@@ -266,7 +263,52 @@ describe('Who counts as the owner of the points on screen', () => {
   it('opened from the Settings preview, a reward’s page reads “Preview of …” and its controls are off', async () => {
     api.catalog = [reward('r-1', 'Coffee voucher', 100)];
     open('/teachers/t-1/rewards/catalog/r-1?preview=1');
-    expect((await screen.findByRole('note')).textContent).toBe('Preview of Amelia’s rewards. Only Amelia can redeem or set a goal.');
+    expect((await screen.findByRole('note')).textContent).toBe('Preview of Amelia’s rewards. Only Amelia can redeem.');
     await waitFor(() => expect(button('Redeem').getAttribute('aria-disabled')).toBe('true'));
+  });
+});
+
+describe('There is no reward goal (BR-PTS-76, AC-PTS-74)', () => {
+  // The owner, a manager looking, and the owner opening the Settings preview of their own points.
+  const VIEWERS = [['the owner', 't-1', ''], ['someone looking', 't-boss', ''], ['the Settings preview', 't-1', '?preview=1']] as const;
+  /** No "Saving for", no progress towards a goal, and no word "goal" anywhere on the screen. */
+  const expectNoGoal = (who: string) => {
+    expect(screen.queryByText(/saving for/i), who).toBeNull();
+    expect(screen.queryByRole('progressbar'), who).toBeNull();
+    expect(document.body.textContent, who).not.toMatch(/goal/i);
+  };
+
+  it('shows no “Saving for” card or goal progress on Rewards — for the owner, someone looking or the Settings preview — even if an older server still sends a goal', async () => {
+    api.catalog = [reward('r-1', 'Coffee voucher', 100)];
+    api.staleGoal = { rewardId: 'r-1', setAt: '2026-12-01' };
+    for (const [who, teacherId, query] of VIEWERS) {
+      signedInAs(teacherId);
+      const page = open(`/teachers/t-1/rewards${query}`);
+      await screen.findByRole('region', { name: 'Points balance' });
+      await screen.findByText('No rewards yet.');
+      expectNoGoal(who);
+      page.unmount();
+    }
+  });
+
+  it('has only Redeem on a reward’s page — no “Set as goal” or goal to clear — for the owner, someone looking or the Settings preview', async () => {
+    api.catalog = [reward('r-1', 'Coffee voucher', 100)];
+    api.staleGoal = { rewardId: 'r-1', setAt: '2026-12-01' };
+    for (const [who, teacherId, query] of VIEWERS) {
+      signedInAs(teacherId);
+      const page = open(`/teachers/t-1/rewards/catalog/r-1${query}`);
+      await screen.findByRole('button', { name: 'Redeem' });
+      expect(screen.getAllByRole('button').map(b => b.textContent?.trim()), who).toEqual(['Redeem']);
+      expectNoGoal(who);
+      page.unmount();
+    }
+  });
+
+  it('marks no reward as a goal in the catalogue', async () => {
+    api.catalog = [reward('r-1', 'Coffee voucher', 100), reward('r-900', 'Headphones', 900)];
+    api.staleGoal = { rewardId: 'r-900', setAt: '2026-12-01' };
+    open('/teachers/t-1/rewards/catalog');
+    await screen.findByRole('link', { name: /Headphones/ });
+    expectNoGoal('the owner');
   });
 });
