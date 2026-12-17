@@ -12,7 +12,7 @@ import { ON_RETURN } from '../api/refresh.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import {
   RC, RewardsFrame, SectionLabel, LoadState, EmptyCard, ViewOnlyBand, card, sectionGap, textButton, primaryButton,
-  fmtPts, fmtDay, useRewardsViewer, Tile, StatusPill,
+  fmtPts, fmtDay, useRewardsViewer, Tile, StatusPill, cancelledDay,
 } from './rewards/rewardsUi.js';
 
 // Rewards (FB-102; UI-CONVENTIONS §5): balance → My rewards → Activity. Opened from Home's Rewards tile and the bell's
@@ -91,15 +91,19 @@ function MyRewards({ teacherId, isOwner, link }: { teacherId: string; isOwner: b
 
 function RedemptionRow({ to, r, first }: { to: string; r: RewardRedemption; first: boolean }) {
   const status = STAFF_REWARD_STATUS[r.status];
+  // Cancelled: muted, and the day it was cancelled with the points that came back (never green — BR-PTS-9).
+  const cancelled = r.status === 'cancelled';
   return (
     <li style={{ borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
       <Link to={to}
         style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0', textDecoration: 'none', color: 'inherit' }}>
         <Tile icon={resolveRewardIcon(r.icon)} />
         <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: RC.text }}>{r.label}</span>
+          <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: cancelled ? RC.muted : RC.text }}>{r.label}</span>
           <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
-            {fmtDay(r.redeemedDate)} · {fmtPts(r.pointsSpent)} pts
+            {cancelled
+              ? `${fmtDay(cancelledDay(r))} · ${fmtPts(r.pointsSpent)} pts back`
+              : `${fmtDay(r.redeemedDate)} · ${fmtPts(r.pointsSpent)} pts`}
           </span>
         </span>
         <StatusPill {...status} />
@@ -142,13 +146,14 @@ function Activity({ teacherId }: { teacherId: string }) {
 function ActivityRow({ t, first }: { t: PointTransaction; first: boolean }) {
   const word = LEDGER_KIND_WORD[t.kind];
   const plus = t.delta > 0;
+  // Green only for points earned — a cancelled reward's points back is neutral (BR-PTS-9).
   return (
     <li style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: RC.text }}>{word ? `${word}: ${t.label}` : t.label}</span>
         <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{fmtDay(t.date)}</span>
       </span>
-      <span style={{ fontSize: 15, fontWeight: 800, color: plus ? RC.green : RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+      <span style={{ fontSize: 15, fontWeight: 800, color: t.kind === 'earned' ? RC.green : RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
         {plus ? '+' : '−'}{fmtPts(Math.abs(t.delta))}
       </span>
     </li>

@@ -51,4 +51,30 @@ describe('Notification bell — grouped like Facebook', () => {
     expect(groupSummary(mixed.groups[0])).toEqual({ title: '2 points updates', detail: 'A grant was corrected from 30 points to 20 points' });
     expect(subjectOf('New lead: Cayden: Jr')).toBe('Cayden: Jr');
   });
+
+  it('calls a group of reward notifications “updates on your rewards”, as it holds delivered and cancelled ones (BR-PTS-25)', () => {
+    const [two] = notificationSections([
+      n('MY_REWARD_DELIVERED', 'Reward cancelled: Coffee voucher — 100 points back', '/teachers/t1/rewards/my/rd-2'),
+      n('MY_REWARD_DELIVERED', 'Reward delivered: Lunch voucher', '/teachers/t1/rewards/my/rd-1'),
+    ]);
+    expect(groupSummary(two.groups[0]).title).toBe('2 updates on your rewards');
+    const [one] = notificationSections([n('MY_REWARD_DELIVERED', 'Reward delivered: Lunch voucher', '/teachers/t1/rewards/my/rd-1')]);
+    expect(groupSummary(one.groups[0]).title).toBe('1 update on your rewards');
+  });
+
+  it('names what a notification is about up to the first “ — ”, so the points or price after it never land in the summary', () => {
+    expect(subjectOf('Reward cancelled: Coffee voucher — 100 points back')).toBe('Coffee voucher');
+    expect(subjectOf('Item bought: Paper × 2 — RM 10')).toBe('Paper × 2');
+    expect(subjectOf('Reward delivered: Lunch treat')).toBe('Lunch treat');
+    expect(subjectOf('New lead: Ali-Baba — Jr — the second')).toBe('Ali-Baba');
+    expect(subjectOf('New lead: Ali-Baba')).toBe('Ali-Baba'); // a plain hyphen isn't “ — ”
+    expect(subjectOf('Reward cancelled:  — 5 points back')).toBeNull();
+    expect(subjectOf('New lead: ')).toBeNull();
+    expect(subjectOf('You received 5 points')).toBeNull();
+    const [rewards] = notificationSections([
+      n('MY_REWARD_DELIVERED', 'Reward cancelled: Coffee voucher — 100 points back', '/teachers/t1/rewards/my/rd-2'),
+      n('MY_REWARD_DELIVERED', 'Reward delivered: Lunch treat', '/teachers/t1/rewards/my/rd-1'),
+    ]);
+    expect(groupSummary(rewards.groups[0])).toEqual({ title: '2 updates on your rewards', detail: 'Coffee voucher and Lunch treat' });
+  });
 });

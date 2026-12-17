@@ -11,7 +11,7 @@ import {
   faRoad, faCalendarCheck, faStar, faGraduationCap, faUserPlus,
   faMugSaucer, faUtensils, faGift, faBriefcaseMedical, faLeaf,
   faBusinessTime, faTrophy, faMedal, faHandshake, faBookOpen,
-  faClock, faHourglassHalf, faCircleCheck,
+  faClock, faHourglassHalf, faCircleCheck, faBan,
 } from '@fortawesome/free-solid-svg-icons';
 
 export type RuleCategory =
@@ -93,6 +93,7 @@ export const STAFF_REWARD_STATUS: Record<RedemptionStatus, { label: string; colo
   redeemed:  { label: 'Requested',      color: '#b45309', bg: '#fffbeb', icon: faClock },
   pending:   { label: 'Being arranged', color: '#b45309', bg: '#fffbeb', icon: faHourglassHalf },
   delivered: { label: 'Received',       color: '#047857', bg: '#ecfdf5', icon: faCircleCheck },
+  cancelled: { label: 'Cancelled',      color: '#b91c1c', bg: '#fef2f2', icon: faBan },
 };
 
 /** The word a history row leads with when it isn't a grant (a grant just shows its reason). */

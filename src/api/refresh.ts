@@ -35,7 +35,8 @@ export const NOTIFICATION_REFRESHES: Record<string, QueryKey[]> = {
   APPRAISAL_SIGN_OFF: [['appraisal-tasks'], ['teacher-appraisals']],
   MY_APPRAISAL_READY: [['appraisal-tasks'], ['teacher-appraisals']],
   MY_POINTS: [['points-teacher'], ['points-tx'], ['points-standings']],
-  MY_REWARD_DELIVERED: [['points-redemptions']],
+  // A cancel also gives the points back (BR-PTS-25).
+  MY_REWARD_DELIVERED: [['points-redemptions'], ['points-teacher'], ['points-tx']],
   NEW_STAFF_JOIN: [['staff-joins']],
   ONBOARDING_SELF_DONE: [['staff-onboarding']],
   GUIDE_SUGGESTED: [['sop-revisions']],

@@ -9,6 +9,8 @@ import { useSignedInUser } from '../../utils/signedInUser.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { isOwnRewardsView, isPreview } from './rewardsViewer.js';
+import { malaysiaDay } from '../../utils/malaysiaDate.js';
+import type { RewardRedemption } from '../../api/points.js';
 
 // The staff Rewards pages' shared frame (UI-CONVENTIONS §5; FB-102): Home's section eyebrow, white hairline cards,
 // 24 between sections, the four states, and the view-only band for anyone who isn't the owner (BR-PTS-33, 34).
@@ -28,6 +30,10 @@ export const RC = {
 } as const;
 
 export const fmtPts = (n: number) => n.toLocaleString('en-MY');
+
+/** The Malaysian day a reward was cancelled ('YYYY-MM-DD' for `fmtDay`) — its redeemed day if the time wasn't kept. */
+export const cancelledDay = (r: Pick<RewardRedemption, 'cancelledAt' | 'redeemedDate'>): string =>
+  r.cancelledAt ? malaysiaDay(new Date(r.cancelledAt)) : r.redeemedDate;
 
 /** "3 Dec" this year, "3 Dec 2025" otherwise. Ledger and redemption dates are Malaysian 'YYYY-MM-DD'. */
 export function fmtDay(iso: string): string {

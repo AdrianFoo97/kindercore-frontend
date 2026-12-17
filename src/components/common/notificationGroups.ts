@@ -41,13 +41,20 @@ const NOUN: Record<string, [string, string]> = {
   MY_REPORT_UPDATE: ['update on your reports', 'updates on your reports'],
   MY_APPRAISAL_READY: ['appraisal to confirm', 'appraisals to confirm'],
   MY_POINTS: ['points update', 'points updates'],
-  MY_REWARD_DELIVERED: ['reward delivered', 'rewards delivered'],
+  MY_REWARD_DELIVERED: ['update on your rewards', 'updates on your rewards'],
 };
 
-/** "New lead: Cayden Ong" → "Cayden Ong" — who or what it's about, or null when the title has no subject. */
+/**
+ * "New lead: Cayden Ong" → "Cayden Ong" — who or what it's about, or null when the title has no subject. What follows a
+ * " — " is a detail of that one ("Coffee voucher — 100 points back", "Paper × 2 — RM 10"), so a grouped line lists the
+ * subjects only.
+ */
 export function subjectOf(title: string): string | null {
   const at = title.indexOf(': ');
-  return at > 0 ? title.slice(at + 2).trim() || null : null;
+  if (at <= 0) return null;
+  const subject = title.slice(at + 2);
+  const detail = subject.indexOf(' — ');
+  return (detail >= 0 ? subject.slice(0, detail) : subject).trim() || null;
 }
 
 /** The page every item opens, when they share one ("/hr/candidates?candidate=1" and "…=2" → "/hr/candidates"). */

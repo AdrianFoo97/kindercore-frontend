@@ -86,6 +86,12 @@ describe('Notifications — which screens a new one refreshes', () => {
   });
 });
 
+describe('Notifications — a reward delivered or cancelled', () => {
+  it('refreshes the person’s rewards, balance and points history — a cancel gives points back (BR-PTS-25)', () => {
+    expect(NOTIFICATION_REFRESHES.MY_REWARD_DELIVERED).toEqual([['points-redemptions'], ['points-teacher'], ['points-tx']]);
+  });
+});
+
 describe('Notifications — the bell refreshes the screens a new one is about', () => {
   it('refreshes nothing when it first loads — only what arrives while the app is open', async () => {
     server.notifications = { items: [note('n2', 'SCHOOL_NEWS'), note('n1', 'STAFF_NOTICE')], unread: 1 };

@@ -24,9 +24,8 @@ export interface PointTransaction {
   createdAt: string;
 }
 
-// Real 3-state enum only — the mock's extra 'available'/'used'/'expired'
-// states have no backend equivalent and are not used anywhere in this app.
-export type RedemptionStatus = 'redeemed' | 'pending' | 'delivered';
+// Redeemed (in wallet) → Pending → Delivered, or Cancelled by HR from the first two (BR-PTS-14, 25).
+export type RedemptionStatus = 'redeemed' | 'pending' | 'delivered' | 'cancelled';
 
 export interface RewardRedemption {
   id: string;
@@ -42,6 +41,10 @@ export interface RewardRedemption {
   redeemedDate: string;
   createdAt: string;
   updatedAt: string;
+  /** Why HR cancelled it (BR-PTS-25). */
+  cancelReason: string | null;
+  /** When it was cancelled — a UTC timestamp, not a Malaysian day (use `cancelledDay`). */
+  cancelledAt: string | null;
 }
 
 // Admin fulfilment-workbench shape — `listAllRedemptions` joins in the

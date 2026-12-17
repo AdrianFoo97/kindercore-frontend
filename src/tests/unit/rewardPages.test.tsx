@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { faBan } from '@fortawesome/free-solid-svg-icons';
 
 // Staff app → Rewards, rebuilt (points-rewards.md BR-PTS-13, 33, 34, 40, 76; ADR 0037; UI-CONVENTIONS §5): a reward's page
 // (only the owner redeems — anyone else sees Redeem off with the reason in the view-only band), the catalogue's groups,
@@ -14,16 +15,20 @@ const api = vi.hoisted(() => ({
   staleGoal: null as null | { rewardId: string; setAt: string },
   catalog: [] as unknown[],
   mine: [] as unknown[],
+  /** The points history (Activity). */
+  tx: [] as unknown[],
+  /** Whose points these are, as the server names them — null when it sends no name. */
+  name: 'Amelia' as string | null,
   redeem: vi.fn(async (_teacherId: string, _rewardId: string): Promise<{ id: string }> => ({ id: 'm-new' })),
 }));
 vi.mock('../../api/points.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/points.js')>()),
   fetchRewardCatalog: async () => api.catalog,
   fetchTeacherPoints: async () => ({
-    balance: { current: api.balance, earnedThisMonth: 0, lifetimeEarned: api.balance }, pointsLastSeenAt: null, name: 'Amelia',
+    balance: { current: api.balance, earnedThisMonth: 0, lifetimeEarned: api.balance }, pointsLastSeenAt: null, name: api.name,
     ...(api.staleGoal ? { goal: api.staleGoal } : {}),
   }),
-  fetchTransactions: async () => [],
+  fetchTransactions: async () => api.tx,
   fetchMyRewards: async () => api.mine,
   redeemReward: api.redeem,
 }));
@@ -32,7 +37,8 @@ const { default: TeacherRewardsPage } = await import('../../pages/TeacherRewards
 const { default: TeacherRewardDetailsPage } = await import('../../pages/TeacherRewardDetailsPage.js');
 const { default: TeacherRedeemCatalogPage } = await import('../../pages/TeacherRedeemCatalogPage.js');
 const { default: TeacherRedeemedRewardPage } = await import('../../pages/TeacherRedeemedRewardPage.js');
-const { useRewardsViewer, VIEW_ONLY_BAND_ID } = await import('../../pages/rewards/rewardsUi.js');
+const { useRewardsViewer, VIEW_ONLY_BAND_ID, cancelledDay } = await import('../../pages/rewards/rewardsUi.js');
+const { STAFF_REWARD_STATUS } = await import('../../constants/pointsMeta.js');
 
 const reward = (id: string, label: string, cost: number, stock: 'in' | 'limited' | 'out' = 'in') => ({
   id, icon: 'gift', label, sub: null, cost, stock, category: 'treats', active: true,
@@ -67,7 +73,7 @@ const description = (el: HTMLElement) => (el.getAttribute('aria-describedby') ??
   .map(id => document.getElementById(id)?.textContent ?? '').join(' ');
 
 beforeEach(() => {
-  api.balance = 500; api.staleGoal = null; api.catalog = []; api.mine = [];
+  api.balance = 500; api.staleGoal = null; api.catalog = []; api.mine = []; api.tx = []; api.name = 'Amelia';
   api.redeem.mockReset(); api.redeem.mockImplementation(async () => ({ id: 'm-new' }));
   signedInAs('t-1');
 });
@@ -310,5 +316,124 @@ describe('There is no reward goal (BR-PTS-76, AC-PTS-74)', () => {
     open('/teachers/t-1/rewards/catalog');
     await screen.findByRole('link', { name: /Headphones/ });
     expectNoGoal('the owner');
+  });
+});
+
+describe('A cancelled reward (BR-PTS-25, 66, 70; AC-PTS-64, 81, 82)', () => {
+  // This year, so the days read "5 Dec" whatever year the tests run in.
+  const Y = new Date().getFullYear();
+  const cancelled = (over: Record<string, unknown> = {}) => redeemed({
+    status: 'cancelled', pointsSpent: 100, redeemedDate: `${Y}-12-01`, cancelledAt: `${Y}-12-05T02:00:00Z`,
+    cancelReason: 'The café has closed for renovation.', cancelledByName: 'Hope HR', voucherCode: null, instructions: null, ...over,
+  });
+  /** A CSS colour as the browser reports it. */
+  const rgb = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+    return `rgb(${r}, ${g}, ${b})`;
+  };
+  /** A row on Rewards: its name, the line under it and its status pill. */
+  async function rowOf(label: string) {
+    const link = await screen.findByRole('link', { name: new RegExp(label) });
+    const name = within(link).getByText(label);
+    return { link, name, line2: name.nextElementSibling as HTMLElement };
+  }
+
+  it('lists a cancelled reward greyed out, with the day it was cancelled and the points that came back, under a red “Cancelled” pill', async () => {
+    api.mine = [cancelled(), redeemed({ id: 'm-2', label: 'Movie ticket', status: 'pending', redeemedDate: `${Y}-12-01` })];
+    open('/teachers/t-1/rewards');
+    const row = await rowOf('Coffee voucher');
+    expect(row.name.style.color).toBe(rgb('#64748b'));
+    expect(row.line2.textContent).toBe('5 Dec · 100 pts back');
+    const pill = within(row.link).getByText('Cancelled');
+    expect(pill.style.color).toBe(rgb('#b91c1c'));
+    expect(pill.style.background).toBe(rgb('#fef2f2'));
+    // A live one keeps its dark name and the day it was redeemed.
+    const live = await rowOf('Movie ticket');
+    expect(live.name.style.color).toBe(rgb('#0f172a'));
+    expect(live.line2.textContent).toBe('1 Dec · 100 pts');
+  });
+
+  it('counts the day it was cancelled in Malaysia — 5:30 pm UTC on 4 December is 5 December — on the list and on its page', async () => {
+    api.mine = [cancelled({ cancelledAt: `${Y}-12-04T17:30:00Z` })];
+    const list = open('/teachers/t-1/rewards');
+    expect((await rowOf('Coffee voucher')).line2.textContent).toBe('5 Dec · 100 pts back');
+    list.unmount();
+    open('/teachers/t-1/rewards/my/m-1');
+    expect(await screen.findByText('Cancelled on 5 Dec.')).toBeTruthy();
+  });
+
+  it('uses the day it was redeemed on the list, and says only “Cancelled.” on its page, when no cancel time was kept', async () => {
+    api.mine = [cancelled({ cancelledAt: null, redeemedDate: `${Y}-12-03` })];
+    const list = open('/teachers/t-1/rewards');
+    expect((await rowOf('Coffee voucher')).line2.textContent).toBe('3 Dec · 100 pts back');
+    list.unmount();
+    open('/teachers/t-1/rewards/my/m-1');
+    expect(await screen.findByText('Cancelled.')).toBeTruthy();
+    expect(screen.queryByText(/Cancelled on/)).toBeNull();
+  });
+
+  it('shows its owner when it was cancelled, HR’s reason and that the points went back to “your” balance — never who cancelled it', async () => {
+    api.mine = [cancelled()];
+    open('/teachers/t-1/rewards/my/m-1');
+    const band = (await screen.findByText('Cancelled on 5 Dec.')).parentElement!;
+    expect(band.textContent).toBe('Cancelled on 5 Dec. The café has closed for renovation.');
+    expect(screen.getByText('100 pts went back to your balance.')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Hope HR');
+    expect(document.body.textContent).not.toMatch(/RM\s?\d/);
+  });
+
+  it('tells someone looking at another person’s reward that the points went back to that person’s balance, by name — “their” when no name came', async () => {
+    signedInAs('t-boss');
+    api.mine = [cancelled()];
+    const named = open('/teachers/t-1/rewards/my/m-1');
+    expect(await screen.findByText('100 pts went back to Amelia’s balance.')).toBeTruthy();
+    named.unmount();
+
+    api.name = null;
+    open('/teachers/t-1/rewards/my/m-1');
+    expect(await screen.findByText('100 pts went back to their balance.')).toBeTruthy();
+  });
+
+  it('shows no voucher code, Copy, “What happens next” or “How to use it” on a cancelled reward — even if the data still has a code and a note', async () => {
+    api.mine = [cancelled({ voucherCode: 'KC-LUNCH-9F4M', instructions: 'Show it at the staff lounge.' })];
+    open('/teachers/t-1/rewards/my/m-1');
+    expect(await screen.findByText('Cancelled on 5 Dec.')).toBeTruthy();
+    expect(screen.queryByText('Voucher code')).toBeNull();
+    expect(screen.queryByText('KC-LUNCH-9F4M')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Copy/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'What happens next' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'How to use it' })).toBeNull();
+    expect(screen.queryByText('Show it at the staff lounge.')).toBeNull();
+  });
+
+  it('shows the points that came back in Activity as “Redemption cancelled”, +100 in the neutral colour — only points earned are green', async () => {
+    api.tx = [
+      { id: 'x3', teacherId: 't-1', kind: 'refunded', label: 'Coffee voucher', delta: 100, balanceAfter: 500, date: `${Y}-12-05`, createdAt: `${Y}-12-05T02:00:00Z` },
+      { id: 'x2', teacherId: 't-1', kind: 'redeemed', label: 'Coffee voucher', delta: -100, balanceAfter: 400, date: `${Y}-12-01`, createdAt: `${Y}-12-01T02:00:00Z` },
+      { id: 'x1', teacherId: 't-1', kind: 'earned', label: 'Great parent feedback', delta: 500, balanceAfter: 500, date: `${Y}-11-28`, createdAt: `${Y}-11-28T02:00:00Z` },
+    ];
+    open('/teachers/t-1/rewards');
+    const refund = (await screen.findByText('Redemption cancelled: Coffee voucher')).closest('li')!;
+    const amount = within(refund).getByText('+100');
+    expect(amount.style.color).toBe(rgb('#334155'));
+    const earned = screen.getByText('Great parent feedback').closest('li')!;
+    expect(within(earned).getByText('+500').style.color).toBe(rgb('#047857'));
+  });
+
+  it('is a red “Cancelled” pill with the ban icon', () => {
+    expect(STAFF_REWARD_STATUS.cancelled).toEqual({ label: 'Cancelled', color: '#b91c1c', bg: '#fef2f2', icon: faBan });
+  });
+
+  it('takes the Malaysian day of the cancel — 3:59:59 pm UTC is still that day, 4 pm is the next — else the day it was redeemed', () => {
+    expect(cancelledDay({ cancelledAt: '2026-12-04T15:59:59Z', redeemedDate: '2026-12-01' })).toBe('2026-12-04');
+    expect(cancelledDay({ cancelledAt: '2026-12-04T16:00:00Z', redeemedDate: '2026-12-01' })).toBe('2026-12-05');
+    expect(cancelledDay({ cancelledAt: '2026-12-31T16:00:00Z', redeemedDate: '2026-12-01' })).toBe('2027-01-01');
+    expect(cancelledDay({ cancelledAt: null, redeemedDate: '2026-12-01' })).toBe('2026-12-01');
+  });
+
+  it('says a reward that isn’t in the list “may have been removed”, not cancelled — a cancelled one still opens', async () => {
+    api.mine = [];
+    open('/teachers/t-1/rewards/my/m-gone');
+    expect(await screen.findByText('This reward may have been removed.')).toBeTruthy();
   });
 });

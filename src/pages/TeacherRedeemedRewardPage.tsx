@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faCopy } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faCheck, faCopy } from '@fortawesome/free-solid-svg-icons';
 import { useGoBack } from '../hooks/useGoBack.js';
 import { fetchMyRewards, fetchTeacherPoints } from '../api/points.js';
 import { STAFF_REWARD_STATUS, resolveRewardIcon } from '../constants/pointsMeta.js';
 import { ON_RETURN } from '../api/refresh.js';
 import {
   RC, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, StatusPill, card, primaryButton, fmtPts, fmtDay,
-  useRewardsViewer,
+  useRewardsViewer, cancelledDay,
 } from './rewards/rewardsUi.js';
 
 // A redeemed reward (FB-102; UI-CONVENTIONS §5): where it's at, the voucher code to copy, and how to use it. The top
@@ -40,7 +40,7 @@ export default function TeacherRedeemedRewardPage() {
     return (
       <RewardsFrame title="Reward not found">
         <div style={{ ...card, padding: 20 }}>
-          <p style={{ margin: '0 0 16px', fontSize: 15, color: RC.sub }}>This reward may have been cancelled or removed.</p>
+          <p style={{ margin: '0 0 16px', fontSize: 15, color: RC.sub }}>This reward may have been removed.</p>
           <button type="button" onClick={goBack} style={primaryButton}>Back to rewards</button>
         </div>
       </RewardsFrame>
@@ -48,6 +48,9 @@ export default function TeacherRedeemedRewardPage() {
   }
 
   const status = STAFF_REWARD_STATUS[reward.status];
+  // Cancelled: what happened and why, and the points that came back — never a voucher or next steps (BR-PTS-25, 68).
+  const cancelled = reward.status === 'cancelled';
+  const whose = isOwner ? 'your' : points.data?.name ? `${points.data.name}’s` : 'their';
   const copyCode = async (code: string) => {
     clearTimeout(timer.current);
     try {
@@ -81,7 +84,20 @@ export default function TeacherRedeemedRewardPage() {
           </div>
         </div>
 
-        {reward.voucherCode && (
+        {cancelled && (
+          <>
+            <div style={{ marginTop: 16, padding: '12px 16px', borderRadius: 12, background: '#fef2f2', color: '#991b1b', fontSize: 14, lineHeight: 1.5 }}>
+              <FontAwesomeIcon icon={faBan} style={{ marginRight: 6, color: RC.red }} />
+              <strong>{reward.cancelledAt ? `Cancelled on ${fmtDay(cancelledDay(reward))}.` : 'Cancelled.'}</strong>
+              {reward.cancelReason ? ` ${reward.cancelReason}` : ''}
+            </div>
+            <p style={{ margin: '8px 0 0', fontSize: 13, color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
+              {fmtPts(reward.pointsSpent)} pts went back to {whose} balance.
+            </p>
+          </>
+        )}
+
+        {!cancelled && reward.voucherCode && (
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${RC.hairline}` }}>
             <SectionLabel>Voucher code</SectionLabel>
             <div style={{
@@ -111,7 +127,7 @@ export default function TeacherRedeemedRewardPage() {
           </div>
         )}
 
-        {reward.instructions && (
+        {!cancelled && reward.instructions && (
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${RC.hairline}` }}>
             {/* Before it arrives the note says what happens next; once received, how to use it. */}
             <SectionLabel>{reward.status === 'delivered' ? 'How to use it' : 'What happens next'}</SectionLabel>

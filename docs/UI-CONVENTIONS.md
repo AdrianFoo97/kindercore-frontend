@@ -885,7 +885,7 @@ with a class, never your own override:
   staff font stack as one `STAFF_FONT`), `SectionLabel` (Home's eyebrow), `card` (white, `1px #eceef2`, radius 16, no shadow),
   one card with hairline rows ≥ 56 for every list, 24 between sections, `LoadState` (spinner after 250 ms in a 120 px card;
   "Couldn’t load … Retry"), `EmptyCard`, `Tile` 36 (44 on a reward's own card), `StatusPill` (icon + word; staff words
-  Requested / Being arranged / Received from `pointsMeta.ts` `STAFF_REWARD_STATUS`). **Someone else's points** (a manager,
+  Requested / Being arranged / Received / Cancelled from `pointsMeta.ts` `STAFF_REWARD_STATUS`). **Someone else's points** (a manager,
   HR, an admin, or Settings' `?preview=1` — `useRewardsViewer`; `link()` keeps `?preview=1` on every rewards link): a grey
   `ViewOnlyBand` under the title ("Viewing Amelia’s rewards. Only Amelia can redeem." / "Preview of …"; on
   one redeemed reward just "Viewing Amelia’s reward.", and no voucher code — the server leaves it out for viewers),
@@ -915,13 +915,20 @@ with a class, never your own override:
   yet." + "How to earn ›" (viewers: "Amelia has no …"). A failed redemptions load is said once (in In progress's place,
   or inside Past rewards when that's the view). No "filtered" empties — the segments are views, not filters. Viewers
   get the same page; nothing on it is owner-only any more.
-  **A cancelled reward** (*agreed 2026-12-16, not built*; BR-PTS-25): `STAFF_REWARD_STATUS.cancelled` = "Cancelled",
+  **A cancelled reward** (*B7 interim built 2026-12-17, not yet released*; BR-PTS-25): `STAFF_REWARD_STATUS.cancelled` = "Cancelled",
   `#b91c1c` / `#fef2f2`, `faBan` (the school events' Cancelled). In Past rewards the row sits by the day it was
-  cancelled with that pill, its name in `#64748b`, line 2 "5 Dec · 100 pts back" (neutral, never green) — still a link. On its page, between the name block and the
-  reference: a tinted band, no border (radius 12, `#fef2f2`, `12px 16px`, red `faBan` 14 px): bold "Cancelled on 5 Dec."
-  + the reason (15 px `#334155`), then under the band 13 px `#64748b` "The 100 points went back to your balance."
-  (viewer: "… to Amelia’s balance."). Staff never see who cancelled (as they never see who granted). No voucher or
-  instructions sections. The Point history row reads "Redemption cancelled: Coffee voucher" `+100` in `#334155`.
+  cancelled with that pill, its name in `#64748b` (tile unchanged), line 2 "5 Dec · 100 pts back" — the Malaysian day of
+  `cancelledAt` (`malaysiaDay`), neutral, never green — still a link. *Until the tabs land* (B7 interim) the row sits in
+  today's single "My rewards" list, in the server's order, pill at the right. On its page, between the name block and the
+  reference, 16 below the name block, no hairline: **the school events' Cancelled band, same style** (`TeacherEventPage`:
+  radius 12, `#fef2f2`, `12px 16px`, 14 px / 1.5 `#991b1b`, inline red `faBan` + 6): bold "Cancelled on 5 Dec." + the
+  reason; then, 8 under the band, 13 px `#64748b` tabular "100 pts went back to your balance." (the redeem confirm's
+  "pts will come off your balance", reversed; viewer "… to Amelia’s balance.", "their" before the name loads). The
+  name stays `#0f172a` on its own page (it's the title). Staff never see who cancelled (as they never see who granted).
+  No voucher or instructions sections ("What happens next" has nothing to replace it). The Point history row reads
+  "Redemption cancelled: Coffee voucher" `+100` in `#334155` — the amount is green only for kind `earned`, never by sign.
+  The bell: "Reward cancelled: Coffee voucher — 100 points back", the reason as its body, opening `rewards/my/:id`
+  (a delivered one opens there too); grouped, the kind reads "2 updates on your rewards".
   Primary button: full width 48 on a phone, 320 wide on desktop (left-aligned; *on the hub with the text link beside it — gone with the new Rewards page, which has no filled button*).
   **A page about one item has no page title — the item's name is the title** (Reward, My reward; as the notice reading
   view): `RewardsFrame` without `title`, the card's name is the `<h1>` (22/800), and the top bar names the kind of page
