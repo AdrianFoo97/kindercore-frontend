@@ -3,7 +3,7 @@ import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import type { ImportPreview, PreviewLine } from '../../../api/pnlImport.js';
 import { blockReason, decisionLines, existingConflict, needsCheck, summarise, type Decision, type PlanState } from './importPlan.js';
 import { LineRow, lineElementId } from './LineRow.js';
-import { formatMoney } from './format.js';
+import { formatMoney } from '../../../utils/money.js';
 import { C, MONTH_FULL } from '../operating-costs/shared.js';
 
 // The Import P&L review: what will be recorded, what won't, and a decision

@@ -469,6 +469,38 @@ with a class, never your own override:
   "Couldn’t load these settings." + Retry, the two in one wrapper `div` (a bare button directly in the page wrapper misses
   `.settings-frame`'s centred column and sits 40 px left of the title), never the default as if saved. *Staff notices still
   turns Save off when unchanged and has no grey / red split — fix when touched.*
+- **A money (RM) input** (built 2026-12-17, not yet released — FB-102 B9: a reward's RM value, `settings/PointsRewardsAddPage.tsx`;
+  checks `api/points.ts` `rmValueProblem` + `rmValueUnfinished`): `type="text"`, `inputMode="decimal"`, `placeholder="0.00"`,
+  value left-aligned, `tabular-nums`; **"RM" inside the field** on the left (`aria-hidden`, 13 px 600 `#64748b`,
+  `position: absolute; left: 12`, `pointer-events: none`; input `paddingLeft: 40`) — never a separate box before it. Phone:
+  44 high, 16 px text. Kept and sent **as typed** (never stripped, rounded or reformatted while editing; a saved value
+  prefills with two decimals, "15.50"). One line under the field (`aria-describedby`), checked in this order — **grey while
+  still being typed** (12 px `#64748b`, no `aria-invalid`, Save off): empty → "Enter the RM value." · "15." → "Add the
+  cents, e.g. 15.50." — **red for a real problem** (12 px 600 `#b91c1c`, `role="alert"`, `aria-invalid`): a "-" → "The RM
+  value can’t be below 0." · 3+ decimals → "Use at most 2 decimal places." · anything but digits and one "." ("1,200",
+  "RM15") → "Use numbers only, e.g. 15.00." · over the cap → "Use RM 99,999,999.99 or less.". Grey or red comes from the
+  state (`rmValueUnfinished`), never from matching the message text. A **server refusal** of the value shows the server's
+  words in that same red line and clears on the next keystroke; any other save failure is the toast. Saving: the button
+  reads "Saving…" with no tick, disabled. A figure staff must never
+  see says so in its hint ("Staff never see this."); its neighbour says who does ("Staff see this under the name, …").
+  Shown anywhere else: one formatter, `utils/money.ts` `formatMoney` → "RM 1,200.00" (two decimals, thousands commas,
+  tabular). Older RM fields (`purchases/BoughtDetailsModal`, `PackagesPage`, `operating-costs/ExpenseRow`,
+  `CandidatesPage`) and the per-page `fmtRM` copies align when touched.
+  **A required value older items lack** (the same piece; BR-PTS-26): a new item can't save without it and a set one can't be
+  cleared, but an item made before it was asked for **still saves for other changes** — amber `faCircleExclamation` 12 px
+  600 `#b45309` "No RM value yet. Other changes still save." in the problem slot, Save on, the field left out of the save
+  (never pushing people to type a false 0.00); typing a value replaces the amber line with the normal grey / red one. On
+  the Settings list (`settings/RewardCatalogSection.tsx`) it's a right-aligned 120 px **Value** column after Cost:
+  "RM 15.00" (13 px 600 `#0f172a`, dims with an inactive row like Cost) or `faCircleExclamation` + "Not set" (12 px 600
+  `#b45309`, `title` "No RM value yet. Edit the reward to add one.", **never dimmed**); read-only places show "—". Phone
+  (the table scrolls sideways): no column — a line under the row's name spanning the whole row (`gridColumn: 1 / -1`,
+  row 2, `marginTop: -12` to sit 4 px under the detail line, `paddingLeft: 48` to line up with the name, `nowrap`), "RM
+  15.00" (12 px 600 `#475569`, dims on an inactive row) or the flag + "No RM value" (never dimmed). The rewards table's
+  phone `min-width` is 720 px (`.prs-head--rewards` / `.prs-row--rewards`; earning rules keep 600), so the Reward column
+  (~206 px) shows names in full. The amber `SettingsNote` at the top ("Settings page" above): one — "**Coffee
+  voucher** has no RM value. Its redemptions are recorded without one." + "Set value" (its edit page); several — "**8
+  rewards** have no RM value. …" + "Show rewards" (scrolls to the catalogue — instant under reduced motion — and focuses
+  its heading). Links in a note: 13 px 600 `#92400e`, underlined, after the sentence.
 - **An on / off per item, over a list that can grow** (built 2026-12-17, FB-106: Settings → Operations → Staff to plan,
   `settings/StaffToPlanPage.tsx`; BR-PLAN-64–67). Not the "dropdown for many" case — that rule is for a field's value; here
   the list *is* the page, and a closed "7 selected" would hide what people come to check (what's off). Title → `SettingsNote`

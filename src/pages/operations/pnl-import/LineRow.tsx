@@ -3,7 +3,7 @@ import { faCircleCheck, faCircleQuestion, faCircleExclamation, faBan, faTriangle
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import type { ImportCategory, LineStatus, PreviewLine } from '../../../api/pnlImport.js';
 import type { Decision } from './importPlan.js';
-import { formatMoney } from './format.js';
+import { formatMoney } from '../../../utils/money.js';
 import { C } from '../operating-costs/shared.js';
 
 // One P&L line on the Import P&L screen: what it is, how it matched, and

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { HAS_AMOUNT, recordNotRecordedLine } from '../../../api/pnlImport.js';
 import { ApiError } from '../../../api/client.js';
 import type { OperatingCostCategory } from '../../../api/operatingCost.js';
-import { formatMoney } from '../pnl-import/format.js';
+import { formatMoney } from '../../../utils/money.js';
 import { C } from './shared.js';
 
 // One line a P&L import didn't record (in the month's "not recorded" pop-up),

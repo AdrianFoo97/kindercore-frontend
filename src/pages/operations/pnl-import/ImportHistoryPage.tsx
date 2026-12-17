@@ -6,7 +6,8 @@ import { faChevronLeft, faChevronDown, faChevronRight } from '@fortawesome/free-
 import { fetchImportHistory, type ImportHistoryItem } from '../../../api/pnlImport.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
-import { formatMoney, groupBySection } from './format.js';
+import { groupBySection } from './format.js';
+import { formatMoney } from '../../../utils/money.js';
 import { C, MONTH_FULL } from '../operating-costs/shared.js';
 
 // Finance → Operating Costs → Import history: every P&L import — which

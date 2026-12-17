@@ -1,4 +1,5 @@
 import { apiFetch } from './client.js';
+import { formatMoney } from '../utils/money.js';
 
 export interface PointsBalance { current: number; earnedThisMonth: number; lifetimeEarned: number; }
 export interface TeacherPoints {
@@ -83,6 +84,12 @@ export interface PointsRewardItem {
   updatedAt: string;
 }
 
+/**
+ * A reward as Settings gets it (whole-school HR and admins): with its RM value, "15.00" as the server keeps it, or null on
+ * a reward made before it was asked for (BR-PTS-26). Staff screens use PointsRewardItem, which has none.
+ */
+export type ManagedRewardItem = PointsRewardItem & { rmValue: string | null };
+
 export interface PointsEarningRule {
   id: string;
   icon: string;
@@ -145,6 +152,28 @@ export function pointsProblem(text: string, min: number, max: number): string | 
   return null;
 }
 
+/** The largest RM value the server keeps (backend points.logic.ts RM_VALUE_MAX). */
+export const RM_VALUE_MAX = 99_999_999.99;
+
+/**
+ * What's wrong with a typed RM value, or null when it's fine (BR-PTS-26): RM 0.00 or more, at most 2 decimals, digits
+ * and one point only. Reads what was typed; never changes it. An empty value is 'Enter the RM value.' — whether that
+ * blocks Save is the form's call (a reward made before release may stay without one).
+ */
+export function rmValueProblem(text: string): string | null {
+  const t = text.trim();
+  if (t === '') return 'Enter the RM value.';
+  if (t.includes('-')) return 'The RM value can’t be below 0.';
+  if (/^\d+\.$/.test(t)) return 'Add the cents, e.g. 15.50.';
+  if (/^\d+\.\d{3,}$/.test(t)) return 'Use at most 2 decimal places.';
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return 'Use numbers only, e.g. 15.00.';
+  if (Number(t) > RM_VALUE_MAX) return `Use ${formatMoney(RM_VALUE_MAX)} or less.`;
+  return null;
+}
+
+/** Still being typed — nothing yet, or "15." on the way to "15.50": the form says so in grey, not as an error. */
+export const rmValueUnfinished = (text: string): boolean => /^(\d+\.)?$/.test(text.trim());
+
 // ── Teacher-scoped points ────────────────────────────────────────────────
 export const fetchTeacherPoints = (teacherId: string) =>
   apiFetch<TeacherPoints>(`/api/teachers/${teacherId}/points`);
@@ -185,7 +214,7 @@ export const fetchRewardCatalog = () => apiFetch<PointsRewardItem[]>('/api/point
 export const fetchEarningRules = () => apiFetch<PointsEarningRule[]>('/api/points/rules');
 /** Settings (whole-school HR): every rule and reward, live or not. Staff screens read only the live ones above. */
 export const fetchAllEarningRules = () => apiFetch<PointsEarningRule[]>('/api/points/manage/rules');
-export const fetchAllRewards = () => apiFetch<PointsRewardItem[]>('/api/points/manage/rewards');
+export const fetchAllRewards = () => apiFetch<ManagedRewardItem[]>('/api/points/manage/rewards');
 
 export const createRule = (body: { icon: string; label: string; description?: string | null; amount: number; category?: string; active?: boolean }) =>
   apiFetch<PointsEarningRule>('/api/points/rules', { method: 'POST', body: JSON.stringify(body) });
@@ -194,9 +223,9 @@ export const updateRule = (id: string, body: Partial<{ icon: string; label: stri
 export const deleteRule = (id: string) =>
   apiFetch<{ ok: true }>(`/api/points/rules/${id}`, { method: 'DELETE' });
 
-export const createReward = (body: { icon: string; label: string; sub?: string | null; cost: number; stock?: 'in' | 'limited' | 'out'; category?: string; active?: boolean }) =>
-  apiFetch<PointsRewardItem>('/api/points/rewards', { method: 'POST', body: JSON.stringify(body) });
-export const updateReward = (id: string, body: Partial<{ icon: string; label: string; sub: string | null; cost: number; stock: 'in' | 'limited' | 'out'; category: string; active: boolean }>) =>
-  apiFetch<PointsRewardItem>(`/api/points/rewards/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+export const createReward = (body: { icon: string; label: string; sub?: string | null; cost: number; rmValue: string; stock?: 'in' | 'limited' | 'out'; category?: string; active?: boolean }) =>
+  apiFetch<ManagedRewardItem>('/api/points/rewards', { method: 'POST', body: JSON.stringify(body) });
+export const updateReward = (id: string, body: Partial<{ icon: string; label: string; sub: string | null; cost: number; rmValue: string; stock: 'in' | 'limited' | 'out'; category: string; active: boolean }>) =>
+  apiFetch<ManagedRewardItem>(`/api/points/rewards/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 export const deleteReward = (id: string) =>
   apiFetch<{ ok: true }>(`/api/points/rewards/${id}`, { method: 'DELETE' });

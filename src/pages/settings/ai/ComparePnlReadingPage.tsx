@@ -6,7 +6,7 @@ import { faChevronLeft, faCircleCheck, faCircleExclamation, faCircleXmark, faFil
 import { compareProvidersOnPnl, type Comparison, type CompareResult } from '../../../api/ai.js';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import SettingsNote from '../SettingsNote.js';
-import { formatMoney } from '../../operations/pnl-import/format.js';
+import { formatMoney } from '../../../utils/money.js';
 import { S, SC } from '../cardStyles.js';
 
 // Settings → AI → Read P&L statements → Compare providers (test site only):

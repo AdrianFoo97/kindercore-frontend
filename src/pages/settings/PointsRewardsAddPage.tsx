@@ -4,14 +4,16 @@ import { useGoBack } from '../../hooks/useGoBack.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faChevronRight, faChevronLeft, faCheck, faSackDollar,
+  faChevronRight, faChevronLeft, faCheck, faSackDollar, faCircleExclamation,
 } from '@fortawesome/free-solid-svg-icons';
 import {
   fetchAllEarningRules, fetchAllRewards,
   createRule, updateRule as updateRuleApi,
   createReward, updateReward as updateRewardApi,
-  PointsEarningRule, PointsRewardItem, POINTS_LIMITS, pointsProblem,
+  PointsEarningRule, PointsRewardItem, POINTS_LIMITS, pointsProblem, rmValueProblem, rmValueUnfinished, type ManagedRewardItem,
 } from '../../api/points.js';
+import { ApiError } from '../../api/client.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
 import {
   REWARD_ICON_OPTIONS, RULE_ICON_OPTIONS,
   RULE_CATEGORY_META, RuleCategory,
@@ -54,6 +56,7 @@ export default function PointsRewardsAddPage() {
   const goBack = useGoBack('/settings/points-rewards');
   const qc = useQueryClient();
   const { showToast } = useToast();
+  const { isMobile } = useIsMobile();
 
   const iconOptions = mode === 'rule' ? RULE_ICON_OPTIONS : REWARD_ICON_OPTIONS;
 
@@ -83,6 +86,10 @@ export default function PointsRewardsAddPage() {
   // Kept as typed (never clamped); `amountProblem` says what's wrong and keeps Save off.
   const [amountText, setAmountText] = useState<string>(mode === 'rule' ? '50' : '100');
   const [stock, setStock] = useState<PointsRewardItem['stock']>('in');
+  // The reward's RM value as typed — never changed; HR-only (BR-PTS-26).
+  const [rmText, setRmText] = useState('');
+  // The server's words when it refuses the value (shown under the field until the next edit).
+  const [serverRmProblem, setServerRmProblem] = useState<string | null>(null);
   // Active state is editable here. New items default to active so they
   // immediately surface to teachers; admins can flip them off here or
   // any time later from the settings list.
@@ -102,10 +109,11 @@ export default function PointsRewardsAddPage() {
       setCategory((r.category as RuleCategory) ?? 'mission');
       setAmountText(String(r.amount));
     } else {
-      const r = existing as PointsRewardItem;
+      const r = existing as ManagedRewardItem;
       setSub(r.sub ?? '');
       setAmountText(String(r.cost));
       setStock(r.stock);
+      setRmText(r.rmValue ?? '');
     }
     setActive(existing.active);
     setHydrated(true);
@@ -115,7 +123,15 @@ export default function PointsRewardsAddPage() {
     ? pointsProblem(amountText, POINTS_LIMITS.ruleMin, POINTS_LIMITS.ruleMax)
     : pointsProblem(amountText, POINTS_LIMITS.costMin, POINTS_LIMITS.costMax);
   const amount = Number(amountText.trim());
-  const canSave = label.trim().length > 0 && !amountProblem && !saving;
+  // RM value (BR-PTS-26): a new reward needs one, and a set one can't be cleared. A reward made before it was asked for
+  // may still be saved for other changes while it has none — flagged, not blocked.
+  const rmTyped = rmText.trim();
+  const rmProblem = mode === 'reward' ? rmValueProblem(rmText) ?? serverRmProblem : null;
+  const noValueYet = isEdit && !!existing && !(existing as ManagedRewardItem).rmValue && rmTyped === '';
+  const rmBlocks = rmProblem !== null && !noValueYet;
+  // Red (and announced) only for a real problem — not before anything is typed, nor mid-way through "15.".
+  const rmWrong = rmBlocks && !rmValueUnfinished(rmText);
+  const canSave = label.trim().length > 0 && !amountProblem && !rmBlocks && !saving;
 
   const selectedIcon = iconOptions.find(o => o.name === iconName)?.icon
     ?? iconOptions[0].icon;
@@ -137,13 +153,18 @@ export default function PointsRewardsAddPage() {
           icon: iconName, label: label.trim(), sub: sub.trim() || null,
           cost: amount, stock, active,
         };
-        if (isEdit && id) await updateRewardApi(id, payload);
-        else await createReward(payload);
+        // Sent as typed. An edit with no value yet leaves it out, so the reward keeps none.
+        if (isEdit && id) await updateRewardApi(id, rmTyped === '' ? payload : { ...payload, rmValue: rmTyped });
+        else await createReward({ ...payload, rmValue: rmTyped });
         qc.invalidateQueries({ queryKey: ['points-rewards'] });
       }
       navigate('/settings/points-rewards');
-    } catch {
+    } catch (err) {
       setSaving(false);
+      // A refused RM value: the server's words under the field. Anything else: the toast.
+      const errors = err instanceof ApiError ? (err.body?.errors as { path?: unknown[]; message: string }[] | undefined) : undefined;
+      const rm = errors?.find(e => e.path?.[0] === 'rmValue');
+      if (rm) { setServerRmProblem(rm.message); return; }
       showToast(`Could not save this ${mode === 'rule' ? 'rule' : 'reward'}`, 'error');
     }
   };
@@ -155,7 +176,7 @@ export default function PointsRewardsAddPage() {
     ? 'Define an activity that grants points when teachers complete it.'
     : 'Define a reward teachers can redeem with their points.';
   const amountLabel = mode === 'rule' ? 'Points granted' : 'Cost (points)';
-  const saveLabel = isEdit ? 'Save changes' : (mode === 'rule' ? 'Save rule' : 'Save reward');
+  const saveLabel = saving ? 'Saving…' : isEdit ? 'Save changes' : (mode === 'rule' ? 'Save rule' : 'Save reward');
 
   if (stillLoadingExisting) {
     return (
@@ -303,14 +324,13 @@ export default function PointsRewardsAddPage() {
             </Field>
           )}
 
-          {/* Description — shown for both rules and rewards. For rules
-              it's the awarded-when context; for rewards it's the RM
-              value / short detail under the name. */}
+          {/* Description — shown for both rules and rewards. For rules it's the awarded-when context; for rewards the
+              short detail staff read under the name (never the RM value — that's its own HR-only field below). */}
           <Field
             label="Description"
             hint={mode === 'rule'
               ? 'One-line context shown under the rule name (e.g. when the rule fires).'
-              : 'A short detail under the name, e.g. "RM 15 value".'}
+              : 'Staff see this under the name, e.g. “Any drink at the café”.'}
           >
             <textarea
               className="pra-input"
@@ -318,7 +338,7 @@ export default function PointsRewardsAddPage() {
               onChange={e => setSub(e.target.value)}
               placeholder={mode === 'rule'
                 ? 'Awarded when a teacher completes an approved mission.'
-                : 'RM 15 value'}
+                : 'Any drink at the café'}
               rows={3}
               style={{
                 ...inputStyle,
@@ -360,14 +380,14 @@ export default function PointsRewardsAddPage() {
             </div>
           </Field>
 
-          {/* Amount + Stock side by side for reward, full-width for rule */}
+          {/* Reward: Cost | RM value, then Stock (one column on a phone). Rule: the amount, full width. */}
           <div style={{
             display: 'grid', gap: SP.md,
-            gridTemplateColumns: mode === 'reward' ? 'minmax(0, 1fr) minmax(0, 1fr)' : '1fr',
+            gridTemplateColumns: mode === 'reward' && !isMobile ? 'minmax(0, 1fr) minmax(0, 1fr)' : '1fr',
           }}>
             {/* The problem line sits outside the <label> so it describes the field rather than naming it. */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-              <Field label={amountLabel}>
+              <Field label={amountLabel} hint={mode === 'reward' ? 'What staff spend.' : undefined}>
                 <input
                   className="pra-input"
                   type="text" inputMode="numeric"
@@ -375,7 +395,7 @@ export default function PointsRewardsAddPage() {
                   onChange={e => setAmountText(e.target.value)}
                   aria-invalid={!!amountProblem}
                   aria-describedby={amountProblem ? 'pra-amount-problem' : undefined}
-                  style={{ ...inputStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+                  style={{ ...inputStyle, ...(isMobile ? phoneInput : {}), textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
                 />
               </Field>
               {amountProblem && (
@@ -384,6 +404,28 @@ export default function PointsRewardsAddPage() {
                 </span>
               )}
             </div>
+            {mode === 'reward' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                <Field label="RM value" hint="Staff never see this.">
+                  <span style={{ position: 'relative', display: 'block' }}>
+                    <span aria-hidden style={{
+                      position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)',
+                      fontSize: 13, fontWeight: 600, color: C.muted, pointerEvents: 'none',
+                    }}>RM</span>
+                    <input
+                      className="pra-input"
+                      type="text" inputMode="decimal" placeholder="0.00"
+                      value={rmText}
+                      onChange={e => { setRmText(e.target.value); setServerRmProblem(null); }}
+                      aria-invalid={rmWrong}
+                      aria-describedby={rmProblem ? 'pra-rm-problem' : undefined}
+                      style={{ ...inputStyle, ...(isMobile ? phoneInput : {}), paddingLeft: 40, fontVariantNumeric: 'tabular-nums' }}
+                    />
+                  </span>
+                </Field>
+                <RmValueLine problem={rmProblem} noValueYet={noValueYet} wrong={rmWrong} />
+              </div>
+            )}
             {mode === 'reward' && (
               <Field label="Stock">
                 <select
@@ -434,7 +476,7 @@ export default function PointsRewardsAddPage() {
                 cursor: canSave ? 'pointer' : 'default',
               }}
             >
-              <FontAwesomeIcon icon={faCheck} style={{ fontSize: 11 }} />
+              {!saving && <FontAwesomeIcon icon={faCheck} style={{ fontSize: 11 }} />}
               {saveLabel}
             </button>
           </div>
@@ -479,6 +521,24 @@ function ActiveToggle({
   );
 }
 
+/**
+ * Under the RM value: amber on a reward that has had no value since before it was asked for (saves anyway); red when
+ * what's typed can't be kept (`wrong`); grey while it's still being typed (nothing is wrong yet).
+ */
+function RmValueLine({ problem, noValueYet, wrong }: { problem: string | null; noValueYet: boolean; wrong: boolean }) {
+  if (!problem) return null;
+  const line: React.CSSProperties = { fontSize: 12, lineHeight: 1.4 };
+  if (noValueYet) {
+    return (
+      <span id="pra-rm-problem" style={{ ...line, fontWeight: 600, color: '#b45309', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <FontAwesomeIcon icon={faCircleExclamation} style={{ fontSize: 11 }} /> No RM value yet. Other changes still save.
+      </span>
+    );
+  }
+  if (!wrong) return <span id="pra-rm-problem" style={{ ...line, color: C.muted }}>{problem}</span>;
+  return <span id="pra-rm-problem" role="alert" style={{ ...line, fontWeight: 600, color: '#b91c1c' }}>{problem}</span>;
+}
+
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
@@ -497,6 +557,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     </label>
   );
 }
+
+/** Phone inputs: 44 high, 16 px so iOS doesn't zoom in. */
+const phoneInput: React.CSSProperties = { minHeight: 44, fontSize: 16 };
 
 const inputStyle: React.CSSProperties = {
   width: '100%', minWidth: 0,
