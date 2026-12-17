@@ -1,7 +1,7 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faThumbtack, faBarsProgress, faBookOpen, faBoxesStacked, faBuilding, faChalkboard, faBook, faBullseye, faChalkboardUser, faGift, faTags, faCalendarDays, faClipboardCheck, faClockRotateLeft, faCoins,
-  faFileImport, faBullhorn, faGears, faRobot, faGraduationCap, faIdBadge, faLayerGroup, faUserTie, faListCheck, faMessage, faMoneyBillTrendUp, faPlug, faReceipt, faTrash,
+  faFileImport, faBullhorn, faGears, faRobot, faGraduationCap, faIdBadge, faLayerGroup, faUserTie, faListCheck, faMessage, faMoneyBillTrendUp, faPlug, faReceipt, faSeedling, faTrash,
   faStarHalfStroke, faRankingStar, faTableCells, faSitemap, faUserCheck, faUserClock, faUserPlus, faUserShield, faUsers, faMugHot } from '@fortawesome/free-solid-svg-icons';
 
 // Settings navigation — the ONE list behind the Settings home page, the
@@ -209,6 +209,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     key: 'test-tools', label: 'Test tools', items: [
       { key: 'reset-candidates', label: 'Reset all candidates', to: '/settings/test/reset-candidates', icon: faTrash,
         description: 'Delete every candidate on this test server.', testServerOnly: true, danger: true },
+      { key: 'seed-points', label: 'Seed dummy points', to: '/settings/test/seed-points', icon: faSeedling,
+        description: 'Fill the points screens with dummy points.', keywords: ['leaderboard', 'rewards', 'redemptions', 'seed'], testServerOnly: true },
     ],
   },
 ];

@@ -54,7 +54,9 @@ describe('Settings navigation', () => {
   });
 
   it('finds a setting by any word in its name, description, group or keywords, in any order', () => {
-    expect(searchSettings('reward').map(r => r.item.key)).toEqual(['points-rewards']);
+    // On the live site "reward" finds only Points & rewards; on the test server also the dummy-points seed (Test tools).
+    expect(searchSettings('reward', visibleGroups(false)).map(r => r.item.key)).toEqual(['points-rewards']);
+    expect(searchSettings('reward').map(r => r.item.key)).toEqual(['points-rewards', 'seed-points']);
     expect(searchSettings('WHATSAPP').map(r => r.item.key)).toEqual(['messages']);
     // Appraisals have their own group, Performance Management; "appraisals" or "performance" finds all its parts (Talent matrix included).
     expect(searchSettings('people appraisal').map(r => r.item.key)).toEqual(['appraisal-forms']);
@@ -80,7 +82,7 @@ describe('Settings navigation', () => {
 
   it('shows test-server tools only on the test server, and drops a group left empty', () => {
     expect(visibleGroups(false).some(g => g.key === 'test-tools')).toBe(false);
-    expect(visibleGroups(true).find(g => g.key === 'test-tools')?.items.map(i => i.key)).toEqual(['reset-candidates']);
+    expect(visibleGroups(true).find(g => g.key === 'test-tools')?.items.map(i => i.key)).toEqual(['reset-candidates', 'seed-points']);
   });
 
   it('shows each person only the settings their access roles cover, and nothing without a role — Admins see everything', () => {

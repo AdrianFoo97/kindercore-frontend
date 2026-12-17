@@ -1,11 +1,24 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { apiFetch } from '../api/client.js';
 import { fetchTestRunner } from '../api/admin.js';
 
-type Tool = 'reset-leads' | 'reset-students' | 'reset-candidates' | 'seed-dummy' | 'seed-candidates';
+type Tool = 'reset-leads' | 'reset-students' | 'reset-candidates' | 'seed-dummy' | 'seed-candidates' | 'seed-points';
+
+interface ToolConfig {
+  title: string; description: string; confirmLabel: string;
+  /** Shown while it runs (default "Deleting…"). */
+  busyLabel?: string;
+  /** 'safe': it can be run again and loses nothing real — a calm confirm in green, and "Run again" afterwards. */
+  tone?: 'safe';
+  /** The confirm's question (default: the delete tools' warning). */
+  confirmText?: string;
+  /** The button that runs it again after it's done (safe tools only). */
+  againLabel?: string;
+  action: () => Promise<{ message: string; note: string }>;
+}
 
 export default function TestToolsPage({ tool }: { tool: Tool }) {
   const [status, setStatus] = useState<'idle' | 'confirming' | 'loading' | 'done' | 'error'>('idle');
@@ -14,8 +27,9 @@ export default function TestToolsPage({ tool }: { tool: Tool }) {
   // These tools only exist on the test server — the backend answers 404
   // elsewhere, so production shows a notice instead of a button.
   const { data: testRunner, isLoading: checkingServer } = useQuery({ queryKey: ['test-runner'], queryFn: fetchTestRunner, retry: false });
+  const queryClient = useQueryClient();
 
-  const config = {
+  const config = ({
     'reset-leads': {
       title: 'Reset All Leads',
       description: 'Permanently deletes every lead in the database. This cannot be undone.',
@@ -55,7 +69,23 @@ export default function TestToolsPage({ tool }: { tool: Tool }) {
         return { message: res.message, note: '' };
       },
     },
-  }[tool];
+    'seed-points': {
+      title: 'Seed dummy points',
+      description: 'Gives everyone who hasn’t left points for last month and this month, a few deductions and up to 4 reward redemptions. Earlier dummy points are replaced; real points stay as they are.',
+      confirmLabel: 'Yes, seed dummy points',
+      busyLabel: 'Seeding…',
+      tone: 'safe',
+      confirmText: 'Replace the dummy points? Real points stay as they are.',
+      againLabel: 'Seed again',
+      action: async () => {
+        const res = await apiFetch<{ message: string; people: number; grants: number; deductions: number; redemptions: number; note?: string }>('/api/points/seed-dummy', { method: 'POST' });
+        // The Leaderboard, Rewards and HR points screens show the new points straight away.
+        await queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith('points-') });
+        return { message: res.message, note: res.note ?? '' };
+      },
+    },
+  } satisfies Record<Tool, ToolConfig>)[tool] as ToolConfig;
+  const safe = config.tone === 'safe';
 
   async function handleConfirm() {
     setStatus('loading');
@@ -84,21 +114,21 @@ export default function TestToolsPage({ tool }: { tool: Tool }) {
       {testRunner && status === 'idle' && (
         <button
           onClick={() => setStatus('confirming')}
-          style={{ padding: '10px 20px', background: tool === 'seed-dummy' || tool === 'seed-candidates' ? '#38a169' : '#e53e3e', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 600, fontSize: 14, cursor: 'pointer' }}
+          style={{ padding: '10px 20px', background: safe || tool === 'seed-dummy' || tool === 'seed-candidates' ? '#38a169' : '#e53e3e', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 600, fontSize: 14, cursor: 'pointer' }}
         >
           {config.title}
         </button>
       )}
 
       {status === 'confirming' && (
-        <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', borderRadius: 10, padding: 20 }}>
-          <p style={{ fontWeight: 600, color: '#c53030', marginBottom: 16, fontSize: 14 }}>
-            Are you sure? This action is irreversible.
+        <div style={{ background: safe ? '#f8fafc' : '#fff5f5', border: `1px solid ${safe ? '#e2e8f0' : '#feb2b2'}`, borderRadius: 10, padding: 20 }}>
+          <p style={{ fontWeight: 600, color: safe ? '#334155' : '#c53030', marginBottom: 16, fontSize: 14 }}>
+            {config.confirmText ?? 'Are you sure? This action is irreversible.'}
           </p>
           <div style={{ display: 'flex', gap: 10 }}>
             <button
               onClick={handleConfirm}
-              style={{ padding: '8px 18px', background: '#e53e3e', color: '#fff', border: 'none', borderRadius: 7, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
+              style={{ padding: '8px 18px', background: safe ? '#38a169' : '#e53e3e', color: '#fff', border: 'none', borderRadius: 7, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
             >
               {config.confirmLabel}
             </button>
@@ -113,16 +143,28 @@ export default function TestToolsPage({ tool }: { tool: Tool }) {
       )}
 
       {status === 'loading' && (
-        <p style={{ color: '#718096', fontSize: 14 }}>Deleting...</p>
+        <p style={{ color: '#718096', fontSize: 14 }}>{config.busyLabel ?? 'Deleting…'}</p>
       )}
 
       {status === 'done' && (
-        <div style={{ background: '#f0fff4', border: '1px solid #9ae6b4', borderRadius: 10, padding: 16 }}>
-          <p style={{ color: '#276749', fontWeight: 600, fontSize: 14, margin: 0 }}>
-            {message}
-            {note && <> <FontAwesomeIcon icon={faTriangleExclamation} style={{ marginLeft: 6, color: '#d69e2e' }} /> {note}</>}
-          </p>
-        </div>
+        <>
+          <div style={{ background: '#f0fff4', border: '1px solid #9ae6b4', borderRadius: 10, padding: 16 }}>
+            <p style={{ color: '#276749', fontWeight: 600, fontSize: 14, margin: 0 }}>{message}</p>
+            {note && (
+              <p style={{ margin: '8px 0 0', fontSize: 13, fontWeight: 400, color: '#475569' }}>
+                <FontAwesomeIcon icon={faTriangleExclamation} style={{ marginRight: 6, color: '#b45309' }} />{note}
+              </p>
+            )}
+          </div>
+          {safe && config.againLabel && (
+            <button
+              onClick={() => setStatus('confirming')}
+              style={{ marginTop: 16, padding: '8px 18px', background: '#edf2f7', color: '#4a5568', border: 'none', borderRadius: 7, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
+            >
+              {config.againLabel}
+            </button>
+          )}
+        </>
       )}
 
       {status === 'error' && (

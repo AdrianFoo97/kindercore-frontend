@@ -434,6 +434,7 @@ export default function App() {
             <Route path="/settings/test/reset-candidates" element={<ErrorBoundary><TestToolsPage key="reset-candidates" tool="reset-candidates" /></ErrorBoundary>} />
             <Route path="/settings/test/seed-dummy" element={<ErrorBoundary><TestToolsPage key="seed-dummy" tool="seed-dummy" /></ErrorBoundary>} />
             <Route path="/settings/test/seed-candidates" element={<ErrorBoundary><TestToolsPage key="seed-candidates" tool="seed-candidates" /></ErrorBoundary>} />
+            <Route path="/settings/test/seed-points" element={<ErrorBoundary><TestToolsPage key="seed-points" tool="seed-points" /></ErrorBoundary>} />
             <Route path="/settings/test/unit-tests" element={<Navigate to="/admin/test-catalog" replace />} />
             <Route path="/settings/users" element={<ErrorBoundary><ManageUsersPage /></ErrorBoundary>} />
             <Route path="/settings/users/invite" element={<ErrorBoundary><InviteMemberPage /></ErrorBoundary>} />
