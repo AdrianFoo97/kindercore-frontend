@@ -71,7 +71,6 @@ const TITLES: Record<string, string> = {
   'my-compensation/pools': 'Profit Sharing Pool',
   'my-compensation/annual-bonus': 'Annual Bonus',
   'rewards': 'Rewards',
-  'rewards/catalog': 'Redeem Rewards',
   'rewards/earn': 'How to Earn Points',
   'leaderboard': 'Leaderboard',
   'settings': 'My Profile',

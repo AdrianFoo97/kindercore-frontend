@@ -132,7 +132,8 @@ describe('Teacher app — the back arrow', () => {
 
   it('gives Rewards and each page opened from it their own title and a back arrow to wherever they were opened from (Home, or the bell) (AC-PTS-16)', () => {
     const cases: [string, string][] = [
-      ['rewards', 'Rewards'], ['rewards/', 'Rewards'], ['rewards/catalog', 'Redeem Rewards'], ['rewards/catalog/r-1', 'Reward'],
+      // The old Redeem rewards address (it redirects to Rewards) reads Rewards too, never “Redeem Rewards”.
+      ['rewards', 'Rewards'], ['rewards/', 'Rewards'], ['rewards/catalog', 'Rewards'], ['rewards/catalog/r-1', 'Reward'],
       ['rewards/earn', 'How to Earn Points'], ['rewards/my/m-1', 'My Reward'],
     ];
     for (const [tail, title] of cases) {

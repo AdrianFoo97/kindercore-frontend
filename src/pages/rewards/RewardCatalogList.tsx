@@ -1,56 +1,30 @@
-import { Link, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBan, faChevronRight, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
-import { fetchTeacherPoints, fetchRewardCatalog, type PointsRewardItem } from '../api/points.js';
-import { resolveRewardIcon } from '../constants/pointsMeta.js';
-import { ON_RETURN } from '../api/refresh.js';
-import {
-  RC, RewardsFrame, SectionLabel, LoadState, EmptyCard, ViewOnlyBand, Tile, card, sectionGap, fmtPts, useRewardsViewer,
-} from './rewards/rewardsUi.js';
+import type { PointsRewardItem } from '../../api/points.js';
+import { resolveRewardIcon } from '../../constants/pointsMeta.js';
+import { RC, SectionLabel, EmptyCard, Tile, card, sectionGap, fmtPts } from './rewardsUi.js';
 
-// Redeem rewards (FB-102; UI-CONVENTIONS §5): what the balance covers now, then what to save up for — cheapest first
-// in each. A row opens the reward, where the owner redeems. No chips, filters or per-row buttons.
+// The catalogue on Rewards → All rewards (FB-102; UI-CONVENTIONS §5; BR-PTS-71): what the balance covers now, then what to
+// save up for, then sold out — cheapest first in each. A row opens the reward, where the owner redeems. No chips,
+// filters or per-row buttons.
 
-export default function TeacherRedeemCatalogPage() {
-  const { id = '' } = useParams<{ id: string }>();
-  const { isOwner, preview, link } = useRewardsViewer(id);
-  const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id, ...ON_RETURN });
-  const catalog = useQuery({ queryKey: ['points-rewards'], queryFn: fetchRewardCatalog, ...ON_RETURN });
-
-  const detail = (rewardId: string) => link(`/teachers/${id}/rewards/catalog/${rewardId}`);
-  const ready = points.data && catalog.data;
-  const balance = points.data?.balance.current ?? 0;
-  const active = (catalog.data ?? []).filter(r => r.active).sort((a, b) => a.cost - b.cost);
+export default function RewardCatalogList({ rewards, balance, isOwner, to }: {
+  rewards: PointsRewardItem[]; balance: number; isOwner: boolean; to: (rewardId: string) => string;
+}) {
+  const active = rewards.filter(r => r.active).sort((a, b) => a.cost - b.cost);
+  if (active.length === 0) return <EmptyCard>No rewards to redeem yet.</EmptyCard>;
   // Sold out goes last in its own group — it's neither redeemable now nor worth saving towards today.
   const inStock = active.filter(r => r.stock !== 'out');
   const canRedeem = inStock.filter(r => r.cost <= balance);
   const saveUp = inStock.filter(r => r.cost > balance);
   const soldOut = active.filter(r => r.stock === 'out');
-
   return (
-    <RewardsFrame title="Redeem rewards">
-      {!isOwner && <ViewOnlyBand name={points.data?.name} preview={preview} />}
-      {!ready ? (
-        <LoadState loading={points.isLoading || catalog.isLoading} error={points.isError || catalog.isError}
-          onRetry={() => { points.refetch(); catalog.refetch(); }} what="the rewards" />
-      ) : (
-        <>
-          <p style={{ margin: '-8px 2px 24px', fontSize: 15, color: RC.sub, fontVariantNumeric: 'tabular-nums' }}>
-            {isOwner ? `${fmtPts(balance)} pts to spend` : `${points.data?.name ?? 'They'} ${points.data?.name ? 'has' : 'have'} ${fmtPts(balance)} pts`}
-          </p>
-          {active.length === 0 ? (
-            <EmptyCard>No rewards yet.</EmptyCard>
-          ) : (
-            <>
-              {canRedeem.length > 0 && <Group id="rc-now" title={`${isOwner ? 'You can' : 'Can'} redeem · ${canRedeem.length}`} to={detail} items={canRedeem} balance={balance} />}
-              {saveUp.length > 0 && <Group id="rc-save" title={`Save up for · ${saveUp.length}`} to={detail} items={saveUp} balance={balance} />}
-              {soldOut.length > 0 && <Group id="rc-out" title={`Sold out · ${soldOut.length}`} to={detail} items={soldOut} balance={balance} />}
-            </>
-          )}
-        </>
-      )}
-    </RewardsFrame>
+    <>
+      {canRedeem.length > 0 && <Group id="rc-now" title={`${isOwner ? 'You can' : 'Can'} redeem · ${canRedeem.length}`} to={to} items={canRedeem} balance={balance} />}
+      {saveUp.length > 0 && <Group id="rc-save" title={`Save up for · ${saveUp.length}`} to={to} items={saveUp} balance={balance} />}
+      {soldOut.length > 0 && <Group id="rc-out" title={`Sold out · ${soldOut.length}`} to={to} items={soldOut} balance={balance} />}
+    </>
   );
 }
 

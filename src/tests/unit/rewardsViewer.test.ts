@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isOwnRewardsView, isPreview } from '../../pages/rewards/rewardsViewer';
+import { isOwnRewardsView, isPreview, parseView } from '../../pages/rewards/rewardsViewer';
 
 // Whose points pages these are (points-rewards.md BR-PTS-33, 34; ADR 0037): the one rule the Rewards pages, the Leaderboard,
 // the Ranking tab and the back chevron share. Your own pages are yours to act on and light the Ranking tab; anyone else's
@@ -33,5 +33,16 @@ describe('Points pages — whose they are', () => {
     expect(isOwnRewardsView('t-me', undefined, '')).toBe(false);
     expect(isOwnRewardsView(undefined, undefined, '')).toBe(false);
     expect(isOwnRewardsView('', '', '')).toBe(false);
+  });
+});
+
+describe('Rewards — which view the address opens (BR-PTS-62, 68)', () => {
+  it('opens Past rewards for ?view=past and Point history for ?view=history', () => {
+    expect(parseView('past')).toBe('past');
+    expect(parseView('history')).toBe('history');
+  });
+
+  it('opens All rewards with no view in the address, an empty one, or anything it doesn’t know — the case must match too', () => {
+    for (const raw of [null, '', 'all', 'catalog', 'Past', 'HISTORY', ' past', 'history ']) expect(parseView(raw), String(raw)).toBe('all');
   });
 });

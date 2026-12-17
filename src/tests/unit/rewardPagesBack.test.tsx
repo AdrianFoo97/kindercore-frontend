@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Staff app → Rewards: how a person leaves a reward's page and a redeemed reward's page. The top bar's Back chevron is
 // the way out — there is no "Back to catalog", "Redeem for …" or "Done" button any more (the designer's rebuild,
-// UI-CONVENTIONS §5). Rewards opens from a Home tile and from the bell, so leaving goes back through real history to
+// UI-CONVENTIONS §5); the catalogue is Rewards' All rewards now (BR-PTS-71), so a reward that is gone offers "Back to
+// rewards". Rewards opens from a Home tile and from the bell, so leaving goes back through real history to
 // wherever the person came from, never pushes a fresh copy of a screen (points-rewards.md BR-PTS-29, AC-PTS-16).
 // Only the points requests are faked (no server here); the pages and the real top bar render for real.
 
@@ -74,16 +75,16 @@ beforeEach(() => {
 
 describe('Staff Rewards — leaving a reward’s page', () => {
   it('after redeeming, opens the redeemed reward in place of the reward’s page, so the top bar’s Back skips the page already used', async () => {
-    openAfter(['/teachers/t-1/rewards/catalog', '/teachers/t-1/rewards/catalog/r-1']);
+    openAfter(['/teachers/t-1/rewards', '/teachers/t-1/rewards/catalog/r-1']);
     fireEvent.click(await screen.findByRole('button', { name: 'Redeem' }));
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Redeem' }));
     // The redeemed reward's page opens in place of the reward's page …
     expect(await screen.findByText('Reference RC-1')).toBeTruthy();
     expect(where()).toBe('Now at /teachers/t-1/rewards/my/m-1 by REPLACE');
     expect(api.redeemed).toEqual(['r-1']);
-    // … so Back lands on the catalog, not on the reward's page again.
+    // … so Back lands on Rewards, not on the reward's page again.
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(where()).toBe('Now at /teachers/t-1/rewards/catalog by POP');
+    expect(where()).toBe('Now at /teachers/t-1/rewards by POP');
   });
 
   it('has no “Back to catalog”, “Redeem for …” or “Done” button — the top bar’s Back returns to where the reward was opened from', async () => {
@@ -94,27 +95,16 @@ describe('Staff Rewards — leaving a reward’s page', () => {
     expect(where()).toBe('Now at /teachers/t-1/home by POP');
   });
 
-  it('on a reward that is gone, “Back to catalog” goes back through history, or to the catalog in place of it when opened directly', async () => {
+  it('on a reward that is gone, “Back to rewards” — never “Back to catalog” — goes back through history, or to Rewards in place of it when opened directly (AC-PTS-91)', async () => {
     api.catalog = [];
     const first = openAfter(['/teachers/t-1/home', '/teachers/t-1/rewards/catalog/r-gone']);
     await screen.findByRole('heading', { name: 'Reward not found' });
-    fireEvent.click(screen.getByRole('button', { name: 'Back to catalog' }));
+    expect(screen.queryByRole('button', { name: 'Back to catalog' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to rewards' }));
     expect(where()).toBe('Now at /teachers/t-1/home by POP');
     first.unmount();
 
     openDirectly('/teachers/t-1/rewards/catalog/r-gone');
-    fireEvent.click(await screen.findByRole('button', { name: 'Back to catalog' }));
-    expect(where()).toBe('Now at /teachers/t-1/rewards/catalog by REPLACE');
-  });
-
-  it('on a reward that is gone, opened from Rewards, “Back to rewards” goes back through history, or to Rewards in place of it when opened directly', async () => {
-    api.catalog = [];
-    const first = openAfter(['/teachers/t-1/home', '/teachers/t-1/rewards/catalog/r-gone?from=rewards']);
-    fireEvent.click(await screen.findByRole('button', { name: 'Back to rewards' }));
-    expect(where()).toBe('Now at /teachers/t-1/home by POP');
-    first.unmount();
-
-    openDirectly('/teachers/t-1/rewards/catalog/r-gone?from=rewards');
     fireEvent.click(await screen.findByRole('button', { name: 'Back to rewards' }));
     expect(where()).toBe('Now at /teachers/t-1/rewards by REPLACE');
   });

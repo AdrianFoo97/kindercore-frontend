@@ -11,3 +11,11 @@ export const isPreview = (search: string): boolean => new URLSearchParams(search
 export function isOwnRewardsView(teacherId: string | undefined, signedInTeacherId: string | null | undefined, search: string): boolean {
   return !!teacherId && teacherId === signedInTeacherId && !isPreview(search);
 }
+
+/** Rewards' three views (BR-PTS-62); the chosen one is kept in the address as ?view=. */
+export type RewardsView = 'all' | 'past' | 'history';
+
+/** The view in the address (`?view=past|history`); no param, or anything else, is All rewards. */
+export function parseView(raw: string | null): RewardsView {
+  return raw === 'past' || raw === 'history' ? raw : 'all';
+}

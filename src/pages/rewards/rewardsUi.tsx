@@ -35,6 +35,17 @@ export const fmtPts = (n: number) => n.toLocaleString('en-MY');
 export const cancelledDay = (r: Pick<RewardRedemption, 'cancelledAt' | 'redeemedDate'>): string =>
   r.cancelledAt ? malaysiaDay(new Date(r.cancelledAt)) : r.redeemedDate;
 
+/** The Malaysian day a reward was received — its redeemed day if the time wasn't kept. */
+export const deliveredDay = (r: Pick<RewardRedemption, 'deliveredAt' | 'redeemedDate'>): string =>
+  r.deliveredAt ? malaysiaDay(new Date(r.deliveredAt)) : r.redeemedDate;
+
+/** Still on its way: in the wallet (Requested) or being arranged — not yet received or cancelled. */
+export const isInProgress = (r: Pick<RewardRedemption, 'status'>): boolean => r.status === 'redeemed' || r.status === 'pending';
+
+/** When a past reward ended (received or cancelled), for Past rewards' newest-first order (BR-PTS-66). */
+export const endedAt = (r: Pick<RewardRedemption, 'deliveredAt' | 'cancelledAt' | 'updatedAt'>): string =>
+  r.deliveredAt ?? r.cancelledAt ?? r.updatedAt;
+
 /** "3 Dec" this year, "3 Dec 2025" otherwise. Ledger and redemption dates are Malaysian 'YYYY-MM-DD'. */
 export function fmtDay(iso: string): string {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
@@ -126,9 +137,14 @@ export function LoadState({ loading, error, onRetry, what }: {
   return null;
 }
 
-/** "Nothing yet" inside a card. */
-export function EmptyCard({ children }: { children: ReactNode }) {
-  return <div style={{ ...card, padding: 20, fontSize: 15, color: RC.muted }}>{children}</div>;
+/** "Nothing yet" inside a card: the title, and an optional line under it. One look in every view. */
+export function EmptyCard({ children, line }: { children: ReactNode; line?: ReactNode }) {
+  return (
+    <div style={{ ...card, padding: 20 }}>
+      <p style={{ margin: 0, fontSize: 15, color: RC.strong }}>{children}</p>
+      {line && <p style={{ margin: '4px 0 0', fontSize: 13, color: RC.muted }}>{line}</p>}
+    </div>
+  );
 }
 
 /** Why a viewer can't redeem: "Only Amelia can …", or "Only they can …" before the name has loaded. */

@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faGift } from '@fortawesome/free-solid-svg-icons';
@@ -28,9 +28,7 @@ export default function TeacherRewardDetailsPage() {
   const qc = useQueryClient();
   const { isMobile } = useIsMobile();
   const { isOwner, preview } = useRewardsViewer(id);
-  const [searchParams] = useSearchParams();
-  const fromRewards = searchParams.get('from') === 'rewards';
-  const goBack = useGoBack(fromRewards ? `/teachers/${id}/rewards` : `/teachers/${id}/rewards/catalog`);
+  const goBack = useGoBack(`/teachers/${id}/rewards`);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -56,7 +54,7 @@ export default function TeacherRewardDetailsPage() {
         <div style={{ ...card, padding: 20 }}>
           <p style={{ margin: '0 0 16px', fontSize: 15, color: RC.sub }}>This reward may have been taken off the list.</p>
           <button type="button" onClick={goBack} style={primaryButton}>
-            {fromRewards ? 'Back to rewards' : 'Back to catalog'}
+            Back to rewards
           </button>
         </div>
       </RewardsFrame>

@@ -20,7 +20,11 @@ export interface PointTransaction {
   ruleId: string | null;
   redemptionId: string | null;
   note: string | null;
-  createdBy: string | null;
+  // Who wrote it, by name (never an email). Null to the person themselves, for a lapse, or when they had no name.
+  createdByName: string | null;
+  // What a corrected grant or deduction said before its first correction — on the history list, to whole-school HR and
+  // admins only (BR-PTS-73). The grant and correct replies leave it out.
+  was: { delta: number; label: string } | null;
   createdAt: string;
 }
 
@@ -45,6 +49,8 @@ export interface RewardRedemption {
   cancelReason: string | null;
   /** When it was cancelled — a UTC timestamp, not a Malaysian day (use `cancelledDay`). */
   cancelledAt: string | null;
+  /** When it was received — a UTC timestamp (use `deliveredDay`). */
+  deliveredAt: string | null;
 }
 
 // Admin fulfilment-workbench shape — `listAllRedemptions` joins in the
@@ -150,7 +156,7 @@ export const fetchTransactions = (teacherId: string) =>
   apiFetch<PointTransaction[]>(`/api/teachers/${teacherId}/points/transactions`);
 
 export const grantPoints = (teacherId: string, body: { amount: number; label: string; ruleId?: string | null; note?: string | null }) =>
-  apiFetch<PointTransaction>(`/api/teachers/${teacherId}/points/grant`, {
+  apiFetch<Omit<PointTransaction, 'was'>>(`/api/teachers/${teacherId}/points/grant`, {
     method: 'POST', body: JSON.stringify(body),
   });
 
@@ -159,7 +165,7 @@ export const markPointsSeen = (teacherId: string) =>
 
 /** Correct a grant or deduction; the reason is required and logged (BR-PTS-8, 36). */
 export const updateTransaction = (id: string, body: Partial<{ amount: number; label: string; note: string | null }> & { reason: string }) =>
-  apiFetch<PointTransaction>(`/api/transactions/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+  apiFetch<Omit<PointTransaction, 'was'>>(`/api/transactions/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 
 /** Remove a grant or deduction; the reason is required and logged (BR-PTS-8, 36). */
 export const removeTransaction = (id: string, reason: string) =>

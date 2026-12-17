@@ -86,7 +86,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Loading | `LoadingSpinner` | Page / section / `inline` |
 | A long list that grows as you scroll | `LoadMoreSentinel` (`components/common/LoadMoreSentinel.tsx`, `onReach`) at the end of the rows — the Notices board, Past notices, the SOP library | Fires 200 px before the end; give it `key={count}` so it fires again if the new rows still don't fill the screen. No "Load more" button, no spinner when the rows are already loaded. Only under the rows — never under an error card |
 | An event's date (month over day) | `schoolEvents/EventDateTile.tsx` (`day`, `size` 36 / 44, `tone`) — Home's Coming up (44) and the board / Past notices rows (36) | `upcoming` `#f1f5f9`, month 11 px 800 `#475569`, day 800 `#0f172a` · `today` `#f5f3ff`, both violet · `off` (cancelled) white, `1px #e2e8f0`, `#64748b`, the day struck through · `ended` the same outline, not struck. `aria-hidden` — the row says the date in words |
-| One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title. **When its rows open other pages, the view lives in the address** (*agreed 2026-12-16* — the staff Rewards page; already so in the Guides library): `?view=…`, the default view = no param (so the bare link from Home or a tab opens it), changed with `replace` (a switch is never a Back step; Back from a row returns to the same view), merged with the page's other params (`preview=1`), an unknown value → the default. A view with nothing to open (the Leaderboard's period) may stay in state. **Something waiting for the person goes above the control, not in a view** — shown in every view, left out at 0 (the Rewards page's In progress) |
+| One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title. **When its rows open other pages, the view lives in the address** (*agreed 2026-12-16, built 2026-12-17* — the staff Rewards page; already so in the Guides library): `?view=…`, the default view = no param (so the bare link from Home or a tab opens it), changed with `replace` (a switch is never a Back step; Back from a row returns to the same view), merged with the page's other params (`preview=1`), an unknown value → the default. A view with nothing to open (the Leaderboard's period) may stay in state. **Something waiting for the person goes above the control, not in a view** — shown in every view, left out at 0 (the Rewards page's In progress) |
 | One choice from a fixed, short set inside a form — a Planner pop-up ("Any / Only these", "Any number / A set number"), a settings row (Settings → Talent matrix: each section "Performance · Values · Not counted"), the personal-task form's Day | `components/common/Segmented.tsx` `Segmented` (a `radiogroup`; `pages/planner/Segmented.tsx` re-exports it for the Planner) | Chosen = raised white + bold. Fixed, short sets only — a list that can grow is a select. In a label-left row (§5) it hugs its options (`fit`); on a phone full width with `height={44}`, under its label. An option that can't be picked takes `disabled` (built 2026-12-09): stays in place, text `#94a3b8`, `aria-disabled`, `cursor: default`, a tap does nothing — say why under the control (§5 "A weekday picker…") |
 | Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart |
 | Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it; an item with an icon and a colour shows its 24 px tile instead (the notice form's Category, `staffNotices/NoticeFormPage.tsx`, with the category's starting values as a 12 px caption under it on a new notice). E.g. the task pop-up's Category (`planner/EditTaskModal.tsx`, from Settings → Task categories, in list order). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
@@ -433,7 +433,7 @@ with a class, never your own override:
   removed with the goal feature, built 2026-12-16*). Every owner-only control — Redeem — **stays in place, shown off**
   (`offStyle`: `#f1f5f9` / `#64748b`, `cursor: default`, no fade), `aria-disabled` (still focusable, pressing does
   nothing), `aria-describedby` on the band (`VIEW_ONLY_BAND_ID`), `title` "Only Aisyah can redeem." (`onlyOwnerCan`);
-  never hidden, and no second reason line under it — the band is the reason. Navigation (See rewards, How to earn, a
+  never hidden, and no second reason line under it — the band is the reason. Navigation (the views, How to earn, a
   reward's page) stays live. Owner = `useRewardsViewer` (`user.teacherId === id` and not preview); `link()` keeps
   `?preview=1` on every rewards link.
 - **Settings page:** inside `SettingsLayout`, listed in `settingsNav.ts`; title only (24 px, no breadcrumb, no subtitle).
@@ -880,8 +880,8 @@ with a class, never your own override:
   back to Home on a deep link — the bell). One way in per place: the Rewards page has no Leaderboard row.
   *The Leaderboard tile is gone* — the Leaderboard became a tab (user, 2026-12-16; *agreed, not built*; "Staff tab bar"
   below). It was a fifth Pay & growth tile (`faTrophy`, `#c2410c` / `#fff7ed`), built the same day.
-  **The Rewards pages' frame** (*built 2026-12-16, not yet released*; `pages/rewards/rewardsUi.tsx` — Rewards, Redeem
-  rewards (*to be folded into the Rewards page's All rewards view — below*), Reward, My reward, How to earn): `RewardsFrame` (title 30/800 `#334155`, 24 wider; 16 gutters; max 640; the
+  **The Rewards pages' frame** (*built 2026-12-16, not yet released*; `pages/rewards/rewardsUi.tsx` — Rewards, Reward,
+  My reward, How to earn; *the Redeem rewards page is gone, folded into Rewards → All rewards, built 2026-12-17*): `RewardsFrame` (title 30/800 `#334155`, 24 wider; 16 gutters; max 640; the
   staff font stack as one `STAFF_FONT`), `SectionLabel` (Home's eyebrow), `card` (white, `1px #eceef2`, radius 16, no shadow),
   one card with hairline rows ≥ 56 for every list, 24 between sections, `LoadState` (spinner after 250 ms in a 120 px card;
   "Couldn’t load … Retry"), `EmptyCard`, `Tile` 36 (44 on a reward's own card), `StatusPill` (icon + word; staff words
@@ -889,37 +889,45 @@ with a class, never your own override:
   HR, an admin, or Settings' `?preview=1` — `useRewardsViewer`; `link()` keeps `?preview=1` on every rewards link): a grey
   `ViewOnlyBand` under the title ("Viewing Amelia’s rewards. Only Amelia can redeem." / "Preview of …"; on
   one redeemed reward just "Viewing Amelia’s reward.", and no voucher code — the server leaves it out for viewers),
-  "See rewards" instead of "Redeem rewards" (*that button goes with the new Rewards page, below*), and Redeem shown off
+  and Redeem shown off
   (`offStyle`: `#f1f5f9` / `#64748b`, no fade), `aria-disabled` (still focusable) with `aria-describedby` on the band
   (`VIEW_ONLY_BAND_ID`) and `title` "Only Amelia can redeem." (`onlyOwnerCan`), no second reason line. *The goal
   ("Saving for", Set / Replace / Remove goal) was removed, built 2026-12-16 — below.* Point amounts: earned `+n` `#047857`, spent `−n` `#334155` — never red. Points that come back (a
   cancelled reward, a removed deduction) are `+n` in `#334155`: green is for earned only, as "earned" counts grants only
   (BR-PTS-9).
-  **The Rewards page** (`TeacherRewardsPage.tsx`; user, 2026-12-16; *agreed, not built* — spec FB-102
+  **The Rewards page** (`TeacherRewardsPage.tsx`; user, 2026-12-16; *built 2026-12-17, not yet released* — spec FB-102
   "rewards-tabs"): title → band (viewers) → **balance card** → **In progress** → `SegmentedControl` **All rewards ·
-  Past rewards · Point history** (`?view=past` / `?view=history`, All = no param, `replace` — §4) → the view; 24
-  between, 16 from the control to the view. *Balance card*: the figure with **"How to earn ›"** at its right on the
-  same line, the earned line under it; **no Redeem button** (the catalogue is on the page; Redeem is on a reward's
-  page); nothing else in it. **No goal** anywhere (user, 2026-12-16: "remove the save for, no need the set goal
+  Past rewards · Point history** (`ariaLabel` "Rewards view", no counts; full width on a phone, 360 on desktop;
+  `?view=past` / `?view=history`, All = no param, `replace`, params merged — `parseView`, §4) → the view in a
+  `role="tabpanel"`; 24 between, 16 from the control to the view. The bell's points notices (granted, taken off,
+  corrected) open `rewards?view=history`; a delivered or cancelled reward opens `rewards/my/:id`. *Balance card*: the
+  figure with **"How to earn ›"** at its right on the same line (`flex-wrap`: the link drops under the figure rather
+  than the figure shrinking), the earned line under it; **no Redeem button and no filled button on the page** (the
+  catalogue is on the page; Redeem is on a reward's page); nothing else in it. **No goal** anywhere (user, 2026-12-16: "remove the save for, no need the set goal
   feature"; *removed, built 2026-12-16*) — no "Saving for", no "Goal" badge, no "Set as goal" on a reward's page, and no stand-in "next reward"
   line: "Save up for" rows' bars are the saving cue. *In progress*: redemptions Requested or Being arranged, newest first, eyebrow
-  "In progress · 2", in every view, left out at 0, never capped. *All rewards*: the catalogue groups (You can redeem ·
-  Save up for · Sold out, cheapest first) — **the Redeem rewards page `/rewards/catalog` is folded in** and redirects
-  here. *Past rewards*: Received and Cancelled,
-  newest first by the day it ended. *Point history*: the full ledger. Past and history: 20 rows, then
+  "In progress · 2", in every view, left out at 0, never capped (`isInProgress`). *All rewards*: the catalogue groups
+  (`pages/rewards/RewardCatalogList.tsx`: You can redeem / viewer "Can redeem" · Save up for · Sold out, cheapest
+  first; no "pts to spend" line — the balance is right above) — **the Redeem rewards page is gone**: `/rewards/catalog`
+  is `RewardCatalogRedirect` (to `/rewards`, `replace`, `?preview=1` kept); a reward's page stays at
+  `/rewards/catalog/:rewardId` and its Back falls back to Rewards ("Back to rewards"). *Past rewards*: Received and
+  Cancelled, newest first by the day it ended (`endedAt`; a Received row's date is `deliveredDay`). *Point history*:
+  the full ledger, fetched when the view is first opened. Past and history: 20 rows, then 20 more by
   `LoadMoreSentinel` (§4) — no "Show all". **A redemption row** (In progress and Past): on a phone the status pill
   starts line 2, before "21 May · 100 pts" (wrapping), so the name never sits squeezed beside it; on desktop the pill
-  stays at the right. States per area: the control is drawn once the redemptions answer (a 44 px spacer before, so it
+  stays at the right. States per area: the control is drawn once the redemptions answer (a spacer its height before, so it
   never jumps down when In progress lands); each view loads, fails ("Couldn’t load past rewards. Retry") and empties on
-  its own — "No rewards to redeem yet." · "No past rewards yet." + "Rewards you’ve received show here." · "No points
-  yet." + "How to earn ›" (viewers: "Amelia has no …"). A failed redemptions load is said once (in In progress's place,
+  its own, all in one `EmptyCard` (title 15 `#334155`, optional `line` 13 `#64748b` 4 under) — "No rewards to redeem
+  yet." · "No past rewards yet." + "Rewards you’ve received show here." · "No points yet." + "Points you earn show
+  here." (viewers: "Amelia has no past rewards yet." + "Rewards Amelia has received show here." · "Amelia has no points
+  yet." + "Points Amelia earns show here."). No How to earn link in an empty state — the balance card's is right
+  above (*built 2026-12-17*). A failed redemptions load is said once (in In progress's place,
   or inside Past rewards when that's the view). No "filtered" empties — the segments are views, not filters. Viewers
   get the same page; nothing on it is owner-only any more.
   **A cancelled reward** (*B7 interim built 2026-12-17, not yet released*; BR-PTS-25): `STAFF_REWARD_STATUS.cancelled` = "Cancelled",
   `#b91c1c` / `#fef2f2`, `faBan` (the school events' Cancelled). In Past rewards the row sits by the day it was
   cancelled with that pill, its name in `#64748b` (tile unchanged), line 2 "5 Dec · 100 pts back" — the Malaysian day of
-  `cancelledAt` (`malaysiaDay`), neutral, never green — still a link. *Until the tabs land* (B7 interim) the row sits in
-  today's single "My rewards" list, in the server's order, pill at the right. On its page, between the name block and the
+  `cancelledAt` (`malaysiaDay`), neutral, never green — still a link. On its page, between the name block and the
   reference, 16 below the name block, no hairline: **the school events' Cancelled band, same style** (`TeacherEventPage`:
   radius 12, `#fef2f2`, `12px 16px`, 14 px / 1.5 `#991b1b`, inline red `faBan` + 6): bold "Cancelled on 5 Dec." + the
   reason; then, 8 under the band, 13 px `#64748b` tabular "100 pts went back to your balance." (the redeem confirm's
@@ -929,7 +937,7 @@ with a class, never your own override:
   "Redemption cancelled: Coffee voucher" `+100` in `#334155` — the amount is green only for kind `earned`, never by sign.
   The bell: "Reward cancelled: Coffee voucher — 100 points back", the reason as its body, opening `rewards/my/:id`
   (a delivered one opens there too); grouped, the kind reads "2 updates on your rewards".
-  Primary button: full width 48 on a phone, 320 wide on desktop (left-aligned; *on the hub with the text link beside it — gone with the new Rewards page, which has no filled button*).
+  Primary button (a reward's Redeem — the Rewards page itself has none): full width 48 on a phone, 320 wide on desktop (left-aligned).
   **A page about one item has no page title — the item's name is the title** (Reward, My reward; as the notice reading
   view): `RewardsFrame` without `title`, the card's name is the `<h1>` (22/800), and the top bar names the kind of page
   ("Reward", shown once scrolled). Loading, error and "Reward not found" keep a visible title, as there's no name yet.
