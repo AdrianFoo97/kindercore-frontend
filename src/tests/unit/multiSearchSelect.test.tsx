@@ -134,3 +134,69 @@ describe('Pick-several dropdown — the form field', () => {
     expect([...(row('Lee').children[1] as HTMLElement).children].map(c => c.textContent)).toEqual(['Lee']); // no hint, nothing after the name
   });
 });
+
+describe('Pick-several dropdown — rows that can’t be picked (HR’s Grant points, FB-102 F1; AC-PTS-116)', () => {
+  // Grant points lists the reader as “(you)” and a Team Lead's scope line — listed, never pickable — and staff who have
+  // left only while a search finds them.
+  const OPTIONS: SearchOption[] = [
+    { value: 'self', label: 'Hope (you)', hint: 'You can’t grant to yourself', disabled: true },
+    { value: 'ame', label: 'Amelia', hint: 'Junior EI' },
+    { value: 'lee', label: 'Lee Left', hint: 'Left 27 Nov', disabled: true, searchOnly: true },
+    { value: 'jam', label: 'James' },
+    { value: 'siti', label: 'Siti' },
+  ];
+  function Grant({ seen, start = [] }: { seen: string[][]; start?: string[] }) {
+    const [values, setValues] = useState(start);
+    return (
+      <>
+        <label htmlFor="staff">Staff</label>
+        <MultiSearchSelect id="staff" placeholder="Choose staff" options={OPTIONS} values={values} onChange={v => { seen.push(v); setValues(v); }} />
+      </>
+    );
+  }
+  const names = () => rows().filter(o => !/all shown/.test(o.textContent ?? '')).map(o => o.textContent);
+
+  it('lists the rows that can’t be picked after the ones that can, greyed with their reason, and leaves out a search-only row until searched for', () => {
+    render(<Grant seen={[]} />);
+    fireEvent.focus(box());
+    expect(names()).toEqual(['AmeliaJunior EI', 'James', 'Siti', 'Hope (you)You can’t grant to yourself']);
+    expect(row('Hope (you)')).toHaveAttribute('aria-disabled', 'true');
+    expect(row('Amelia')).not.toHaveAttribute('aria-disabled');
+    fireEvent.change(box(), { target: { value: 'lee' } });
+    expect(names()).toEqual(['Lee LeftLeft 27 Nov']);
+    expect(row('Lee Left')).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.change(box(), { target: { value: '   ' } });
+    expect(names()).not.toContain('Lee LeftLeft 27 Nov');
+  });
+
+  it('never ticks a row that can’t be picked — by click or by keyboard', () => {
+    const seen: string[][] = [];
+    render(<Grant seen={seen} />);
+    fireEvent.focus(box());
+    fireEvent.mouseDown(row('Hope (you)'));
+    fireEvent.change(box(), { target: { value: 'lee' } });
+    fireEvent.mouseDown(row('Lee Left'));
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(seen).toEqual([]);
+    expect(row('Lee Left')).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('counts and takes only the pickable rows with “Select all shown”, and clears only those', () => {
+    const seen: string[][] = [];
+    render(<Grant seen={seen} />);
+    fireEvent.focus(box());
+    fireEvent.mouseDown(screen.getByRole('option', { name: /Select all shown \(3\)/ }));
+    expect(seen[seen.length - 1]).toEqual(['ame', 'jam', 'siti']);
+    fireEvent.mouseDown(screen.getByRole('option', { name: /Clear all shown/ }));
+    expect(seen[seen.length - 1]).toEqual([]);
+  });
+
+  it('offers no “Select all shown” when only one shown row can be picked, however many rows are shown', () => {
+    render(<Grant seen={[]} />);
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: 'l' } }); // Amelia; Hope (you) by its hint “yourself”; Lee Left
+    // The ones that can't be picked keep the order they were given in.
+    expect(names()).toEqual(['AmeliaJunior EI', 'Hope (you)You can’t grant to yourself', 'Lee LeftLeft 27 Nov']);
+    expect(screen.queryByRole('option', { name: /all shown/ })).toBeNull();
+  });
+});

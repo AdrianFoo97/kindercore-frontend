@@ -43,8 +43,11 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
   const inputRef = useRef<HTMLInputElement>(null);
   const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
   const picked = new Set(values);
-  const shown = options.filter(o => matchesQuery(o, query));
-  const allShownPicked = shown.length > 0 && shown.every(o => picked.has(o.value));
+  // Pickable rows first, then the ones that can't be picked (with their reason), each in the given order.
+  const matching = options.filter(o => matchesQuery(o, query) && (!o.searchOnly || query.trim() !== ''));
+  const shown = [...matching.filter(o => !o.disabled), ...matching.filter(o => o.disabled)];
+  const pickable = shown.filter(o => !o.disabled);
+  const allShownPicked = pickable.length > 0 && pickable.every(o => picked.has(o.value));
 
   useEffect(() => {
     if (!open) return;
@@ -70,10 +73,13 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
     return () => { window.removeEventListener('resize', measure); document.removeEventListener('scroll', measure, true); };
   }, [open]);
 
-  const toggle = (v: string) => onChange(picked.has(v) ? values.filter(x => x !== v) : [...values, v]);
+  const toggle = (v: string) => {
+    if (options.find(o => o.value === v)?.disabled && !picked.has(v)) return;
+    onChange(picked.has(v) ? values.filter(x => x !== v) : [...values, v]);
+  };
   const toggleAllShown = () => onChange(allShownPicked
-    ? values.filter(v => !shown.some(o => o.value === v))
-    : [...values, ...shown.map(o => o.value).filter(v => !picked.has(v))]);
+    ? values.filter(v => !pickable.some(o => o.value === v))
+    : [...values, ...pickable.map(o => o.value).filter(v => !picked.has(v))]);
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive(a => Math.min(a + 1, shown.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
@@ -119,17 +125,17 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
           boxShadow: '0 8px 24px rgba(15,23,42,0.12)',
         }}>
           {shown.length === 0 && <li style={{ padding: '8px 12px', fontSize: 14, color: COLORS.muted }}>{noMatches}</li>}
-          {shown.length > 1 && (
+          {pickable.length > 1 && (
             <li role="option" aria-selected={allShownPicked} onMouseDown={e => { e.preventDefault(); toggleAllShown(); }}
               style={{ ...row(false, false), color: COLORS.accent, fontWeight: 600, borderBottom: '1px solid #eef0f4', borderRadius: 0 }}>
-              {tick(allShownPicked)}{allShownPicked ? 'Clear all shown' : `Select all shown (${shown.length})`}
+              {tick(allShownPicked)}{allShownPicked ? 'Clear all shown' : `Select all shown (${pickable.length})`}
             </li>
           )}
           {shown.map((o, i) => (
-            <li key={o.value} id={`${listId}-${i}`} role="option" aria-selected={picked.has(o.value)}
+            <li key={o.value} id={`${listId}-${i}`} role="option" aria-selected={picked.has(o.value)} aria-disabled={o.disabled || undefined}
               onMouseDown={e => { e.preventDefault(); toggle(o.value); }} onMouseEnter={() => setActive(i)}
-              style={row(picked.has(o.value), i === active)}>
-              {tick(picked.has(o.value))}
+              style={{ ...row(picked.has(o.value), i === active && !o.disabled), ...(o.disabled ? { color: COLORS.muted, cursor: 'default' } : {}) }}>
+              {o.disabled ? <span aria-hidden style={{ width: 16, flexShrink: 0 }} /> : tick(picked.has(o.value))}
               {/* When it doesn't fit, the hint drops whole under the name — never broken in half. */}
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 }}>
                 <span>{o.label}</span>

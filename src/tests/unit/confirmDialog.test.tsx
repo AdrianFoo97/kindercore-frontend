@@ -53,3 +53,23 @@ describe('Confirmation dialog — the keyboard', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Confirmation dialog — while it works (FB-102 F2: Cancel reward)', () => {
+  it('names what it is doing on the confirm button — “Cancelling…” — with both buttons off, and “Working…” when not told', () => {
+    const props = { title: 'Cancel this reward?', message: 'Mei gets 80 points back.', confirmLabel: 'Cancel reward', destructive: true, loading: true, onConfirm: vi.fn(), onCancel: vi.fn() };
+    const { unmount } = render(<ConfirmDialog {...props} loadingLabel="Cancelling…" />);
+    const buttons = screen.getAllByRole('button');
+    expect(screen.getByRole('button', { name: 'Cancelling…' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Cancel reward' })).toBeNull();
+    for (const b of buttons) expect(b, b.textContent ?? '').toBeDisabled();
+    unmount();
+    render(<ConfirmDialog {...props} />);
+    expect(screen.getByRole('button', { name: 'Working…' })).toBeDisabled();
+  });
+
+  it('shows its own label again once it is done', () => {
+    render(<ConfirmDialog title="Cancel this reward?" message="Mei gets 80 points back." confirmLabel="Cancel reward" loadingLabel="Cancelling…" onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Cancel reward' })).toBeEnabled();
+    expect(screen.queryByText('Cancelling…')).toBeNull();
+  });
+});

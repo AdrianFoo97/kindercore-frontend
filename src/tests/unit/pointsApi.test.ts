@@ -1,0 +1,70 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { QueryClient, type QueryKey } from '@tanstack/react-query';
+
+// HR's points calls (api/points.ts, FB-102 F1): a deduction goes through the grant endpoint as a negative amount, so no
+// screen negates by hand (BR-PTS-35); and after points change, HR's staff lists and that person's balance, history,
+// Changes log and board are all marked out of date — never another person's. Only the network is faked.
+
+const sent = vi.hoisted(() => ({ calls: [] as { url: string; init?: RequestInit }[] }));
+vi.mock('../../api/client.js', async orig => ({
+  ...(await orig<typeof import('../../api/client.js')>()),
+  apiFetch: async (url: string, init?: RequestInit) => { sent.calls.push({ url, init }); return {}; },
+}));
+const { deductPoints, invalidatePoints, staffPointsKey } = await import('../../api/points.js');
+
+beforeEach(() => { sent.calls = []; });
+
+describe('HR’s points calls — a deduction', () => {
+  it('sends 25 points to take away as −25 through the grant endpoint, with the reason as its label and the note', async () => {
+    await deductPoints('t-mei', { amount: 25, reason: 'Late three times', note: 'Spoke to her' });
+    expect(sent.calls).toHaveLength(1);
+    expect(sent.calls[0].url).toBe('/api/teachers/t-mei/points/grant');
+    expect(sent.calls[0].init?.method).toBe('POST');
+    expect(JSON.parse(String(sent.calls[0].init?.body))).toEqual({ amount: -25, label: 'Late three times', note: 'Spoke to her' });
+  });
+
+  it('sends no note as null', async () => {
+    await deductPoints('t-mei', { amount: 1, reason: 'Late' });
+    expect(JSON.parse(String(sent.calls[0].init?.body))).toEqual({ amount: -1, label: 'Late', note: null });
+  });
+});
+
+describe('HR’s points calls — what refreshes after points change', () => {
+  const WATCHED: Record<string, QueryKey> = {
+    current: staffPointsKey(false),
+    leavers: staffPointsKey(true),
+    meiBalance: ['points-teacher', 't-mei'],
+    meiHistory: ['points-tx', 't-mei', 0],
+    meiChanges: ['points-changes', 't-mei'],
+    meiBoard: ['points-standings', 't-mei', 'current'],
+    sitiBalance: ['points-teacher', 't-siti'],
+    sitiHistory: ['points-tx', 't-siti'],
+    rules: ['points-rules'],
+    redemptions: ['points-hr', 'redemptions', 'open'],
+  };
+  let client: QueryClient;
+  const outOfDate = () => Object.entries(WATCHED).filter(([, key]) => client.getQueryState(key)?.isInvalidated).map(([name]) => name);
+  beforeEach(() => {
+    client = new QueryClient();
+    for (const key of Object.values(WATCHED)) client.setQueryData(key, { loaded: true });
+  });
+
+  it('marks both staff lists and Mei’s balance, history, Changes log and board out of date — not Siti’s, the rules or the rewards list', () => {
+    invalidatePoints(client, ['t-mei']);
+    expect(outOfDate()).toEqual(['current', 'leavers', 'meiBalance', 'meiHistory', 'meiChanges', 'meiBoard']);
+  });
+
+  it('marks each person named, and only the staff lists when nobody is named', () => {
+    invalidatePoints(client, ['t-mei', 't-siti']);
+    expect(outOfDate()).toEqual(['current', 'leavers', 'meiBalance', 'meiHistory', 'meiChanges', 'meiBoard', 'sitiBalance', 'sitiHistory']);
+    client = new QueryClient();
+    for (const key of Object.values(WATCHED)) client.setQueryData(key, { loaded: true });
+    invalidatePoints(client);
+    expect(outOfDate()).toEqual(['current', 'leavers']);
+  });
+
+  it('keys the staff lists under ["points-hr", "staff"] — current and left apart', () => {
+    expect(staffPointsKey(false)).toEqual(['points-hr', 'staff', 'current']);
+    expect(staffPointsKey(true)).toEqual(['points-hr', 'staff', 'left']);
+  });
+});

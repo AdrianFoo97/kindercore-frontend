@@ -3,6 +3,7 @@ import {
   faBug, faBullhorn, faCalendarCheck, faCartShopping, faChalkboardUser, faChartLine, faChartPie, faClipboardCheck,
   faCalendarWeek, faClipboardList, faCoins, faFileLines, faGears, faGift, faIdCard, faInbox, faLightbulb, faListCheck,
   faMoneyBillTrendUp, faReceipt, faScrewdriverWrench, faStar, faTableCells, faTriangleExclamation, faUserPlus, faUsers,
+  faAward, faBoxOpen,
 } from '@fortawesome/free-solid-svg-icons';
 import { MODULES, type ModuleKey, type ViewKey } from '../../constants/authModules.js';
 
@@ -20,6 +21,8 @@ export interface ManagerArea {
   module?: ModuleKey;
   /** A function inside the module the page (or its list) needs. */
   view?: ViewKey;
+  /** Any one of these functions opens the page (its guard is `RequireView anyOf`). */
+  anyView?: ViewKey[];
 }
 
 export interface ManagerAreaGroup {
@@ -40,6 +43,10 @@ export const MANAGER_AREA_GROUPS: ManagerAreaGroup[] = [
   ] },
   { heading: 'Team', areas: [
     { label: 'Staff', path: '/teachers', icon: faChalkboardUser, module: MODULES.HR },
+  ] },
+  { heading: 'Compensation & Benefits', areas: [
+    { label: 'Staff Points', path: '/hr/points', icon: faAward, module: MODULES.HR, anyView: ['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF'] },
+    { label: 'Rewards to Deliver', path: '/hr/rewards', icon: faBoxOpen, module: MODULES.HR, view: 'HR_SEE_ALL_STAFF' },
   ] },
   { heading: 'Recruitment & Hiring', areas: [
     { label: 'Recruitment', path: '/hr/candidates', icon: faUserPlus, module: MODULES.HR, view: 'HR_SEE_ALL_STAFF' },
@@ -100,7 +107,7 @@ export interface ManagerAccess {
 
 export function canOpenArea(area: ManagerArea, access: ManagerAccess): boolean {
   if (!area.module) return access.hasSettings;
-  return access.hasModule(area.module) && (!area.view || access.hasView(area.view));
+  return access.hasModule(area.module) && (!area.view || access.hasView(area.view)) && (!area.anyView || area.anyView.some(access.hasView));
 }
 
 /** The groups with something this person can open — each holding only those areas, in catalog order. */

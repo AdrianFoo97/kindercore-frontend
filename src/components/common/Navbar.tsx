@@ -11,7 +11,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { MODULES } from '../../constants/authModules.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faXmark, faCalendarCheck, faCartShopping, faArrowUpRightFromSquare, faUsers, faGraduationCap, faBars, faClipboardList, faClipboardCheck, faUserPlus, faBullhorn, faChartLine, faCoins, faLink, faCopy, faCircleCheck, faMoneyBillTrendUp, faReceipt, faChartPie, faGift, faChalkboardUser, faSliders, faScrewdriverWrench, faChildren, faGears, faIdCard, faStar, faCalendarDays, faBookOpen, faBug, faLightbulb, faBell, faFileLines, faInbox, faRightFromBracket, faVial, faDatabase, faSitemap, faCode, faTriangleExclamation, faListCheck, faHouse, faThumbtack, faTrophy, faTableCells, faCalendarWeek } from '@fortawesome/free-solid-svg-icons';
+import { faXmark, faCalendarCheck, faCartShopping, faArrowUpRightFromSquare, faUsers, faGraduationCap, faBars, faClipboardList, faClipboardCheck, faUserPlus, faBullhorn, faChartLine, faCoins, faLink, faCopy, faCircleCheck, faMoneyBillTrendUp, faReceipt, faChartPie, faGift, faChalkboardUser, faSliders, faScrewdriverWrench, faChildren, faGears, faIdCard, faStar, faCalendarDays, faBookOpen, faBug, faLightbulb, faBell, faFileLines, faInbox, faRightFromBracket, faVial, faDatabase, faSitemap, faCode, faTriangleExclamation, faListCheck, faHouse, faThumbtack, faTrophy, faTableCells, faCalendarWeek, faAward, faBoxOpen } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import MessageTemplatesModal from './MessageTemplatesModal.js';
 import FormLinksModal from './FormLinksModal.js';
@@ -439,6 +439,22 @@ export default function Navbar() {
                   <FontAwesomeIcon icon={faChalkboardUser} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
                   Staff
                 </NavLink>
+
+                {/* Points: whoever grants them (their team) and whole-school HR (FB-102 F1); rewards to deliver: whole-school HR (F2). */}
+                {(hasView('HR_POINTS_GRANT') || hasView('HR_SEE_ALL_STAFF')) && (<>
+                <NavSectionDivider />
+                <NavSectionLabel label="Compensation & Benefits" mobile={mobile} />
+                <NavLink to="/hr/points" onClick={closeAll} className={itemClass} style={linkStyle}>
+                  <FontAwesomeIcon icon={faAward} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
+                  Staff Points
+                </NavLink>
+                {hasView('HR_SEE_ALL_STAFF') && (
+                <NavLink to="/hr/rewards" onClick={closeAll} className={itemClass} style={linkStyle}>
+                  <FontAwesomeIcon icon={faBoxOpen} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
+                  Rewards to Deliver
+                </NavLink>
+                )}
+                </>)}
 
                 {/* The school-wide HR desks — whole-school HR only (a Team Lead manages just their team). */}
                 {hasView('HR_SEE_ALL_STAFF') && (<>

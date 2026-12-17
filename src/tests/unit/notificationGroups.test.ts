@@ -78,3 +78,16 @@ describe('Notification bell — grouped like Facebook', () => {
     expect(groupSummary(rewards.groups[0])).toEqual({ title: '2 updates on your rewards', detail: 'Coffee voucher and Lunch treat' });
   });
 });
+
+describe('Notification bell — rewards redeemed, for HR to deliver (FB-102 F2; BR-PTS-24)', () => {
+  it('calls a group “2 rewards redeemed” (1 reward redeemed alone), names the rewards — not who redeemed them — and opens Rewards to deliver', () => {
+    const [two] = notificationSections([
+      n('REWARD_REDEEMED', 'Reward redeemed: Coffee treat — Mia Member', '/hr/rewards?r=rd-2'),
+      n('REWARD_REDEEMED', 'Reward redeemed: Lunch voucher — Lee Tan', '/hr/rewards?r=rd-1'),
+    ]);
+    expect(groupSummary(two.groups[0])).toEqual({ title: '2 rewards redeemed', detail: 'Coffee treat and Lunch voucher' });
+    expect(two.groups[0].link).toBe('/hr/rewards');
+    const [one] = notificationSections([n('REWARD_REDEEMED', 'Reward redeemed: Coffee treat — Mia Member', '/hr/rewards?r=rd-2')]);
+    expect(groupSummary(one.groups[0]).title).toBe('1 reward redeemed');
+  });
+});

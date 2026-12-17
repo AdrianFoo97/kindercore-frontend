@@ -3,10 +3,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faChevronRight, faPlus, faTrash, faPen, faSackDollar, faGift, faBolt,
-  faEye, faChartLine,
+  faEye, faBoxOpen, faCircleExclamation,
 } from '@fortawesome/free-solid-svg-icons';
 import {
-  fetchAllEarningRules, fetchAllRewards,
+  fetchAllEarningRules, fetchAllRewards, fetchRedemptionSummary, REDEMPTION_SUMMARY_KEY, type RedemptionSummary,
   deleteRule as deleteRuleApi, deleteReward as deleteRewardApi,
   PointsEarningRule, type ManagedRewardItem,
 } from '../../api/points.js';
@@ -16,6 +16,8 @@ import { useToast } from '../../components/common/Toast.js';
 import { fetchTeachers } from '../../api/planner.js';
 import { C, POINTS_C, SHADOW_HOVER, SP, s, StatusBadge, SectionHeader, EmptyState, iconTile } from './pointsRewardsSettingsUi.js';
 import { CatalogSection, NoRmValueNote } from './RewardCatalogSection.js';
+import { daysAgoText } from '../../utils/lastDay.js';
+import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 
 export default function PointsRewardsSettingsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const qc = useQueryClient();
@@ -35,6 +37,7 @@ export default function PointsRewardsSettingsPage({ embedded = false }: { embedd
   // invalidating ['points-rules'] / ['points-rewards'] refreshes both (ADR 0037).
   const { data: earningRules = [] } = useQuery({ queryKey: ['points-rules', 'all'], queryFn: fetchAllEarningRules });
   const { data: rewardCatalog = [] } = useQuery({ queryKey: ['points-rewards', 'all'], queryFn: fetchAllRewards });
+  const summary = useQuery({ queryKey: REDEMPTION_SUMMARY_KEY, queryFn: fetchRedemptionSummary });
 
   // ── Aggregates for the summary cards ────────────────────────────
   const activeRulesCount = earningRules.filter(r => r.active).length;
@@ -95,6 +98,8 @@ export default function PointsRewardsSettingsPage({ embedded = false }: { embedd
         .prs-btn-ghost:hover { background: ${C.slateSoft}; color: ${C.text}; border-color: ${C.cardBorderHover}; }
         .prs-btn-ghost { transition: background 160ms ease, border-color 160ms ease, color 160ms ease; }
         .prs-empty-cta:hover { background: ${POINTS_C.deep}; }
+        .prs-link-card { transition: border-color 160ms ease, background 160ms ease; }
+        @media (hover: hover) { .prs-link-card:hover { background: #f8fafc; border-color: #cbd5e1; } .prs-text-link:hover { text-decoration: underline; } }
       `}</style>
 
       <div style={embedded ? undefined : s.inner}>
@@ -124,6 +129,9 @@ export default function PointsRewardsSettingsPage({ embedded = false }: { embedd
               </>
             )}
           </div>
+          <Link to="/hr/points" className="prs-text-link" style={{ alignSelf: 'center', display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 13, fontWeight: 600, color: '#5a67d8', textDecoration: 'none', padding: '0 4px' }}>
+            Grant points ›
+          </Link>
           {previewTeacherId && (
             <Link
               to={`/teachers/${previewTeacherId}/rewards?preview=1`}
@@ -161,14 +169,7 @@ export default function PointsRewardsSettingsPage({ embedded = false }: { embedd
             valueUnit={highestRewardCost > 0 ? 'pts' : undefined}
             sub={highestRewardLabel ?? 'No rewards configured'}
           />
-          <SummaryCard
-            icon={faChartLine}
-            tone="muted"
-            label="Redemption tracking"
-            value="No data yet"
-            sub="Coming soon"
-            placeholder
-          />
+          <ToDeliverCard summary={summary.data} failed={summary.isError} onRetry={() => void summary.refetch()} />
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: SP.xl }}>
@@ -231,6 +232,56 @@ function SummaryCard({
         <div style={s.summarySub} title={sub}>{sub}</div>
       </div>
     </div>
+  );
+}
+
+/** How long the oldest reward has waited: "Oldest today", "Oldest yesterday", "Oldest 17 days ago". */
+const oldestText = (day: string, today: string): string => `Oldest ${daysAgoText(day, today).toLowerCase()}`;
+
+/**
+ * Rewards whole-school HR still has to deliver (FB-102 F3) — the whole card opens Rewards to deliver. Anything for staff
+ * who are leaving (or have left) is said first, in amber. Blank while it loads (no "0" flash); not a link if it failed.
+ */
+function ToDeliverCard({ summary, failed, onRetry }: { summary: RedemptionSummary | undefined; failed: boolean; onRetry: () => void }) {
+  const tile = (
+    <div style={{
+      width: 38, height: 38, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      background: POINTS_C.soft, color: POINTS_C.accent, border: `1px solid ${POINTS_C.border}`, fontSize: 15, flexShrink: 0,
+    }}>
+      <FontAwesomeIcon icon={faBoxOpen} />
+    </div>
+  );
+  if (failed) {
+    return (
+      <div style={s.summaryCard}>
+        {tile}
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={s.summaryLabel}>To deliver</div>
+          <div style={{ ...s.summaryValue, color: C.mutedSoft }}>—</div>
+          <div style={{ ...s.summarySub, color: C.muted }}>
+            Couldn’t load.{' '}
+            <button type="button" onClick={onRetry} style={{ padding: '14px 8px', margin: '-14px -8px', border: 'none', background: 'none', color: '#5a67d8', fontSize: 'inherit', fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>Retry</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const n = summary?.toDeliver;
+  const sub = !summary ? '\u00a0'
+    : summary.forLeavers > 0
+      ? <span style={{ color: '#b45309', fontWeight: 600 }}><FontAwesomeIcon icon={faCircleExclamation} style={{ marginRight: 4 }} /><strong>{summary.forLeavers} for leavers</strong></span>
+      : n && summary.oldestRedeemedDate ? oldestText(summary.oldestRedeemedDate, todayInMalaysia()) : 'Nothing waiting';
+  return (
+    <Link to="/hr/rewards" className="prs-link-card" aria-label={n === undefined ? 'Open Rewards to deliver' : `To deliver: ${n}. Open Rewards to deliver`}
+      style={{ ...s.summaryCard, textDecoration: 'none', color: 'inherit' }}>
+      {tile}
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={s.summaryLabel}>To deliver</div>
+        <div style={{ ...s.summaryValue, color: C.text }}>{n === undefined ? '\u00a0' : n.toLocaleString('en-MY')}</div>
+        <div style={{ ...s.summarySub, color: C.muted }}>{sub}</div>
+      </div>
+      <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 12, color: '#94a3b8', alignSelf: 'center' }} />
+    </Link>
   );
 }
 

@@ -16,6 +16,8 @@ export interface ConfirmDialogProps {
   destructive?: boolean;
   /** Shows "…" on the confirm button and disables both buttons (request in flight). */
   loading?: boolean;
+  /** The confirm button's words while `loading` (e.g. "Cancelling…"). */
+  loadingLabel?: string;
   /** Disables the confirm button without changing its label (e.g. invalid form). */
   disabled?: boolean;
   /** Wider modal for richer content (e.g. tables, forms). */
@@ -53,6 +55,7 @@ export default function ConfirmDialog({
   hideCancel = false,
   destructive = false,
   loading = false,
+  loadingLabel = 'Working…',
   disabled = false,
   size = 'md',
   accent = '#5a67d8',
@@ -138,7 +141,7 @@ export default function ConfirmDialog({
               cursor: confirmDisabled ? 'default' : 'pointer', opacity: confirmDisabled ? 0.5 : 1,
             }}
           >
-            {loading ? 'Working…' : finalConfirmLabel}
+            {loading ? loadingLabel : finalConfirmLabel}
           </button>
         </div>
       </div>

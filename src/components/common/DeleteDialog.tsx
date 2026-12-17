@@ -56,6 +56,8 @@ export interface DeleteDialogOptions {
   places?: DeletePlace[];
   /** Blocked: one way to go and fix it (e.g. "Show in this week") — the filled button, beside a quiet Close. */
   blockedAction?: { label: string; onClick: () => void };
+  /** Keeps the confirm button off until the caller's `extra` is filled in (e.g. a required reason). */
+  confirmDisabled?: boolean;
 }
 
 /** One place a thing is used, for the blocked list: its group (e.g. a branch), what it is, and how many times. */
@@ -113,6 +115,7 @@ export default function DeleteDialog({
   intro,
   places = [],
   blockedAction,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
 }: DeleteDialogProps) {
@@ -143,7 +146,7 @@ export default function DeleteDialog({
   const typedOk =
     !requireTypedConfirmation ||
     confirmText.trim().toLowerCase() === entityName.trim().toLowerCase();
-  const canDelete = !isBlocked && typedOk && !loading;
+  const canDelete = !isBlocked && typedOk && !confirmDisabled && !loading;
 
   const handleConfirm = async () => {
     if (!canDelete) return;

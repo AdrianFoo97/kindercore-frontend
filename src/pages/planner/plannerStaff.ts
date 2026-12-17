@@ -96,15 +96,8 @@ export function notPlannedIn(
   return { byBlock, summary: byBlock.size ? { count: byBlock.size, people: list } : null };
 }
 
-const DAY_MONTH = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const DAY_MONTH_YEAR = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-
-/** The chip note: "Last day today", "Last day 31 Dec", or "Last day 2 Jan 2027" outside this Malaysian year. */
-export function lastDayText(lastDay: string, today: string): string {
-  if (lastDay === today) return 'Last day today';
-  const d = new Date(`${lastDay}T00:00:00Z`);
-  return `Last day ${(lastDay.slice(0, 4) === today.slice(0, 4) ? DAY_MONTH : DAY_MONTH_YEAR).format(d)}`;
-}
+// The chip note ("Last day 31 Dec") lives with HR's points screens' wording in utils/lastDay.ts.
+export { lastDayText } from '../../utils/lastDay.js';
 
 /** The blocks-on-someone-not-planned refusal of Publish / Schedule (409, code NOT_PLANNED), or null for any other error. */
 export function notPlannedRefusalOf(e: unknown): NotPlanned | null {

@@ -173,6 +173,9 @@ import NoticeDetailPage from './pages/staffNotices/NoticeDetailPage.js';
 import NoticeFormPage from './pages/staffNotices/NoticeFormPage.js';
 import { NoticeDraftsPage, NoticeHistoryPage, NoticeReadListPage, PastNoticesPage } from './pages/staffNotices/TeacherNoticeSubPages.js';
 import StaffNoticesAdminPage from './pages/staffNotices/StaffNoticesAdminPage.js';
+import StaffPointsListPage from './pages/hr/points/StaffPointsListPage.js';
+import StaffPointsPage from './pages/hr/points/StaffPointsPage.js';
+import RewardsToDeliverPage from './pages/hr/rewards/RewardsToDeliverPage.js';
 import StaffNoticeAdminDetailPage from './pages/staffNotices/StaffNoticeAdminDetailPage.js';
 import PracticeObservationSettingsPage from './pages/settings/PracticeObservationSettingsPage.js';
 import OrgChartPage from './pages/settings/OrgChartPage.js';
@@ -496,6 +499,10 @@ export default function App() {
               OPERATION_SOP_APPROVE (real enforcement is server-side; see
               listRevisions' scoping in sop-revisions.controller.ts). */}
           {/* HRMS → Employee Relations → Staff notices — whoever may post notices (an HR function, ADR 0019). */}
+          {/* HR's staff points (FB-102 F1): "Grant points" or Whole-school HR; whose points is the server's scope. */}
+          <Route path="/hr/points" element={<RequireModule module={MODULES.HR}><RequireView anyOf={['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF']}><ErrorBoundary><StaffPointsListPage /></ErrorBoundary></RequireView></RequireModule>} />
+          <Route path="/hr/points/:teacherId" element={<RequireModule module={MODULES.HR}><RequireView anyOf={['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF']}><ErrorBoundary><StaffPointsPage /></ErrorBoundary></RequireView></RequireModule>} />
+          <Route path="/hr/rewards" element={<RequireModule module={MODULES.HR}><RequireView view="HR_SEE_ALL_STAFF"><ErrorBoundary><RewardsToDeliverPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/staff-notices" element={<RequireModule module={MODULES.HR}><RequireView view="HR_NOTICES_POST"><ErrorBoundary><StaffNoticesAdminPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/staff-notices/new" element={<RequireModule module={MODULES.HR}><RequireView view="HR_NOTICES_POST"><ErrorBoundary><NoticeFormPage admin /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/staff-notices/:noticeId" element={<RequireModule module={MODULES.HR}><RequireView view="HR_NOTICES_POST"><ErrorBoundary><StaffNoticeAdminDetailPage /></ErrorBoundary></RequireView></RequireModule>} />

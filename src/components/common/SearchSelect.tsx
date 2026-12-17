@@ -3,7 +3,15 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 
-export interface SearchOption { value: string; label: string; /** Shown muted after the label, and searched too (e.g. a position). */ hint?: string }
+export interface SearchOption {
+  value: string; label: string;
+  /** Shown muted after the label, and searched too (e.g. a position). */
+  hint?: string;
+  /** MultiSearchSelect: listed but not pickable — greyed, after the pickable rows, never taken by "Select all shown". The hint says why. */
+  disabled?: boolean;
+  /** MultiSearchSelect: listed only while a search matches it (e.g. staff who have left). */
+  searchOnly?: boolean;
+}
 
 interface Props {
   id?: string;

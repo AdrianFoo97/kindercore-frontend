@@ -37,6 +37,8 @@ export const NOTIFICATION_REFRESHES: Record<string, QueryKey[]> = {
   MY_POINTS: [['points-teacher'], ['points-tx'], ['points-standings']],
   // A cancel also gives the points back (BR-PTS-25).
   MY_REWARD_DELIVERED: [['points-redemptions'], ['points-teacher'], ['points-tx']],
+  // Someone redeemed a reward for whole-school HR to deliver (FB-102 F2).
+  REWARD_REDEEMED: [['points-hr', 'redemptions'], ['points-hr', 'redemption-summary']],
   NEW_STAFF_JOIN: [['staff-joins']],
   ONBOARDING_SELF_DONE: [['staff-onboarding']],
   GUIDE_SUGGESTED: [['sop-revisions']],

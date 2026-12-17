@@ -17,10 +17,12 @@ interface SearchBarProps {
   /** Fixed width; omit for 100% of the parent. */
   width?: number | string;
   autoFocus?: boolean;
+  /** 'phone': 44 high with 16 px text (a 44 px target; iOS zooms into smaller text). */
+  size?: 'default' | 'phone';
 }
 
 export const SearchBar = forwardRef<SearchBarHandle, SearchBarProps>(function SearchBar(
-  { value, onChange, placeholder = 'Search...', kbdHint, width, autoFocus },
+  { value, onChange, placeholder = 'Search...', kbdHint, width, autoFocus, size = 'default' },
   ref,
 ) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -34,7 +36,7 @@ export const SearchBar = forwardRef<SearchBarHandle, SearchBarProps>(function Se
   return (
     <>
       <style>{searchCss}</style>
-      <div className="sb-wrap" style={{ ...styles.wrap, width: width ?? '100%' }}>
+      <div className="sb-wrap" style={{ ...styles.wrap, width: width ?? '100%', ...(size === 'phone' ? { minHeight: 44, padding: '0 16px' } : {}) }}>
         <FontAwesomeIcon icon={faSearch} style={{ fontSize: 13, color: '#64748b', flexShrink: 0 }} />
         <input
           ref={inputRef}
@@ -44,7 +46,7 @@ export const SearchBar = forwardRef<SearchBarHandle, SearchBarProps>(function Se
           placeholder={placeholder}
           value={value}
           onChange={e => onChange(e.target.value)}
-          style={styles.input}
+          style={size === 'phone' ? { ...styles.input, fontSize: 16 } : styles.input}
         />
         {kbdHint && !value && <kbd style={styles.kbd}>{kbdHint}</kbd>}
       </div>

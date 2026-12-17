@@ -34,7 +34,7 @@ describe('Manager view — the areas', () => {
 
   it('puts appraisals under Performance Management, and whole-school HR desks only with that function', () => {
     expect(headings(access(['HR']))).toEqual(['Team', 'Performance Management', 'Analysis']); // Analysis: the Talent Matrix
-    expect(headings(access(['HR'], ['HR_SEE_ALL_STAFF']))).toEqual(['Team', 'Recruitment & Hiring', 'Performance Management', 'Analysis']);
+    expect(headings(access(['HR'], ['HR_SEE_ALL_STAFF']))).toEqual(['Team', 'Compensation & Benefits', 'Recruitment & Hiring', 'Performance Management', 'Analysis']);
     const perf = visibleManagerGroups(access(['HR'])).find(g => g.heading === 'Performance Management')!;
     expect(perf.areas.map(a => a.label)).toEqual(['Appraisals', 'Appraisal Schedule', 'Practice Observations']);
   });
@@ -77,6 +77,23 @@ describe('Manager view — the areas', () => {
       const view = route!.match(/RequireView view="(\w+)"/)?.[1];
       // The page may be open to the whole module (showing a manager its full list); the tile can ask for more, never less.
       if (view) expect(area.view, `${area.label} function`).toBe(view);
+      // A page open to any one of several functions: the tile asks for exactly the same ones.
+      const anyOf = route!.match(/RequireView anyOf=\{\[([^\]]*)\]\}/)?.[1];
+      if (anyOf) expect(area.anyView, `${area.label} functions`).toEqual([...anyOf.matchAll(/'(\w+)'/g)].map(m => m[1]));
+      else expect(area.anyView, `${area.label}: the tile asks for any of several functions, the page doesn't`).toBeUndefined();
     }
+  });
+
+  it('shows Compensation & Benefits with Staff Points to whoever grants points, and Rewards to Deliver too for whole-school HR — never to HR with neither (AC-PTS-130)', () => {
+    const comp = (a: ManagerAccess) => visibleManagerGroups(a).find(g => g.heading === 'Compensation & Benefits')?.areas.map(x => [x.label, x.path, x.icon.iconName]);
+    expect(comp(access(['HR'], ['HR_POINTS_GRANT']))).toEqual([['Staff Points', '/hr/points', 'award']]);
+    expect(comp(access(['HR'], ['HR_SEE_ALL_STAFF']))).toEqual([['Staff Points', '/hr/points', 'award'], ['Rewards to Deliver', '/hr/rewards', 'box-open']]);
+    expect(comp(access(['HR'], ['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF']))).toEqual([['Staff Points', '/hr/points', 'award'], ['Rewards to Deliver', '/hr/rewards', 'box-open']]);
+    expect(comp(access(['HR']))).toBeUndefined();
+    expect(comp(access(['HR'], ['HR_NOTICES_POST']))).toBeUndefined();
+    // The functions mean nothing without the HR module.
+    expect(comp(access(['OPERATION'], ['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF']))).toBeUndefined();
+    // Straight after Team, before Recruitment & Hiring.
+    expect(headings(access(['HR'], ['HR_POINTS_GRANT']))).toEqual(['Team', 'Compensation & Benefits', 'Performance Management', 'Analysis']);
   });
 });

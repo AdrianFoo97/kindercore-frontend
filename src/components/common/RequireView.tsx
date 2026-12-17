@@ -9,9 +9,12 @@ import { ViewKey } from '../../constants/authModules.js';
 // enforcement is the real boundary (see sop-revisions.controller.ts's
 // listRevisions scoping); this only stops a direct URL nav from
 // momentarily rendering a page the user has no View grant for.
-export function RequireView({ view, children }: { view: ViewKey; children: ReactNode }) {
+// `anyOf`: a page open to holders of any one of several functions (HR's staff points: "Grant points" or Whole-school HR).
+type Gate = { view: ViewKey; anyOf?: never } | { anyOf: ViewKey[]; view?: never };
+export function RequireView({ view, anyOf, children }: Gate & { children: ReactNode }) {
   const { hasView, loading } = usePermissions();
   if (loading) return null;
-  if (!hasView(view)) return <Navigate to="/no-access" replace />;
+  const views = anyOf ?? [view!];
+  if (!views.some(hasView)) return <Navigate to="/no-access" replace />;
   return <>{children}</>;
 }

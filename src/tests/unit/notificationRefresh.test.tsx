@@ -118,3 +118,10 @@ describe('Notifications — the bell refreshes the screens a new one is about', 
     expect(outOfDate()).toEqual([]);
   });
 });
+
+describe('Notifications — a reward redeemed, for HR to deliver (FB-102 F2)', () => {
+  it('refreshes every Rewards to deliver view and its “To deliver” card — not HR’s staff points lists', () => {
+    // Exactly these two: a shorter ['points-hr'] would also refetch the staff points lists.
+    expect(NOTIFICATION_REFRESHES.REWARD_REDEEMED).toEqual([['points-hr', 'redemptions'], ['points-hr', 'redemption-summary']]);
+  });
+});

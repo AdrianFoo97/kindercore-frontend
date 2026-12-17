@@ -119,3 +119,28 @@ describe('Delete dialog — a normal confirmation', () => {
     expect((screen.getByRole('button', { name: 'Delete' }) as HTMLElement).style.minHeight).toBe('');
   });
 });
+
+describe('Delete dialog — waiting on something the caller asks for (FB-102 F1: Remove… needs a reason)', () => {
+  it('keeps Delete off while the caller says so — clicking it does nothing — and turns it on once they don’t', () => {
+    const props: Props = {
+      entityType: 'Grant', entityName: 'Helped at sports day', title: 'Remove this grant?', confirmDisabled: true,
+      extra: <><label htmlFor="why">Reason</label><textarea id="why" /></>, onConfirm: vi.fn(), onCancel: vi.fn(),
+    };
+    const { rerender } = render(<DeleteDialog {...props} />);
+    expect(screen.getByLabelText('Reason')).toBeInTheDocument();
+    const del = () => screen.getByRole('button', { name: 'Delete' });
+    expect(del()).toBeDisabled();
+    fireEvent.click(del());
+    expect(props.onConfirm).not.toHaveBeenCalled();
+    rerender(<DeleteDialog {...props} confirmDisabled={false} />);
+    expect(del()).toBeEnabled();
+    fireEvent.click(del());
+    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays off with the caller’s say-so even when the typed name is right', () => {
+    render(<DeleteDialog entityType="Grant" entityName="Late" requireTypedConfirmation confirmDisabled onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: 'Late' } });
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  });
+});

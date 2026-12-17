@@ -96,6 +96,12 @@ export const STAFF_REWARD_STATUS: Record<RedemptionStatus, { label: string; colo
   cancelled: { label: 'Cancelled',      color: '#b91c1c', bg: '#fef2f2', icon: faBan },
 };
 
+/** HR's words for a reward still to deliver (FB-102 F2): both amber (waiting), told apart by word and icon. */
+export const HR_REWARD_STATUS: Record<'redeemed' | 'pending', { label: string; color: string; bg: string; icon: IconDefinition }> = {
+  redeemed: { label: 'New',     color: '#b45309', bg: '#fffbeb', icon: faClock },
+  pending:  { label: 'Pending', color: '#b45309', bg: '#fffbeb', icon: faHourglassHalf },
+};
+
 /** The word a history row leads with when it isn't a grant (a grant just shows its reason). */
 export const LEDGER_KIND_WORD: Partial<Record<PointTransaction['kind'], string>> = {
   deducted: 'Deduction',

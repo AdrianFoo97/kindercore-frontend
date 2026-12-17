@@ -42,6 +42,7 @@ const NOUN: Record<string, [string, string]> = {
   MY_APPRAISAL_READY: ['appraisal to confirm', 'appraisals to confirm'],
   MY_POINTS: ['points update', 'points updates'],
   MY_REWARD_DELIVERED: ['update on your rewards', 'updates on your rewards'],
+  REWARD_REDEEMED: ['reward redeemed', 'rewards redeemed'],
 };
 
 /**

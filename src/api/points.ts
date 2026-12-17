@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { apiFetch } from './client.js';
 import { formatMoney } from '../utils/money.js';
 
@@ -7,7 +8,35 @@ export interface TeacherPoints {
   pointsLastSeenAt: string | null;
   /** Whose points: their display name, else full name — for the view-only band (ADR 0037). */
   name?: string | null;
+  /** HR's page of one person (FB-102 B10): their real name, position, branches and Last Working Day (Malaysian date). */
+  fullName?: string | null;
+  positionName?: string | null;
+  branchNames?: string[];
+  lastWorkingDay?: string | null;
+  hasLeft?: boolean;
+  /** What the reader may do to these points — the server's rule (never one's own, never once they've left). */
+  viewer?: { canGrant: boolean; canCorrect: boolean };
 }
+
+/** Someone's latest grant: its Malaysian day and what it was for. */
+export interface LastGrant { date: string; label: string }
+/** One person on HR's staff points list (FB-102 B10). */
+export interface StaffPointsRow {
+  teacherId: string;
+  /** Their real name. */
+  name: string;
+  positionName: string | null;
+  balance: number;
+  earnedThisMonth: number;
+  lastGrant: LastGrant | null;
+  /** Their Last Working Day (Malaysian date) when one is saved — coming or passed. */
+  lastWorkingDay: string | null;
+  /** Worked out on the server, in Malaysia time. */
+  hasLeft: boolean;
+}
+/** What the reader may do on the list, and whose points it is: their team, or everyone. */
+export interface StaffPointsViewer { canGrant: boolean; canCorrect: boolean; scope: 'team' | 'all'; onStaff: boolean }
+export interface StaffPointsList { staff: StaffPointsRow[]; leftCount: number; viewer: StaffPointsViewer }
 
 export interface PointTransaction {
   id: string;
@@ -54,22 +83,43 @@ export interface RewardRedemption {
   deliveredAt: string | null;
 }
 
-// Admin fulfilment-workbench shape — `listAllRedemptions` joins in the
-// teacher's name so HR doesn't need a per-teacher drill-down.
-export interface AdminRedemption {
+/**
+ * A redemption on HR's Rewards to deliver (FB-102 B11): the person by real name, the RM value, their Last Working Day,
+ * and who delivered or cancelled it — by name, never their account.
+ */
+export interface HrRedemption {
   id: string;
   teacherId: string;
+  /** Their real name; null only if their record is gone. */
   teacherName: string | null;
   rewardId: string;
   label: string;
   icon: string;
   pointsSpent: number;
+  /** "15.00", or null when it was redeemed before the reward had an RM value (BR-PTS-26). */
+  rmValue: string | null;
   status: RedemptionStatus;
   voucherCode: string | null;
   redemptionCode: string;
   instructions: string | null;
   redeemedDate: string;
+  createdAt: string;
+  /** UTC timestamps; the names as they were. */
+  deliveredAt: string | null;
+  deliveredByName: string | null;
+  cancelledAt: string | null;
+  cancelledByName: string | null;
+  cancelReason: string | null;
+  /** Malaysian date, when one is saved — coming or passed. */
+  lastWorkingDay: string | null;
+  hasLeft: boolean;
+  /** The reader's own — they may not deliver or cancel it (BR-PTS-39). */
+  isOwn: boolean;
 }
+/** Open = New and Pending, oldest first, all of it; Delivered and Cancelled come newest first, 50 at a time. */
+export type HrRedemptionView = 'open' | 'delivered' | 'cancelled';
+export interface HrRedemptionPage { rows: HrRedemption[]; nextOffset: number | null }
+export interface RedemptionSummary { toDeliver: number; oldestRedeemedDate: string | null; forLeavers: number }
 
 export interface PointsRewardItem {
   id: string;
@@ -140,7 +190,13 @@ export interface Standings {
  * The server's limits (backend services/points.logic.ts), so the forms keep Save off with the reason instead of
  * failing on save. A reward costs at least 1 point here (the server would take 0).
  */
-export const POINTS_LIMITS = { grantMax: 10_000, ruleMin: 1, ruleMax: 10_000, costMin: 1, costMax: 100_000 } as const;
+export const POINTS_LIMITS = {
+  grantMax: 10_000, ruleMin: 1, ruleMax: 10_000, costMin: 1, costMax: 100_000,
+  /** A ledger row's label (what it's for), its private note, and why a correction, removal or cancel happened. */
+  labelMax: 191, noteMax: 2000, reasonMax: 500,
+  /** What HR gives with a delivered reward (backend redemptions fulfilSchema). */
+  voucherCodeMax: 60, instructionsMax: 2000,
+} as const;
 
 /** What's wrong with a typed number of points, or null when it's fine. Reads what was typed; never changes it. */
 export function pointsProblem(text: string, min: number, max: number): string | null {
@@ -189,6 +245,24 @@ export const grantPoints = (teacherId: string, body: { amount: number; label: st
     method: 'POST', body: JSON.stringify(body),
   });
 
+/** Take points away: sent through the grant endpoint as a negative amount, so no screen negates by hand (BR-PTS-35). */
+export const deductPoints = (teacherId: string, body: { amount: number; reason: string; note?: string | null }) =>
+  grantPoints(teacherId, { amount: -body.amount, label: body.reason, note: body.note ?? null });
+
+// ── HR's points screens (FB-102 F1) ──────────────────────────────────────
+/** HR's staff points list: current staff, or (`left`) those who have left. The leaver count comes either way. */
+export const fetchStaffPoints = (left = false) =>
+  apiFetch<StaffPointsList>(`/api/points/staff${left ? '?left=1' : ''}`);
+export const staffPointsKey = (left: boolean) => ['points-hr', 'staff', left ? 'left' : 'current'] as const;
+
+/** After points change: HR's staff lists, and each person's balance, history, corrections and board. */
+export function invalidatePoints(qc: QueryClient, teacherIds: string[] = []): void {
+  void qc.invalidateQueries({ queryKey: ['points-hr', 'staff'] });
+  for (const id of teacherIds) {
+    for (const key of ['points-teacher', 'points-tx', 'points-changes', 'points-standings']) void qc.invalidateQueries({ queryKey: [key, id] });
+  }
+}
+
 export const markPointsSeen = (teacherId: string) =>
   apiFetch<{ pointsLastSeenAt: string }>(`/api/teachers/${teacherId}/points/seen`, { method: 'POST' });
 
@@ -196,9 +270,39 @@ export const markPointsSeen = (teacherId: string) =>
 export const updateTransaction = (id: string, body: Partial<{ amount: number; label: string; note: string | null }> & { reason: string }) =>
   apiFetch<Omit<PointTransaction, 'was'>>(`/api/transactions/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 
+// ── HR's Rewards to deliver (FB-102 F2) ──────────────────────────────────
+export const fetchRedemptions = (view: HrRedemptionView, offset = 0) =>
+  apiFetch<HrRedemptionPage>(`/api/redemptions?view=${view}${offset ? `&offset=${offset}` : ''}`);
+export const redemptionsKey = (view: HrRedemptionView) => ['points-hr', 'redemptions', view] as const;
+export const fetchRedemptionSummary = () => apiFetch<RedemptionSummary>('/api/redemptions/summary');
+export const REDEMPTION_SUMMARY_KEY = ['points-hr', 'redemption-summary'] as const;
+/** Move a reward forward (New → Pending → Delivered), with the voucher code and instructions the person sees. */
+export const updateRedemption = (id: string, body: { status?: 'pending' | 'delivered'; voucherCode?: string | null; instructions?: string | null }) =>
+  apiFetch<HrRedemption>(`/api/redemptions/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+/** Cancel a reward not yet delivered: its points go back, and the person is told the reason (BR-PTS-25). */
+export const cancelRedemption = (id: string, reason: string) =>
+  apiFetch<HrRedemption>(`/api/redemptions/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) });
+
 /** Remove a grant or deduction; the reason is required and logged (BR-PTS-8, 36). */
 export const removeTransaction = (id: string, reason: string) =>
   apiFetch<{ ok: true }>(`/api/transactions/${id}/remove`, { method: 'POST', body: JSON.stringify({ reason }) });
+
+/** One correction or removal in a person's log (BR-PTS-36): what it was, what it became (null when removed), and why. */
+export interface PointChange {
+  id: string;
+  action: 'corrected' | 'removed';
+  oldDelta: number;
+  newDelta: number | null;
+  oldLabel: string;
+  newLabel: string | null;
+  reason: string;
+  /** Their name at the time; null when they had none. */
+  changedByName: string | null;
+  /** A UTC timestamp. */
+  changedAt: string;
+}
+/** A person's correction log, newest first — whole-school HR and admins only. */
+export const fetchPointChanges = (teacherId: string) => apiFetch<PointChange[]>(`/api/teachers/${teacherId}/points/changes`);
 
 // ── Teacher-scoped rewards / redemptions ─────────────────────────────────
 export const fetchMyRewards = (teacherId: string) =>

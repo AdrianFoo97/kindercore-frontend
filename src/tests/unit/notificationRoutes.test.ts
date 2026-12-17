@@ -17,6 +17,8 @@ const DESTINATIONS: { notification: string; path: string; module: string | null;
   { notification: 'New job application', path: '/hr/candidates', module: 'HR' },
   { notification: 'New staff joining', path: '/hr/new-staff', module: 'HR' },
   { notification: 'Finished onboarding checklist', path: '/hr/onboarding', module: 'HR' },
+  // Sent to whole-school HR (and admins) to deliver (BR-PTS-24); opens Rewards to deliver at that reward.
+  { notification: 'Reward redeemed', path: '/hr/rewards', module: 'HR', view: 'HR_SEE_ALL_STAFF' },
   // Sent only to the people who can sign off that appraisal; the server decides who may open it.
   { notification: 'Appraisal ready for sign-off', path: '/appraisals/:id', module: null },
   { notification: 'Incident reported', path: '/operations/incidents/:id', module: 'OPERATION' },

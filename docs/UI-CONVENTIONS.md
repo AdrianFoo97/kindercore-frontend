@@ -79,8 +79,8 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 
 | Need | Use | Notes |
 |---|---|---|
-| Confirm a hard-to-undo action | `ConfirmDialog` | Verb button ("Withdraw"), exactly "Cancel" — never `window.confirm()`. `message` may hold a field (a reason): `disabled` keeps the button off until it's valid, with the reason under the field; Return in a text box is a new line, never the confirm. **One exception to "Cancel"** — when the action itself is a cancel, the dismiss button would sit beside its twin: cancelling a school event reads "Keep event" / **"Cancel event"** (red, `cancelLabel="Keep event"`) |
-| Delete something | `DeleteDialog` / `useDeleteDialog()` | Destructive red, not the default. Title `Delete “Name”?` + one line of consequence, button "Delete". Any dependency → the *blocked* state: title `Can’t delete “Name”`, no Delete. Look up dependencies before opening it; the button that opens it reads "Checking…" (disabled) meanwhile, and the pop-up it sits in closes only once the answer is in. A refusal with no list (e.g. the last category) passes `blocked: true` + `blockedHint` — never a made-up "1 category" row. **Blocked because it's on timetables** (`places` + `intro` + `blockedAction`; rows from `pages/planner/plannedWhere.ts` `deletePlaces` / `deleteHint` — BR-PLAN-34; BR-LIST-22/26 reuse it): intro "It’s planned on these timetables:", rows `Published “Term 2”` · `Scheduled “Term 3” · 1 Jan` · `Working copy` · `Draft “Term 2 v2”` with the count right-aligned ("12 times", tabular), in that order, grouped under branch names (headings only when more than one branch; the branch on screen first); the first 5 rows, then "Show all 14". The hint says how to clear them. When one place can be fixed from where you are (the editor's own week), `blockedAction` makes that jump the filled button ("Show in this week") with "Close" beside it; otherwise "Close" alone. **A removal that needs a reason** (*agreed 2026-12-16, not built* — removing a points grant): the component form `<DeleteDialog>` (not the hook — the reason is state), the reason textarea in `extra`, a new `confirmDisabled` keeping the button off until it's filled, `actionLabel` "Remove" |
+| Confirm a hard-to-undo action | `ConfirmDialog` | Verb button ("Withdraw"), exactly "Cancel" — never `window.confirm()`. `message` may hold a field (a reason): `disabled` keeps the button off until it's valid, with the reason under the field; Return in a text box is a new line, never the confirm. **One exception to "Cancel"** — when the action itself is a cancel, the dismiss button would sit beside its twin: cancelling a school event reads "Keep event" / **"Cancel event"** (red, `cancelLabel="Keep event"`), cancelling a reward "Keep reward" / "Cancel reward". While it saves, `loading` disables both buttons and the confirm says what's happening: `loadingLabel` ("Cancelling…"; default "Working…"). A field in `message` takes the focus on open (a ref + `focus()`), not the dismiss button. A failure that isn't "already done elsewhere" keeps the dialog open with what was typed and a red line under the field |
+| Delete something | `DeleteDialog` / `useDeleteDialog()` | Destructive red, not the default. Title `Delete “Name”?` + one line of consequence, button "Delete". Any dependency → the *blocked* state: title `Can’t delete “Name”`, no Delete. Look up dependencies before opening it; the button that opens it reads "Checking…" (disabled) meanwhile, and the pop-up it sits in closes only once the answer is in. A refusal with no list (e.g. the last category) passes `blocked: true` + `blockedHint` — never a made-up "1 category" row. **Blocked because it's on timetables** (`places` + `intro` + `blockedAction`; rows from `pages/planner/plannedWhere.ts` `deletePlaces` / `deleteHint` — BR-PLAN-34; BR-LIST-22/26 reuse it): intro "It’s planned on these timetables:", rows `Published “Term 2”` · `Scheduled “Term 3” · 1 Jan` · `Working copy` · `Draft “Term 2 v2”` with the count right-aligned ("12 times", tabular), in that order, grouped under branch names (headings only when more than one branch; the branch on screen first); the first 5 rows, then "Show all 14". The hint says how to clear them. When one place can be fixed from where you are (the editor's own week), `blockedAction` makes that jump the filled button ("Show in this week") with "Close" beside it; otherwise "Close" alone. **A removal that needs a reason** (built 2026-12-18 — Staff points → a history row's Remove…, `hr/points/StaffPointsPage.tsx` `RemoveDialog`): the component form `<DeleteDialog>` (not the hook — the reason is state), a labelled reason textarea in `extra`, `confirmDisabled` keeping the confirm off until it's filled (a reason past its limit is kept as typed, red, and also keeps it off), `actionLabel` "Remove". While it's off, the line under the field says why — grey `faCircleInfo` "Add a reason. Aisyah sees it." (just "Aisyah sees it." once filled) — and the reason field takes the focus on open. A refusal from the server is an error toast and the dialog stays open. Blocked (`blocked` + `blockedHint`) leaves `extra` out |
 | A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Escape closes the innermost thing: an open list inside it (`SearchSelect`, `MultiSearchSelect`, a menu) calls `preventDefault()` on its Escape so only the list closes, never the half-filled form. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog — built as a quiet line (12 px, `role="status"`; Confirm event, §6): desktop the footer's leading slot (not shown with `destructive`), phone the strip under the header / tabs, which a `problemText` takes while there is one. The amber warning form of §6 (BR-PLAN-36) is *not in the code yet*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6 |
 | "Saved" / "Request withdrawn" | `useToast().showToast(message, type, link, action)` | Under 4 words; anything needing action is a banner, not a toast. `type` (`ToastType`): `success` (default; dark `#0f172a`, `faCircleCheck` `#4ade80`) · `error` (red `#b91c1c`, `faCircleXmark`, `role="alert"`) · **`info`** (built 2026-12-17, FB-106; dark, `faCircleInfo` `#cbd5e1`, `role="status"`) — a heads-up with nothing to celebrate, e.g. what opening a saved timetable left out or found ("3 blocks are on Aisyah, who has left."). An info toast may run past 4 words, but only when something on screen keeps saying it (the Planner's red chip); 5 s, with its ✕ |
 | Loading | `LoadingSpinner` | Page / section / `inline` |
@@ -95,20 +95,21 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | An item's colour (subject, task category, notice category, teacher, placeholder) | `ItemColorField` (`components/common/ItemColorField.tsx`; `color`, `onChange`, `sharedWith`, `isMobile`) — used by the task and notice category pop-ups; older colour fields adopt it when touched | Set by the system, never a grid or a hex box (`item-colours.md`). 24 px circle (inset `1px rgba(15,23,42,0.08)` ring) · "Change colour" text button (accent, 13 px 600; 44 px on a phone). `onChange` = the caller's next unused colour in its group (`utils/freeColor.ts` `changedColor`). Shared with another item in its group → one quiet line under it, 12 px `#64748b` (`sharedColorText`): "Malay has this colour too." / "A and B have…" / "A, B and 3 more have…" — never a warning, Save stays on |
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
 | A list page's toolbar controls (year, month, view, a filter that's on / off) | `components/common/FilterPill.tsx` — `PillSelect` (a styled native select, optional icon), `PillToggle` (2–3 views), `PILL_HEIGHT` 36; include `<FilterPillStyles />` once | Operating costs, the Analysis pages, School events. A list of presets plus a list that grows (the Talent matrix's period) is one `PillSelect` with an `<optgroup>` for the growing part (built: `PillOption.group` — consecutive options with the same `group` share one `<optgroup>`), never a toggle + a second pill. One height, border and radius for every control in a toolbar — never a bare checkbox or native select beside them. Hover = background `#f8fafc` + border `#cbd5e1` only — **no shadow growth** (house rule); focus = border `#5a67d8` + 3 px soft ring. **Disabled** (`disabled`; built 2026-12-06 — no fade, as opacity would take a shown value under 4.5:1): background `#f8fafc`, border `#e2e8f0`, no shadow, no opacity; text `#64748b` 13 px 600 (still readable — it may show a value, e.g. the one form); icon and chevron `#94a3b8`; no hover, no focus ring, `cursor: default`, not a tab stop; same size and place as when on. `title` / `describedBy` props carry the reason (§6 "0–1 choices"). In a filter bar (built): `prefix`, `clearValue` (applied look + ✕) and `PillOption.short` (the closed text, "All") — "A filter bar" below |
-| Search a list | `SearchBar`; pick from many → `SearchSelect` | |
-| Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips. A form field only (Clear is 44 px on a phone). A row's hint drops whole under the name, never wrapping beside it. A qualifier lives in the label *or* the hint, never both ("Old form (retired)", not "Old form (retired) retired"). In a filter bar use `FilterMultiPill` (next row). **A person who can't be picked** (*agreed 2026-12-16, not built* — the Grant points pop-up, §5): `SearchOption.disabled` — the row stays, after the pickable ones, name `#94a3b8`, the reason as its hint in `#64748b` ("Left 30 Nov"), `aria-disabled`, never ticked by "Select all shown". **The viewer themselves** is one such row, always last: "Nur (you)" · "You can’t grant to yourself" (revised 2026-12-16). People who have left show **only while a search matches them** (the list never fills up with years of leavers, and "where's Mei?" is answered when it's asked). A rule that leaves a kind of person out is the **last disabled row**, no full stop ("Only staff who report to you") |
+| Search a list | `SearchBar`; pick from many → `SearchSelect` | On a phone pass `size="phone"` (built 2026-12-18, Staff points): 44 high, `padding: 0 16px`, input text 16 px (a 44 px target, and iOS zooms into smaller text). Older phone searches adopt it when touched |
+| Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips. A form field only (Clear is 44 px on a phone). A row's hint drops whole under the name, never wrapping beside it. A qualifier lives in the label *or* the hint, never both ("Old form (retired)", not "Old form (retired) retired"). In a filter bar use `FilterMultiPill` (next row). **A person who can't be picked** (built 2026-12-18 — the Grant points pop-up, §5; `SearchOption.disabled` in `SearchSelect.tsx`, honoured by `MultiSearchSelect`): the row stays, after the pickable ones (each group in the order given), name and hint both `#64748b` (still readable), the tick's 16 px slot left blank — the missing box and the reason say it can't be picked, not the colour — the reason as its hint ("Left 30 Nov"), `aria-disabled`, `cursor: default`, no hover highlight, a click does nothing; "Select all shown (n)" counts and ticks only pickable rows and shows with 2+ of them. `SearchOption.searchOnly`: the row shows only while the search box has text (leavers). **The viewer themselves** is one such row, always last: "Nur (you)" · "You can’t grant to yourself" (revised 2026-12-16). People who have left show **only while a search matches them** (the list never fills up with years of leavers, and "where's Mei?" is answered when it's asked). A rule that leaves a kind of person out is the **last disabled row**, no full stop ("Only staff who report to you") |
 | Pick several in a filter bar | `components/common/FilterMultiPill.tsx` (built 2026-12-06: the Talent matrix's Forms and Staff) | A button trigger with the `PillSelect` filter-bar look ("Staff  All" / "Staff  Aisyah" / "Staff  3 selected" — `selectedLabel`; names as the trigger's tooltip) and a popover under it (§4 "A filter bar"). Props: `prefix`, `emptyText` (closed text with nothing ticked: "All", "None"), `allLabel` (a first row meaning no filter — "All staff", ticked while nothing is picked, clicking it clears), `clearable` (applied look + ✕; filters only — never Forms), `closedLabel`, `searchPlaceholder`, `noMatches`, `disabled` + `title` + `describedBy`. A search field from 8 options; "Select all shown (n)" only while searching. Nothing is `required` — every tick can come off |
 | Who something is for (staff audience) | `pages/staffNotices/AudienceField.tsx` — the notice form and the school-event form | "Who it’s for": Everyone / Some staff `SegmentedControl`, then Branches (only with more than one — *breaks the 0–1 choices rule (§6); fix when touched*) and Departments as `MultiSearchSelect`s, then the live count (`faUsers` + "3 staff", dimmed while it recounts). The caller runs the count query. Zero staff: notices red, blocking ("No staff match. Choose another branch or department."); `emptyAllowed` (events, BR-EV-8) grey `faCircleInfo`, not blocking ("No staff match yet, so nobody would be told. You can still save."). On a pop-up tab already named "Who it’s for" (the event pop-ups) the visible heading is left out — the segmented control keeps it as its `ariaLabel` (`heading={false}`) |
 | Who a staff member reports to | `pages/settings/ReportsToField.tsx` (*agreed 2026-12-04; built in v1.232.0 — details not yet re-audited against the code* — lifted from `EditTeacherPage`'s Reporting card) — the staff record, `/teachers/new`, `candidates/HireDetailsModal` (Confirm & hire, Approve & add to staff); rules in `orgStructure.ts` (`personReportsToProblem`, `suggestedManagers`; `staff-records.md` BR-STAFF-4..17) | Three values: **unanswered** (`''`), a person, **`NOBODY`** — never the empty option standing for Nobody. Label "Reports to" ("Reports to *" in the hire pop-up). Select (`SearchSelect` past ~15): a disabled placeholder **"Choose who they report to"** it starts on (never pre-filled) · "Nobody — top of the organisation" (only for a Management position) · the allowed current staff A–Z · a last disabled option naming the rule ("Only people above Junior EI in its line: Supervisor, Principal"; no position: "Only Management staff, until a position is chosen"). Under it the **suggestions**: "Their position reports to Supervisor: [Use Aisyah] [Use Siti]" (`#eef2ff`, `1px #c7d2fe`, `#5a67d8` 13 px 600, 32 px / 44 phone; one click, never applied by themselves; hidden once one is chosen). A choice the rules no longer allow stays chosen — "Aisyah (needs changing)" — with the reason in red 13 px under it; a manager who has left reads "Siti (has left)" + "**Needs changing — Siti has left.** Choose a current manager." No department marked Management and nobody to choose → the amber note "No department is marked Management, so nobody can be at the top." + "Mark one in Departments" (`faArrowUpRightFromSquare`, new tab, refetch on return, only for people who may open it). The form's add / save button stays off until it's answered and allowed, the reason as its tooltip **and** in words |
 | An on / off setting in a form | `FormSwitch` (`components/common/FormRow.tsx`) | Title + one-line hint; `trailing` on a phone (switch at the right); `accent` = the surface's accent (violet in the staff app, indigo default) |
 | A yes / no about **this one save** (not a setting): "Announce the good news to staff" when a child is enrolled | a checkbox row (built 2026-12-08, not yet released: `components/students/AnnounceToStaff.tsx` + `useAnnounceChoice` — Enroll Student, Add Student, the add-sibling form; BR-NB-72 to 75) | The last field, just above the buttons. One `<label>`: box 16 px (20 phone, accent) · 8 · title 13 px 600 `#0f172a` over a hint 12 px `#64748b`; ≥ 44 px high on a phone; no card, no icon. The hint says what others will see. A default that follows another field stops following once the person ticks or unticks; while that default is off, the hint says why instead ("Left unticked because the first day is more than 30 days ago."); once they’ve set it themselves, just the fact ("The first day is more than 30 days ago."). In a tabbed form the choice lives in the form, not the pane (a pane forgets it when left). Turned off in Settings → still shown, unticked and disabled, the hint naming the setting. Never blocks the save |
+| A row's actions in an admin table or list (Staff points: a staff row's Grant / Deduct, a history row's Correct / Remove, the person page's ⋯) | `components/common/RowMenu.tsx` (built 2026-12-18; `label`, `items: RowMenuEntry[]` — `{ icon, label, onClick, disabledReason?, disabledNote?, danger? }` or `'separator'`; `title?`). Older row menus (`teachers/ActionMenu.tsx`, `onboarding/ActionMenu.tsx`) adopt it when touched | ⋯ button `faEllipsis` 14 `#64748b`, 28 × 28 (44 × 44 on a phone), radius 6, hover / open `#f1f5f9`, `aria-label` names the row ("Actions for Aisyah binti Rahman"), `title` "Actions", `aria-haspopup="menu"`. **Desktop:** a popover 220 wide, under the ⋯ right-aligned (flips above near the screen's foot), white, `1px #e2e8f0`, radius 10, the floating shadow; it closes on a click outside, Escape (focus back to the ⋯) and on scroll. Items 34 high, `padding: 0 16px`, icon-to-verb 8, FA icon 12 + verb 13 / 500 `#334155`, "…" when it opens a dialog, hover `#f8fafc` (only under `@media (hover: hover)`, one shared stylesheet for every menu on the page); the destructive one red `#b91c1c`, last, after a separator. Opening focuses the first item (even a disabled one, so its reason is read); ↑ / ↓ move round the items. **Phone:** an action sheet from the bottom — `title` (when given) as a first 13 px `#64748b` line naming the row ("Redeemed: Coffee voucher"; the sheet sits away from the row it came from), items 48 high, `padding: 0 24px`, 16 px, then a separate "Cancel" (48, bordered). **A disabled item stays in the list** (`#94a3b8`, `aria-disabled`, `cursor: default`, nothing happens) and its reason is **one 12 px `#64748b` line at the menu's foot** under a hairline (a phone has no tooltip), and the item's `title`; different reasons join in one line, each once. When the reason names a page the viewer may open, `disabledNote` is the same words with that page as a link (the foot line uses it; `title` keeps the plain `disabledReason`) — e.g. "… cancel the reward in [Rewards to deliver]." Put the ⋯ on **every** row of a table so the column lines up — items that don't apply to a row are disabled with the reason, never missing. The row's own click (open the person) stops at the ⋯ cell |
 | A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
 | Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch — *breaks the 0–1 choices rule (§6); fix when touched*. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
 | Photos on a form / record | `AttachmentPicker` / `PrivateAttachments` | Private files fetched with the login |
 | A private file shown inline, in place (the student's greeting clip, `components/students/GreetingClip.tsx`) | `usePrivateFileUrl` (same file; returns `url`, `isError`, `reason` — the server's words only for an `ApiError`, `code`, `retry`) | In the slot the file takes: nothing for 250 ms (`useDelayedFlag`), then `faSpinner` + "Loading greeting…" 12 px `#64748b`; failed → `faCircleExclamation` + the reason, 12 px `#b91c1c`. `FILE_MISSING` ("This file is no longer on the server.") gets no Retry — name the fix that's on screen ("Regenerate to make a new one."); any other failure "Couldn’t load the greeting." + a Retry text button. Older inline uses (`StepPhoto`, `AiPosterSheet`) show "Loading photo…" at once and a grey reason — align when touched |
 | Staff-app page chrome | `TeacherTopBar` (title + back), `TeacherMobileNav` (tabs), `TeacherFab` (main "+") | New staff page → add to `TEACHER_SURFACE` (App.tsx), `TEACHER_PATH` (TeacherMobileNav) and a title in `teacherTopBar()` |
 | A note before acting (Settings) | `SettingsNote` | Only caveats — never a "what this page is" subtitle |
-| Route guards | `RequireModule` / `RequireView` | Mirror the backend's rule |
+| Route guards | `RequireModule` / `RequireView` | Mirror the backend's rule. A page any one of several functions opens: `RequireView anyOf={[…]}` (Staff points); its Manager-view tile takes the same list as `anyView` (`managerAreas.ts`) |
 
 A new shared component goes in `components/common/` only after 2–3 real uses with the same shape (see CLAUDE.md
 "Component sharing"). Until then it lives next to its page.
@@ -335,97 +336,143 @@ with a class, never your own override:
   **The clash box** (`ClashBox`, form and detail): amber notice, `faTriangleExclamation`, bold "Same day as another event" /
   "Same day as 2 other events", one link per event ("Sports day · Sat 12 – Mon 14 Dec · Planning", new tab so a form isn't
   lost), then one plain line that it doesn't block.
-- **Granting points** (HRMS → Points, `/hr/points` and `/hr/points/:teacherId`; *agreed 2026-12-16, not built* — FB-102,
-  `points-rewards.md`, ADR 0037; files `pages/hr/points/`: `StaffPointsListPage`, `StaffPointsPage`, `GrantPointsModal`,
-  `DeductPointsModal`, `CorrectGrantModal`). The old `teacher-view` 3-step wizard (pick · configure · review · done) is
-  **one `FormModal`** now — the pop-up's own footer is the review.
-  - *List* (Staff notices frame: 900, `24px 32px 48px`): title "Points" + filled "Grant points" → `SearchBar` → one table
-    card: Staff (name 13 px 600, position 12 px `#64748b` under) · Balance · This month (right, tabular; a 0 in `#64748b` —
-    the column shows who hasn't been recognised) · Last granted ("3 Dec · Perfect attendance", 12 px `#64748b`, ellipsis) ·
-    chevron; the row opens the person. A–Z; someone with a Last Working Day ahead keeps their place with the amber
-    "Leaving on 31 Dec" pill under the name. Staff who have left aren't in the list: a quiet row after the card, "Staff
-    who have left 4 ›" (the "Deleted notices" shape, `?left=1`, "← All staff"), lists them for reading. Under the card one `faCircleInfo` 12 px line naming the scope
-    ("Staff who report to you." for a team; "You aren't listed: nobody grants points to themselves." when the viewer is
-    staff). Phone: one card of hairline rows — name + "420 pts" right, then "Junior EI · 30 this month".
-  - *Grant pop-up* (`FormModal` 560, `FormRow` label-left; sheet on a phone): **Staff** (`MultiSearchSelect` "Choose staff";
-    prefilled from a person's page; leavers disabled with the reason, scope and self as last disabled rows — §4) · **For**
-    (native select, `SearchSelect` past ~15: disabled "Choose a reason", then `<optgroup label="Earning rules">` "Perfect
-    monthly attendance (30)" in Settings order, then "Other reason") · **Reason** (only with Other reason, right under For:
-    "Staff see this in their history.") · **Points** (96 wide, `inputMode="numeric"`, + "points"; a rule fills it and **locks it**, hint "Set by the
-    rule."; Other: 1–10,000, grey "Enter the points." / red "Use a whole number." · "Use 1 to 10,000 points.") · **Note**
-    (optional textarea, "Only managers and HR see it."). Notice (info, `faBell`): "Aisyah gets 30 points and is told now." /
-    "3 staff get 30 points each and are told now." Primary **"Grant points"** ("Granting…"; phone title bar "Grant"),
-    toast "Points granted". **Some fail:** the pop-up stays, the granted people leave the Staff field, red `problemText`
-    "Granted to Aisyah and Siti. Couldn’t grant to Mei: ⟨server's words⟩" — never granted twice.
-  - *A person* (`StaffPointsPage`): "‹ Points" parent link (one 44 px button on a phone) → name 24 px 800 + "Leaving on 31
-    Dec" (amber pill, `faCircleExclamation`) or "Left 30 Nov" (neutral `#f1f5f9` / `#475569`) → meta "Junior EI · Branch"
-    → header actions **Deduct points** (outline) · **Grant points** (filled); phone: their own row, Grant `flex: 1`, 44 px →
-    one card of three figures (Balance · Earned this month · Earned in total: 12 px `#64748b` label over 24 px 700 tabular)
-    → "History" table: Date · What · By · Points (signed, neutral, right) · Balance (`#64748b`) · ⋯. *What*: a grant's
-    reason; other kinds lead with their word — "Deduction: ⟨reason⟩", "Redeemed: Coffee voucher", "Redemption cancelled:
-    Coffee voucher", "Points lapsed" (one copy, `constants/pointsMeta.ts`). A note shows under it, `faLock` 10 px + 12 px
-    `#64748b`. *By*: a name, never an email (the ledger stores an email today — the server must send a name). A corrected
-    row: "Corrected" badge (11 px 700 `#475569` on `#f1f5f9`) + "Was ~~50~~" / "Was ~~Helped at open day~~" (one line per
-    fact that changed, §5 "Was"). After the card, Whole-school HR and admins only and above 0, the quiet row "Changes 3 ›"
-    → a read-only `FormModal` "Changes to Aisyah’s points" (Close only), newest first, one row each: "**Corrected** by Nur
-    on 14 Nov" over "Helped at the open day: 50 → 30 points" (a changed reason: "“Open day” → “Helped at the open day”";
-    removed: "**Removed** by Nur on 14 Nov" over "Helped at the open day, 50 points") and "Reason: ⟨why⟩" (12 px
-    `#64748b`). A leaver past their last day: both actions `aria-disabled` + one line under the meta "Mei left on 30 Nov,
-    so points can’t be granted or deducted." **Your own page** (by its address — you aren't on the list): the same, "These
-    are your points. Nobody grants, deducts or corrects their own." and no row ⋯. **Whole-school HR without Grant points**
-    opens the page read-only (AC-PTS-17: no grant control is offered): no Grant / Deduct buttons and no row ⋯, one 12 px
-    `faCircleInfo` line under the title "View only. Granting points isn’t part of your access."
-  - *Row ⋯* (Whole-school HR holding Grant points, and admins; **grant and deduction rows**; never your own balance):
-    "Correct…" · separator · "Remove…" (red). **Correct** = `FormModal` 480 "Correct grant" / "Correct deduction"
-    (subtitle "Helped at the open day · 12 Nov"), every field prefilled: **Points** (the number, always positive — a
-    deduction's is the amount taken off) · **For** (text, the reason staff see — "Staff see this in their history.") ·
-    **Note** (optional) · **Why it’s corrected** (required textarea, "Aisyah sees it."). Points problems: a minus sign
-    → red, the server's words "A grant stays a grant. Remove it and make a deduction instead." ("A deduction stays a
-    deduction. Remove it and grant points instead."); below zero, worked out from the balance on screen → red "Aisyah
-    has spent some of these points. Use 20 or more." / "Aisyah has 420 points. Deduct 450 or fewer." Notice `faBell`
-    "Aisyah is told, with your reason." (only the note changed: no notice — nobody is told). "Save" on whenever valid;
-    nothing changed just closes. Toast "Grant corrected" / "Deduction corrected". **Remove** = `DeleteDialog` with a
-    reason (§4): `Remove “Helped at the open day”?` · "Aisyah loses these 30 points and is told why. The change is
-    logged." (a deduction: "Aisyah gets these 30 points back and is told why. …") · "Remove", toast "Grant removed" /
-    "Deduction removed"; a grant whose removal would go below zero → the blocked state "Aisyah has spent some of these
-    points, so removing it would take the balance below zero."
-  - *Deduct* (`FormModal` 440 "Deduct points", subtitle the name): first a 12 px `faCircleInfo` line — "Granted by mistake?
-    Correct or remove that grant instead, so the Leaderboard stays right." (those who may) / "… Ask HR to correct it, so
-    the Leaderboard stays right." — then Points (hint "Aisyah has 420 points."; red "Aisyah has 420 points. Deduct 420 or
-    fewer."; at 0 the field is disabled with "Aisyah has no points to deduct.") and Reason (required, "Aisyah sees this.").
-    Primary **"Deduct points"** in red `#b91c1c` ("Deducting…"), toast "Points deducted".
-  - *States*: title and button always drawn; the card body loads (200 px, `LoadingSpinner inline` after 250 ms); "Couldn’t
-    load staff points. Retry"; nobody in scope "No one reports to you yet." (Grant points disabled, the empty state says
-    why); searched to nothing "No staff match “ais”." + "Clear search"; a person outside scope "You can’t see this
-    person’s points." + "Back to Points".
-- **A queue HR works through** (HRMS → Rewards to deliver, `/hr/rewards`, `pages/hr/rewards/RewardsToDeliverPage.tsx` +
-  `DeliverRewardModal`; *agreed 2026-12-16, not built*; BR-PTS-14, 24, 25, 37, 39): frame 1040; title "Rewards to
-  deliver", no create button; an amber banner (§5 "Records that need fixing" shape, no link) when any waiting reward is for
-  a leaver — "**2 rewards** are for staff who are leaving. Deliver them before their last day."; then a `SegmentedControl`
-  **To deliver (5) · Delivered · Cancelled** (`?view=`, replace) and one table card.
-  - *Words for the states*: HR reads **New · Pending · Delivered · Cancelled**; staff read **Requested · Being arranged ·
-    Received · Cancelled** (`STAFF_REWARD_STATUS`); the requirement's "In wallet" is New / Requested — never on a screen.
-  - *To deliver*: two group bands (36 px `#f1f5f9`, as the event month band, not buttons) **New · 3** then **Pending · 2**,
-    oldest first in each. Columns: Redeemed ("3 Dec" over "13 days ago") · Reward (24 px tile, name 13 px 600, the code
-    "RDM-261203-A1B2" 12 px `#64748b` tabular) · Staff (name + the amber "Leaving on 31 Mar" / "Left 31 Mar" pill under it)
-    · Points · Value ("RM 15.00", right, tabular — Whole-school HR only, never on a staff screen) · actions. New:
-    "Mark as pending" (outline) + **Deliver** (filled) + ⋯; Pending: Deliver + ⋯; ⋯ = "Open staff points" (holders of Grant
-    points) · separator · "Cancel reward…" (red). Toasts "Marked as pending", "Reward delivered", "Reward cancelled".
-  - *Your own* (BR-PTS-39): every action stays, `aria-disabled`, `title` and one 12 px `#64748b` line under them "You
-    can’t deliver or cancel your own."
-  - *Deliver* (`FormModal` 480 "Deliver reward", subtitle "Coffee voucher · Aisyah"): Voucher code (optional, 60, "If
-    there is one. Aisyah sees it.") · Instructions (optional textarea, "How to use or collect it."); notice `faBell`
-    "Aisyah is told it’s delivered."; "Mark as delivered". Someone got there first → the pop-up becomes "Nur already
-    delivered this on 3 Dec." + Close.
-  - *Cancel*: `ConfirmDialog` "Cancel Aisyah’s Coffee voucher?" · "The 100 points go back to Aisyah, and Aisyah is told
-    your reason." + a required Reason (grey "Add a reason. Aisyah sees it.") · **"Keep reward" / "Cancel reward"** (red —
-    the §4 cancel exception).
-  - *Delivered* (newest first; Delivered date · Reward · Staff · Points · Value · ⋯ "View delivery details" → read-only
-    pop-up) and *Cancelled* (Cancelled date · Reward · Staff · Points · "Cancelled by Nur on 3 Dec: reason").
-  - *States*: card and segments always drawn; body loading 200 px; "Couldn’t load rewards. Retry"; never any "No rewards
-    redeemed yet."; none waiting "Nothing to deliver." + "Show delivered"; "No rewards delivered yet."; "No cancelled
-    rewards.". *Phone*: segments full width; each group an eyebrow + one card of hairline rows — reward + points, staff +
-    pill, "Redeemed 3 Dec · 13 days ago · RM 15.00", then Deliver (`flex: 1`, 44) · Mark as pending · ⋯.
+- **Granting points** (HRMS → Staff Points, `/hr/points` and `/hr/points/:teacherId`; *agreed 2026-12-16, revised by the
+  designer 2026-12-18 (FB-102 HR spec), built 2026-12-18 (F1), not yet released*; `points-rewards.md`, ADR 0037; files
+  `pages/hr/points/`: `StaffPointsListPage`, `StaffPointsPage`, `GrantPointsModal`, `DeductPointsModal`,
+  `CorrectGrantModal`, `PointChangesModal`, `pointsHrUi.tsx` (look, pills, reasons in order), `staffPointsList.ts` /
+  `staffPointsHistory.ts` (sort, search, row words, correction checks — pure)). **Settled in the build** (where the spec
+  was silent): Grant from a person's page opens prefilled with them, the full staff list loading when it opens so others
+  can be added; a refused Remove is an error toast with the dialog left open, a refused Correct is the pop-up's red
+  `problemText`; Correct's "Why it’s corrected" is required only once something has changed (nothing changed → Save just
+  closes); the Changes pop-up opened with an empty log reads "No changes yet."; the Redeemed row's reason links "Rewards to
+  deliver" for whole-school HR (`RowMenuItem.disabledNote`); Grant / Correct from a row or person open with **For**
+  focused; no text field has `maxLength` — past its limit (191 / 2,000 / 500) the text is kept as typed, the hint turns
+  red "Use 191 characters or fewer." and the primary is off; a leaver's picker hint reads "Senior EI · Left 27 Nov". The old `teacher-view` 3-step wizard is **one `FormModal`**. The person view is a **page, never a
+  panel** (long history, pop-ups from it, an address for Back and links). It is the admin ledger; the staff Rewards page
+  (`/teachers/:id/rewards`, view-only band) is what the person sees, opened from the page's ⋯ "See Aisyah’s Rewards page".
+  - *Who* (first reason that applies — own → left → access): readers are admins, HR + Whole-school HR, HR + "Grant
+    points" (their line); never listed themselves. **Controls are never hidden**: without "Grant points", Grant / Deduct
+    stay `aria-disabled` with "View only. Granting points isn’t part of your access." (one 12 px `faCircleInfo` line under
+    the title, `aria-describedby`); own page "These are your points. Nobody grants, deducts or corrects their own."; a
+    leaver "Mei left on 30 Nov, so Mei’s points can’t change."; Correct / Remove for a Team Lead "Only whole-school HR
+    corrects points. Ask HR." The correction log is content, not a control — not drawn for those the server refuses.
+  - *List* (Staff notices frame: 900, `24px 32px 48px`): title **"Staff points"** + filled "+ Grant points" → toolbar:
+    `SearchBar` "Search staff" (`?q=`) + a **toggle pill "Show staff who have left · 4"** (the "Show cancelled" look,
+    `aria-pressed`, `?left=1`; 0 → disabled, `title` "Nobody has left yet.") → one table card: Staff (name link 13/600,
+    position 12 `#64748b` under) · Balance 96 · This month 112 (a 0 in `#64748b`) · Last granted 240 ("3 Dec · Perfect
+    monthly…", 12 `#64748b`, "…" + `title`; none "—") · ⋯ 44 (Grant points… · Deduct points…, disabled items with a
+    reason line at the menu's foot). **Sortable headers** (`aria-sort`, arrow 10 px; figures start high → low; `?sort=`,
+    replace). Leavers, with the toggle on, follow under a 36 px `#f1f5f9` band "Left · 4". Pills, **neutral on this page**
+    (nothing to act on): "Last day 31 Dec" (`faDoorOpen`, `lastDayText`) and "Left 27 Nov" (`faUserSlash`), `#f1f5f9` /
+    `#475569`, 11/700. Under the card one `faCircleInfo` 12 px line: "Staff who report to you." (team) and / or "You
+    aren’t listed: nobody grants points to themselves." (viewer on staff). Phone: "+ Grant" 44 in the title row; search
+    and toggle (+ a "Sort" `PillSelect`) 44, wrapping; one card of link rows — name + "420 pts" ›, "Junior EI · 30 this
+    month", the pill on its own line; leavers in their own card under a "LEFT · 4" eyebrow; no row ⋯.
+  - *States*: title, button and toolbar always drawn; card body 200 px, spinner after 250 ms; "Couldn’t load staff
+    points. Retry"; nobody in scope "No one reports to you yet." / "No other staff yet." (Grant disabled, `title` "No one
+    to grant points to yet."); searched to nothing "No staff match “ais”." + "Clear search" (+ "Include staff who have
+    left" while the toggle is off and some have left).
+  - *Grant pop-up* (`FormModal` 560, label-left; sheet on a phone): **Staff** (`MultiSearchSelect` "Choose staff";
+    prefilled from a row or a person; leavers disabled "Left 30 Nov" only while a search matches; self last "Nur (you)" ·
+    "You can’t grant to yourself"; team scope adds the last rule row "Only staff who report to you") · **For** (native
+    select, `SearchSelect` past ~15: disabled "Choose a reason", `<optgroup label="Earning rules">` "Perfect monthly
+    attendance (30)", then "Other reason"; no rules → "No earning rules yet." + "Add rules ↗" for whole-school HR) ·
+    **Reason** (Other only, "Staff see this in their history.") · **Points** (96, `inputMode="numeric"`; a rule fills
+    and locks it, "Set by the rule."; Other 1–10,000, grey "Enter the points." / red "Use a whole number." · "Use 1 to
+    10,000 points.") · **Note** (optional, "Only managers and HR see it."). Notice `faBell` "**Aisyah gets 30 points** and
+    is told now." / "**3 staff get 30 points each** and are told now."; "Grant points" ("Granting…"; phone "Grant"); toast
+    "Points granted". Some fail: the pop-up stays, the granted leave the field, red `problemText` "Granted to Aisyah and
+    Siti. Couldn’t grant to Mei: ⟨server’s words⟩".
+  - *Deduct* (`FormModal` 440, subtitle the name): the 12 px `faCircleInfo` line "Granted by mistake? Correct or remove
+    that grant instead, so the Leaderboard stays right." (Team Lead: "… Ask HR to correct it, …") → Points ("Aisyah has
+    420 points."; red "Aisyah has 420 points. Deduct 420 or fewer.") → Reason (required, "Aisyah sees this.") → Note
+    (optional). Notice `faBell` "Aisyah loses 10 points and is told why."; **"Deduct points"** red `#b91c1c`
+    ("Deducting…"); toast "Points deducted". Sent through the grant endpoint as a negative amount — only via
+    `api/points.ts` `deductPoints`, never negated on a screen. At 0 points the buttons are off: "Aisyah has no points to
+    deduct."
+  - *A person*: "‹ Staff points" (13 `#64748b`; phone one 44 px button, `useGoBack('/hr/points')`) → the real name
+    24/800 + the neutral pill → meta "Junior EI · Branch" → actions top-right **⋯** (See Aisyah’s Rewards page) ·
+    **Deduct points** (outline) · **Grant points** (filled); phone their own row, Grant `flex: 1`, 44 → one card of three
+    figures (Balance · Earned this month · Earned in total: 12 `#64748b` over 24/700 tabular; phone 20/700, "This month" /
+    "In total") → **History** heading with **"Changes · 3 ›"** at its right (Whole-school HR and admins, above 0 — at the
+    heading, never after a list that loads as you scroll) → the table, 20 rows then `LoadMoreSentinel`: Date 88 (`fmtDay`)
+    · What (a grant's reason; other kinds lead with `LEDGER_KIND_WORD`) · By 140 (`createdByName`; "—" for a lapse or no
+    name) · Points 80 (signed, true minus, green `#047857` only for `kind === 'earned'`) · Balance 88 (`#64748b`) · ⋯ 44.
+    Under What: the note (`faLock` 10 + 12 `#64748b`); a corrected row's **"Corrected"** badge (11/700 `#475569` on
+    `#f1f5f9`) and one "Was ~~50~~" / "Was ~~Open day~~" line per changed fact (§5 "Was"). Phone: card rows — What +
+    points + ⋯ (44), then "3 Dec · Nur · Balance 420", note, Was. States: no title while loading; "Couldn’t load Aisyah’s
+    points. Retry"; history alone failing keeps the figures; 403 "You can’t see this person’s points." + "Back to Staff
+    points"; 404 "This person isn’t on the staff list."; no rows "No points yet." + "Points granted to Aisyah show here."
+  - *Row ⋯* — on **every** history row, so the column lines up: "Correct…" · separator · "Remove…" (red). On only grant
+    and deduction rows, for admins and Whole-school HR holding Grant points, never own or a leaver's. Otherwise disabled
+    with the reason at the menu's foot: a Redeemed row "Points spent on a reward can’t be changed. To give them back,
+    cancel the reward in Rewards to deliver." (a link for those who may open it); "Points back from a cancelled reward
+    can’t be changed."; "Lapsed points can’t be changed."
+  - *Correct* (`FormModal` 480 "Correct grant" / "Correct deduction", subtitle "Helped at the open day · 12 Nov"; all
+    prefilled): Points (always positive — a deduction's is the amount taken off; sent signed) · For ("Staff see this in
+    their history.") · Note · **Why it’s corrected** (required, up to 500, "Aisyah sees it.", a counter past 450). Red from
+    the balance on screen: a minus → "A grant stays a grant. Remove it and make a deduction instead." / "A deduction stays
+    a deduction. Remove it and grant points instead."; "Aisyah has spent some of these points. Use 20 or more."; "That
+    would take Aisyah below zero. Deduct 450 or fewer." Notice `faBell` "Aisyah is told, with your reason." (only the note
+    changed: none). "Save" on whenever valid; unchanged closes. Toast "Grant corrected" / "Deduction corrected".
+  - *Remove*: `DeleteDialog` component form, reason in `extra` ("Why it’s removed", "Aisyah sees it."), `confirmDisabled`
+    until filled, `actionLabel` "Remove": `Remove “Helped at the open day”?` · "Aisyah loses these 30 points and is told
+    why. The change is logged." (a deduction: "Aisyah gets these 10 points back …"). A grant larger than the balance →
+    blocked: "Aisyah has spent some of these points, so removing this grant would take the balance below zero." Toast
+    "Grant removed" / "Deduction removed".
+  - *Changes* (read-only `FormModal` 520 "Changes to Aisyah’s points", Close only), newest first: "**Corrected** by Nur on
+    14 Nov" / "**Removed** by …" → "Helped at the open day: 50 → 30 points" (`faArrowRight`), "“Open day” → “Helped at the
+    open day”", removed "Helped at the open day, 50 points", **neither changed → "Note changed"** (the log keeps no note)
+    → "Reason: ⟨why⟩" 12 `#64748b`.
+- **A queue HR works through** (HRMS → Rewards to Deliver, `/hr/rewards`, `pages/hr/rewards/RewardsToDeliverPage.tsx` +
+  `DeliverRewardModal`, `DeliveryDetailsModal`, `rewardsHrUi.ts` (view param, "17 days ago", leaver counts and
+  sentences, own-reward words — pure); *agreed 2026-12-16, revised by the designer 2026-12-18, built 2026-12-18 (F2), not
+  yet released*; BR-PTS-14, 24, 25, 37, 39): frame 1040; title "Rewards to deliver", no create button, **no filled button
+  on the page**.
+  - *Leaver banner* — **the pattern for "some rows need doing before a date" on a work queue**: a `role="status"` amber
+    strip (`#fffbeb`, `1px #fde68a`, radius 12, `12px 16px`, `faCircleExclamation` `#b45309`, 13 `#334155`, the count
+    bold) **above the segments, on every view** (it's about the queue, not the view you're on), left out at 0 and until
+    the open rows load, no link (the rows below are the fix; the pills mark which). Worked out on the client from the open
+    rows: "**2 rewards** are for staff who are leaving. Deliver them before their last day." / "**1 reward** is for
+    someone who has left. Deliver it or cancel it." — one or both sentences.
+  - `SegmentedControl` **To deliver (5) · Delivered · Cancelled** (`?view=delivered|cancelled`, replace; count only on To
+    deliver, from the summary) → one table card.
+  - *Words*: HR reads **New · Pending · Delivered · Cancelled** (`HR_REWARD_STATUS`: amber `faClock`, amber
+    `faHourglassHalf`, green `faCircleCheck`, red `faBan`); staff read Requested · Being arranged · Received · Cancelled.
+    "In wallet" is never on a screen.
+  - *To deliver*: **one list, oldest redeemed first** — New and Pending mixed, the Status column tells them apart (the
+    oldest waiting is the most urgent). Columns: Redeemed 112 ("1 Dec" over "17 days ago") · Reward (24 px neutral tile,
+    name 13/600, code 12 `#64748b`) · Staff 200 (name; **amber** "Last day 31 Dec" / "Left 30 Nov" pill under it — here a
+    reward must reach them first) · Status 120 · Points 80 · Value 104 ("RM 15.00", or "—" with `title` "Redeemed before
+    the reward had an RM value.") · actions 148: **"Deliver"** outline (`1px #c7d2fe`, `#4338ca`, 28) + ⋯ = Mark as
+    pending (New only) · Open Mei’s points · separator · Cancel reward… (red). Mark as pending needs no dialog; the
+    pill reads "Pending…" until the list holds the new status; toast "Marked as pending"; a 409 is an info toast +
+    refetch. The bell's link `?r=:id` scrolls that row into view (centred; instant under reduced motion) with the
+    `#eef2ff` tint + an inset 3 px accent bar (`box-shadow: inset 3px 0 0`, so nothing shifts) until the next click on
+    the page; the param is then removed (replace). Row hover `#f8fafc` only under `@media (hover: hover)`.
+  - *Your own* (BR-PTS-39): "Nur (you)"; Deliver and ⋯ items `aria-disabled`, `title` "You can’t deliver or cancel your
+    own reward."; one 12 px `#64748b` line in the row "Your own reward. Someone else in HR delivers or cancels it."
+  - *Deliver* (`FormModal` 480 "Deliver reward", subtitle "Coffee voucher · Mei Ling"): Voucher code (optional, 60, "If
+    there is one. Mei sees it.") · Instructions (optional textarea, "How to use or collect it. Mei sees it."); notice
+    `faBell` "Mei is told it’s delivered."; "Mark as delivered" (phone "Deliver") on unless a field is past its limit
+    ("Delivering…"); toast "Reward delivered". 409 → the body becomes "Nur already delivered this on 3 Dec." + Close
+    (closing refetches); 403 → "You can’t deliver your own reward." the same way.
+  - *Cancel*: `ConfirmDialog` "Cancel Mei’s Movie tickets?" · "The 350 points go back to Mei, and Mei is told your
+    reason." + a required Reason (up to 500) whose hint is **one constant awaiting Q18**: "Mei is told this reason." (true
+    either way), "Add a reason. Mei is told this reason." while empty, the Reason focused on open · **"Keep reward" /
+    "Cancel reward"** (red — the §4 cancel exception; "Cancelling…" while saving); toast "Reward cancelled"; 409 / 404 →
+    the dialog closes, an info toast with the server's words, refetch; any other failure keeps the dialog and the reason,
+    with a red line under it.
+  - *Delivered* (newest first, 50 at a time, `LoadMoreSentinel`): Delivered ("3 Dec" over "by Nur") · Reward · Staff ·
+    Points · Value · ⋯ "View delivery details…" (read-only pop-up: voucher code, instructions, "Delivered by Nur on 3 Dec,
+    10:42 AM", redeemed, code, value). *Cancelled* (same paging): Cancelled ("5 Dec" over "by Nur") · Reward · Staff ·
+    Points back · Reason (2-line clamp + `title`). No leaver pill and no status column in these two views.
+  - *States*: card and segments always drawn; body loading 200 px; "Couldn’t load rewards. Retry"; none waiting
+    "Nothing to deliver." + "Show delivered"; "No rewards delivered yet."; "No cancelled rewards."; a failed page under
+    the rows "Couldn’t load more. Retry". *Phone*: segments full width (44); one card of rows — reward + points, staff +
+    pill, "(New) · 1 Dec · 17 days ago · RM 15.00", then Deliver (outline, `flex: 1`, 44) · ⋯ 44; Delivered rows
+    "Delivered 3 Dec by Nur · RM 15.00" with the ⋯ at the right under the facts; Cancelled rows show the reason in full.
+    The pop-ups become sheets; the Cancel dialog stays a centred `ConfirmDialog` (buttons 44).
 - **A staff-app page seen by someone who isn't its owner** (a manager, HR or an admin on `/teachers/:id/rewards…`, and the
   Settings preview `?preview=1`; *built 2026-12-16*; BR-PTS-33, 34; `ViewOnlyBand` in `pages/rewards/rewardsUi.tsx`):
   one neutral band under the title (`#f1f5f9`, radius 12, `12px 16px`, 24 below, `faEye` `#64748b` + 13 px `#475569`):
@@ -1373,17 +1420,20 @@ Order: **loading → error → empty → content.**
   `settingsNav.ts` uses: HR Planning → Compensation & Benefits → Recruitment & Hiring → Training & Development →
   Performance Management → Employee Relations — in the HRMS menu and as Settings groups (only modules with something show).
   E.g. appraisals / schedule / observations → Performance Management; career missions → Training & Development; payroll,
-  points, rewards → Compensation & Benefits (*agreed 2026-12-16, not built*: an HRMS menu section "Compensation &
-  Benefits" after Team — **Points** `/hr/points` `faAward` with `HR_POINTS_GRANT` or `HR_SEE_ALL_STAFF` (the latter
-  alone opens it read-only, §5 "Granting points"), **Rewards to Deliver** `/hr/rewards` `faBoxOpen` with
-  `HR_SEE_ALL_STAFF`; the same two tiles in their own `managerAreas.ts` group "Compensation & Benefits" after Team; Settings
-  → Points & rewards links to them — the **"To deliver" figure card** replaces "Redemption tracking — Coming soon": the
-  card's shape, label "To deliver", the count (24 px 700 tabular; 0 reads "0"), sub "Oldest 13 days ago" / "Nothing
-  waiting" (amber `faCircleExclamation` "2 for staff leaving" instead, when any), the whole card one `Link` to
-  `/hr/rewards` with a trailing `faChevronRight` 12 px `#94a3b8`, hover `#f8fafc` + border `#cbd5e1` only — no shadow;
-  loading: value blank (no "0" flash); error: not a link, sub "Couldn’t load. Retry". No count anywhere else — the bell
-  already tells HR of each redemption (BR-PTS-24) — and nothing new on the Settings home, so its packing doesn't move. A
-  quiet "Grant points ›" sits by "Preview staff view" for holders); **staff notices → Employee Relations** (built: HRMS menu item "Staff
+  points, rewards → Compensation & Benefits (*agreed 2026-12-16, revised 2026-12-18; all built 2026-12-18 (F1–F3), not yet
+  released — the Settings card and "Grant points ›" link in `settings/PointsRewardsSettingsPage.tsx` `ToDeliverCard`*: an HRMS menu section
+  "Compensation & Benefits" after Team — **Staff Points** `/hr/points` `faAward` with `HR_POINTS_GRANT` or
+  `HR_SEE_ALL_STAFF` (the latter alone opens it read-only, §5 "Granting points"), **Rewards to Deliver** `/hr/rewards`
+  `faBoxOpen` with `HR_SEE_ALL_STAFF`; the same two tiles in their own `managerAreas.ts` group "Compensation & Benefits"
+  after Team (`ManagerArea` needs `anyView` for Staff Points); Settings → Points & rewards links to them — the **"To
+  deliver" figure card** replaces "Redemption tracking — Coming soon": the `SummaryCard` shape, label "To deliver", the
+  count (24 px 700 tabular; 0 reads "0"), sub "Oldest 13 days ago" / "Nothing waiting" (amber `faCircleExclamation` "2 for
+  leavers" instead, when any), the whole card one `Link` to `/hr/rewards` with a trailing `faChevronRight` 12 px
+  `#94a3b8`, hover `#f8fafc` + border `#cbd5e1` only — no shadow; loading: value blank (no "0" flash); error: not a link,
+  sub "Couldn’t load. Retry". No count anywhere else — not on the menu item: the bell already tells HR of each redemption
+  (BR-PTS-24; "Reward redeemed: Coffee voucher — Mei Ling", body "100 points spent · to deliver" or "· Last day 31 Dec",
+  opening `/hr/rewards?r=:id`, grouped "3 rewards redeemed") — and nothing new on the Settings home, so its packing doesn't
+  move. A quiet "Grant points ›" sits by "Preview teacher view"); **staff notices → Employee Relations** (built: HRMS menu item "Staff
   Notices" at `/hr/staff-notices`, shown with `HR_NOTICES_POST`; Settings group "Employee Relations" → "Staff notices" at
   `/settings/staff-notices`; "Notice categories" at `/settings/notice-categories` (built), its own page — the ordered
   list pattern of Task categories, so the page keeps one filled button).
