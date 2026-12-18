@@ -2,7 +2,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faThumbtack, faBarsProgress, faBookOpen, faBoxesStacked, faBuilding, faChalkboard, faBook, faBullseye, faChalkboardUser, faGift, faTags, faCalendarDays, faClipboardCheck, faClockRotateLeft, faCoins,
   faFileImport, faBullhorn, faGears, faRobot, faGraduationCap, faIdBadge, faLayerGroup, faUserTie, faListCheck, faMessage, faMoneyBillTrendUp, faPlug, faReceipt, faSeedling, faTrash,
-  faStarHalfStroke, faRankingStar, faTableCells, faSitemap, faUserCheck, faUserClock, faUserPlus, faUserShield, faUsers, faMugHot } from '@fortawesome/free-solid-svg-icons';
+  faStarHalfStroke, faRankingStar, faTableCells, faSitemap, faUserCheck, faUserPlus, faUserShield, faUsers, faMugHot } from '@fortawesome/free-solid-svg-icons';
 
 // Settings navigation — the ONE list behind the Settings home page, the
 // sidebar on every settings page and settings search. Grouped by what the
@@ -182,9 +182,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         description: 'Categories and colours for timetable tasks.', keywords: ['tasks', 'timetable', 'planner', 'duties', 'break', 'category', 'colour', 'working time'] },
       { key: 'working-day', label: 'Working day', to: '/settings/working-day', icon: faMugHot,
         description: 'The default lunch break.', keywords: ['lunch', 'break', 'planner', 'timetable', 'working hours'] },
-      // Who the Planner plans, by position (BR-PLAN-64–68) — planners only.
-      { key: 'staff-to-plan', label: 'Staff to plan', to: '/settings/staff-to-plan', icon: faUserClock,
-        description: 'Which positions are planned in the timetable.', keywords: ['planner', 'timetable', 'auto-plan', 'positions', 'staff', 'teachers', 'non-teaching', 'resigned', 'left'] },
       { key: 'how-to-guides', label: 'How-to guides', to: '/settings/how-to-guides', icon: faBook,
         alsoAt: ['/settings/sop-categories', '/settings/sop-sections'],
         description: 'Categories and sections for organising guides.', keywords: ['sop', 'guides', 'categories', 'sections'] },
@@ -240,7 +237,7 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   finance: only('ANALYSIS'), 'operating-cost': only('FINANCE'),
   // Whoever may plan the timetable (BR-PLAN-48; ADR 0034), the Working day's lunch break included.
   classes: only('OPERATION', 'OPERATION_TIMETABLE_PLAN'), subjects: only('OPERATION', 'OPERATION_TIMETABLE_PLAN'),
-  'task-categories': only('OPERATION', 'OPERATION_TIMETABLE_PLAN'), 'working-day': only('OPERATION', 'OPERATION_TIMETABLE_PLAN'), 'staff-to-plan': only('OPERATION', 'OPERATION_TIMETABLE_PLAN'),
+  'task-categories': only('OPERATION', 'OPERATION_TIMETABLE_PLAN'), 'working-day': only('OPERATION', 'OPERATION_TIMETABLE_PLAN'),
   'how-to-guides': only('OPERATION', 'OPERATION_SOP_APPROVE'),
   // Planning school events includes keeping their stages (ADR 0026) — trackers read the names where they move a stage.
   'event-stages': only('OPERATION', 'OPERATION_EVENTS_MANAGE'),

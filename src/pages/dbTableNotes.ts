@@ -58,7 +58,7 @@ export const TABLE_NOTES: Record<string, { domain: Domain; about: string }> = {
   Package: { domain: 'Students', about: 'A fee package (programme + price) a student can be enrolled on.' },
 
   // Staff & HR
-  Teacher: { domain: 'Staff & HR', about: 'A staff member — personal details, position, salary and employment dates, and for the Planner the branches they work at (branchIds), what they may teach and their working hours.' },
+  Teacher: { domain: 'Staff & HR', about: 'A staff member — personal details, position, salary and employment dates, and for the Planner the branches they work at (branchIds), what they may teach, their working hours, and whether the Planner plans them (excludeFromPlanner — Staff to plan).' },
   StaffJoinRequest: { domain: 'Staff & HR', about: 'A new staff member\'s details from the public New staff form (for people who did not apply through Recruitment), waiting for HR to approve onto the staff list or reject. Links to the staff record it became.' },
   Department: { domain: 'Staff & HR', about: 'A department staff positions belong to.' },
   Position: { domain: 'Staff & HR', about: 'A job position (e.g. Assistant Teacher) — its department, salary band and default access role.' },

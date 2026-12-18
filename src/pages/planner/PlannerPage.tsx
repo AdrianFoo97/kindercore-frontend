@@ -27,6 +27,7 @@ import { useDeleteDialog } from '../../components/common/DeleteDialog.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { MODULES } from '../../constants/authModules.js';
 import PlanningDetailsModal from './PlanningDetailsModal.js';
+import StaffToPlanModal from './StaffToPlanModal.js';
 import type { DetailsKind } from './planningDetails.js';
 import PlaceholderModal from './PlaceholderModal.js';
 import { taskForm, type TaskTab } from './taskRules.js';
@@ -170,6 +171,23 @@ export default function PlannerPage() {
   const [lengthOf, setLengthOf] = useState<{ blocks: ScheduleBlock[]; minutes: number } | null>(null);
   /** Details menu → which pop-up is open. */
   const [details, setDetails] = useState<DetailsKind | null>(null);
+  // After a Staff to plan save, a filter chip on someone just switched off would leave "Nothing matches" — once the
+  // lists have caught up, chips that are gone are dropped (only then, so a chip set before its list loads is kept).
+  const [pruneShown, setPruneShown] = useState(false);
+  useEffect(() => {
+    if (!pruneShown) return;
+    setPruneShown(false);
+    const ids = new Set(filters.map(f => f.id));
+    setShown(s => (s.every(id => ids.has(id)) ? s : s.filter(id => ids.has(id))));
+  }, [pruneShown, filters]);
+  /** Details → Staff to plan (ADR 0041) — also opened once by ?open=staff-to-plan (the old Settings address redirects here). */
+  const [staffToPlan, setStaffToPlan] = useState(() => params.get('open') === 'staff-to-plan');
+  useEffect(() => {
+    if (params.get('open') !== 'staff-to-plan') return;
+    const next = new URLSearchParams(params);
+    next.delete('open');
+    setParams(next, { replace: true });
+  }, [params, setParams]);
   /** Details → Tasks…: edit the tasks, starting on the first (the menu item is off while there are none). */
   const openTasks = () => { if (data.tasks[0]) openTask(data.tasks[0]); };
   const { confirm: confirmDelete } = useDeleteDialog();
@@ -334,6 +352,7 @@ export default function PlannerPage() {
         })()}
         onSelectAll={selectAllShown}
         onDetails={setDetails}
+        onStaffToPlan={() => setStaffToPlan(true)}
         onTasks={openTasks} onNewTask={() => openTask('new')} taskCount={data.tasks.length}
         staffError={data.staffError}
         detailCounts={{ class: data.classrooms.length, subject: data.subjects.length, teacher: data.teachers.filter(t => !t.isPlaceholder).length }}
@@ -350,6 +369,7 @@ export default function PlannerPage() {
         onEditPlaceholder={id => setEditPlaceholder(id)} onNewPlaceholder={() => setEditPlaceholder('new')}
         onOpenSettings={type => navigate(`/settings/timetable/${type}`)}
         onOpenStaffRecord={canOpenStaffRecord ? id => navigate(`/teachers/${id}`) : undefined}
+        onOpenStaffToPlan={() => setStaffToPlan(true)}
         lastDays={data.lastDays} staffLoading={data.staffLoading} staffError={data.staffError} onRetryStaff={data.retryStaff}
       />
       {data.loading ? (
@@ -421,7 +441,13 @@ export default function PlannerPage() {
       {details && (
         <PlanningDetailsModal kind={details}
           teachers={plannedTeachers(data.rawTeachers, data.isPlanned, branchId)} subjects={data.subjects} classes={data.classrooms}
-          allSubjects={data.allSubjects} allClasses={data.allClassrooms} lunchDefault={data.lunchDefault} canOpenStaffRecord={canOpenStaffRecord} onClose={() => setDetails(null)} lastDays={data.lastDays} />
+          allSubjects={data.allSubjects} allClasses={data.allClassrooms} lunchDefault={data.lunchDefault} canOpenStaffRecord={canOpenStaffRecord} onClose={() => setDetails(null)} lastDays={data.lastDays}
+          onOpenStaffToPlan={() => { setDetails(null); setStaffToPlan(true); }} />
+      )}
+      {staffToPlan && (
+        <StaffToPlanModal blocks={data.blocks} showBranches={branches.length > 1} onClose={() => setStaffToPlan(false)}
+          onOpenStaffRecords={canOpenStaffRecord ? () => navigate('/teachers') : undefined}
+          onSaved={() => setPruneShown(true)} />
       )}
       {lengthOf && (
         <ConfirmDialog title={lengthOf.blocks.length > 1 ? `Edit duration of ${lengthOf.blocks.length} blocks` : 'Edit duration'} confirmLabel="Save" disabled={lengthOf.blocks.every(b => b.durationMinutes === lengthOf.minutes)}

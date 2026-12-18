@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faChalkboardTeacher, faHouse, faListCheck, faPlus, faRotateLeft, faRotateRight, faObjectGroup, faCloud,
-  faSchool, faTrash, faWandMagicSparkles, faBullhorn, faCircleCheck, faCloudArrowUp, faTriangleExclamation, faCheck, faCircleExclamation, faBookOpen } from '@fortawesome/free-solid-svg-icons';
+  faSchool, faTrash, faWandMagicSparkles, faBullhorn, faCircleCheck, faCloudArrowUp, faTriangleExclamation, faCheck, faCircleExclamation, faBookOpen, faUserCheck } from '@fortawesome/free-solid-svg-icons';
 import type { SavedTimetable } from '../../api/planner.js';
 import BranchPicker from '../branches/BranchPicker.js';
 import type { BranchOption } from '../branches/useBranch.js';
@@ -60,7 +60,7 @@ interface Props {
   branchUnpublished: boolean;
   /** Blocks still missing a subject / teacher — tap to go to the next one. */
   incomplete: number; onNextIncomplete: () => void;
-  /** Blocks on someone who isn't planned (left, or position unticked) — they stop Publish; tap to go to the next one. */
+  /** Blocks on someone who isn't planned (left, or switched off in Staff to plan) — they stop Publish; tap to go to the next one. */
   broken?: number; onNextBroken?: () => void;
   /** Why Publish is off while `broken` > 0 (its title and hidden description), or null. */
   publishBlocked?: string | null;
@@ -77,6 +77,8 @@ interface Props {
   onSelectAll: () => void;
   /** Details menu: a teacher's, subject's or class's planning details. */
   onDetails: (kind: DetailsKind) => void;
+  /** Details → Staff to plan…: who the Planner plans, person by person (ADR 0041). Never disabled. */
+  onStaffToPlan: () => void;
   /** Details → Tasks… edits the tasks (off, with the reason, while there are none); Details → New task… adds one —
    * create and edit are separate items (user, 2026-11-30; BR-PLAN-45). */
   onTasks: () => void;
@@ -167,11 +169,12 @@ export default function PlannerHeader(p: Props) {
             <HeaderMenu label="Details">
               {close => (
                 <>
-                  {/* Set-up order: a class's hours → its lessons → who teaches what. Disabled (with the reason) when there's nothing to edit. */}
+                  {/* Set-up order: a class's hours → its lessons → who is planned → who teaches what. Disabled (with the reason) when there's nothing to edit. */}
                   {([['class', faSchool, 'Classes…', 'classes'], ['subject', faBookOpen, 'Subjects…', 'subjects'], ['teacher', faChalkboardTeacher, 'Teachers…', 'teachers']] as const).map(([kind, icon, text, plural]) => {
                     const none = p.detailCounts[kind] === 0;
-                    const why = kind === 'teacher' ? (p.staffError ? 'Couldn’t load who’s planned' : 'No staff to plan at this branch') : `No ${plural} at this branch yet — add them in Settings → Timetable`;
-                    return <MenuItem key={kind} icon={icon} label={text} disabled={none} hint={none ? why : undefined} onClick={() => { close(); p.onDetails(kind); }} />;
+                    const why = kind === 'teacher' ? (p.staffError ? 'Couldn’t load who’s planned' : 'No staff to plan at this branch — choose them in Staff to plan…') : `No ${plural} at this branch yet — add them in Settings → Timetable`;
+                    const item = <MenuItem key={kind} icon={icon} label={text} disabled={none} hint={none ? why : undefined} onClick={() => { close(); p.onDetails(kind); }} />;
+                    return kind !== 'teacher' ? item : [<MenuItem key="staff-to-plan" icon={faUserCheck} label="Staff to plan…" onClick={() => { close(); p.onStaffToPlan(); }} />, item];
                   })}
                   <MenuDivider />
                   <MenuItem icon={faListCheck} label="Tasks…" disabled={!p.taskCount} hint={p.taskCount ? undefined : 'No tasks yet — add one with New task…'} onClick={() => { close(); p.onTasks(); }} />

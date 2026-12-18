@@ -318,9 +318,9 @@ export const deletePlaceholder = (id: string) => apiFetch<{ message: string }>(`
 export const replacePlaceholder = (id: string, teacherId: string, weekDate: string, branchId: string) =>
   apiFetch<{ replaced: number }>(`/api/planner/placeholders/${id}/replace`, { method: 'POST', body: JSON.stringify({ teacherId, weekDate, branchId }) });
 
-// ── Who is planned (BR-PLAN-60–68; ADR 0039) ─────────────────────────────────
+// ── Who is planned (BR-PLAN-60–68; ADR 0041) ─────────────────────────────────
 
-export type NotPlannedReason = 'left' | 'position' | 'removed';
+export type NotPlannedReason = 'left' | 'excluded' | 'removed';
 /** Someone with blocks who isn't planned, and how many of the blocks are theirs. */
 export interface NotPlannedPerson { id: string; name: string; reason: NotPlannedReason; count: number }
 /** Blocks on people who aren't planned — on Load, and in a NOT_PLANNED refusal (publish, schedule). */
@@ -336,13 +336,18 @@ export interface PlannerStaff {
 }
 export const fetchPlannerStaff = () => apiFetch<PlannerStaff>('/api/planner/staff');
 
-/** Settings → Operations → Staff to plan: positions (no pay) with how many current staff hold each — counts only. */
-export interface StaffToPlanView {
-  departments: { id: string; name: string }[];
-  positions: { id: string; name: string; departmentId: string | null; planned: boolean; staffCount: number }[];
-  noPosition: { planned: boolean; staffCount: number };
-  lastChanged: { byName: string; at: string } | null;
+/** The Planner's Staff to plan: one current staff member and their tick (the position's name only — never pay). */
+export interface StaffToPlanPerson {
+  id: string; name: string; positionName: string | null;
+  /** Branch names, A–Z. */
+  branches: string[];
+  planned: boolean;
+  /** Their Last Working Day (Malaysian YYYY-MM-DD) while it's still ahead, else null. */
+  lastDay: string | null;
 }
+export interface StaffToPlanView { people: StaffToPlanPerson[] }
+/** Someone who left or was removed while the pop-up was open — their change wasn't saved, the rest was. */
+export interface StaffToPlanSkipped { id: string; name: string; reason: 'left' | 'removed' }
 export const fetchStaffToPlan = () => apiFetch<StaffToPlanView>('/api/planner/staff-to-plan');
-export const saveStaffToPlan = (d: { unplannedPositionIds: string[]; noPositionPlanned: boolean }) =>
-  apiFetch<StaffToPlanView>('/api/planner/staff-to-plan', { method: 'PUT', body: JSON.stringify(d) });
+export const saveStaffToPlan = (changes: { teacherId: string; planned: boolean }[]) =>
+  apiFetch<StaffToPlanView & { skipped: StaffToPlanSkipped[] }>('/api/planner/staff-to-plan', { method: 'PUT', body: JSON.stringify({ changes }) });

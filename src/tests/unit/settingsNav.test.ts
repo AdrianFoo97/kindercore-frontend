@@ -153,6 +153,14 @@ describe('Settings navigation', () => {
     expect(itemForPath('/settings/working-day')?.key).toBe('working-day');
   });
 
+  it('has no Staff to plan page — it lives in the Planner now — and searching “staff to plan” or “planned” finds none (AC-PLAN-84; ADR 0041)', () => {
+    const items = SETTINGS_GROUPS.flatMap(g => g.items);
+    expect(items.some(i => i.key === 'staff-to-plan' || i.label === 'Staff to plan' || i.to === '/settings/staff-to-plan')).toBe(false);
+    expect(Object.keys(SETTINGS_ACCESS)).not.toContain('staff-to-plan');
+    for (const q of ['staff to plan', 'planned']) expect(searchSettings(q).map(r => r.item.to), q).not.toContain('/settings/staff-to-plan');
+    expect(itemForPath('/settings/staff-to-plan')).toBeFalsy();
+  });
+
   it('has an Event stages page for those who plan school events — not for trackers, other Operation staff or anyone without Operation — found by “stage” (BR-EV-56, AC-EV-52)', () => {
     const items = SETTINGS_GROUPS.flatMap(g => g.items);
     expect(items.find(i => i.key === 'event-stages')).toMatchObject({ label: 'Event stages', to: '/settings/event-stages' });

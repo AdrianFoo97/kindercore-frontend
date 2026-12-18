@@ -232,7 +232,7 @@ describe('Planner — Details menu: Tasks… and New task…', () => {
       branches={[]} branchId={null} onBranch={noop} timetableName="Term 1" timetableStatus="draft" draftLimit={null} saveState="idle" onRetrySave={noop}
       branchUnpublished={false} incomplete={0} onNextIncomplete={noop} view="classroom" onView={noop} filters={[]} shown={[]} onFilter={noop}
       showUnassigned={false} onShowUnassigned={noop} unassignedLabel="x" canUndo={false} canRedo={false} onUndo={noop} onRedo={noop} autoPlanning={false} onAutoPlan={noop}
-      onNew={noop} onClear={noop} onSave={noop} onSaveAs={noop} saving={false} onRename={noop} onRenameTo={noop} onSelectAll={noop} onDetails={noop}
+      onNew={noop} onClear={noop} onSave={noop} onSaveAs={noop} saving={false} onRename={noop} onRenameTo={noop} onSelectAll={noop} onDetails={noop} onStaffToPlan={noop}
       onTasks={onTasks} onNewTask={onNewTask} taskCount={taskCount} detailCounts={{ class: 1, subject: 1, teacher: 1 }}
       onPublish={noop} canPublish={false} isPublished={false} saved={[]} onLoad={noop} onDeleteSaved={noop} hasBlocks onExport={noop} /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
@@ -263,7 +263,7 @@ describe('Planner — the tray’s Tasks tab', () => {
   const block = (id: string, over: Partial<ScheduleBlock>) => ({ id, dayOfWeek: 0, startMinute: 480, durationMinutes: 60, teacherId: 'amy', subjectId: null, taskId: null, classroomId: null, ...over }) as unknown as ScheduleBlock;
   const bar = (tasks: PlannerTask[], blocks: ScheduleBlock[] = [], onNewTask = vi.fn()) => {
     render(<ResourceBar teachers={[amy]} subjects={[]} classrooms={[]} tasks={tasks} everyBlock={blocks} branchBlocks={blocks}
-      onDragStart={() => {}} onDragEnd={() => {}} onNewTask={onNewTask} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}} />);
+      onDragStart={() => {}} onDragEnd={() => {}} onNewTask={onNewTask} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}} onOpenStaffToPlan={() => {}} />);
     return onNewTask;
   };
 

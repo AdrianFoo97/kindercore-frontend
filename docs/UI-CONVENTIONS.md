@@ -548,24 +548,17 @@ with a class, never your own override:
   voucher** has no RM value. Its redemptions are recorded without one." + "Set value" (its edit page); several — "**8
   rewards** have no RM value. …" + "Show rewards" (scrolls to the catalogue — instant under reduced motion — and focuses
   its heading). Links in a note: 13 px 600 `#92400e`, underlined, after the sentence.
-- **An on / off per item, over a list that can grow** (built 2026-12-17, FB-106: Settings → Operations → Staff to plan,
-  `settings/StaffToPlanPage.tsx`; BR-PLAN-64–67). Not the "dropdown for many" case — that rule is for a field's value; here
-  the list *is* the page, and a closed "7 selected" would hide what people come to check (what's off). Title → `SettingsNote`
-  caveat → "7 of 9 planned" (13 px `#64748b`, tabular, `aria-live`) → **one card** (`<fieldset>`, radius 12, rows split by
-  hairlines, no double line at the top) → footer. Rows: a `<label>` 48 px (56 phone) — checkbox 16 (20 phone, accent) · 12 ·
-  name 13 px 600 (15 phone) · the count right ("6 people" / "1 person" / "No one", 12 px `#64748b`, tabular; counts only,
-  never names). Grouped (positions by department, Settings order; "No department", then "Other" → "Staff with no position"
-  last) under 32 px eyebrow headings (11 px 800 uppercase `#64748b` on `#f8fafc`) — headings only when there are more than
-  two groups. Row hover `#f8fafc` only under `@media (hover: hover)`. **No "Select all"** when the default is all on and
-  unticking everything empties something. All off → amber `SettingsNote tone="warning"` under the card: "**Nobody will be
-  planned.** The Planner will show only placeholder teachers." Footer (24 above): "Last changed by … on …" left · Discard
-  (only after an edit) · **Save** always on (unchanged → toast "Saved", no request); saving "Saving…" and the whole
-  `fieldset` disabled, so no tick is lost; failed → the server's words in red under it. Phone: Save full width, Discard
-  under it, the line last. **Only this person's changes are kept, over the latest saved copy** (a map of id → on / off,
-  dropping any that come back to the saved value) — a refetch still shows a colleague's save on every row not touched here,
-  and a refused save refetches and drops only changes on items that are gone. `beforeunload` while changed. States:
-  `ListLoading`; "Couldn’t load the positions. Retry" (44 px on a phone) only with nothing to show; no positions → "No
-  positions yet." + "Add positions ↗" (new tab, refetch on return, only for people who may open it).
+- **An on / off per item, over a list that can grow** — the list *is* the form, so never a closed "7 selected" dropdown
+  (it would hide what people come to check: what's off). Example: the Planner's **Staff to plan** pop-up (§5 "Planner
+  resource tray" → Staff to plan; agreed 2026-12-18 — it replaces the Settings page that ticked positions). What carries
+  over to any such list: a count line ("12 of 15 planned", 13 px `#64748b`, tabular, `aria-live`); rows split by
+  hairlines, each a `<label>` — checkbox 16 (20 phone, accent) · 12 · name 13 px 600 (15 phone) with a 12 px `#64748b`
+  hint under it; A–Z, **never re-sorted or hidden by a tick**; row hover `#f8fafc` only under `@media (hover: hover)`;
+  **no "Select all"** when the default is all on and unticking everything empties something; **Save always on**
+  (unchanged → just closes, no request); saving "Saving…" with the whole `fieldset` disabled, so no tick is lost; **only
+  this person's changes are kept, over the latest saved copy** (a map of id → on / off, dropping any that come back to
+  the saved value) — a refetch still shows a colleague's save on every row not touched here, and a refused save
+  refetches and drops only changes on items that are gone.
 - **A settings detail page** (an item of a settings list — Appraisal forms, Rating scales, Talent matrix forms): routed
   under the list's path, so the sidebar highlight and access follow (`itemForPath` prefix) — no `settingsNav` item. Above
   the title the parent's name as a link (13 px `#64748b`), after a `.back-btn` `faChevronLeft` on a phone (hidden on desktop by
@@ -666,15 +659,58 @@ with a class, never your own override:
   unfinished ones, not draggable ("Over their working time this week").
   The Teachers tab ends with one add chip, **"+ Placeholder"** (a stand-in teacher, `AddButton`) — the exception to "no
   + New chip"; *open question for the user: keep it, or move it to Details.*
-  **Who's listed** (FB-106, built 2026-12-17): planned staff only (not left, in a position ticked in Settings → Staff to
-  plan) plus placeholders — one list for the tray, the filters and Details → Teachers (`plannerStaff.ts`
-  `plannedTeachers`). Anyone else is simply not listed: no counter, no banner. "Where did Mei go?" is answered in three
-  places: the Teachers tab's tooltip ("Staff who have left or aren’t in a planned position aren’t listed"); a 12 px
-  `#64748b` line in Details → Teachers, "Only planned staff who haven’t left are listed. Staff to plan ↗" (new tab), 8 above
-  the "Working days and hours…" line as one group; and the empty tab, "No staff to plan here." + "Staff to plan ↗".
+  **Who's listed** (FB-106, built 2026-12-17): planned staff only (not left, and planned) plus placeholders — one list for
+  the tray, the filters and Details → Teachers (`plannerStaff.ts` `plannedTeachers`). Anyone else is simply not listed: no
+  counter, no banner. "Where did Mei go?" is answered in the Teachers tab's tooltip, a 12 px `#64748b` line in Details →
+  Teachers (8 above the "Working days and hours…" line, as one group), and the empty tab — all leading to Staff to plan.
   **Error** (who's planned didn't load): the tab reads "Teachers" with no count, the placeholders and "+ Placeholder" stay,
   then "Couldn’t load who’s planned. Retry" — never everyone instead; Details → Teachers… is disabled with that reason.
   Text after the chips is `inline-flex`, `minHeight: 28`, so it sits on the chips' line.
+  **Staff to plan** (user 2026-12-18: "staff to plan should be in the planner, not in the settings" and "they choose the
+  staff to plan, not the position"; built 2026-12-18 — `planner/StaffToPlanModal.tsx`, `staffToPlan.ts`; *as built,
+  pending the user: no leavers are listed at all — the server sends none — and the empty state's button also turns
+  "Not planned" off*). A pop-up of the editor, one at a time like the Details ones:
+  - *Ways in:* **Details → Staff to plan…** (`faUserCheck`, after Subjects…, before Teachers…, never disabled); a quiet
+    button pinned at the tray's right end, outside the scrolling chips, only on the Teachers tab (`faUserCheck` + "Staff
+    to plan", 28 px, 12 px 600 `#475569`, no border, hover `#eef1f6`; phone 44 × 44 icon only, `aria-label` "Staff to plan",
+    and on a phone the tray wraps — tabs + this button on the first line, the chips on their own full-width line under
+    them, so nothing ever widens the page) — the one setup control on a non-empty tab, because the chips are where
+    people look for it; the empty tab, "No staff to plan here." + "Choose who’s planned"; Details → Teachers, "Only
+    planned staff who haven’t left are listed." + "Choose who’s planned" (styled like the "Edit teacher" link under it —
+    underlined, no tap-height padding inside the sentence; closes Details, opens this; while Details has changes the
+    sentence stands alone, like "Edit teacher"); the tab's tooltip "Staff who have left or aren’t planned aren’t listed". Never a new tab.
+    `/settings/staff-to-plan` redirects to `/tools/operations-planner/edit?open=staff-to-plan`, which opens it once.
+  - *Pop-up:* `FormModal` 560, plain title "Staff to plan". Top of the body, sticky: `SearchBar` "Search name, position
+    or branch" (flex 1) + toggle pill "Not planned · 3" (the "Show cancelled" look, `aria-pressed`; 0 → disabled, `title`
+    "Everyone is planned."). Under it the count line, "12 of 15 planned". Then the list: **every current staff member, at
+    every branch** — one tick per person, applying wherever they work (user, 2026-12-18); placeholders aren't listed
+    (always planned). The on / off pattern (§5 "An on / off per item"), flat A–Z: **no position filter or grouping** — the
+    search covers "cook" or "Taman Jaya" (user: keep it minimal). Hint = position ("No position") + " · " + their branches
+    ("Bukit Indah, Taman Jaya"; "No branch"; left out when the school has one branch) + " · Last day 31 Dec"
+    (`lastDayText`). Position is display only — never pay or other HR fields. Leavers show only while a search matches,
+    after the others, as unpickable rows (blank tick slot, "Left 30 Nov", §4 "A person who can't be picked"). The "Not
+    planned" set is taken when the pill or the search changes — ticking a row never makes it vanish.
+    The sticky top covers the body's top padding (`top` = minus the padding, with matching negative margin / padding),
+    so no row shows above the search. Phone: the search takes the whole line; under it the pill (left) and the count
+    (right) share one line. **The pop-up keeps the height it opened at** while filtering (the list's area holds its
+    first height as a minimum), so the pill and search never jump under the pointer. In the search, **Return never
+    saves** and Escape clears the text first (a second Escape closes). Empty after filtering: "No staff match “zzz”." +
+    "Clear search" (search only) / "Clear filters" (search + pill); pill only, nothing left: "Everyone is planned." +
+    "Show everyone".
+  - *What Save will do* (`notice`, quiet line): blocks in the open timetable on people being unticked first (the
+    only blocks the editor holds, so it says so) — "6 blocks on Kamal in this timetable will need another teacher." / "9
+    blocks on Kamal and Siti in this timetable will need other teachers."; else "Kamal won’t be planned." /
+    "Mei will be planned." / "Kamal won’t be planned; Mei will." (more than three names → "4 staff"); everyone unticked →
+    "Nobody will be planned — only placeholders." Never blocks Save.
+  - *Save:* always on once the list has loaded; unchanged → closes. "Saving…" + list and search disabled; on success wait
+    for `['planner-staff']` to refetch (so a block never flashes "isn’t available any more"), then toast "Saved" and
+    close. The board then follows by itself: chips come and go, blocks on the newly unplanned turn red and the "N break a
+    rule" chip appears, Teacher-view filters drop anyone no longer listed. Not part of Undo (it's a setting, not the week).
+    Failed → stays open, the server's words as `problemText` ("Couldn’t save who’s planned. Try again." if none).
+  - *States:* `ListLoading` "Loading staff" (search and pill drawn, disabled; Save off, `hint` "Wait for the list to
+    load"); "Couldn’t load the staff. Retry" (Save off); no current staff → "No staff yet." + "Open staff records" (HR
+    only); searched to nothing → "No staff match “ais”." + "Clear search". Phone: full-height sheet,
+    search 44 (`size="phone"`) and the pill on one row (wrapping), rows 56, Cancel / Save in the sheet's top bar.
   **"Last day"** (a planned person leaving soon, BR-PLAN-71): the chip's last segment after a 1 × 12 hairline,
   "Last day 31 Dec" 11 px 600 `#475569` ("Last day today"; the year only outside this one — `lastDayText`) — neutral,
   never amber: nothing is wrong yet. The same fact in full is the first line of the chip's breakdown and at the top of
@@ -1109,13 +1145,14 @@ with a class, never your own override:
     It does **not** open the hover card and shows no "2 of 4" (decided 2026-12-17, FB-106) — resting on the block shows why,
     as anywhere else; the card lists its `problems` first (red `faTriangleExclamation` / amber `faCircleExclamation`,
     12 px 600), above Teacher / Class / When. Tooltips and hover cards use FA icons — never "⚠" characters.
-    **A block on someone not planned** (left, or their position unticked — FB-106, BR-PLAN-62; built 2026-12-17) is the
+    **A block on someone not planned** (left, or unticked in Staff to plan — FB-106, BR-PLAN-62; built 2026-12-17) is the
     red level: kept, never dropped. Cues: the red outline, a leading `faTriangleExclamation` `#b91c1c` (stays when the text
     is cut), the person's name stays on it. One red `#b91c1c` for every red block (clashes included). Selected + red keeps
     the red edge with the selection as a 4 px accent ring inside it (`inset` shadow). Reason (`plannerStaff.ts`, the server's
-    words): "Aisyah has left." / "Kamal’s position isn’t planned (Settings → Operations → Staff to plan)." / "That teacher
+    words): "Aisyah has left." / "Kamal isn’t planned (Details → Staff to plan)." / "That teacher
     isn’t available any more." + "Give it to another teacher, or delete it." — one problem line in the hover card. The drag
-    hint in a lane uses the short form, without the Settings path (`shortReason`); moving it is refused. By teacher, their
+    hint in a lane uses the short form, without the path, "Kamal isn’t planned." (`shortReason`); moving it is refused.
+    Summaries say "on Kamal, who isn’t planned". By teacher, their
     blocks sit in the No teacher lane, which then stays even with unassigned blocks hidden. Opening a saved timetable that
     holds them: it opens, and one **info toast** names who ("3 blocks are on Aisyah, who has left." · "5 blocks are on
     staff who aren’t planned: Aisyah and Kamal."), joined with any left-out-tasks sentence — the red chip is the signal
@@ -1443,9 +1480,10 @@ Order: **loading → error → empty → content.**
   `faCalendarDays`, `OPERATION_EVENTS_MANAGE`) and **Upcoming Events** (`/operations/school-events`, `faCalendarCheck`,
   `OPERATION_EVENTS_TRACK` or the planners' view); its heading shows when any item does. The Manager view's Planning
   group holds the Planner only (`managerAreas.ts`), shown at every width: the Planner home works on a phone; the editor
-  opens there too (cramped, not blocked). The planning pages in Settings (Classes, Subjects, Task categories, Working day,
-  **Staff to plan** — `/settings/staff-to-plan`, `faUserClock`, right after Working day) follow the same function
-  (`settingsNav.ts` `SETTINGS_ACCESS`).
+  opens there too (cramped, not blocked). The planning pages in Settings (Classes, Subjects, Task categories, Working day)
+  follow the same function (`settingsNav.ts` `SETTINGS_ACCESS`). **Who is planned is not a Settings page** (user,
+  2026-12-18): it's the editor's Staff to plan pop-up (§5 "Planner resource tray"); `/settings/staff-to-plan` only
+  redirects there.
 - **Analysis** (Navbar "Analysis" menu) — the `/analysis/*` pages (Analysis module), then **Talent Matrix** last (user,
   2026-12-08, moved from HRMS; *built, not yet released*). It keeps its older address `/hr/appraisal-analysis` and still
   needs the **HR** module, so the menu shows with either module: HR only → just Talent Matrix; Analysis only → all but it.

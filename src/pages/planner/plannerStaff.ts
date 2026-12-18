@@ -1,4 +1,4 @@
-// Who the Planner plans, as the editor shows it (BR-PLAN-60–68, 71; ADR 0039): the planned list, the red marker's
+// Who the Planner plans, as the editor shows it (BR-PLAN-60–68, 71; ADR 0041): the planned list, the red marker's
 // reason, the Load toast, the refused-Publish reason and the "Last day" chip note. Pure, unit-tested. The full reason
 // sentence is word for word the server's (services/planner/plannerStaff.logic.ts `notPlannedMessage`).
 
@@ -9,13 +9,13 @@ import type { Teacher } from '../../types/index.js';
 /** The refusal / marker line 1 — the server's sentence. */
 export function notPlannedMessage(name: string, reason: NotPlannedReason): string {
   if (reason === 'left') return `${name} has left.`;
-  if (reason === 'position') return `${name}’s position isn’t planned (Settings → Operations → Staff to plan).`;
+  if (reason === 'excluded') return `${name} isn’t planned (Details → Staff to plan).`;
   return 'That teacher isn’t available any more.';
 }
 
-/** The in-grid hint: line 1 without the Settings path, which doesn't fit in a lane. */
+/** The in-grid hint: line 1 without where to change it, which doesn't fit in a lane. */
 export function shortReason(name: string, reason: NotPlannedReason): string {
-  return reason === 'position' ? `${name}’s position isn’t planned.` : notPlannedMessage(name, reason);
+  return reason === 'excluded' ? `${name} isn’t planned.` : notPlannedMessage(name, reason);
 }
 
 /** The marker's line 2 — moving the block is refused, so only what works. */
@@ -32,7 +32,7 @@ function nameList(names: string[], othersWord: string): string {
 
 function onePerson(count: number, p: NotPlannedPerson): string {
   if (p.reason === 'left') return `${blocksAre(count)} on ${p.name}, who has left`;
-  if (p.reason === 'position') return `${blocksAre(count)} on ${p.name}, whose position isn’t planned`;
+  if (p.reason === 'excluded') return `${blocksAre(count)} on ${p.name}, who isn’t planned`;
   return `${blocksAre(count)} on a teacher who isn’t available any more`;
 }
 
@@ -51,7 +51,7 @@ export function publishBlockedReason(np: NotPlanned | null | undefined): string 
   return `${blocksAre(np.count)} on staff who aren’t planned (${named}) — give them to other teachers to publish`;
 }
 
-const REASON_SHORT: Record<NotPlannedReason, string> = { left: 'has left', position: 'position not planned', removed: 'no longer available' };
+const REASON_SHORT: Record<NotPlannedReason, string> = { left: 'has left', excluded: 'not planned', removed: 'no longer available' };
 
 /** The server refused Publish / Schedule (NOT_PLANNED): the ConfirmDialog's title and message. */
 export function notPlannedRefusal(np: NotPlanned, o: { name: string; scheduling: boolean; inEditor: boolean }): { title: string; message: string } {

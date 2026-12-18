@@ -171,7 +171,7 @@ function plannerHeader(over: Partial<React.ComponentProps<typeof PlannerHeader>>
     showUnassigned: false, onShowUnassigned: noop, unassignedLabel: 'Show blocks without a teacher',
     canUndo: false, canRedo: false, onUndo: noop, onRedo: noop, autoPlanning: false, onAutoPlan: noop,
     onNew: noop, onClear: noop, onSave: noop, onSaveAs: noop, saving: false, onRename: noop, onRenameTo: noop,
-    onSelectAll: noop, onDetails: noop, onTasks: noop, onNewTask: noop, taskCount: 1, detailCounts: { class: 1, subject: 1, teacher: 1 },
+    onSelectAll: noop, onDetails: noop, onStaffToPlan: noop, onTasks: noop, onNewTask: noop, taskCount: 1, detailCounts: { class: 1, subject: 1, teacher: 1 },
     onPublish: noop, canPublish: false, isPublished: false, saved: [], onLoad: noop, onDeleteSaved: noop, hasBlocks: true, onExport: noop,
     ...over,
   };
@@ -273,7 +273,7 @@ describe('Planner — a teacher’s time left', () => {
   const amy = { id: 'amy', name: 'Amy', color: '#7c3aed', isActive: true, workStartMinute: 480, workEndMinute: 1020, lunchBreakMinutes: 60, workDays: [0, 1] } as unknown as Teacher; // 8h a day, Mon + Tue
   const lesson = { id: 'b1', dayOfWeek: 0, startMinute: 540, durationMinutes: 120, teacherId: 'amy', subjectId: 'math', classroomId: 'n1', taskId: null } as unknown as ScheduleBlock; // 2h on Monday
   const bar = () => render(<ResourceBar teachers={[amy]} subjects={[]} classrooms={[]} tasks={[]} everyBlock={[lesson]} branchBlocks={[lesson]}
-    onDragStart={() => {}} onDragEnd={() => {}} onNewTask={() => {}} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}} />);
+    onDragStart={() => {}} onDragEnd={() => {}} onNewTask={() => {}} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}} onOpenStaffToPlan={() => {}} />);
 
   it('shows each working day and a “Whole week” total after resting on the teacher for a second', () => {
     vi.useFakeTimers();
@@ -307,7 +307,7 @@ describe('Planner — a teacher without working hours', () => {
   const stand = { id: 'ph1', name: 'Stand-in', color: '#94a3b8', isActive: true, isPlaceholder: true, workStartMinute: null, workEndMinute: null } as unknown as Teacher;
   const bar = (onOpenStaffRecord?: (id: string) => void) => render(<ResourceBar teachers={[ben, stand]} subjects={[]} classrooms={[]} tasks={[]} everyBlock={[]} branchBlocks={[]}
     onDragStart={() => {}} onDragEnd={() => {}} onNewTask={() => {}} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}}
-    onOpenStaffRecord={onOpenStaffRecord} />);
+    onOpenStaffToPlan={() => {}} onOpenStaffRecord={onOpenStaffRecord} />);
 
   it('“Set working hours” opens that teacher’s staff record for someone who may open it — never on a placeholder', () => {
     const open = vi.fn();
@@ -397,17 +397,30 @@ describe('Planner — staff who aren’t planned, in the header and the side bar
   it('Details → Teachers… off with no staff to plan says why — “Couldn’t load who’s planned” when the list failed', () => {
     const { unmount } = plannerHeader({ detailCounts: { class: 1, subject: 1, teacher: 0 } });
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-    expect(screen.getByRole('menuitem', { name: /Teachers…/ }).title).toBe('No staff to plan at this branch');
+    expect(screen.getByRole('menuitem', { name: /Teachers…/ }).title).toBe('No staff to plan at this branch — choose them in Staff to plan…');
     unmount();
     plannerHeader({ detailCounts: { class: 1, subject: 1, teacher: 0 }, staffError: true });
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByRole('menuitem', { name: /Teachers…/ }).title).toBe('Couldn’t load who’s planned');
   });
 
+  it('Details → Staff to plan… sits just before Teachers…, is on even with nobody planned, and opens Staff to plan (AC-PLAN-84)', () => {
+    const staffToPlan = vi.fn();
+    plannerHeader({ detailCounts: { class: 1, subject: 1, teacher: 0 }, onStaffToPlan: staffToPlan });
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    const labels = screen.getAllByRole('menuitem').map(m => m.textContent);
+    expect(labels.slice(0, 4)).toEqual(['Classes…', 'Subjects…', 'Staff to plan…', 'Teachers…']);
+    const item = screen.getByRole('menuitem', { name: 'Staff to plan…' });
+    expect(item.getAttribute('aria-disabled')).not.toBe('true');
+    fireEvent.click(item);
+    expect(staffToPlan).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menuitem', { name: 'Staff to plan…' })).toBeNull(); // the menu closed
+  });
+
   const amy = { id: 'amy', name: 'Amy', color: '#7c3aed', isActive: true, workStartMinute: 480, workEndMinute: 1020, workDays: [0] } as unknown as Teacher;
   const ben = { id: 'ben', name: 'Ben', color: '#0ea5e9', isActive: true, workStartMinute: 480, workEndMinute: 1020, workDays: [0] } as unknown as Teacher;
   const sideBar = (over: Partial<React.ComponentProps<typeof ResourceBar>> = {}) => render(<ResourceBar teachers={[]} subjects={[]} classrooms={[]} tasks={[]} everyBlock={[]} branchBlocks={[]}
-    onDragStart={() => {}} onDragEnd={() => {}} onNewTask={() => {}} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}} {...over} />);
+    onDragStart={() => {}} onDragEnd={() => {}} onNewTask={() => {}} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}} onOpenStaffToPlan={() => {}} {...over} />);
 
   it('the side bar says when who’s planned couldn’t load, with Retry — no “no staff” line and no count on the Teachers tab', () => {
     const retry = vi.fn();
@@ -419,17 +432,48 @@ describe('Planner — staff who aren’t planned, in the header and the side bar
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
-  it('with nobody to plan, the side bar says so and opens Staff to plan in a new tab — and says nothing while it’s still loading', () => {
+  it('with nobody to plan, the side bar says so and “Choose who’s planned” opens Staff to plan in the Planner — and says nothing while it’s still loading', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
-    const { unmount } = sideBar();
+    const staffToPlan = vi.fn();
+    const { unmount } = sideBar({ onOpenStaffToPlan: staffToPlan });
     expect(screen.getByRole('tab', { name: /Teachers/ }).textContent).toBe('Teachers 0');
-    fireEvent.click(screen.getByRole('button', { name: /Staff to plan/ }));
-    expect(open).toHaveBeenCalledWith('/settings/staff-to-plan', '_blank', 'noopener');
+    expect(screen.getByText(/No staff to plan here./)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose who’s planned' }));
+    expect(staffToPlan).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled(); // no new tab any more
     open.mockRestore();
     unmount();
     sideBar({ staffLoading: true });
     expect(screen.queryByText(/No staff to plan here/)).toBeNull();
     expect(screen.queryByText(/Couldn’t load/)).toBeNull();
+  });
+
+  it('the Teachers tab always has a “Staff to plan” button outside the chips that opens it — gone on the other tabs (AC-PLAN-84)', () => {
+    const staffToPlan = vi.fn();
+    sideBar({ teachers: [amy, ben], onOpenStaffToPlan: staffToPlan });
+    const button = screen.getByRole('button', { name: 'Staff to plan' });
+    expect([button.textContent, button.getAttribute('aria-label'), button.title]).toEqual(['Staff to plan', null, 'Choose who the Planner plans']);
+    expect(screen.getByText('Amy').closest('[draggable]')!.parentElement!.contains(button)).toBe(false); // never scrolled away with the chips
+    expect(screen.getByRole('tab', { name: /Teachers/ }).title).toBe('Staff who have left or aren’t planned aren’t listed');
+    fireEvent.click(button);
+    expect(staffToPlan).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('tab', { name: /Subjects/ }));
+    expect(screen.queryByRole('button', { name: 'Staff to plan' })).toBeNull();
+  });
+
+  it('on a phone the “Staff to plan” button is a 44-pixel icon with its name read out, and the chips get their own line', () => {
+    const width = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 390 });
+    try {
+      sideBar({ teachers: [amy] });
+      const button = screen.getByRole('button', { name: 'Staff to plan' });
+      expect([button.textContent, button.getAttribute('aria-label'), button.style.minHeight, button.style.minWidth]).toEqual(['', 'Staff to plan', '44px', '44px']);
+      const chips = screen.getByText('Amy').closest('[draggable]')!.parentElement!;
+      expect([chips.style.flexBasis, chips.style.order]).toEqual(['100%', '3']);
+      expect(chips.parentElement!.style.flexWrap).toBe('wrap');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
+    }
   });
 
   it('a planned teacher leaving soon gets a quiet “Last day” note on their chip — “today” on the day (Malaysian date)', () => {

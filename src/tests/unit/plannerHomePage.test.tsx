@@ -366,7 +366,7 @@ describe('Planner home — who changed each timetable’s status, and the phone 
 describe('Planner home — staff who aren’t planned (BR-PLAN-63; AC-PLAN-75, 76)', () => {
   const ALL_CLEAR = /Every lesson is complete, nothing double-booked/;
   const lea = { id: 'lea', name: 'Lea', reason: 'left', count: 3 };
-  const kim = { id: 'kim', name: 'Kim', reason: 'position', count: 2 };
+  const kim = { id: 'kim', name: 'Kim', reason: 'excluded', count: 2 };
   /** A week with nothing else wrong (tasks with a teacher), so only the not-planned count can stop the all-clear. */
   const complete = () => [540, 600, 660].map((start, i) => ({ ...block(`t${i}`, start), taskId: 'gate', teacherId: 'amy' }));
 
@@ -420,7 +420,7 @@ describe('Planner home — staff who aren’t planned (BR-PLAN-63; AC-PLAN-75, 7
     fireEvent.click(rowOf('Term 2').getByRole('button', { name: /Publish/ }));
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Publish' }));
     const refused = await screen.findByRole('alertdialog', { name: /Can’t publish “Term 2” yet/ });
-    expect(refused.textContent).toContain('5 blocks are on staff who aren’t planned: Lea (3, has left) and Kim (2, position not planned). Open it in the editor to move them.');
+    expect(refused.textContent).toContain('5 blocks are on staff who aren’t planned: Lea (3, has left) and Kim (2, not planned). Open it in the editor to move them.');
     expect(toasts).toEqual([]); // no “Published”
     fireEvent.click(within(refused).getByRole('button', { name: 'Open in the editor' }));
     expect(await screen.findByText('Editor ?t=d2')).toBeTruthy();

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowUpRightFromSquare, faBookOpen, faChalkboardTeacher, faCheck, faListCheck, faPen, faPlus, faTriangleExclamation, faUserClock } from '@fortawesome/free-solid-svg-icons';
+import { faBookOpen, faChalkboardTeacher, faCheck, faListCheck, faPen, faPlus, faTriangleExclamation, faUserCheck, faUserClock } from '@fortawesome/free-solid-svg-icons';
 import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
 import { DAYS } from './timeline.js';
 import { hoursText, timeLeftByDay } from './teacherTime.js';
@@ -10,6 +10,7 @@ import { taskIcon } from './taskIcons.js';
 import { C } from './plannerStyle.js';
 import { lastDayLine, lastDayText } from './plannerStaff.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 // Operations Planner → the resources, as a row above the timetable: who and
 // what can be planned at this branch. Drag one onto the week. Each chip shows
@@ -44,10 +45,7 @@ interface Progress {
 
 /** How long the pointer rests on a chip before its breakdown shows. */
 const TIP_DELAY_MS = 1000;
-/** Settings → Operations → Staff to plan — who the Planner plans (BR-PLAN-64). */
-export const STAFF_TO_PLAN = '/settings/staff-to-plan';
-
-export default function ResourceBar({ teachers, subjects, classrooms, tasks, everyBlock, branchBlocks, onDragStart, onDragEnd, onNewTask, onEditPlaceholder, onNewPlaceholder, onOpenSettings, onOpenStaffRecord, lastDays = {}, staffLoading, staffError, onRetryStaff }: {
+export default function ResourceBar({ teachers, subjects, classrooms, tasks, everyBlock, branchBlocks, onDragStart, onDragEnd, onNewTask, onEditPlaceholder, onNewPlaceholder, onOpenSettings, onOpenStaffRecord, onOpenStaffToPlan, lastDays = {}, staffLoading, staffError, onRetryStaff }: {
   teachers: Teacher[]; subjects: PlannerSubject[]; classrooms: Classroom[]; tasks: PlannerTask[]; everyBlock: ScheduleBlock[];
   /** This branch's blocks (a task's times a week for the branch counts these). */
   branchBlocks: ScheduleBlock[];
@@ -59,12 +57,15 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
   onOpenSettings: (type: 'teachers' | 'subjects') => void;
   /** Open a teacher's staff record (only for people with HR access — Edit teacher is HR's). */
   onOpenStaffRecord?: (teacherId: string) => void;
+  /** Details → Staff to plan (who is planned, person by person) — from the Teachers tab. */
+  onOpenStaffToPlan: () => void;
   /** Planned staff leaving soon: id → Last Working Day (Malaysian date) — a quiet "Last day 31 Dec" on their chip (BR-PLAN-71). */
   lastDays?: Record<string, string>;
   /** Who is planned couldn't be loaded — show the error with Retry, never everyone. */
   staffLoading?: boolean; staffError?: boolean; onRetryStaff?: () => void;
 }) {
   const today = todayInMalaysia();
+  const { isMobile } = useIsMobile();
   const [tab, setTab] = useState<Tab>('teachers');
   // A–Z, so a name is easy to find without searching — with what's done at the end.
   const order = <T extends { id: string; name: string }>(list: T[], done: (x: { id: string }) => boolean) => [...list].sort((a, b) => Number(done(a)) - Number(done(b)) || a.name.localeCompare(b.name));
@@ -115,18 +116,20 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
   ];
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 16px', background: C.card, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
+    // Phone: the tabs and the Staff to plan button share the first line; the chips get their own full-width line.
+    <div style={{ display: 'flex', flexWrap: isMobile ? 'wrap' : 'nowrap', rowGap: 8, alignItems: 'center', gap: 12, padding: '8px 16px', background: C.card, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
+      <style>{'@media (hover: hover) { .rb-stp:hover { background: #eef1f6; } }'}</style>
       <div role="tablist" aria-label="Resources" style={{ display: 'flex', gap: 2, padding: 2, background: '#f1f5f9', borderRadius: 8, flexShrink: 0 }}>
         {tabs.map(t => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
-            title={t.key === 'teachers' ? 'Staff who have left or aren’t in a planned position aren’t listed' : undefined}
+            title={t.key === 'teachers' ? 'Staff who have left or aren’t planned aren’t listed' : undefined}
             style={{ minHeight: 28, padding: '0 10px', border: 'none', borderRadius: 6, background: tab === t.key ? '#fff' : 'transparent', boxShadow: tab === t.key ? '0 1px 2px rgba(15,23,42,0.08)' : 'none', fontSize: 12, fontWeight: 600, color: tab === t.key ? C.text : C.muted, cursor: 'pointer', fontFamily: 'inherit' }}>
             <FontAwesomeIcon icon={t.icon} style={{ fontSize: 11, marginRight: 6 }} />{t.label}{t.count !== null && <> <span style={{ color: C.muted, fontWeight: 500 }}>{t.count}</span></>}
           </button>
         ))}
       </div>
 
-      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', flex: 1, minWidth: 0, padding: '2px 0 4px' }}>
+      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', flex: 1, minWidth: 0, padding: '2px 0 4px', ...(isMobile ? { order: 3, flexBasis: '100%' } : {}) }}>
         {tab === 'teachers' && [...order(teachers.filter(t => !t.isPlaceholder), isDone(teacherProgress)), ...order(teachers.filter(t => t.isPlaceholder), isDone(teacherProgress))].map(t => (
           <Chip key={t.id} item={{ type: 'teacher', id: t.id }} label={t.name} color={t.color} placeholder={!!t.isPlaceholder} {...drag}
             progress={teacherProgress.get(t.id) ?? null}
@@ -145,8 +148,7 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
         )}
         {tab === 'teachers' && !staffError && !staffLoading && teachers.length === 0 && (
           <span style={{ display: 'inline-flex', alignItems: 'center', minHeight: 28, fontSize: 13, color: C.muted, whiteSpace: 'nowrap' }}>No staff to plan here.
-            {/* A new tab, so the editor stays as it is; the list refreshes on coming back. */}
-            <TextLink onClick={() => window.open(STAFF_TO_PLAN, '_blank', 'noopener')}>Staff to plan <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10, marginLeft: 2 }} /></TextLink>
+            <TextLink onClick={onOpenStaffToPlan}>Choose who’s planned</TextLink>
           </span>
         )}
         {tab === 'subjects' && order(subjects, isDone(subjectProgress)).map(s => (
@@ -164,6 +166,13 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 0, fontSize: 13, color: C.muted }}>No tasks yet.<TextLink onClick={onNewTask}>Add a task</TextLink></span>
         )}
       </div>
+      {/* Outside the scrolling chips, so it's always in view — the chips are where people look for who is planned. */}
+      {tab === 'teachers' && (
+        <button type="button" className="rb-stp" onClick={onOpenStaffToPlan} title="Choose who the Planner plans" aria-label={isMobile ? 'Staff to plan' : undefined}
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: isMobile ? 44 : 28, minWidth: isMobile ? 44 : undefined, padding: isMobile ? 0 : '0 8px', marginLeft: isMobile ? 'auto' : undefined, border: 'none', borderRadius: 6, background: 'transparent', color: '#475569', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0 }}>
+          <FontAwesomeIcon icon={faUserCheck} style={{ fontSize: isMobile ? 14 : 11 }} />{!isMobile && 'Staff to plan'}
+        </button>
+      )}
     </div>
   );
 }

@@ -164,10 +164,10 @@ describe('Planner — who is planned (BR-PLAN-60 to 63; ADR 0039)', () => {
   beforeEach(() => {
     api.fetchTeachers.mockImplementation(async () => [person('amy'), person('lea'), person('kim'), person('ben', { branchIds: ['b'] }), person('old', { isActive: false })]);
     api.fetchPlaceholders.mockImplementation(async () => [{ id: 'ph-1', name: 'Teacher A', color: '#64748b', branchIds: ['a'] }]);
-    api.fetchPlannerStaff.mockImplementation(async () => ({ plannedIds: ['amy', 'ben'], lastDays: { amy: '2026-12-31' }, notPlanned: [{ id: 'lea', reason: 'left' }, { id: 'kim', reason: 'position' }] }));
+    api.fetchPlannerStaff.mockImplementation(async () => ({ plannedIds: ['amy', 'ben'], lastDays: { amy: '2026-12-31' }, notPlanned: [{ id: 'lea', reason: 'left' }, { id: 'kim', reason: 'excluded' }] }));
   });
 
-  it('lists only planned staff working at this branch, plus placeholders — leavers, unticked positions and removed records out', async () => {
+  it('lists only planned staff working at this branch, plus placeholders — leavers, staff switched off and removed records out', async () => {
     const h = mount();
     await waitFor(() => expect(h.result.current.teachers.map(t => t.id).sort()).toEqual(['amy', 'ph-1']));
     expect(h.result.current.lastDays).toEqual({ amy: '2026-12-31' });
@@ -199,10 +199,10 @@ describe('Planner — who is planned (BR-PLAN-60 to 63; ADR 0039)', () => {
     const h = mount();
     await waitFor(() => expect(h.result.current.notPlanned.summary).not.toBeNull());
     expect(Object.fromEntries(h.result.current.notPlanned.byBlock)).toEqual({
-      b1: { name: 'Lea', reason: 'left' }, b2: { name: 'Kim', reason: 'position' }, b6: { name: 'Lea', reason: 'left' },
+      b1: { name: 'Lea', reason: 'left' }, b2: { name: 'Kim', reason: 'excluded' }, b6: { name: 'Lea', reason: 'left' },
     });
     expect(h.result.current.notPlanned.summary).toEqual({ count: 3, people: [
-      { id: 'lea', name: 'Lea', reason: 'left', count: 2 }, { id: 'kim', name: 'Kim', reason: 'position', count: 1 },
+      { id: 'lea', name: 'Lea', reason: 'left', count: 2 }, { id: 'kim', name: 'Kim', reason: 'excluded', count: 1 },
     ] });
   });
 

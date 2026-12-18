@@ -16,11 +16,11 @@ const { default: PlanningDetailsModal } = await import('../../pages/planner/Plan
 const amy = { id: 'amy', name: 'Amy', isActive: true, branchIds: ['a'], workStartMinute: 480, workEndMinute: 1020, workDays: [0, 1, 2, 3, 4], lunchBreakMinutes: null, allowedSubjectIds: [], allowedClassroomIds: [] } as unknown as Teacher;
 const math = { id: 'math-a', name: 'Math', color: '#ef4444', branchId: 'a' } as unknown as PlannerSubject;
 const n1 = { id: 'n1', name: 'N1', isActive: true, branchId: 'a' } as unknown as Classroom;
-const show = (canOpenStaffRecord: boolean, lastDays?: Record<string, string>) => render(
+const show = (canOpenStaffRecord: boolean, lastDays?: Record<string, string>, onOpenStaffToPlan: () => void = () => {}) => render(
   <QueryClientProvider client={new QueryClient()}>
     <MemoryRouter>
       <PlanningDetailsModal kind="teacher" teachers={[amy]} subjects={[math]} classes={[n1]} allSubjects={[math]} allClasses={[n1]} lunchDefault={60}
-        canOpenStaffRecord={canOpenStaffRecord} onClose={() => {}} lastDays={lastDays} />
+        canOpenStaffRecord={canOpenStaffRecord} onClose={() => {}} onOpenStaffToPlan={onOpenStaffToPlan} lastDays={lastDays} />
     </MemoryRouter>
   </QueryClientProvider>,
 );
@@ -50,8 +50,9 @@ describe('Planner — Details: the teacher pop-up', () => {
   it('without access to staff records it says nothing about the staff record — no note they can’t act on, no link to it', () => {
     show(false);
     expect(screen.queryByText(/staff record/)).toBeNull();
-    // The only link left is Staff to plan (every planner may open it) — nothing leads to the staff record.
-    expect(screen.getAllByRole('link').map(a => a.getAttribute('href'))).toEqual(['/settings/staff-to-plan']);
+    // No link at all: nothing leads to the staff record (Staff to plan is a button in the Planner — every planner may open it).
+    expect(screen.queryAllByRole('link')).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Choose who’s planned' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Lunch break' })).toBeTruthy(); // the rest of the pop-up is there
   });
 
@@ -64,12 +65,22 @@ describe('Planner — Details: the teacher pop-up', () => {
   });
 });
 
-describe('Planner — Details: who is listed (BR-PLAN-62, 71; ADR 0039)', () => {
-  it('says only planned staff who haven’t left are listed, with Staff to plan opening in a new tab (so nothing typed is lost)', () => {
-    show(true);
+describe('Planner — Details: who is listed (BR-PLAN-62, 71; ADR 0041)', () => {
+  it('says only planned staff who haven’t left are listed, and “Choose who’s planned” opens Staff to plan in the Planner (AC-PLAN-84)', () => {
+    const open = vi.fn();
+    show(true, undefined, open);
     expect(screen.getByText(/Only planned staff who haven’t left are listed\./)).toBeTruthy();
-    const link = screen.getByRole('link', { name: /Staff to plan/ });
-    expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['/settings/staff-to-plan', '_blank', 'noopener noreferrer']);
+    expect(screen.queryByRole('link', { name: /Staff to plan/ })).toBeNull(); // no new tab any more
+    fireEvent.click(screen.getByRole('button', { name: 'Choose who’s planned' }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides “Choose who’s planned” while a change is unsaved — opening Staff to plan closes this pop-up, which would lose it', () => {
+    show(true);
+    expect(screen.getByRole('button', { name: 'Choose who’s planned' })).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Lunch break' }), { target: { value: 'own' } }); // an unsaved change
+    expect(screen.queryByRole('button', { name: 'Choose who’s planned' })).toBeNull();
+    expect(screen.getByText(/Only planned staff who haven’t left are listed\./)).toBeTruthy();
   });
 
   it('shows a planned person’s Last Working Day at the top of their details — and nothing for someone not leaving', async () => {

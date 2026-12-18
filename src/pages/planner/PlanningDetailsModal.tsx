@@ -17,9 +17,7 @@ import {
   MAX_LESSONS_A_WEEK, MAX_PER_DAY, classDetails, classIssue, classPatch, subjectDetails, subjectIssue, subjectPatch, teacherDetails, teacherIssue, teacherPatch, timeChoices, weeklyTotal,
   type ClassDetails, type DetailsKind, type SubjectDetails, type TeacherDetails,
 } from './planningDetails.js';
-import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons';
 import { lastDayLine } from './plannerStaff.js';
-import { STAFF_TO_PLAN } from './ResourceBar.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 
 // Operations Planner → Details menu: a teacher's, subject's or class's planning
@@ -34,7 +32,7 @@ const NOUN: Record<DetailsKind, string> = { teacher: 'teacher', subject: 'subjec
 const TITLE: Record<DetailsKind, string> = { teacher: 'Teacher details', subject: 'Subject details', class: 'Class details' };
 const KEY: Record<DetailsKind, string> = { teacher: 'planner-teachers', subject: 'planner-subjects', class: 'planner-classrooms' };
 
-export default function PlanningDetailsModal({ kind, teachers, subjects, classes, allSubjects, allClasses, lunchDefault, canOpenStaffRecord, onClose, lastDays = {} }: {
+export default function PlanningDetailsModal({ kind, teachers, subjects, classes, allSubjects, allClasses, lunchDefault, canOpenStaffRecord, onClose, onOpenStaffToPlan, lastDays = {} }: {
   kind: DetailsKind;
   /** May open the staff record (Edit teacher needs the HR module) — for the working-hours note's link. */
   canOpenStaffRecord: boolean;
@@ -44,6 +42,8 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   allSubjects: PlannerSubject[]; allClasses: Classroom[];
   lunchDefault: number;
   onClose: () => void;
+  /** Close this and open Details → Staff to plan (one pop-up at a time). */
+  onOpenStaffToPlan: () => void;
   /** Planned staff leaving soon: id → Last Working Day (Malaysian date), shown at the top of their details (BR-PLAN-71). */
   lastDays?: Record<string, string>;
 }) {
@@ -139,9 +139,9 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
                   people who can edit the staff record (user, 2026-11-30). */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <p style={{ margin: 0, fontSize: 12, color: C.muted }}>
-                Only planned staff who haven’t left are listed.{' '}
-                {/* A new tab, so what's typed here isn't lost. */}
-                <a href={STAFF_TO_PLAN} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600, color: C.primary }}>Staff to plan <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10 }} /></a>
+                Only planned staff who haven’t left are listed.
+                {/* Only with nothing unsaved here — opening Staff to plan closes this pop-up. */}
+                {!dirty && <>{' '}<button type="button" onClick={onOpenStaffToPlan} style={{ border: 'none', background: 'none', padding: 0, color: C.primary, fontWeight: 600, fontSize: 12, textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>Choose who’s planned</button></>}
               </p>
               {canOpenStaffRecord && (
                 <p style={{ margin: 0, fontSize: 12, color: C.muted }}>
