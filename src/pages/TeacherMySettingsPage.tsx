@@ -9,6 +9,7 @@ import {
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { fetchTeacherCareer } from '../api/career-missions.js';
 import { fetchTeachers } from '../api/planner.js';
+import { fetchStandings } from '../api/points.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import { User } from '../types/index.js';
 import { useInstallApp } from '../hooks/useInstallApp.js';
@@ -68,6 +69,9 @@ export default function TeacherMySettingsPage() {
   });
   const teacher = teachers.find(t => t.id === id);
 
+  // Whether they're on the Leaderboard, where their photo shows — the Leaderboard's own query.
+  const { data: board } = useQuery({ queryKey: ['points-standings', id, 'current'], queryFn: () => fetchStandings(id!), enabled: !!id });
+
   const rows: { icon: IconDefinition; label: string; value: string }[] = [
     // Their full name — what records use (the name above can be a display name they chose).
     ...(currentUser?.name ? [{ icon: faIdCard, label: 'Full name', value: currentUser.name }] : []),
@@ -125,6 +129,9 @@ export default function TeacherMySettingsPage() {
               <div style={{ fontSize: 13.5, fontWeight: 700, color: C.pAccent, marginTop: 2 }}>
                 {positionName}
               </div>
+            )}
+            {board?.onBoard && (
+              <p style={{ margin: '4px 0 0', fontSize: 13, lineHeight: 1.4, color: C.muted }}>All staff see your photo on the Leaderboard.</p>
             )}
           </div>
         </div>

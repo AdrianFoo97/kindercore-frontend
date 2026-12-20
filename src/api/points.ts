@@ -1,6 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { apiFetch } from './client.js';
+import { apiFetch, fetchPrivateFile } from './client.js';
 import { formatMoney } from '../utils/money.js';
+
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
 export interface PointsBalance { current: number; earnedThisMonth: number; lifetimeEarned: number; }
 export interface TeacherPoints {
@@ -160,6 +162,8 @@ export interface PointsEarningRule {
   updatedAt: string;
 }
 
+/** Someone's photo on the Leaderboard: `id` changes with every upload, `url` is this viewer's short-lived link (ADR 0038). */
+export interface BoardPhoto { id: string; url: string }
 /** A row on the Leaderboard (backend services/pointsStandings.logic.ts; BR-PTS-42 to 45). */
 export interface BoardRow {
   teacherId: string;
@@ -168,6 +172,8 @@ export interface BoardRow {
   /** Their real name — shown smaller under a different display name. */
   realName: string;
   color: string;
+  /** Null: no photo, or they've left — their initial shows (BR-PTS-57, 60). */
+  photo: BoardPhoto | null;
   pts: number;
   /** Shared ranks (1, 2, 2, 4); 0 = no points in the period. */
   rank: number;
@@ -189,7 +195,7 @@ export interface Standings {
   /** Whether the person is on the board at all (BR-PTS-47). */
   onBoard: boolean;
   /** This month only (empty on All time). */
-  climbers: { teacherId: string; displayName: string; realName: string; color: string; movement: number }[];
+  climbers: { teacherId: string; displayName: string; realName: string; color: string; photo: BoardPhoto | null; movement: number }[];
   /** Points granted in the period to the people on the board; the change from last month (null on All time). */
   /** This month's team total and the change on last month; null on All time (BR-PTS-46, 54). */
   team: { totalPts: number; vsPrevious: number } | null;
@@ -245,6 +251,8 @@ export const fetchTeacherPoints = (teacherId: string) =>
 
 export const fetchStandings = (teacherId: string, period: BoardPeriod = 'current') =>
   apiFetch<Standings>(`/api/teachers/${teacherId}/points/standings?period=${period}`);
+
+export const fetchBoardPhoto = (url: string) => fetchPrivateFile(`${BASE_URL}${url}`, 'Couldn’t load this photo.');
 
 export const fetchTransactions = (teacherId: string) =>
   apiFetch<PointTransaction[]>(`/api/teachers/${teacherId}/points/transactions`);

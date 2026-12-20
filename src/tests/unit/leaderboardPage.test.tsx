@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -15,10 +15,14 @@ import type { BoardPeriod, BoardRow, Standings } from '../../api/points.js';
 const api = vi.hoisted(() => ({
   boards: {} as Record<'current' | 'all', Promise<unknown> | unknown>,
   asked: [] as string[],
+  /** The links asked for, and what each answers (a photo, or a failure). */
+  photosAsked: [] as string[],
+  photo: (_url: string): Promise<Blob> => Promise.reject(new Error('no photo in this test')),
 }));
 vi.mock('../../api/points.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/points.js')>()),
   fetchStandings: async (_id: string, period: BoardPeriod = 'current') => { api.asked.push(period); return api.boards[period]; },
+  fetchBoardPhoto: (url: string) => { api.photosAsked.push(url); return api.photo(url); },
   fetchTeacherPoints: async () => ({
     balance: { current: 0, earnedThisMonth: 0, lifetimeEarned: 0 }, pointsLastSeenAt: null, name: 'Amelia',
   }),
@@ -27,7 +31,7 @@ const { default: TeacherLeaderboardPage } = await import('../../pages/TeacherLea
 
 /** A row whose real name is its display name unless the test says otherwise. */
 const row = (teacherId: string, displayName: string, pts: number, rank: number, over: Partial<BoardRow> = {}): BoardRow =>
-  ({ teacherId, displayName, realName: displayName, color: '#7c3aed', pts, rank, isNew: false, movement: null, isMe: false, ...over });
+  ({ teacherId, displayName, realName: displayName, color: '#7c3aed', photo: null, pts, rank, isNew: false, movement: null, isMe: false, ...over });
 const DECEMBER = { start: '2026-12-01', end: '2026-12-31', label: 'December 2026', kind: 'current' } as const;
 const ALL_TIME = { start: null, end: '2026-12-16', label: 'All time', kind: 'all' } as const;
 const standings = (over: Partial<Standings> = {}): Standings => ({
@@ -76,6 +80,7 @@ const BRONZE = 'rgb(253, 186, 116)';
 beforeEach(() => {
   api.boards = { current: standings(), all: allTime() };
   api.asked = [];
+  api.photosAsked = [];
   signedInAs('t-1');
 });
 
@@ -95,7 +100,7 @@ describe('Leaderboard — the periods', () => {
     api.boards.all = allTime({
       rows: [row('t-2', 'Ben', 500, 1, { movement: 2 }), row('t-3', 'Cal', 400, 2, { isNew: true }), row('t-4', 'Dee', 300, 3),
         row('t-1', 'Amelia', 200, 4, { isMe: true, movement: -1 })],
-      climbers: [{ teacherId: 't-2', displayName: 'Ben', realName: 'Ben', color: '#7c3aed', movement: 2 }],
+      climbers: [{ teacherId: 't-2', displayName: 'Ben', realName: 'Ben', color: '#7c3aed', photo: null, movement: 2 }],
     });
     open();
     await screen.findByText('Ben');
@@ -220,6 +225,59 @@ describe('Leaderboard — the podium', () => {
   });
 });
 
+describe('Leaderboard — photos (AC-PTS-53)', () => {
+  // jsdom has no blob URLs: each photo gets an address naming whose it is.
+  const real = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+  beforeAll(() => { URL.createObjectURL = vi.fn((b: Blob | MediaSource) => `blob:${(b as Blob).type}`); URL.revokeObjectURL = vi.fn(); });
+  afterAll(() => { URL.createObjectURL = real.create; URL.revokeObjectURL = real.revoke; });
+  beforeEach(() => { api.photo = async url => new Blob(['x'], { type: url.split('/')[1] }); });
+
+  /** Their photo: `version` is the upload, `link` the address this viewer was given for it. */
+  const photoOf = (who: string, link = 'l1', version = 'v1') => ({ id: `${who}-${version}`, url: `/${who}/${link}` });
+  const pictures = (el: Element) => [...el.querySelectorAll('img')].map(i => i.getAttribute('src'));
+  const withPhotos = (link = 'l1'): Standings => standings({
+    rows: [row('t-2', 'Ben', 50, 1, { photo: photoOf('ben', link) }), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 30, 3), row('t-5', 'Eve', 20, 4, { photo: photoOf('eve', link) }), row('t-6', 'Fay', 10, 5)],
+    me: row('t-1', 'Amelia', 5, 6, { isMe: true, photo: photoOf('amelia', link) }),
+    climbers: [{ teacherId: 't-7', displayName: 'Gus', realName: 'Gus', color: '#7c3aed', photo: photoOf('gus', link), movement: 1 }, { teacherId: 't-8', displayName: 'Hal', realName: 'Hal', color: '#7c3aed', photo: null, movement: 1 }],
+  });
+
+  it('shows each person’s own photo on the podium, in the list, in your place and among the climbers — and the initial of anyone without one', async () => {
+    api.boards.current = withPhotos();
+    open();
+    const places = await podium();
+    await waitFor(() => expect(document.querySelectorAll('img')).toHaveLength(4));
+    expect(places.map(p => pictures(p.li))).toEqual([['blob:ben'], [], []]);
+    expect(places[1].li.children[1].children[0].textContent).toBe('C'); // Cal has no photo
+    expect(listedBelow(region('Top 5')).map(pictures)).toEqual([['blob:eve'], []]);
+    expect(pictures(region('Your place'))).toEqual(['blob:amelia']);
+    expect(pictures(region('Biggest climbers'))).toEqual(['blob:gus']);
+    expect(api.photosAsked.sort()).toEqual(['/amelia/l1', '/ben/l1', '/eve/l1', '/gus/l1']); // nothing asked for Cal, Dee, Fay or Hal
+  });
+
+  it('shows the initial, never an error, when a photo can’t be loaded', async () => {
+    api.boards.current = withPhotos();
+    api.photo = async url => { if (url.startsWith('/ben')) throw new Error('403'); return new Blob(['x'], { type: url.split('/')[1] }); };
+    open();
+    const [ben] = await podium();
+    await waitFor(() => expect(document.querySelectorAll('img')).toHaveLength(3));
+    expect(pictures(ben.li)).toEqual([]);
+    expect(ben.li.children[1].children[0].textContent).toBe('B');
+    expect(screen.queryByText(/Couldn’t load/)).toBeNull();
+  });
+
+  it('doesn’t download the photos again when the other period gives a new link to the same ones', async () => {
+    api.boards.current = withPhotos('l1');
+    api.boards.all = { ...withPhotos('l2'), period: ALL_TIME, climbers: [], team: null };
+    open();
+    await waitFor(() => expect(document.querySelectorAll('img')).toHaveLength(4));
+    const asked = [...api.photosAsked];
+    fireEvent.click(tab('All time'));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Biggest climbers' })).toBeNull());
+    await waitFor(() => expect(document.querySelectorAll('img')).toHaveLength(3));
+    expect(api.photosAsked).toEqual(asked);
+  });
+});
+
 describe('Leaderboard — names', () => {
   it('shows the display name, with the real name smaller below it only when they differ — on the podium, the list, the climbers and your place', async () => {
     api.boards.current = standings({
@@ -227,7 +285,7 @@ describe('Leaderboard — names', () => {
         row('t-2', 'Annie', 50, 1, { realName: 'Ann Tan' }), row('t-3', 'Ben Lim', 40, 2), row('t-4', ' ben lee', 30, 3, { realName: 'Ben Lee ' }),
         row('t-5', 'Cee', 20, 4, { realName: 'Cal Ng' }),
       ],
-      climbers: [{ teacherId: 't-6', displayName: 'Dee', realName: 'Deepa Rao', color: '#7c3aed', movement: 3 }],
+      climbers: [{ teacherId: 't-6', displayName: 'Dee', realName: 'Deepa Rao', color: '#7c3aed', photo: null, movement: 3 }],
       me: row('t-1', 'Mel', 10, 7, { isMe: true, realName: 'Amelia Lim' }),
     });
     open();
@@ -246,8 +304,8 @@ describe('Leaderboard — names', () => {
 
 describe('Leaderboard — climbers and the team total', () => {
   const CLIMBERS = [
-    { teacherId: 't-1', displayName: 'Amelia', realName: 'Amelia', color: '#7c3aed', movement: 3 },
-    { teacherId: 't-7', displayName: 'Gus', realName: 'Gus', color: '#7c3aed', movement: 1 },
+    { teacherId: 't-1', displayName: 'Amelia', realName: 'Amelia', color: '#7c3aed', photo: null, movement: 3 },
+    { teacherId: 't-7', displayName: 'Gus', realName: 'Gus', color: '#7c3aed', photo: null, movement: 1 },
   ];
 
   it('lists this month’s climbers — “Up 3 places”, “Up 1 place” — marking the owner’s own “You”, then the team total', async () => {

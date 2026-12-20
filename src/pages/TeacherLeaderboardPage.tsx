@@ -132,7 +132,7 @@ function Board({ data, id, isOwner, name, isMobile }: { data: Standings; id: str
                 display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0',
                 borderTop: i === 0 ? 'none' : `1px solid ${RC.hairline}`,
               }}>
-                <StaffAvatar teacherId={c.teacherId} name={c.displayName} color={c.color} size={32} />
+                <StaffAvatar teacherId={c.teacherId} name={c.displayName} color={c.color} photo={c.photo} size={32} />
                 <span style={{ flex: 1, minWidth: 0 }}><Names display={c.displayName} real={c.realName} you={isOwner && c.teacherId === id} /></span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: RC.green, whiteSpace: 'nowrap' }}>
                   <FontAwesomeIcon icon={faArrowUp} style={{ fontSize: 11 }} /> Up {c.movement} {c.movement === 1 ? 'place' : 'places'}
@@ -176,7 +176,7 @@ function Podium({ rows, isOwner, shared, current, isMobile }: {
           }}>
             <span style={srOnly}>{`${shared(r.rank) ? 'Joint ' : ''}${ordinal(r.rank)}`}</span>
             <span aria-hidden style={{ position: 'relative', marginTop: big ? 0 : 16, marginBottom: 14 + 8 }}>
-              <StaffAvatar teacherId={r.teacherId} name={r.displayName} color={r.color} size={big ? 64 : 48} initialLift={medal ? 8 : undefined}
+              <StaffAvatar teacherId={r.teacherId} name={r.displayName} color={r.color} photo={r.photo} size={big ? 64 : 48} initialLift={medal ? 8 : undefined}
                 ring={medal ? `0 0 0 2px ${bg}, 0 0 0 4px ${medal.border}` : undefined} />
               {medal && (
                 <span style={{
@@ -264,7 +264,7 @@ function Row({ r, you, tinted = you, shared, current, divider = false }: {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0', ...(divider ? { borderTop: `1px solid ${RC.hairline}` } : {}) }}>
       <Rank rank={r.rank} shared={shared} />
-      <StaffAvatar teacherId={r.teacherId} name={r.displayName} color={r.color} size={32} />
+      <StaffAvatar teacherId={r.teacherId} name={r.displayName} color={r.color} photo={r.photo} size={32} />
       <span style={{ flex: 1, minWidth: 0 }}>
         <Names display={r.displayName} real={r.realName} tinted={tinted} you={you} />
         {current && <Movement r={r} tinted={tinted} />}

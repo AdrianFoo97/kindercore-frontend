@@ -523,6 +523,142 @@ with a class, never your own override:
   Save covers only its own fields, never the items'. Items that need action are named in an amber `SettingsNote` at the
   top whose link opens the item (one) or jumps to the list (several). Leaving a page with unsaved changes through its
   own links asks first (`ConfirmDialog` "Leave without saving?" · "Leave"); the tab, `beforeunload`.
+- **Staff onboarding** (*agreed 2026-12-20, not built*; rules: `staff-onboarding.md` BR-ONB-1 to 47). The user chose pages
+  for HR and for staff, and kept the pop-up for students: `ChecklistModal`, `ChecklistEditor` without its new prop and
+  `OnboardingPage` look and work as before. The layout, words and details here are the designer's unless a rule is named.
+  - *Shared list of periods* — one component for both pages (`components/onboarding/PeriodList.tsx`; `accent`, `touch`),
+    the server or one pure helper giving the periods and dates, never each screen. **One white card, a hairline between
+    periods.** Period header = one button, `aria-expanded`, inside an `h2`: `faChevronRight` 11 (90° open) · 8 · name 14/600
+    (staff 16/700) · 8 · dates 13 `#64748b` · right: the count 13 tabular. 44 high (staff 56).
+    | Period is | Dates | Right | Opens as |
+    |---|---|---|---|
+    | Overdue | "Was due 10 Jan" | red `#b91c1c` 600 `faCircleExclamation` "2 overdue" | open |
+    | Open now | "11 – 17 Jan" (First day "4 Jan"; Before start "Due 3 Jan"; Day 45 "Due 17 Feb") | "1 of 3 done" | open |
+    | Any time | "No due date" | "0 of 2 done" | open |
+    | Later | "18 Jan – 3 Feb" | "0 of 4 done" | folded |
+    | All ticked | its dates | green `#047857` `faCircleCheck` "All 3 done" | folded |
+
+    In that order (BR-ONB-17). Dates in the style of `schoolEvents/eventDisplay.ts` `shortDatesLabel` but with no weekday, the
+    year only when it isn't this year.
+    An overdue period's tasks share one due date, so it's said once, in the header; each unticked box adds it for screen
+    readers ("overdue, was due 10 January"). **Order and folding are settled when the page opens**: ticking a period's last
+    task turns its count green, but nothing moves or folds under the finger until the next visit.
+    **Before start** (user, 2026-12-20: "yes"; HR's tasks only, so never on My onboarding or Home) is open from set-up, due the
+    day before the start date and overdue from the start date, so it comes ahead of First day. Someone added to the app
+    after their start date keeps the heading, overdue at once like their other past tasks (BR-ONB-15). Only for someone given
+    tasks through "Create Onboarding Tasks" after they had started do they sit under Any time: no heading, never overdue.
+  - *A task row* — the whole row is the checkbox's `<label>`: box 18 (staff 24), accent when ticked · 12 · text 14 (staff 15)
+    `#334155`, ticked `#64748b`, not struck through · `ChecklistStepInfo` · `ChecklistLinkButton` (phone: the button under the
+    text, left-aligned with it). Min height 36 (staff and phone 48). No box or tint per row.
+  - *Ticking* saves that one task at once (BR-ONB-23): the tick shows straight away, no spinner, no toast; a second press on
+    the same box waits for the answer. **Not saved:** the tick goes back and the row gets, under its text, red 12 px
+    `faCircleExclamation` "Couldn’t save that tick." + **"Try again"** (`role="alert"`), gone once it saves. **Steps changed
+    meanwhile** (409): the latest list loads and a `#f1f5f9` `faCircleInfo` band comes into view above it, with focus: "These
+    steps have changed. Check your last tick." + ✕.
+  - *HR's page for one person* (`/hr/onboarding/:teacherId`, `StaffOnboardingPersonPage`; `HR_SEE_ALL_STAFF`, else
+    `/no-access`), 860 wide, "A person" pattern (Staff points): "‹ Staff onboarding" (`useGoBack('/hr/onboarding')`) → name
+    24/800 (phone 20) → meta 13 `#64748b` "Senior EI · Week 2 · Started 4 Jan 2027" (ahead: "Senior EI · Starts on 4 Jan 2027";
+    past the end: "After Month 3") → right: **⋯ · Complete onboarding** (the one filled button; phone: their own row, the
+    button `flex: 1`, 44).
+    - Until both lists are done the button is off (`#f1f5f9` / `#64748b`, `aria-disabled`) with the reason on the line below,
+      12 px `faCircleInfo`: "2 HR tasks and 1 of their own left." · "Set up the HR tasks first." Saving "Completing…"; then back
+      to the list, toast "Onboarding complete". No confirmation (BR-ONB-32). Failed: the server's words on that same line, red.
+    - Inside a period, two small headings 12/600 `#64748b`: **"HR tasks"**, then **"Their own tasks"**; one with no task there is
+      left out. Group by period first, list second: what is due this week is one place, whoever does it.
+    - ⋯ (`RowMenu`): "Open staff record" · "WhatsApp Aisyah" (off: "No phone number on their record.") · separator · "Mark all HR
+      tasks done…" · "Mark all their own tasks done…" (off: "All HR tasks are done." / "Aisyah’s own tasks are all done." /
+      "Aisyah has no tasks of their own."). `ConfirmDialog` "Mark all HR tasks done?" / "Mark all of Aisyah’s own tasks done?" —
+      "This ticks 5 of HR’s tasks for Aisyah. 3 aren’t due yet." / "This ticks 4 tasks on Aisyah’s own list. 1 isn’t due yet."
+      (nothing early: first sentence only) · **"Mark all done"** ("Saving…"); toast "Tasks ticked".
+    - A list differs from Settings (BR-ONB-27): a `#f1f5f9` `faCircleInfo` band above the card — "The steps in Settings have
+      changed since Aisyah’s list was made." + outline **"Update to latest steps"**. One `ConfirmDialog` for both lists, "Update
+      to the latest steps?": one line per list that differs ("HR tasks: 2 added, 1 removed, 3 with a new time."; parts at 0 left out; all
+      three at 0: "HR tasks: only the order, descriptions or links changed."), then "Ticks
+      stay on steps that still match.", then, above 0, amber `#b45309` `faTriangleExclamation` "4 tasks will be overdue straight
+      away." · **"Update steps"** ("Updating…"); toast "Steps updated".
+    - No HR tasks: above the card, "No HR tasks yet." + **"Add steps from Settings"**; Settings empty too: the button is off, "There
+      are no HR steps in Settings yet." + "Add them ›" (`/settings/staff-onboarding`). No own tasks: the heading is left out.
+    - Loading: no title, one 200 px card, spinner after 250 ms. Error "Couldn’t load this onboarding." + Retry. Completed:
+      "Aisyah’s onboarding is complete." Left, or a Last Working Day is saved (they
+      may still be working): "Aisyah is no longer onboarding." Unknown: "This person isn’t on the staff
+      list." — each with "Back to Staff onboarding" and no boxes to tick.
+  - *My onboarding* (`/teachers/:id/my-onboarding`, `TeacherMyOnboardingPage`; Home stays lit; `useGoBack` → Home),
+    `RewardsFrame` look (640, title 30/800, 24 wider): title → "4 of 6 done" 15 `#64748b` + a 6 px bar (violet on `#ede9fe`)
+    → 16 → the periods, no list headings. Ahead of the start date the line reads "You start on 4 January 2027 · 0 of 6 done".
+    **No HR task, "Mark all done" or "Complete onboarding" — not even disabled.**
+    - After the last tick the bar's place is a green band (`#ecfdf5`, `#047857`, `faCircleCheck`, `role="status"`) "All done. HR
+      will complete your onboarding."; the page scrolls up to it (instant under reduced motion). The list stays, so a wrong
+      tick can come off.
+    - Someone else's (a manager, HR: they may tick, as today): `ViewOnlyBand` with `text` "This is Aisyah’s onboarding. Ticks you
+      make here are saved for them."
+    - Loading / error (`LoadState`, "your onboarding"); no tasks: "No onboarding tasks."; completed: "Your onboarding is complete."
+  - *Home card* (`MyOnboardingCard`): eyebrow "My onboarding" + **"See all"** at its right (13/700 accent, 44) → one card, no
+    icon tile, welcome line or bar. Rows as above, only what's due now and unticked when Home opened (BR-ONB-35), earliest due
+    first, Any time last; under the text, overdue: red 12 px `faCircleExclamation` "Was due 10 Jan", dated: "Due 17 Jan"
+    `#64748b`, Any time: nothing. A ticked row stays, ticked, until Home is opened again. Last line 13 `#64748b`: "4 more later".
+    Nothing due: "Nothing due now." with "4 more later" under it; ahead of the start date "Nothing due yet. You start on 4
+    January 2027." Last task of all: the card goes, toast "All tasks done". Not loaded: no card (most staff have no onboarding);
+    My onboarding is where an error shows.
+  - *Staff onboarding, HR's list* (`/hr/onboarding`): one card, a hairline between people, the row opens the page. Desktop
+    columns: avatar 36 + name 14/600 over the position · **Period** 130 ("Week 2" / "Starts on 4 Jan 2027" / "After Month 3") ·
+    **Next due** 90 ("17 Jan"; none: "—") · **Overdue** ("1 HR task, 2 of their own" red with `faCircleExclamation`; none: "On
+    track" `#64748b`; both lists done: outline button **"Complete onboarding"**) · ⋯ 44. Phone: avatar, name, ⋯ (44); then "Week 2
+    · Next due 17 Jan"; then the overdue line or "On track"; the button full width. Progress bars, "Up next" and the two task
+    buttons go. Overdue people first, then ready to complete, then by next due date.
+    - Filter: All · **Overdue** · Not started · In progress · Ready to complete, each with its count, one at a time (phone: one
+      `PillSelect`, 44, "Overdue (2)"). Overdue cuts across the other three, so the counts don't add up to All. At 0: there, off,
+      the 0 is the reason.
+    - ⋯: "Open staff record" · "WhatsApp Aisyah" · separator · "Complete onboarding" (off: what's left, as above) · "Complete all
+      tasks…" → `ConfirmDialog` "Complete all of Aisyah’s tasks?" — "4 tasks aren’t ticked yet. This ticks them all, on both lists,
+      and completes Aisyah’s onboarding." · "Complete all".
+    - "Couldn’t load new staff." + Retry · "No one is onboarding." · "No one is overdue." / "No one in this group." + "Show all".
+  - *Settings → Staff onboarding* — **"When" is set on the row itself**, not only in the pop-up: every step starts as Any time,
+    so HR sets them all once. `ChecklistEditor` takes `timed` (`'hr'` / `'own'`, staff's two lists only; students never pass it): a native
+    `<select>` before the pen (130 × 36; phone: under the text, full width, 44, 16 px), `aria-label` "When: Sign the employment
+    contract": Any time · Before start (HR's list only) · First day · Week 1 · Week 2 · Month 1 · Month 2 · Month 3 · **A day number…**, which shows "Day" + a 72 px
+    number field beside it. Empty: grey `faCircleInfo` "Enter a day number."; wrong: red `faCircleExclamation` "Use a whole number
+    from 1 to 365." — typed text stays, "Save changes" is off. The step pop-up has the same field under Step, with the hint for
+    the choice: "No due date, never overdue." · "Due the day before the start date." · "Due on the start date." · "Days 1 to 7." · "Days 8 to 14." · "Day 15 to the end
+    of the first month." · "The second month." / "The third month." · "The start date is day 1."
+    - The two help lines go (HR's is wrong: both lists are needed). In their place, once, above the tabs' card, 12 px
+      `#64748b`: "Anyone already onboarding keeps their steps until you update them on their page."
+  - *Reminder words* (part 2, BR-ONB-39 to 46). Joiner: "3 onboarding tasks to do" / "Week 2 · by 17 January"; "2 onboarding tasks
+    overdue" / "They were due 10 January."; both at once: "2 onboarding tasks overdue" / "3 more to do by 17 January." HR: "Aisyah
+    has overdue onboarding tasks" / "1 HR task and 2 of their own."
+- **Settings → Earning rules and Settings → Rewards** (*agreed 2026-12-20, not built* — user: "separate into different
+  pages"; today one page, `settings/PointsRewardsSettingsPage.tsx`). Two items side by side in Compensation & Benefits,
+  after Payroll; no tabs, no hub page:
+  **Earning rules** `/settings/earning-rules` `faAward` (Staff Points' icon) "What staff earn points for, and how many." ·
+  **Rewards** `/settings/rewards` `faGift` "What staff can redeem, its cost and RM value.". Both `HR_ALL`. Forms at
+  `…/new` and `…/:id/edit`. Old addresses redirect (`replace`): `/settings/points-rewards` and its rule forms → Earning
+  rules, its reward forms → Rewards.
+  **Settings holds set-up only** (user, 2026-12-20: "these are not needed in settings"): no "Staff points ›", no "Preview
+  teacher view", no figure cards (the table says the same). The "To deliver" card goes too — it's waiting work, not set-up
+  (user, 2026-12-20: "yes"); HR reaches it from HRMS → Rewards to Deliver and the bell.
+  - *Page*: wrapper `m-pad` (16 at the sides on a phone) → title row: `<h1>` left, the one filled button right ("Add rule" /
+    "Add reward", `faPlus`, indigo `#5a67d8` — Settings' accent, never violet; 36 high, 44 on a phone), 24 below → Rewards
+    only: the amber RM value note → one card (`listCard`). The table has no heading of its own (it would repeat the title).
+  - *Desktop table*: Rule · Category · Points ("+500 pts", right) · ⋯ / Reward · Stock · Cost ("4,000 pts", right) · RM value
+    (right) · ⋯. First cell: icon tile 36 (`#eef2ff` / `#5a67d8`) · 12 · the name as a link, 14 px 600, over the
+    description, 12 px `#64748b`. The row opens the form; ⋯ is `RowMenu`: Edit · — · Delete… (red). **No Status column**:
+    an inactive item has an "Inactive" pill after its name and a `#64748b` name — never faded. "In stock" is plain text;
+    "Limited" amber and "Out of stock" grey are pills. Category is plain text — its colour meant nothing.
+  - *Phone*: no table and no sideways scroll. Hairline rows ≥ 56: tile · name 15 px 600 (wraps) · description 13 px
+    (2 lines) · a facts line 13 px `#475569` tabular ("+500 pts · Referral" / "4,000 pts · RM 15.00 · Limited"; no value →
+    amber `faCircleExclamation` "No RM value") · ⋯ 44. The row opens the form.
+  - *States*: title and Add always drawn. Loading: the card 200 px high, spinner after 250 ms. Failed with nothing to show:
+    "Couldn’t load the earning rules." / "Couldn’t load the rewards." + Retry — **never the empty state while loading or
+    after a failure**. Empty: "No earning rules yet." + "Add rule" / "No rewards yet." + "Add reward" (text links).
+  - *RM value note*: one reward as today; several: the same words with no "Show rewards" — the list is right under it, and
+    each "Not set" links to that reward's form.
+  - *Form* (`PointsRewardsAddPage.tsx`): a settings detail page ("Earning rules" / "Rewards" as the parent link, "‹ Rewards"
+    44 on a phone, `useGoBack`). Title "Add earning rule" / "Edit earning rule" / "Add reward" / "Edit reward"; no
+    breadcrumb, eyebrow or subtitle; the form card at most 680 wide. Button "Add rule" / "Add reward", editing "Save"; saved →
+    back where they came from, toast "Rule added" / "Reward added" / "Saved". Editing: the form shows only once the item is
+    in; failed → "Couldn’t load this reward. Retry"; gone → "This reward was deleted." + "Back to Rewards" — never a blank
+    form that could save over it.
+  - *Delete*: rule "Points already granted for it stay."; reward "Rewards already redeemed keep their name, cost and
+    value.".
 - **The Settings home** (`settings/SettingsHomePage.tsx` `GroupCards`, `settingsColumns.ts`; user, 2026-12-15: "always
   ensure the settings can be arrange such white space can be less" — built 2026-12-15): group cards in columns
   (≥ 300 px each, 16 apart), packed by their **measured** heights (`useCardHeights`: a `ResizeObserver` on an inner
@@ -570,7 +706,8 @@ with a class, never your own override:
   cleared, but an item made before it was asked for **still saves for other changes** — amber `faCircleExclamation` 12 px
   600 `#b45309` "No RM value yet. Other changes still save." in the problem slot, Save on, the field left out of the save
   (never pushing people to type a false 0.00); typing a value replaces the amber line with the normal grey / red one. On
-  the Settings list (`settings/RewardCatalogSection.tsx`) it's a right-aligned 120 px **Value** column after Cost:
+  the Settings list (`settings/RewardCatalogSection.tsx`; *its own Rewards page, with a new phone row and note: agreed
+  2026-12-20, not built — "Settings → Earning rules and Settings → Rewards" above*) it's a right-aligned 120 px **Value** column after Cost:
   "RM 15.00" (13 px 600 `#0f172a`, dims with an inactive row like Cost) or `faCircleExclamation` + "Not set" (12 px 600
   `#b45309`, `title` "No RM value yet. Edit the reward to add one.", **never dimmed**); read-only places show "—". Phone
   (the table scrolls sideways): no column — a line under the row's name spanning the whole row (`gridColumn: 1 / -1`,
@@ -770,7 +907,7 @@ with a class, never your own override:
   **Staff Home order** (built 2026-12-15; the user's choice: "tiles on top, Next up right under them" — after asking
   "the button is at the end? i thought those are more important?"). `TeacherHomePage.tsx`, the same at every width:
   "Home" title + `IdentityHero` → "Around school" tiles → "Pay & growth" tiles → `NextUpCard` → `MyAppraisalTasksCard`
-  → `MyOnboardingCard` → `SchoolNewsCard` → `ComingUpCard` → Current focus → the pool previews (behind
+  → `MyOnboardingCard` (*changing, §5 "Staff onboarding"*) → `SchoolNewsCard` → `ComingUpCard` → Current focus → the pool previews (behind
   `SHOW_TEACHER_POOLS`). Every card still hides when it has nothing. Next up stays on the first screen at 390 × 844
   (its card ends at about y 614). **24 between sections**: the hero's `marginBottom` 24, every Home card's bottom
   margin 24 (not 26), each `QuickActions` section `margin: 0 0 24px` and no top margin.
@@ -1132,8 +1269,8 @@ with a class, never your own override:
   view): `RewardsFrame` without `title`, the card's name is the `<h1>` (22/800), and the top bar names the kind of page
   ("Reward", shown once scrolled). Loading, error and "Reward not found" keep a visible title, as there's no name yet.
   On a phone a figure beside the name (a reward's cost) moves under the subtitle, 8 above, so the name isn't squeezed.
-  **The Leaderboard** (*built 2026-12-16 with the podium and All time, not yet released; photos agreed 2026-12-16 (user),
-  not built — ADR 0038*; `TeacherLeaderboardPage.tsx` on `rewardsUi.tsx`; rules `points-rewards.md` §6.5, BR-PTS-42 to 49). Order: title
+  **The Leaderboard** (*built 2026-12-16 with the podium and All time, photos built 2026-12-20 (ADR 0038); not
+  yet released*; `TeacherLeaderboardPage.tsx` on `rewardsUi.tsx`; rules `points-rewards.md` §6.5, BR-PTS-42 to 49, 57 to 60). Order: title
   "Leaderboard" → the band (viewers: "Viewing the Leaderboard as Amelia sees it." / "Preview of …" — the same in both
   periods) → `SegmentedControl` **This month · All time** (`ariaLabel` "Period"; full width on a phone, 280 wide on
   desktop; 44 high on a phone) → 24 → **TOP 5** eyebrow + one card: the **podium**, then a hairline (inset 16) and the
@@ -1177,13 +1314,17 @@ with a class, never your own override:
   **Team card:** "4,080 pts" 28/800 tabular + 13 `#64748b` "earned by the team in December · 1,130 more than November"
   ("… fewer than …" / "Same as November" — words, no colour); no previous month to compare → "earned by the team in
   December". **All time has no team card** (built 2026-12-18 — a total that only grows compares with nothing; user).
-  **Avatars** (`StaffAvatar`, shared beside `MyAvatar`): the profile photo, `object-fit: cover`, `alt=""` in an
-  `aria-hidden` circle (the name is beside it); with no photo, until it arrives, or if it fails — the white initial
+  **Avatars** (`components/common/StaffAvatar.tsx`, shared beside `MyAvatar`; *photos built 2026-12-20, not yet
+  released*) — podium, rows, your place, climbers: the profile photo, `object-fit: cover` (centred, as My Profile crops
+  it), `alt=""` in an `aria-hidden` circle (the name is beside it); with no photo, for someone who has left, until it
+  arrives, or if it fails — the white initial
   (800, ~0.42 × size) on their colour (`staffAvatarColor` in `utils/avatarColor.ts`: the colour picked for them, or a
   stable hashed one when it's the unpicked default `#94a3b8` — the same rule everywhere their initial shows, Home
-  included), in the same circle, so the photo swaps in with no shift, fade or spinner. Same
-  sizes on phone and desktop. Staff can't opt out (user, 2026-12-16): My Profile says so under the position, 13
-  `#64748b`: "All staff see your photo on the Leaderboard." (only for someone on the board).
+  included), in the same circle, so the photo swaps in with no shift, fade or spinner. **Once
+  a photo has loaded, the circle's colour goes** (`background: transparent`) — left behind it, the colour shows as a thin
+  ring round the photo's edge (*built 2026-12-20*). Same sizes on phone and desktop. Staff can't opt out (user, 2026-12-16): My Profile says so 4 under the position, 13
+  `#64748b`: "All staff see your photo on the Leaderboard." (`TeacherMySettingsPage.tsx`, *built 2026-12-20*; only for
+  someone on the board, with or without a photo yet, so they know before adding one; two lines on a phone).
   **States:** the segmented control always drawn; first load `LoadState` under it; switching period keeps the board on
   screen until the other arrives (no spinner flash), and every period word comes from the board shown
   (`data.period.kind`), not the chosen segment; error "Couldn’t load the leaderboard. Retry"; nobody with points → one
@@ -1539,7 +1680,8 @@ Order: **loading → error → empty → content.**
   "Compensation & Benefits" after Team — **Staff Points** `/hr/points` `faAward` with `HR_POINTS_GRANT` or
   `HR_SEE_ALL_STAFF` (the latter alone opens it read-only, §5 "Granting points"), **Rewards to Deliver** `/hr/rewards`
   `faBoxOpen` with `HR_SEE_ALL_STAFF`; the same two tiles in their own `managerAreas.ts` group "Compensation & Benefits"
-  after Team (`ManagerArea` needs `anyView` for Staff Points); Settings → Points & rewards links to them — the **"To
+  after Team (`ManagerArea` needs `anyView` for Staff Points); Settings → Points & rewards links to them (*going 2026-12-20: neither link
+  stays in Settings, §5 "Settings → Earning rules and Settings → Rewards"; until that's built:*) — the **"To
   deliver" figure card** replaces "Redemption tracking — Coming soon": the `SummaryCard` shape, label "To deliver", the
   count (24 px 700 tabular; 0 reads "0"), sub "Oldest 13 days ago" / "Nothing waiting" (amber `faCircleExclamation` "2 for
   leavers" instead, when any), the whole card one `Link` to `/hr/rewards` with a trailing `faChevronRight` 12 px
@@ -1580,7 +1722,8 @@ Order: **loading → error → empty → content.**
   Team & access (users, roles, access log, year rollover) is a Settings group. A settings page embedded as a tab (e.g. under
   Payroll) drops its own inner max-width box when `embedded`.
 - **Staff app** pages live under `/teachers/:id/…` (bottom-nav tabs: `home`, `timetable`, `notices` and the Guides library;
-  `leaderboard` is a tab — agreed 2026-12-16, not built; `my-career` opens from Home; `rewards` from a Home tile — built
+  `leaderboard` is a tab — agreed 2026-12-16, not built; `my-career` opens from Home; `my-onboarding` from its Home card —
+  agreed 2026-12-20, not built, §5 "Staff onboarding"; `rewards` from a Home tile — built
   2026-12-16, not yet released, §5); anything else opens from Home (quick actions) or from its tab with a back chevron. A tab's spokes stay under its path (e.g. `/teachers/:id/notices/past`,
   `…/drafts`, `…/new`, `…/:noticeId`, `…/:noticeId/edit`, `…/read-list`, `…/history` — literal routes before `:noticeId`).
 - **Naming of paired pages:** `TeacherXyzPage` = the admin / legacy view (`/teachers/:id/career`); `TeacherMyXyzPage` /

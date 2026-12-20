@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchMyPhoto } from '../../api/profilePhoto.js';
+import { useBlobUrl } from '../../hooks/useBlobUrl.js';
 
 // The signed-in person's round avatar: their profile photo when they've set
 // one (My Profile), otherwise the first letter of their name.
@@ -12,14 +12,7 @@ const PHOTO_STALE_MS = 30 * 60_000;
 /** A blob URL for your photo, or null (none set, or still loading). */
 export function useMyPhotoUrl(): string | null {
   const { data: blob } = useQuery({ queryKey: MY_PHOTO_KEY, queryFn: fetchMyPhoto, staleTime: PHOTO_STALE_MS, retry: false });
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!blob) { setUrl(null); return; }
-    const u = URL.createObjectURL(blob);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [blob]);
-  return url;
+  return useBlobUrl(blob);
 }
 
 interface Props {
