@@ -79,6 +79,9 @@ export interface CompanyBranch {
   closeMinute?: number | null;
 }
 
+/** One of the company's core values; `id` never changes, so earning rules stay linked through a rename. */
+export interface CoreValue { id: string; name: string }
+
 export interface Settings {
   whatsapp_template: string;
   whatsapp_template_zh: string;
@@ -92,7 +95,7 @@ export interface Settings {
   onboarding_tasks: unknown[];
   company_vision: string;
   company_missions: string[];
-  company_core_values: string[];
+  company_core_values: CoreValue[];
   company_branches: CompanyBranch[];
   [key: string]: unknown;
 }

@@ -1,9 +1,11 @@
-import { useState, useRef } from 'react';
+import { useEffect, useId, useState, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { fetchSettings, patchSetting } from '../api/settings.js';
+import { fetchSettings, patchSetting, saveCoreValues } from '../api/settings.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPen, faXmark, faCheck, faPlus, faLocationDot, faBuilding, faSitemap, faArrowUpRightFromSquare, faClock, faGripVertical } from '@fortawesome/free-solid-svg-icons';
-import { CompanyBranch } from '../types/index.js';
+import { faPen, faXmark, faCheck, faPlus, faLocationDot, faBuilding, faSitemap, faArrowUpRightFromSquare, faCircleExclamation, faClock, faGripVertical } from '@fortawesome/free-solid-svg-icons';
+import type { CompanyBranch, CoreValue, Settings } from '../types/index.js';
+import { ApiError } from '../api/client.js';
+import { nameKey } from '../utils/nameKey.js';
 import { withMapsLink } from '../utils/mapsLink.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { useToast } from '../components/common/Toast.js';
@@ -19,16 +21,18 @@ const C = {
 
 // ── Save button ──────────────────────────────────────────────────────────────
 
-function SaveButton({ saving, saved, dirty, onSave, onCancel, error }: {
+function SaveButton({ saving, saved, dirty, onSave, onCancel, error, blocked = false }: {
   saving: boolean; saved: boolean; dirty: boolean; onSave: () => void; onCancel: () => void; error: string;
+  /** Something above can't be saved yet (it says what). */
+  blocked?: boolean;
 }) {
   if (!dirty && !error) return null;
   return (
     <>
-      {error && <p style={{ color: '#c47272', fontSize: 12, margin: '8px 0 0' }}>{error}</p>}
+      {error && <Problem style={{ margin: '8px 0 0' }}>{error}</Problem>}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
         <button onClick={onCancel} disabled={saving} style={st.cancelBtn}>Cancel</button>
-        <button onClick={onSave} disabled={saving} style={saved ? st.savedBtn : st.saveBtn}>
+        <button onClick={onSave} disabled={saving || blocked} style={{ ...(saved ? st.savedBtn : st.saveBtn), ...(blocked ? { background: '#cbd5e1', cursor: 'default' } : {}) }}>
           {saving ? 'Saving…' : saved ? <><FontAwesomeIcon icon={faCheck} style={{ marginRight: 6 }} />Saved</> : 'Save Changes'}
         </button>
       </div>
@@ -39,6 +43,7 @@ function SaveButton({ saving, saved, dirty, onSave, onCancel, error }: {
 // ── Vision — single value ────────────────────────────────────────────────────
 
 function VisionCard({ value, isAdmin, onSaved }: { value: string; isAdmin: boolean; onSaved: () => void }) {
+  const { isMobile } = useIsMobile();
   const [text, setText] = useState(value);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -64,7 +69,7 @@ function VisionCard({ value, isAdmin, onSaved }: { value: string; isAdmin: boole
       </div>
       <div style={st.cardBody}>
         <textarea
-          style={st.textarea}
+          style={{ ...st.textarea, ...(isMobile ? st.phoneInput : {}) }}
           rows={3}
           value={text}
           disabled={!isAdmin}
@@ -79,64 +84,129 @@ function VisionCard({ value, isAdmin, onSaved }: { value: string; isAdmin: boole
 
 // ── Mission / Core Values — multi-value list ────────────────────────────────
 
-function TextListEditor({ title, subtitle, settingKey, items, isAdmin, onSaved, placeholder, itemNoun }: {
-  title: string; subtitle: string; settingKey: string; items: string[]; isAdmin: boolean;
-  onSaved: () => void; placeholder: string; itemNoun: string;
+/** One line. A core value has a lasting id, which a rename keeps (earning rules are linked to it); a mission is just text. */
+interface TextRow { id?: string; name: string }
+/** A line on screen. `key` is its own for as long as it's being worked on, wherever it's moved to. */
+interface KeyedRow extends TextRow { key: string }
+
+const withKeys = (rows: TextRow[]): KeyedRow[] => rows.map((row, i) => ({ ...row, key: row.id ?? `row-${i}` }));
+const sameRows = (a: TextRow[], b: TextRow[]) => a.length === b.length && a.every((row, i) => row.id === b[i].id && row.name === b[i].name);
+
+/** The longest core value the server takes. */
+const MAX_CORE_VALUE_NAME = 191;
+
+/** The stored core values, or null when they can't be read (plain names from before they had ids): never shown as empty. */
+function readCoreValues(stored: unknown): CoreValue[] | null {
+  if (stored === undefined || stored === null) return [];
+  const readable = Array.isArray(stored) && stored.every(v => typeof v?.id === 'string' && typeof v?.name === 'string');
+  return readable ? stored as CoreValue[] : null;
+}
+
+function TextListEditor({ title, subtitle, items, isAdmin, onSave, placeholder, itemNoun, maxLength }: {
+  title: string; subtitle: string; items: TextRow[]; isAdmin: boolean; maxLength?: number;
+  /** Saves the whole list; `before` is the list the changes were made on. Puts what was stored in `items`. */
+  onSave: (rows: TextRow[], before: TextRow[]) => Promise<void>; placeholder: string; itemNoun: string;
 }) {
-  const [list, setList] = useState<string[]>(items);
+  const { showToast } = useToast();
+  /**
+   * The list being worked on, and the one it started from; null shows `items`, so a refresh from the server is seen. Taken
+   * as soon as a box opens: a refresh then can't move rows underneath it.
+   */
+  const { isMobile } = useIsMobile();
+  const [draft, setDraft] = useState<{ rows: KeyedRow[]; before: TextRow[] } | null>(null);
+  const list = draft?.rows ?? withKeys(items);
+  const dirty = draft !== null && !sameRows(draft.rows, draft.before);
   const [newItem, setNewItem] = useState('');
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
-  const [dirty, setDirty] = useState(false);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const dragIdx = useRef<number | null>(null);
-  const [editingIdx, setEditingIdx] = useState<number | null>(null);
-  const [editingValue, setEditingValue] = useState('');
+  const addedRows = useRef(0);
+  /** The open rename box: which row (never its place, which can change), what's typed, and whether they tried to leave it. */
+  const [editing, setEditing] = useState<{ key: string; value: string; left: boolean } | null>(null);
+  const id = useId();
+  const renameId = (key: string) => `${id}-rename-${key}`;
+  /** The row whose box was closed from the keyboard: focus goes back to its pencil, not the top of the page. */
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (editing || !refocus.current) return;
+    document.getElementById(`${id}-rename-${refocus.current}`)?.focus();
+    refocus.current = null;
+  }, [editing, id]);
+  // While a save runs nothing can be changed: a change made then would be lost when it lands.
+  const canEdit = isAdmin && !saving;
+  // Each icon button has a real box of its own: side by side, invisible touch areas overlap and the pencil removes.
+  const box = isMobile ? { width: 44, height: 44 } : { width: 28, height: 28 };
 
-  const mark = () => { setDirty(true); setSaved(false); };
-  const reset = () => {
-    setList(items); setNewItem(''); setEditingIdx(null); setEditingValue('');
-    setDirty(false); setError('');
+  const change = (next: (rows: KeyedRow[]) => KeyedRow[]) =>
+    setDraft(d => ({ rows: next(d?.rows ?? withKeys(items)), before: d?.before ?? items }));
+  /** Close the box. Nothing changed: back to showing `items`. */
+  const stopEditing = () => { setEditing(null); setDraft(d => (d && sameRows(d.rows, d.before) ? null : d)); };
+  const reset = () => { setDraft(null); setNewItem(''); setEditing(null); setError(''); };
+
+  /** Why a name can't be used, besides being empty: another line has it, or it's too long. */
+  const nameProblem = (name: string, exceptKey: string | null): string | null => {
+    const typed = name.trim();
+    if (!typed) return null;
+    if (maxLength !== undefined && typed.length > maxLength) return `Keep it to ${maxLength} characters. This has ${typed.length}.`;
+    return list.some(row => row.key !== exceptKey && nameKey(row.name) === nameKey(typed)) ? `“${typed}” is already in the list.` : null;
   };
+  const addProblem = nameProblem(newItem, null);
+  const emptied = editing !== null && !editing.value.trim();
+  const editBlocked = editing !== null && (emptied || nameProblem(editing.value, editing.key) !== null);
+  // An emptied box is only called out once they leave it: clearing it to type a new name isn't a mistake.
+  const editProblem = !editing ? null : emptied ? (editing.left ? 'Enter a name.' : null) : nameProblem(editing.value, editing.key);
 
   const handleDragStart = (idx: number) => { dragIdx.current = idx; };
   const handleDragOver = (e: React.DragEvent, idx: number) => { e.preventDefault(); setDragOver(idx); };
   const handleDrop = (targetIdx: number) => {
     const from = dragIdx.current;
-    if (from === null || from === targetIdx) { setDragOver(null); return; }
-    setList(prev => {
-      const next = [...prev];
+    if (from === null || from === targetIdx || !canEdit) { setDragOver(null); return; }
+    change(rows => {
+      const next = [...rows];
       const [moved] = next.splice(from, 1);
       next.splice(targetIdx, 0, moved);
       return next;
     });
-    dragIdx.current = null; setDragOver(null); mark();
+    dragIdx.current = null; setDragOver(null);
   };
 
   const addItem = () => {
-    const trimmed = newItem.trim();
-    if (!trimmed || list.includes(trimmed)) return;
-    setList(prev => [...prev, trimmed]);
-    setNewItem(''); mark();
+    const name = newItem.trim();
+    if (!name || addProblem || !canEdit) return;
+    const key = `new-${++addedRows.current}`;
+    change(rows => [...rows, { key, name }]);
+    setNewItem('');
   };
 
-  const removeItem = (idx: number) => { setList(prev => prev.filter((_, i) => i !== idx)); mark(); };
+  const removeItem = (key: string) => change(rows => rows.filter(row => row.key !== key));
 
-  const startEdit = (idx: number) => { setEditingIdx(idx); setEditingValue(list[idx]); };
+  const startEdit = (row: KeyedRow) => {
+    change(rows => rows);
+    setEditing({ key: row.key, value: row.name, left: false });
+  };
+  /** The rows with the name in the open box put on its row. */
+  const withTypedName = (rows: KeyedRow[]) =>
+    (editing ? rows.map(row => (row.key === editing.key ? { ...row, name: editing.value.trim() } : row)) : rows);
   const commitEdit = () => {
-    if (editingIdx === null) return;
-    const trimmed = editingValue.trim();
-    if (trimmed) { setList(prev => prev.map((item, i) => i === editingIdx ? trimmed : item)); mark(); }
-    setEditingIdx(null); setEditingValue('');
+    if (!editing) return;
+    // A name that can't be used stays in the box, marked, until it's changed or Escape is pressed.
+    if (editBlocked) { setEditing({ ...editing, left: true }); return; }
+    change(withTypedName);
+    stopEditing();
   };
 
   const handleSave = async () => {
+    if (!draft || editBlocked) return;
+    // A box can still be open: its name was taken when they left it, and free again since. Saved as it shows.
+    const rows = withTypedName(draft.rows);
+    setDraft({ ...draft, rows });
+    setEditing(null);
     setSaving(true); setError('');
     try {
-      await patchSetting(settingKey, list);
-      setSaved(true); setDirty(false); onSaved();
-      setTimeout(() => setSaved(false), 2000);
+      await onSave(rows.map(({ id: rowId, name }) => ({ id: rowId, name })), draft.before);
+      setDraft(null);
+      showToast(`${title} saved`);
     } catch (err: unknown) { setError(err instanceof Error ? err.message : 'Save failed'); }
     finally { setSaving(false); }
   };
@@ -154,17 +224,20 @@ function TextListEditor({ title, subtitle, settingKey, items, isAdmin, onSaved, 
         {isAdmin && (
           <div style={{ display: 'flex', gap: 6, marginBottom: 12, alignItems: 'center' }}>
             <input
-              style={{ ...st.textInput, flex: 1 }}
+              style={{ ...st.textInput, flex: 1, ...(isMobile ? st.phoneInput : {}) }}
               placeholder={placeholder}
               value={newItem}
               onChange={e => setNewItem(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && addItem()}
+              disabled={saving}
+              aria-invalid={!!addProblem} aria-describedby={addProblem ? `${id}-add` : undefined}
             />
-            <button onClick={addItem} style={rs.addBtn} disabled={!newItem.trim()}>
+            <button onClick={addItem} style={{ ...rs.addBtn, ...(isMobile ? { minHeight: 44 } : {}) }} disabled={!newItem.trim() || !!addProblem || saving}>
               <FontAwesomeIcon icon={faPlus} style={{ marginRight: 5 }} /> Add
             </button>
           </div>
         )}
+        {addProblem && <Problem id={`${id}-add`} style={{ margin: '-8px 0 12px' }}>{addProblem}</Problem>}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {list.length === 0 && (
@@ -172,8 +245,8 @@ function TextListEditor({ title, subtitle, settingKey, items, isAdmin, onSaved, 
           )}
           {list.map((item, idx) => (
             <div
-              key={idx}
-              draggable={isAdmin && editingIdx !== idx}
+              key={item.key}
+              draggable={canEdit && editing?.key !== item.key}
               onDragStart={() => handleDragStart(idx)}
               onDragOver={e => handleDragOver(e, idx)}
               onDrop={() => handleDrop(idx)}
@@ -181,35 +254,54 @@ function TextListEditor({ title, subtitle, settingKey, items, isAdmin, onSaved, 
               style={{
                 ...rs.row,
                 ...(dragOver === idx ? { borderColor: '#5a79c8', background: '#f0f4fa' } : {}),
-                cursor: isAdmin && editingIdx !== idx ? 'grab' : 'default',
+                cursor: canEdit && editing?.key !== item.key ? 'grab' : 'default',
+                flexWrap: editing?.key === item.key && editProblem ? 'wrap' : undefined,
               }}
             >
-              {isAdmin && <span style={rs.handle}>⠿</span>}
-              {editingIdx === idx ? (
+              {isAdmin && <FontAwesomeIcon icon={faGripVertical} aria-hidden style={{ ...rs.handle }} />}
+              {editing?.key === item.key ? (
                 <input
                   autoFocus
-                  style={{ ...st.textInput, flex: 1, padding: '2px 7px' }}
-                  value={editingValue}
-                  onChange={e => setEditingValue(e.target.value)}
+                  aria-label={`Rename ${item.name}`}
+                  aria-invalid={!!editProblem} aria-describedby={editProblem ? `${id}-edit` : undefined}
+                  style={{ ...st.textInput, flex: 1, padding: '2px 7px', ...(isMobile ? st.phoneInput : {}) }}
+                  value={editing.value}
+                  onChange={e => setEditing({ ...editing, value: e.target.value, left: false })}
                   onBlur={commitEdit}
-                  onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') { setEditingIdx(null); setEditingValue(''); } }}
+                  onKeyDown={e => {
+                    // Not passed on: focus moves to the pencil, which this same key press would then click.
+                    if (e.key === 'Enter') { e.preventDefault(); if (!editBlocked) refocus.current = item.key; commitEdit(); }
+                    if (e.key === 'Escape') { refocus.current = item.key; stopEditing(); }
+                  }}
                 />
               ) : (
-                <span style={rs.text}>{item}</span>
+                <span style={rs.text}>{item.name}</span>
               )}
-              {isAdmin && editingIdx !== idx && (
-                <div style={rs.actions}>
-                  <button onClick={() => startEdit(idx)} style={rs.actionBtn} title="Rename"><FontAwesomeIcon icon={faPen} /></button>
-                  <button onClick={() => removeItem(idx)} style={{ ...rs.actionBtn, color: '#dca0a0' }} title="Remove"><FontAwesomeIcon icon={faXmark} /></button>
+              {editing?.key === item.key && editProblem && <Problem id={`${id}-edit`} style={{ margin: '0 0 4px 20px', flexBasis: '100%' }}>{editProblem}</Problem>}
+              {isAdmin && editing?.key !== item.key && (
+                <div style={{ ...rs.actions, gap: 0 }}>
+                  <button id={renameId(item.key)} aria-label={`Rename ${item.name}`} onClick={() => startEdit(item)} disabled={saving || editBlocked} title={editBlocked ? 'Finish the open name first' : 'Rename'}
+                    style={{ ...rs.actionBtn, ...box, ...(saving || editBlocked ? rs.actionOff : {}) }}><FontAwesomeIcon icon={faPen} /></button>
+                  <button aria-label={`Remove ${item.name}`} onClick={() => removeItem(item.key)} disabled={saving} title="Remove"
+                    style={{ ...rs.actionBtn, ...box, color: '#dca0a0', ...(saving ? rs.actionOff : {}) }}><FontAwesomeIcon icon={faXmark} /></button>
                 </div>
               )}
             </div>
           ))}
         </div>
 
-        <SaveButton saving={saving} saved={saved} dirty={dirty} onSave={handleSave} onCancel={reset} error={error} />
+        <SaveButton saving={saving} saved={false} dirty={dirty || editProblem !== null} blocked={editBlocked || !dirty} onSave={handleSave} onCancel={reset} error={error} />
       </div>
     </div>
+  );
+}
+
+/** What's wrong with a box, under it. */
+function Problem({ id, style, children }: { id?: string; style?: React.CSSProperties; children: React.ReactNode }) {
+  return (
+    <p id={id} role="alert" style={{ fontSize: 12, fontWeight: 600, color: '#b91c1c', lineHeight: 1.4, ...style }}>
+      <FontAwesomeIcon icon={faCircleExclamation} style={{ fontSize: 11, marginRight: 5 }} />{children}
+    </p>
   );
 }
 
@@ -384,7 +476,7 @@ export default function CompanySettingsPage() {
   const [tab, setTab] = useState<TabKey>(() => (window.location.hash === '#branches' ? 'branches' : 'info'));
   const active = TABS.find(t => t.key === tab)!;
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['settings'],
     queryFn: fetchSettings,
   });
@@ -394,16 +486,43 @@ export default function CompanySettingsPage() {
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPERADMIN';
 
   if (isLoading) return <p style={{ padding: 32, fontSize: 16, color: '#4a5568' }}><LoadingSpinner label="Loading settings" /></p>;
-  if (isError) return <p style={{ padding: 32, fontSize: 16, color: '#c47272' }}>Failed to load settings.</p>;
+  // A refresh that failed keeps the page, and whatever is being changed on it.
+  if (isError && !data) return (
+    <div role="alert" style={{ padding: 32, fontSize: 16, color: '#475569', display: 'flex', alignItems: 'center', gap: 12 }}>
+      Couldn’t load the settings. <button type="button" onClick={() => void refetch()} style={st.cancelBtn}>Retry</button>
+    </div>
+  );
 
   const vision = typeof data?.company_vision === 'string' ? data.company_vision : '';
   const missions: string[] = Array.isArray(data?.company_missions) ? data.company_missions as string[] : [];
-  const coreValues: string[] = Array.isArray(data?.company_core_values) ? data.company_core_values as string[] : [];
+  const coreValues = readCoreValues(data?.company_core_values);
   const branches: CompanyBranch[] = Array.isArray(data?.company_branches) ? data.company_branches as CompanyBranch[] : [];
   // Saving branches also moves branch-less classes, subjects, teachers and blocks onto the first branch (server), so the
   // Planner's lists are refreshed too — not left stale for up to 30 s (ARCHITECTURE §8).
   const onSaved = () => Promise.all(['settings', 'planner-classrooms', 'planner-subjects', 'planner-teachers', 'planner-blocks', 'saved-timetables']
     .map(key => queryClient.invalidateQueries({ queryKey: [key] })));
+
+  /** Put what the server stored on screen straight away, then refresh. */
+  const stored = (patch: Partial<Settings>) => {
+    queryClient.setQueryData<Settings>(['settings'], old => (old ? { ...old, ...patch } as Settings : old));
+    void onSaved();
+  };
+  const saveMissions = async (rows: { name: string }[]) => {
+    const list = rows.map(row => row.name);
+    await patchSetting('company_missions', list);
+    stored({ company_missions: list });
+  };
+  const saveValues = async (rows: { id?: string; name: string }[], before: { id?: string; name: string }[]) => {
+    try {
+      stored({ company_core_values: (await saveCoreValues(rows, before as CoreValue[])).value });
+      // Rules show the values' names.
+      void queryClient.invalidateQueries({ queryKey: ['points-rules'] });
+    } catch (e) {
+      // Changed by someone else: fetch theirs, which Cancel then shows.
+      if (e instanceof ApiError && e.code === 'CORE_VALUES_CHANGED') void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      throw e;
+    }
+  };
 
   return (
     <div className="m-pad" style={st.page}>
@@ -433,14 +552,24 @@ export default function CompanySettingsPage() {
             <VisionCard value={vision} isAdmin={isAdmin} onSaved={onSaved} />
             <TextListEditor
               title="Mission" subtitle="The concrete commitments that support our vision."
-              settingKey="company_missions" items={missions} isAdmin={isAdmin} onSaved={onSaved}
+              items={missions.map(name => ({ name }))} isAdmin={isAdmin} onSave={saveMissions}
               placeholder="Add a mission statement…" itemNoun="mission"
             />
-            <TextListEditor
-              title="Core Values" subtitle="The principles that guide how we work."
-              settingKey="company_core_values" items={coreValues} isAdmin={isAdmin} onSaved={onSaved}
-              placeholder="Add a core value…" itemNoun="core value"
-            />
+            {coreValues ? (
+              <TextListEditor
+                title="Core Values" subtitle="The principles that guide how we work."
+                items={coreValues} isAdmin={isAdmin} onSave={saveValues} maxLength={MAX_CORE_VALUE_NAME}
+                placeholder="Add a core value…" itemNoun="core value"
+              />
+            ) : (
+              <div style={st.card}>
+                <div style={st.cardHeader}><h2 style={st.cardTitle}>Core Values</h2></div>
+                <div role="alert" style={{ ...st.cardBody, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 13, color: '#475569' }}>
+                  Couldn’t load the core values.
+                  <button type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['settings'] })} style={st.cancelBtn}>Retry</button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -462,7 +591,7 @@ const st: Record<string, React.CSSProperties> = {
   tabStrip: { display: 'flex', flexWrap: 'wrap' as const, gap: 2, borderBottom: `1px solid ${C.border}`, margin: '20px 0 20px' },
   tabBtn: {
     display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', fontSize: 13, fontWeight: 500,
-    color: C.muted, background: 'none', border: 'none', borderBottom: '2px solid transparent', borderRadius: '8px 8px 0 0',
+    color: '#64748b', background: 'none', border: 'none', borderBottom: '2px solid transparent', borderRadius: '8px 8px 0 0',
     cursor: 'pointer', whiteSpace: 'nowrap' as const, fontFamily: 'inherit', transition: 'all 0.1s', marginBottom: -1,
   },
   tabBtnActive: { color: C.primary, fontWeight: 600, borderBottom: `2px solid ${C.primary}` },
@@ -490,6 +619,9 @@ const st: Record<string, React.CSSProperties> = {
     fontSize: 13, fontFamily: 'inherit', color: '#1e293b', background: '#fff',
     outline: 'none', width: '100%', boxSizing: 'border-box' as const,
   },
+
+  /** 16 px: iOS zooms into anything smaller. */
+  phoneInput: { fontSize: 16, minHeight: 44 },
 
   // Save
   cancelBtn: {
@@ -521,6 +653,7 @@ const rs: Record<string, React.CSSProperties> = {
     fontSize: 12, padding: 0, lineHeight: 1, borderRadius: 6,
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
   },
+  actionOff: { color: '#cbd5e1', cursor: 'default' },
   detail: { fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' as const },
   addBtn: {
     padding: '7px 14px', background: '#fff', border: '1px solid #e2e8f0',
