@@ -103,7 +103,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Who a staff member reports to | `pages/settings/ReportsToField.tsx` (*agreed 2026-12-04; built in v1.232.0 — details not yet re-audited against the code* — lifted from `EditTeacherPage`'s Reporting card) — the staff record, `/teachers/new`, `candidates/HireDetailsModal` (Confirm & hire, Approve & add to staff); rules in `orgStructure.ts` (`personReportsToProblem`, `suggestedManagers`; `staff-records.md` BR-STAFF-4..17) | Three values: **unanswered** (`''`), a person, **`NOBODY`** — never the empty option standing for Nobody. Label "Reports to" ("Reports to *" in the hire pop-up). Select (`SearchSelect` past ~15): a disabled placeholder **"Choose who they report to"** it starts on (never pre-filled) · "Nobody — top of the organisation" (only for a Management position) · the allowed current staff A–Z · a last disabled option naming the rule ("Only people above Junior EI in its line: Supervisor, Principal"; no position: "Only Management staff, until a position is chosen"). Under it the **suggestions**: "Their position reports to Supervisor: [Use Aisyah] [Use Siti]" (`#eef2ff`, `1px #c7d2fe`, `#5a67d8` 13 px 600, 32 px / 44 phone; one click, never applied by themselves; hidden once one is chosen). A choice the rules no longer allow stays chosen — "Aisyah (needs changing)" — with the reason in red 13 px under it; a manager who has left reads "Siti (has left)" + "**Needs changing — Siti has left.** Choose a current manager." No department marked Management and nobody to choose → the amber note "No department is marked Management, so nobody can be at the top." + "Mark one in Departments" (`faArrowUpRightFromSquare`, new tab, refetch on return, only for people who may open it). The form's add / save button stays off until it's answered and allowed, the reason as its tooltip **and** in words |
 | An on / off setting in a form | `FormSwitch` (`components/common/FormRow.tsx`) | Title + one-line hint; `trailing` on a phone (switch at the right); `accent` = the surface's accent (violet in the staff app, indigo default). **`disabled`** (built 2026-12-18 — first use: the staff record's "Show on the Leaderboard" for those who may not change it): stays in place showing its state (knob position + `aria-checked`), track on `color-mix(in srgb, <accent> 40%, white)` / off `#e2e8f0`, title and hint `#64748b`, the input `disabled`, `cursor: default` on the whole row; the hint says who changes it — never hidden |
 | A yes / no about **this one save** (not a setting): "Announce the good news to staff" when a child is enrolled | a checkbox row (built 2026-12-08, not yet released: `components/students/AnnounceToStaff.tsx` + `useAnnounceChoice` — Enroll Student, Add Student, the add-sibling form; BR-NB-72 to 75) | The last field, just above the buttons. One `<label>`: box 16 px (20 phone, accent) · 8 · title 13 px 600 `#0f172a` over a hint 12 px `#64748b`; ≥ 44 px high on a phone; no card, no icon. The hint says what others will see. A default that follows another field stops following once the person ticks or unticks; while that default is off, the hint says why instead ("Left unticked because the first day is more than 30 days ago."); once they’ve set it themselves, just the fact ("The first day is more than 30 days ago."). In a tabbed form the choice lives in the form, not the pane (a pane forgets it when left). Turned off in Settings → still shown, unticked and disabled, the hint naming the setting. Never blocks the save |
-| A row's actions in an admin table or list (Staff points: a staff row's Grant / Deduct, a history row's Correct / Remove, the person page's ⋯) | `components/common/RowMenu.tsx` (built 2026-12-18; `label`, `items: RowMenuEntry[]` — `{ icon, label, onClick, disabledReason?, disabledNote?, danger? }` or `'separator'`; `title?`). Older row menus (`teachers/ActionMenu.tsx`, `onboarding/ActionMenu.tsx`) adopt it when touched | ⋯ button `faEllipsis` 14 `#64748b`, 28 × 28 (44 × 44 on a phone), radius 6, hover / open `#f1f5f9`, `aria-label` names the row ("Actions for Aisyah binti Rahman"), `title` "Actions", `aria-haspopup="menu"`. **Desktop:** a popover 220 wide, under the ⋯ right-aligned (flips above near the screen's foot), white, `1px #e2e8f0`, radius 10, the floating shadow; it closes on a click outside, Escape (focus back to the ⋯) and on scroll. Items 34 high, `padding: 0 16px`, icon-to-verb 8, FA icon 12 + verb 13 / 500 `#334155`, "…" when it opens a dialog, hover `#f8fafc` (only under `@media (hover: hover)`, one shared stylesheet for every menu on the page); the destructive one red `#b91c1c`, last, after a separator. Opening focuses the first item (even a disabled one, so its reason is read); ↑ / ↓ move round the items. **Phone:** an action sheet from the bottom — `title` (when given) as a first 13 px `#64748b` line naming the row ("Redeemed: Coffee voucher"; the sheet sits away from the row it came from), items 48 high, `padding: 0 24px`, 16 px, then a separate "Cancel" (48, bordered). **A disabled item stays in the list** (`#94a3b8`, `aria-disabled`, `cursor: default`, nothing happens) and its reason is **one 12 px `#64748b` line at the menu's foot** under a hairline (a phone has no tooltip), and the item's `title`; different reasons join in one line, each once. When the reason names a page the viewer may open, `disabledNote` is the same words with that page as a link (the foot line uses it; `title` keeps the plain `disabledReason`) — e.g. "… cancel the reward in [Rewards to deliver]." Put the ⋯ on **every** row of a table so the column lines up — items that don't apply to a row are disabled with the reason, never missing. The row's own click (open the person) stops at the ⋯ cell |
+| A row's actions in an admin table or list (Staff points: a staff row's Grant / Deduct, a history row's Correct / Remove, the person page's ⋯) | `components/common/RowMenu.tsx` (built 2026-12-18; `label`, `items: RowMenuEntry[]` — `{ icon, label, onClick, disabledReason?, disabledNote?, danger? }` or `'separator'`; `title?`; *in 1.257.0, not released:* `busy?`). Older row menus (`teachers/ActionMenu.tsx`, `onboarding/ActionMenu.tsx`) adopt it when touched | ⋯ button `faEllipsis` 14 `#64748b`, 28 × 28 (44 × 44 on a phone), radius 6, hover / open `#f1f5f9`, `aria-label` names the row ("Actions for Aisyah binti Rahman"), `title` "Actions", `aria-haspopup="menu"`. **Desktop:** a popover 220 wide, under the ⋯ right-aligned (flips above near the screen's foot), white, `1px #e2e8f0`, radius 10, the floating shadow; it closes on a click outside, Escape (focus back to the ⋯) and on scroll. Items 34 high, `padding: 0 16px`, icon-to-verb 8, FA icon 12 + verb 13 / 500 `#334155`, "…" when it opens a dialog, hover `#f8fafc` (only under `@media (hover: hover)`, one shared stylesheet for every menu on the page); the destructive one red `#b91c1c`, last, after a separator. Opening focuses the first item (even a disabled one, so its reason is read); ↑ / ↓ move round the items. **Phone:** an action sheet from the bottom — `title` (when given) as a first 13 px `#64748b` line naming the row ("Redeemed: Coffee voucher"; the sheet sits away from the row it came from), items 48 high, `padding: 0 24px`, 16 px, then a separate "Cancel" (48, bordered). **A disabled item stays in the list** (`#94a3b8`, `aria-disabled`, `cursor: default`, nothing happens) and its reason is **one 12 px `#64748b` line at the menu's foot** under a hairline (a phone has no tooltip), and the item's `title`; different reasons join in one line, each once. When the reason names a page the viewer may open, `disabledNote` is the same words with that page as a link (the foot line uses it; `title` keeps the plain `disabledReason`) — e.g. "… cancel the reward in [Rewards to deliver]." Put the ⋯ on **every** row of a table so the column lines up — items that don't apply to a row are disabled with the reason, never missing. The row's own click (open the person) stops at the ⋯ cell. **`busy`** (*in 1.257.0, not released*; first use: Delete… in Settings → Earning rules and Rewards, §5): while something picked in it is being checked, the ⋯ takes no presses (`aria-disabled`, `cursor: default`), the caller's `label` says what ("Checking Coffee voucher…"), and after about 300 ms (`useDelayedFlag`) `faSpinner` turns in place of the dots, same box |
 | A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
 | Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch — *breaks the 0–1 choices rule (§6); fix when touched*. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
 | Photos on a form / record | `AttachmentPicker` / `PrivateAttachments` | Private files fetched with the login |
@@ -670,7 +670,7 @@ with a class, never your own override:
   - *Delete*: rule "Points already granted for it stay."; reward "Rewards already redeemed keep their name, cost and
     value.". Failed: the dialog stays open, toast "Couldn’t delete the rule." / "…the reward."
 - **Earning rules and Rewards, redesigned** (user, 2026-12-21: "redesign the rewards and earning rules page. ensure it has a good ux
-  design"; *agreed, not built*; FB-119, BR-PTS-207 to 217 — layout and words are the designer's). Changes the 1.253.0 pages above;
+  design"; *in 1.257.0, not released*, except what is marked FB-115; FB-119, BR-PTS-207 to 217 — layout and words are the designer's). Changes the 1.253.0 pages above;
   what isn't named here stays. **[S]** = needs the server, everything else is screen only.
   - *Table* (screen 1200 wide and up; below that the rows): first cell as today, then
     | Page | Columns (width) |
@@ -680,51 +680,60 @@ with a class, never your own override:
 
     The row still opens the form. No "Inactive" pill any more: the switch says it, and the name is `#64748b`.
   - *Used* **[S]**: "17 times" 13 `#475569` tabular over "Last 17 Dec" 12 `#64748b` (`fmtDay`); "1 time"; none in 12 months "Last given 3 Mar
-    2025"; "Never given" / "Never redeemed" `#64748b`. Always neutral: unused isn't an error. Usage failed or not sent → "—".
+    2025"; "Never given" / "Never redeemed" `#64748b`. Always neutral: unused isn't an error. A cancelled
+    redemption is counted nowhere (BR-PTS-208). Usage not sent (an older server) → "—" in the table, left out of the rows' facts.
   - *On* — one shared `RowSwitch` (`FormSwitch`'s track 36 × 20, no words; `role="switch"`, `aria-label` = the item's name) in a real box of its own,
-    44 × 44 on touch, 44 × 28 on desktop, never opening the row. Moves at once, saves only `{ active }`, no question, no toast; further presses on
+    44 × 44 on a phone, 44 × 28 wider, never opening the row. In the rows, 8 between it and the ⋯ from 768 up, so the ⋯'s touch area stays off it; none on a
+    phone, where both boxes are 44. Moves at once, saves only `{ active }`, no question, no toast; further presses on
     it wait for the reply. Failed → it goes back, toast "Couldn’t switch off Coffee voucher." ("… switch on …"); gone (404) → toast "This
     reward was deleted." and the list loads fresh.
   - *Something is waiting* **[S]**: while a row is off, `faCircleInfo` 12 `#475569` as the last line under its name, `role="status"`: "2 already
     redeemed still need delivering." / "3 requests can’t be approved while it’s off." (with FB-115). It stays as long as it's true, so it isn't a
     toast. No link, and nothing while the row is on.
   - *⋯ menu*: Edit · — · (rewards) **Mark as in stock · Mark as limited · Mark as out of stock**, the current one off with "Already in stock."
-    etc. · — · Delete… . Saves only `{ stock }`, toast "Stock updated"; failed "Couldn’t update the stock.". The Stock column stays plain text
+    etc. · — · Delete… . Saves only `{ stock }`, toast "Stock updated"; failed "Couldn’t update the stock.". While a change to
+    that row is still saving, the three are off with "Saving…". The Stock column stays plain text
     and pills: the menu is as many clicks as a select in the row and keeps the row quiet.
   - *Order*: on first, then off; rules by most points, rewards by lowest cost, then A–Z, as staff see them. The order is fixed by the first
     up-to-date list after the page opens, so nothing moves under the pointer; coming back from a form sorts again. No band, headings to sort, search or pages.
   - *Rows* (phone, and any screen under 1200): `padding: 12px 4px 12px 16px`. Line 1, `flex-wrap`: tile 36 · name 15/600 (`flex: 1 1 8em`, wraps) · switch · ⋯, the last two
-    in one no-wrap group, so very large text drops them under the name. Then, full width from the name's left edge, 4 apart: description
-    13, 2 lines → the facts 13 `#475569` tabular → the values line → "Staff can request it" → the waiting line. Facts, each item `nowrap`: "50 pts · Given 17
+    in one no-wrap group, so very large text drops them under the name. Then, full width from the name's left edge, 4 apart but with no gap above the first one: description
+    13, 2 lines → the facts 13 `#475569` tabular → the values line (none: "No core value" 13 `#64748b`, without the heart) → "Staff can request it" → the waiting line. Facts, each item `nowrap`: "50 pts · Given 17
     times · last 17 Dec" / "100 pts · RM 15.50 · Redeemed 6 times · last 17 Dec · Limited"; unused "… · Never given". In stock isn't said.
-  - *Notes above the card* (`SettingsNote`): no RM value (amber) — several: today's words + **"Set values"** → the page below; one: today's "Set
-    value" → its form. Everything off (info): "Every rule is off, so staff see no ways to earn." / "Every reward is off, so the staff catalogue is
-    empty."
+  - *Notes* (`SettingsNote`). Above the card: no RM value (amber) — several: today's words + **"Set values"** → the page below; one: today's "Set
+    value" → its form. **Under the card**, 24 below it, in an always-present `role="status"`: everything off (info): "Every rule is off, so staff see no ways to
+    earn." / "Every reward is off, so the staff catalogue is empty." Never above: the last switch would push the rows down under the pointer.
   - **Set RM values** `/settings/rewards/rm-values` **[S]** (a page like the forms: parent link "Rewards", title "Set RM values", 680 wide). 13 `#475569`
     above the card: "Used from now on. Past redemptions keep what was recorded. Staff never see these values." One card, a row for each reward with none,
     on or off, in the list's order: name 14/600 over "4,000 pts · 2-night staycation, RM 800 value" 12 `#64748b` (off: "Off · …") · RM box 144 at the right
     (phone: full width under the name, 44 / 16), `aria-label` "RM value for Weekend getaway". Same checks and colours as the form's RM value, under the
-    box; an empty box says nothing. **Nothing suggested from the detail line.** Foot: Cancel · **Save**, off with one grey line "Enter at least one value." or red
+    box; an empty box says nothing. **Nothing suggested from the detail line.** Foot: Cancel · **Save**, off with one grey line "Enter at least one value." (half typed, as "15.": "Finish the value above.") or red
     "Fix the values marked above."; "Saving…" locks the boxes. All saved or none: failed → toast "Couldn’t save the values.", everything typed kept. Done → back to
     Rewards, toast "Values saved". One already set by someone else, or deleted: stay, and an info note on top says "Coffee voucher already has RM 15.00, so
     yours wasn’t saved." / "Tea was deleted."; the rest are saved and leave the list. None left: "Every reward has an RM value." + "Back to Rewards".
   - *Form order*: **name → description → points → core values [S] → icon → switches** / **name → description → cost and RM value side by side → stock →
     icon → Active**. Name first and focused on Add, the icon last of the fields. Description 2 rows, grows. Icons in a row of 44 × 44 buttons, 8 apart,
-    wrapping; each `aria-label` a word ("Coffee cup"), never the stored key. Switches: "Active", then "Staff can request it for a colleague" **[S, FB-115]**.
+    wrapping; each `aria-label` a word ("Coffee cup"), never the stored key. Name over 191 characters, or description over 2,000 (rule) / 191 (reward): red
+    "Use 191 characters or fewer." under the box and Save off, nothing cut (`tooLongText`, as the HR points forms). Switches: "Active", then "Staff can request it for a colleague" **[S, FB-115]**.
   - *Points and cost*: **empty on Add** (a filled-in 50 gets saved by accident), grey "Enter the points." (both, from `pointsProblem`); red only for a wrong one. Hint, to compare with: "Other rules
     give 30 to 500 points." / "Other rewards cost 100 to 4,000 points." — lowest and highest of the others that are on; fewer than two → no such hint.
+    The number is left-aligned, as RM value is. From 768 up the box is half the form's width (Points alone, Cost beside RM value); on a phone, full width.
   - *Save* on Edit sends **only what changed**, so it can't undo a switch or stock change made in the list meanwhile; nothing changed → no request, "Saved".
+    A newer copy of the list arriving meanwhile updates the fields not touched here; what was typed stays.
     Active off with something waiting: its hint adds that line.
   - *Delete* (`DeleteDialog`) **[S]**: unused "Nobody has been given points for this." / "Nobody has redeemed this." Used: "Given 12 times. Those
     points stay, with this name." / "Redeemed 5 times. Those keep their name, cost and value; 2 still need delivering." + (FB-115) "3 waiting requests can then only be declined." + while
-    it's on, "To stop using it but keep its record here, switch it off instead." Usage not known → today's words.
+    it's on, "To stop using it but keep its record here, switch it off instead."
+    The latest numbers are fetched first; meanwhile the row's ⋯ is `busy` (§4) and Delete… on the other rows is off with "Checking Coffee voucher…" (just "Checking…" if its name is gone). Can't be
+    fetched → no question, toast "Couldn’t check the reward. Try again." ("… the rule …"). Gone by then → toast "This reward was deleted." and the list loads
+    fresh. The list left meanwhile → nothing. Today's words (the 1.253.0 *Delete* above) only for an older server, whose reply has no usage.
   - *Left out*: figure cards, RM per point, charts, sorting, search, a preview of the staff page (user, 2026-12-20: "not needed in settings").
 - **Core values on earning rules** (user, 2026-12-20: "it should be able to bind to the core values of the company" · "Core
-  values should repace catgegory"; *agreed, not built*; BR-PTS-152 to 163, ADR 0044). Several per rule, optional, from the list in Settings → Company
+  values should repace catgegory"; *the rule form, the list, How to earn and the Company question are in 1.257.0, not released; Grant points, Point history and Staff points history are agreed, not built*; BR-PTS-152 to 163, ADR 0044). Several per rule, optional, from the list in Settings → Company
   (an admin edits it; HR only picks). **Category goes** — field, column and `RULE_CATEGORY_META`; existing rules start with
   none. Names always in the Settings → Company order, joined " · " (the dot stays with the name before it).
   - *Rule form*: "Core values (optional)" (Category goes; its place in the form is in "Earning rules and Rewards, redesigned"): `MultiSearchSelect` in the form's `Field`, at
-    the form's box size (36 / 13, phone 44 / 16), accent indigo; needs new `disabled` and described-by props. Placeholder
+    the form's box size (36 / 13, phone 44 / 16), accent indigo, with its `compact`, `disabled` and `describedBy` props. Placeholder
     "Choose core values", "No core values match.", hint "Staff see these with the rule.". 3 or more picked → all the names
     under the box, 12 `#475569` (the closed box says "Kindness and 2 others"). Off states, always in place: "Loading…" ·
     "Couldn’t load the core values." + Retry (picks kept, the rest still saves) · none set up: grey `faCircleInfo` "No core
@@ -732,18 +741,34 @@ with a class, never your own override:
     picked one removed meanwhile: red "“Kindness” was removed from the core values. Choose again." Later on/off settings of
     a rule sit with "Active" at the foot, 16 apart.
   - *Earning rules list*: **Core values** column 200: the first two names, then "+1 more" (`title` and screen
-    reader: all); none → "No core value" `#64748b`, plain, never amber. Phone: "+500 pts", then a line with every name.
+    reader: all); none → "No core value" `#64748b`, plain, never amber. Rows (under 1200): a line of its own with every name.
   - **The values line** (one shared component; phone list and every staff row): `faHeart` 11 `#64748b` · 8 · names 13
     `#475569`, 4 above, wrapping under the names, never cut (names can be 191 characters: `overflow-wrap: anywhere`);
     screen reader "Core values: …". No values → nothing, no gap. How to earn: under the description. Point history: between
     the label and the date. Staff points history: first line under What, 12.
-  - *Grant points*: under For, a `FieldHint` "Core values: Kindness · Respect"; nothing for none or "Other reason".
+  - *How to earn* (`TeacherEarnPointsPage.tsx`, *in 1.257.0, not released*): one `card`, a row per rule, 12 above and below, hairline between. Tile 36 at the top left ·
+    12 · line 1, at least 36 high so it's level with the tile: name 15/700 (`flex: 1 1 8em`, wraps) and "+500 pts" 15/800 tabular at the right, on one baseline
+    (very large text drops the points under the name). Then, the full width from the name's left edge: description 13 `RC.muted`, then the values line.
+  - *Grant points* (*agreed, not built*): under For, a `FieldHint` "Core values: Kindness · Respect"; nothing for none or "Other reason".
+    The picked rule stays as it was picked (name, points, values) while the pop-up is open: a refresh behind it never changes or removes it, also when the
+    rule was only switched off. Only a refused grant does (BR-PTS-161), said in the red `problemText` in place of "Couldn’t grant to Mei: …". Staff not yet
+    granted and the note always stay:
+    - *Its points changed*: "The points changed from 20 to 30. Check before you grant." Points and the notice show 30 (the number comes with the refusal, so
+      they always agree); "Grant points" stays on. Some already granted: "Granted to Aisyah and Siti. Then the points changed from 20 to 30. Check before
+      you grant to the rest."
+    - *It was deleted*: For goes back to "Choose a reason" and takes the focus, the rule leaves its list, the values line goes, Points is empty, and "Grant
+      points" is off: "“Helped a colleague” was deleted. Choose another reason." Some already granted: "Granted to Aisyah and Siti. Then “Helped a
+      colleague” was deleted. Choose another reason for the rest."
+  - *Notification of a grant* (*agreed, not built*): title as today, "You received 20 points"; text = the rule's name, then its values: "Helped a colleague ·
+    Kindness", several "Helped a colleague · Integrity · Kindness". No values, "Other reason", deductions and corrections: as today.
   - *Settings → Company* (`CompanySettingsPage.tsx`; one list editor for Mission and Core values): a name already there, ignoring capitals
     and extra spaces → red `faCircleExclamation` "“Kindness” is already in the list.", typed text kept, Add (or, on a
     rename, Save) off. Over 191 characters is said the same way, never cut. Removing is only real on Save, so Save asks
     once for every removed value in use (`ConfirmDialog`, destructive): "Remove “Kindness”?" / "Remove 2 core values?" ·
-    "2 earning rules use Kindness. They’ll lose it." (one line each) · **Remove**. None in use → no dialog. The counts
+    "2 earning rules use “Kindness”. They’ll lose it." / "1 earning rule uses “Kindness”. It’ll lose it." (one line each) · **Remove**. None in use → no dialog. The counts
     are the server's (its 409 to the first save); Cancel goes back to the unsaved list with nothing lost.
+    The Company tab left while either list is saving, and the save fails for any reason (also because the question can't be asked any more) → toast "Couldn’t
+    save the core values." / "Couldn’t save the missions."
 - **Points requests for a colleague** (user, 2026-12-20: "allow user to set whether other staff can request to grant points
   to other staff … it needs to be approved by its superivosr"; *agreed, not built*; BR-PTS-164 to 182, 205, 206, ADR 0045 —
   the layout and words here are the designer's). A request is a suggestion; Approve is an ordinary grant.

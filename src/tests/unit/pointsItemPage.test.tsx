@@ -21,6 +21,11 @@ vi.mock('../../api/points.js', async importOriginal => ({
   fetchAllEarningRules: api.fetchRules, fetchAllRewards: api.fetchRewards,
   createRule: api.createRule, createReward: api.createReward, updateRule: api.updateRule, updateReward: api.updateReward,
 }));
+const KINDNESS = { id: 'cv-2', name: 'Kindness' };
+vi.mock('../../api/settings.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../api/settings.js')>()), fetchSettings: async () => ({ company_core_values: [{ id: 'cv-1', name: 'Integrity' }, KINDNESS] }),
+}));
+vi.mock('../../api/me.js', () => ({ fetchMyPermissions: async () => ({ isAdmin: true, modules: [], views: [] }) }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: api.toast }) }));
 const { default: EarningRulesPage } = await import('../../pages/settings/points/EarningRulesPage.js');
 const { default: RewardsSettingsPage } = await import('../../pages/settings/points/RewardsSettingsPage.js');
@@ -29,7 +34,7 @@ const { default: PointsRewardsRedirect } = await import('../../pages/settings/po
 
 const DAY = '2026-12-01T02:00:00Z';
 const rule = (id: string, label: string, amount = 50): Item => ({
-  id, icon: 'star', label, description: 'Given when it is approved', amount, category: 'training', active: true, createdAt: DAY, updatedAt: DAY,
+  id, icon: 'star', label, description: 'Given when it is approved', amount, coreValues: [KINDNESS], active: true, createdAt: DAY, updatedAt: DAY,
 });
 const reward = (id: string, label: string, cost = 80): Item => ({
   id, icon: 'gift', label, sub: 'Any drink', cost, rmValue: '15.00', stock: 'limited', category: 'other', active: true, createdAt: DAY, updatedAt: DAY,
@@ -41,7 +46,7 @@ function Frame() {
   const navigate = useNavigate();
   return (
     <>
-      <output>{pathname}</output>
+      <p data-testid="here">{pathname}</p>
       <button onClick={() => navigate(-1)}>Browser back</button>
       <button onClick={() => navigate('/settings/company')}>Menu: Company</button>
       <button onClick={() => navigate('/settings/rewards/new')}>Jump to Add reward</button>
@@ -70,7 +75,7 @@ function open(...history: string[]) {
     </QueryClientProvider>,
   );
 }
-const where = () => screen.getByRole('status').textContent;
+const where = () => screen.getByTestId('here').textContent;
 const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const box = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement;
@@ -120,8 +125,8 @@ describe('Settings — old Points & rewards addresses', () => {
     const first = open('/settings/points-rewards/edit/rule/r-2');
     expect(await heading('Edit earning rule')).toBeInTheDocument();
     expect(where()).toBe('/settings/earning-rules/r-2/edit');
-    expect([box('Activity').value, box('Description').value, box('Points granted').value, picked('Category')])
-      .toEqual(['Open day helper', 'Given when it is approved', '200', 'training']);
+    expect([box('Activity').value, box('Description').value, box('Points granted').value, picked('Core values (optional)')])
+      .toEqual(['Open day helper', 'Given when it is approved', '200', 'Kindness']);
     first.unmount();
 
     open('/settings/points-rewards/edit/reward/w-2');
@@ -170,6 +175,7 @@ describe('Settings — leaving a rule’s or a reward’s form', () => {
     const first = open('/settings/rewards');
     fireEvent.click(await screen.findByRole('link', { name: 'Add reward' }));
     type(box('Reward name'), 'Book voucher');
+    type(box('Cost (points)'), '150');
     type(box('RM value'), '20');
     press('Add reward');
     expect(await screen.findByRole('link', { name: 'Book voucher' })).toBeInTheDocument();
@@ -180,6 +186,7 @@ describe('Settings — leaving a rule’s or a reward’s form', () => {
     open('/settings/earning-rules');
     fireEvent.click(await screen.findByRole('link', { name: 'Add rule' }));
     type(box('Activity'), 'Bring a friend');
+    type(box('Points granted'), '50');
     press('Add rule');
     expect(await screen.findByRole('link', { name: 'Bring a friend' })).toBeInTheDocument();
     expect(where()).toBe('/settings/earning-rules');
@@ -223,6 +230,7 @@ describe('Settings — leaving a rule’s or a reward’s form', () => {
       api.toast.mockClear();
       const page = open('/home', '/settings/rewards', '/settings/rewards/new');
       type(box('Reward name'), 'Book voucher');
+      type(box('Cost (points)'), '150');
       type(box('RM value'), '20');
       press('Add reward');
       expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled();
@@ -244,7 +252,7 @@ describe('Settings — leaving a rule’s or a reward’s form', () => {
     type(box('Points granted'), '999');
     press('Jump to Add reward');
     expect(await heading('Add reward')).toBeInTheDocument();
-    expect([box('Reward name').value, box('Description').value, box('Cost (points)').value, box('RM value').value]).toEqual(['', '', '100', '']);
+    expect([box('Reward name').value, box('Description').value, box('Cost (points)').value, box('RM value').value]).toEqual(['', '', '', '']);
   });
 
   it('carries nothing typed for one rule over to another rule’s form', async () => {
@@ -266,7 +274,7 @@ describe('Settings — the form always has the item as it is now', () => {
     const refresh = held<Item[]>();
     api.fetchRules.mockImplementationOnce(() => refresh.promise);
     press('Save');
-    await waitFor(() => expect(api.updateRule).toHaveBeenCalledWith('r-1', expect.objectContaining({ amount: 75 })));
+    await waitFor(() => expect(api.updateRule).toHaveBeenCalledWith('r-1', { amount: 75 }));
     await settle();
     // The list hasn't come back yet, so the form is still here, saying so.
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();

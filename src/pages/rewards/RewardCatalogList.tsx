@@ -6,6 +6,7 @@ import type { PointsRewardItem } from '../../api/points.js';
 import { resolveRewardIcon } from '../../constants/pointsMeta.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { RC, SectionLabel, EmptyCard, VIEW_ONLY_BAND_ID, cantRedeem, card, sectionGap, fmtPts, morePts } from './rewardsUi.js';
+import { byLowestCost } from '../../utils/pointsOrder.js';
 
 // The Rewards catalogue's cards (FB-102; UI-CONVENTIONS §5; BR-PTS-65, 201, 202): cheapest first, two across. Each
 // has its own Redeem — always there, off with the reason above it when it can't be used. Anywhere else on a card opens
@@ -20,7 +21,7 @@ export default function RewardCatalogList({ rewards, balance, isOwner, to, onRed
   aside?: ReactNode;
 }) {
   const { isMobile } = useIsMobile();
-  const active = rewards.filter(r => r.active).sort((a, b) => a.cost - b.cost || a.label.localeCompare(b.label));
+  const active = rewards.filter(r => r.active).sort(byLowestCost);
   if (active.length === 0) return <EmptyCard>No rewards to redeem yet.</EmptyCard>;
   return (
     <section aria-labelledby="rc-all" style={sectionGap}>

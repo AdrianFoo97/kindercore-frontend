@@ -1,46 +1,59 @@
-import type { ReactNode } from 'react';
+import { Fragment, useRef, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faPen, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faCircleInfo, faPen, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
-import RowMenu from '../../../components/common/RowMenu.js';
+import RowMenu, { type RowMenuEntry } from '../../../components/common/RowMenu.js';
+import RowSwitch from '../../../components/common/RowSwitch.js';
 import { useDelayedFlag } from '../../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
+import { onFirst } from '../../../utils/pointsOrder.js';
 import { SR_ONLY } from '../../../utils/srOnly.js';
+import SettingsNote from '../SettingsNote.js';
 import { listCard, listLinkBtn } from '../orderedList/orderedListStyles.js';
-import { C, LIST_TITLE, editItemPath, filledBtn, newItemPath, tagPill, type PointsItemKind } from './pointsSettings.js';
+import { C, LIST_TITLE, NOUN, editItemPath, filledBtn, newItemPath, type PointsItem, type PointsItemKind } from './pointsSettings.js';
+import { useChangePointsItem, type RowChange } from './useChangePointsItem.js';
+import { useDeletePointsItem } from './useDeletePointsItem.js';
 
-// The page Settings → Earning rules and Settings → Rewards share: title and Add, then one card — a table on a desktop,
-// rows on a phone. Each page says what its columns are; a row opens the item's form, its ⋯ edits or deletes it.
+// The page Settings → Earning rules and Settings → Rewards share: title and Add, then one card — a table on a wide screen,
+// rows on a narrower one. Each page says what its columns and facts are. A row opens the item's form; its switch and its ⋯
+// change one thing without opening it (points-rewards.md §6.16).
 
-interface Item { id: string; label: string; active: boolean }
+/** Below this the columns would squeeze the names, so it's rows. */
+const TABLE_FROM = 1200;
+
 export interface PointsColumn<T> { label: string; width: number; right?: boolean; cell: (item: T) => ReactNode }
+export type ChangeItem = (item: PointsItem, patch: RowChange, words: { done?: string; failed: string }) => void;
 
 /** What this page needs of the list's query. */
-interface ListQuery<T> { data: T[] | undefined; isPending: boolean; refetch: () => unknown }
+interface ListQuery<T> { data: T[] | undefined; isPending: boolean; isFetching: boolean; refetch: () => unknown }
 
-interface Props<T extends Item> {
+interface Props<T extends PointsItem> {
   kind: PointsItemKind;
   query: ListQuery<T>;
+  /** The order staff see; here what is on comes first (BR-PTS-216). */
+  staffOrder: (a: T, b: T) => number;
   icon: (item: T) => IconDefinition;
   description: (item: T) => string | null;
-  /** Desktop, after the item itself. */
+  /** Table: after the item itself, before On. */
   columns: PointsColumn<T>[];
-  /** Phone: what the columns say, as one line under the description. */
-  facts: (item: T) => ReactNode;
-  onDelete: (item: T) => void;
-  /** A caveat above the card. */
+  /** Rows: what the columns say, as one line under the description. */
+  facts: (item: T) => ReactNode[];
+  /** Rows: a line of its own under the facts. */
+  extraLine?: (item: T) => ReactNode;
+  /** While it's off: what is still owed or stuck. */
+  waiting?: (item: T) => string | null;
+  /** Between Edit and Delete in the ⋯ menu. `busy`: a change to this row is still being saved, so it can't take another. */
+  menuItems?: (item: T, change: ChangeItem, busy: boolean) => RowMenuEntry[];
+  /** A caveat above the card — never one a switch here can bring up, as it would move the rows under the pointer. */
   note?: ReactNode;
+  /** Said under the card while every one is off: what that means for staff. */
+  allOffNote: string;
 }
 
-const NOUN: Record<PointsItemKind, { one: string; many: string }> = {
-  rule: { one: 'rule', many: 'earning rules' },
-  reward: { one: 'reward', many: 'rewards' },
-};
-
-export default function PointsItemList<T extends Item>(props: Props<T>) {
-  const { kind, query, note } = props;
+export default function PointsItemList<T extends PointsItem>(props: Props<T>) {
+  const { kind, query, note, allOffNote } = props;
   const { isMobile } = useIsMobile();
   const add = `Add ${NOUN[kind].one}`;
   return (
@@ -54,7 +67,9 @@ export default function PointsItemList<T extends Item>(props: Props<T>) {
         </Link>
       </header>
       {note}
-      {query.data?.length ? <Items {...props} items={query.data} isMobile={isMobile} /> : <NoItems kind={kind} query={query} add={add} isMobile={isMobile} />}
+      {query.data?.length ? <Items {...props} items={query.data} /> : <NoItems kind={kind} query={query} add={add} isMobile={isMobile} />}
+      {/* Always there, so a screen reader hears it when the last switch goes off. */}
+      <div role="status">{!!query.data?.length && query.data.every(i => !i.active) && <div style={{ marginTop: 24 }}><SettingsNote>{allOffNote}</SettingsNote></div>}</div>
     </div>
   );
 }
@@ -87,39 +102,85 @@ function NoItems({ kind, query, add, isMobile }: { kind: PointsItemKind; query: 
   );
 }
 
-function Items<T extends Item>({ kind, items, icon, description, columns, facts, onDelete, isMobile }: Props<T> & { items: T[]; isMobile: boolean }) {
-  const navigate = useNavigate();
-  const open = (item: T) => navigate(editItemPath(kind, item.id));
-  const menu = (item: T) => (
-    <RowMenu label={`Actions for ${item.label}`} title={item.label} items={[
-      { icon: faPen, label: 'Edit', onClick: () => open(item) },
-      'separator',
-      { icon: faTrash, label: 'Delete…', onClick: () => onDelete(item), danger: true },
-    ]} />
-  );
-  const name = (item: T, size: number) => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-      <Link to={editItemPath(kind, item.id)} onClick={e => e.stopPropagation()}
-        style={{ fontSize: size, fontWeight: 600, color: item.active ? C.text : C.muted, textDecoration: 'none', overflowWrap: 'anywhere' }}>
-        {item.label}
-      </Link>
-      {!item.active && <span style={tagPill(C.muted, C.greySoft)}>Inactive</span>}
-    </div>
-  );
+/**
+ * What is on first, then what is off, each in the order staff see — decided by the first up-to-date list after the page
+ * opens, or by the first change made here, and then kept: a row never moves under the pointer (BR-PTS-216).
+ */
+function useSettledOrder<T extends PointsItem>(items: T[], upToDate: boolean, staffOrder: (a: T, b: T) => number) {
+  const order = useRef<{ ids: string[]; settled: boolean }>({ ids: [], settled: false });
+  if (!order.current.settled) {
+    const sorted = [...items].sort(onFirst(staffOrder));
+    order.current = { ids: sorted.map(i => i.id), settled: upToDate };
+  }
+  const place = (item: T) => { const at = order.current.ids.indexOf(item.id); return at < 0 ? Infinity : at; };
+  // Ones added elsewhere since go last, in the order they came.
+  const inOrder = items.map((item, i) => ({ item, i, at: place(item) })).sort((a, b) => (a.at === b.at ? a.i - b.i : a.at - b.at)).map(x => x.item);
+  return { inOrder, settle: () => { order.current.settled = true; } };
+}
 
-  if (isMobile) {
+function Items<T extends PointsItem>({ kind, query, items, staffOrder, icon, description, columns, facts, extraLine, waiting, menuItems }: Props<T> & { items: T[] }) {
+  const navigate = useNavigate();
+  const { isMobile, width } = useIsMobile();
+  const { busy, change: save } = useChangePointsItem(kind);
+  const { checking, askDelete } = useDeletePointsItem(kind);
+  const { inOrder, settle } = useSettledOrder(items, !query.isFetching, staffOrder);
+  const change: ChangeItem = (item, patch, words) => { settle(); void save(item, patch, words); };
+
+  const open = (item: T) => navigate(editItemPath(kind, item.id));
+  const onOff = (item: T) => (
+    <RowSwitch on={item.active} label={item.label} busy={busy.has(item.id)}
+      onChange={active => change(item, { active }, { failed: `Couldn’t switch ${active ? 'on' : 'off'} ${item.label}.` })} />
+  );
+  // Its name may be gone: a refresh during the check can take it off the list.
+  const checkedName = items.find(i => i.id === checking)?.label;
+  const checkingLabel = checkedName ? `Checking ${checkedName}…` : 'Checking…';
+  const menu = (item: T) => {
+    const more = menuItems?.(item, change, busy.has(item.id)) ?? [];
+    return (
+      <RowMenu busy={checking === item.id} label={checking === item.id ? checkingLabel : `Actions for ${item.label}`} title={item.label} items={[
+        { icon: faPen, label: 'Edit', onClick: () => open(item) },
+        'separator',
+        ...more, ...(more.length ? ['separator' as const] : []),
+        { icon: faTrash, label: 'Delete…', danger: true, disabledReason: checking ? checkingLabel : null,
+          onClick: () => { settle(); void askDelete(item); } },
+      ]} />
+    );
+  };
+  const name = (item: T, size: number) => (
+    <Link to={editItemPath(kind, item.id)} onClick={e => e.stopPropagation()}
+      style={{ fontSize: size, fontWeight: 600, color: item.active ? C.text : C.muted, textDecoration: 'none', overflowWrap: 'anywhere' }}>
+      {item.label}
+    </Link>
+  );
+  const owed = (item: T) => {
+    const text = item.active ? null : waiting?.(item);
+    // Always there, so a screen reader hears it when the switch makes it appear.
+    return (
+      <div role="status" style={text ? { marginTop: 4, fontSize: 12, lineHeight: 1.4, color: C.body } : undefined}>
+        {text && <><FontAwesomeIcon icon={faCircleInfo} style={{ fontSize: 12, marginRight: 4 }} />{text}</>}
+      </div>
+    );
+  };
+
+  if (width < TABLE_FROM) {
     return (
       <ul style={{ ...listCard, listStyle: 'none', margin: 0, padding: 0 }}>
-        {items.map((item, i) => (
-          <li key={item.id} onClick={() => open(item)}
-            style={{ display: 'flex', gap: 12, minHeight: 56, padding: '12px 4px 12px 16px', borderTop: i ? `1px solid ${C.line}` : 'none', cursor: 'pointer' }}>
-            <IconTile icon={icon(item)} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              {name(item, 15)}
-              {description(item) && <div style={{ ...twoLines, marginTop: 2, fontSize: 13, color: C.muted }}>{description(item)}</div>}
-              <div style={{ marginTop: 4, fontSize: 13, color: C.body, fontVariantNumeric: 'tabular-nums' }}>{facts(item)}</div>
+        <style>{HOVER}</style>
+        {inOrder.map((item, i) => (
+          <li key={item.id} className="pts-item" onClick={() => open(item)}
+            style={{ padding: '12px 4px 12px 16px', borderTop: i ? `1px solid ${C.line}` : 'none', cursor: 'pointer' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 }}>
+              <IconTile icon={icon(item)} />
+              <div style={{ flex: '1 1 8em', minWidth: 0, lineHeight: 1.4 }}>{name(item, 15)}</div>
+              {/* Wider than a phone the ⋯ is small, with a 44 px touch area around it: kept off the switch. */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 0 : 8, flexShrink: 0, marginLeft: 'auto', marginRight: isMobile ? 0 : 8 }}>{onOff(item)}{menu(item)}</div>
             </div>
-            {menu(item)}
+            <div style={{ paddingLeft: 48, paddingRight: 12 }}>
+              {description(item) && <div style={{ ...twoLines, fontSize: 13, color: C.muted }}>{description(item)}</div>}
+              <div style={{ marginTop: description(item) ? 4 : 0, fontSize: 13, lineHeight: 1.4, color: C.body, fontVariantNumeric: 'tabular-nums' }}><Facts facts={facts(item)} /></div>
+              {extraLine?.(item)}
+              {owed(item)}
+            </div>
           </li>
         ))}
       </ul>
@@ -127,17 +188,18 @@ function Items<T extends Item>({ kind, items, icon, description, columns, facts,
   }
   return (
     <div style={listCard}>
-      <style>{'.pts-item:hover { background: #f8fafc; } .pts-item a:hover { text-decoration: underline !important; }'}</style>
+      <style>{HOVER}</style>
       <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
         <thead>
           <tr>
             <Head label={kind === 'rule' ? 'Rule' : 'Reward'} />
             {columns.map(c => <Head key={c.label} label={c.label} width={c.width} right={c.right} />)}
+            <Head label="On" width={64} />
             <th style={{ width: 52, borderBottom: `1px solid ${C.border}` }}><span style={SR_ONLY}>Actions</span></th>
           </tr>
         </thead>
         <tbody>
-          {items.map((item, i) => (
+          {inOrder.map((item, i) => (
             <tr key={item.id} className="pts-item" onClick={() => open(item)} style={{ borderTop: i ? `1px solid ${C.line}` : 'none', cursor: 'pointer' }}>
               <td style={{ padding: '12px 16px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -145,12 +207,14 @@ function Items<T extends Item>({ kind, items, icon, description, columns, facts,
                   <div style={{ minWidth: 0 }}>
                     {name(item, 14)}
                     {description(item) && <div style={{ ...twoLines, marginTop: 2, fontSize: 12, color: C.muted }}>{description(item)}</div>}
+                    {owed(item)}
                   </div>
                 </div>
               </td>
               {columns.map(c => (
-                <td key={c.label} style={{ padding: '12px 16px', textAlign: c.right ? 'right' : 'left', fontSize: 13, color: C.body, fontVariantNumeric: 'tabular-nums' }}>{c.cell(item)}</td>
+                <td key={c.label} style={{ padding: '12px 16px', textAlign: c.right ? 'right' : 'left', fontSize: 13, color: C.body, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{c.cell(item)}</td>
               ))}
+              <td style={{ padding: '0 8px 0 12px' }}>{onOff(item)}</td>
               <td style={{ padding: '0 12px 0 0', textAlign: 'right' }}>{menu(item)}</td>
             </tr>
           ))}
@@ -158,6 +222,11 @@ function Items<T extends Item>({ kind, items, icon, description, columns, facts,
       </table>
     </div>
   );
+}
+
+/** "100 pts · RM 15.50 · Limited": a line breaks between facts, never inside one, and the dot stays with the one before. */
+function Facts({ facts }: { facts: ReactNode[] }) {
+  return <>{facts.map((fact, i) => <Fragment key={i}><span style={{ whiteSpace: 'nowrap' }}>{fact}{i < facts.length - 1 && ' ·'}</span>{' '}</Fragment>)}</>;
 }
 
 function Head({ label, width, right }: { label: string; width?: number; right?: boolean }) {
@@ -174,4 +243,5 @@ function IconTile({ icon }: { icon: IconDefinition }) {
   );
 }
 
+const HOVER = '@media (hover: hover) { .pts-item:hover { background: #f8fafc; } .pts-item a:hover { text-decoration: underline !important; } }';
 const twoLines: React.CSSProperties = { lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' };

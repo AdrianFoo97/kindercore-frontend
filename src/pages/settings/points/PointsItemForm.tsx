@@ -1,100 +1,140 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
 import {
   createReward, createRule, updateReward, updateRule, POINTS_LIMITS, pointsProblem, rmValueProblem, rmValueUnfinished,
-  type ManagedRewardItem, type PointsEarningRule, type PointsRewardItem,
+  type ManagedEarningRule, type ManagedRewardItem, type PointsRewardItem, type RewardBody, type RuleBody,
 } from '../../../api/points.js';
 import { ApiError } from '../../../api/client.js';
 import { FormSwitch } from '../../../components/common/FormRow.js';
 import { useToast } from '../../../components/common/Toast.js';
-import { REWARD_ICON_OPTIONS, RULE_CATEGORY_META, RULE_ICON_OPTIONS, STOCK_LABEL, type RuleCategory } from '../../../constants/pointsMeta.js';
+import { REWARD_ICON_OPTIONS, RULE_ICON_OPTIONS, STOCK_LABEL } from '../../../constants/pointsMeta.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
+import { useOnScreen } from '../../../hooks/useOnScreen.js';
+import { tooLongText } from '../../../utils/tooLongText.js';
 import { listCard } from '../orderedList/orderedListStyles.js';
-import { C, filledBtn, type PointsItemKind } from './pointsSettings.js';
+import CoreValuesField from './CoreValuesField.js';
+import { Field, IconPicker, RmBox, pointsInput, problemLine, quietLine } from './PointsFields.js';
+import { C, filledBtn, itemsQuery, stillToDeliver, type PointsItem, type PointsItemKind } from './pointsSettings.js';
 
 /** Child safety (BR-PTS-41): points for “nothing happened” teach people to stay quiet. */
 const SAFETY_HINT = 'Don’t reward having no incidents, complaints or sick days. It stops people reporting. Reward reporting and training instead.';
 
 /** The fields of an earning rule or a reward, as typed — a rule's description and a reward's detail are the same box. */
-function startingValues(kind: PointsItemKind, item: PointsEarningRule | ManagedRewardItem | null) {
-  const rule = kind === 'rule' ? item as PointsEarningRule | null : null;
+function startingValues(kind: PointsItemKind, item: PointsItem | null) {
+  const rule = kind === 'rule' ? item as ManagedEarningRule | null : null;
   const reward = kind === 'reward' ? item as ManagedRewardItem | null : null;
   return {
     icon: item?.icon ?? (kind === 'rule' ? RULE_ICON_OPTIONS : REWARD_ICON_OPTIONS)[0].name,
     label: item?.label ?? '',
     detail: rule?.description ?? reward?.sub ?? '',
-    category: (rule?.category ?? 'mission') as RuleCategory,
-    // Points and RM value stay exactly as typed; the problem under the box says what's wrong and keeps Save off.
-    points: String(rule?.amount ?? reward?.cost ?? (kind === 'rule' ? 50 : 100)),
+    coreValues: rule?.coreValues ?? [],
+    // Points and RM value stay exactly as typed; the line under the box says what's wrong and keeps Save off. Empty on a
+    // new one: a number filled in for them gets saved by accident.
+    points: String(rule?.amount ?? reward?.cost ?? ''),
     stock: reward?.stock ?? 'in' as PointsRewardItem['stock'],
     rmValue: reward?.rmValue ?? '',
     active: item?.active ?? true,
   };
 }
+type Values = ReturnType<typeof startingValues>;
+
+const ruleBody = (v: Values): RuleBody => ({
+  icon: v.icon, label: v.label.trim(), description: v.detail.trim() || null, amount: Number(v.points.trim()),
+  coreValueIds: v.coreValues.map(c => c.id).sort(), active: v.active,
+});
+const rewardBody = (v: Values): RewardBody => ({
+  icon: v.icon, label: v.label.trim(), sub: v.detail.trim() || null, cost: Number(v.points.trim()), rmValue: v.rmValue.trim(),
+  stock: v.stock, active: v.active,
+});
+/** What an edit sends: only what was changed here, so it never undoes a switch or stock change made in the list meanwhile. */
+function changesOnly<T extends object>(before: T, after: T): Partial<T> {
+  const same = (key: string) => JSON.stringify(before[key as keyof T]) === JSON.stringify(after[key as keyof T]);
+  return Object.fromEntries(Object.entries(after).filter(([key]) => !same(key))) as Partial<T>;
+}
+
+/** Saves it. An edit that changed nothing sends nothing. */
+async function send(kind: PointsItemKind, item: PointsItem | null, start: Values, v: Values): Promise<void> {
+  if (!item) { await (kind === 'rule' ? createRule(ruleBody(v)) : createReward(rewardBody(v))); return; }
+  const changes = kind === 'rule' ? changesOnly(ruleBody(start), ruleBody(v)) : changesOnly(rewardBody(start), rewardBody(v));
+  if (Object.keys(changes).length) await (kind === 'rule' ? updateRule(item.id, changes) : updateReward(item.id, changes));
+}
+
+/** What the others that are on give or cost, to compare with; nothing when there are fewer than two. */
+function othersHint(kind: PointsItemKind, items: PointsItem[], itemId?: string): string | undefined {
+  const points = items.filter(i => i.active && i.id !== itemId).map(i => ('cost' in i ? i.cost : i.amount));
+  if (points.length < 2) return undefined;
+  const range = [...new Set([Math.min(...points), Math.max(...points)])].map(n => n.toLocaleString('en-MY')).join(' to ');
+  return kind === 'rule' ? `Other rules give ${range} points.` : `Other rewards cost ${range} points.`;
+}
 
 /** Add or edit one earning rule or reward. `item`: the one being edited, already loaded; null adds a new one. */
-export default function PointsItemForm({ kind, item, onDone }: {
-  kind: PointsItemKind; item: PointsEarningRule | ManagedRewardItem | null; onDone: () => void;
-}) {
+export default function PointsItemForm({ kind, item, onDone }: { kind: PointsItemKind; item: PointsItem | null; onDone: () => void }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
   const { isMobile } = useIsMobile();
   const isRule = kind === 'rule';
-  const [v, setV] = useState(() => startingValues(kind, item));
-  const set = (patch: Partial<typeof v>) => setV(old => ({ ...old, ...patch }));
+  const { data: items = [] } = useQuery(itemsQuery(kind));
+  const [start, setStart] = useState(() => startingValues(kind, item));
+  const [v, setV] = useState(start);
+  // The item may have opened from an older copy of the list. When a newer one comes, the fields they haven't touched show
+  // it (a save sends only what they changed, so an old value left on screen would look saved); what they typed stays.
+  const [shownItem, setShownItem] = useState(item);
+  if (item !== shownItem) {
+    const fresh = startingValues(kind, item);
+    setShownItem(item);
+    setStart(fresh);
+    setV(old => ({ ...fresh, ...changesOnly(start, old) }));
+  }
+  const set = (patch: Partial<Values>) => setV(old => ({ ...old, ...patch }));
   const [saving, setSaving] = useState(false);
   // Left while it saves (Cancel, Back, the menu): the save finishes, but mustn't move them again.
-  const onScreen = useRef(false);
-  useEffect(() => {
-    onScreen.current = true;
-    return () => { onScreen.current = false; };
-  }, []);
-  // The server's words when it refuses the RM value (under the field until the next edit).
+  const onScreen = useOnScreen();
+  // What the server refused, said under its field until the next edit there: the RM value in its own words, and the names
+  // of core values removed meanwhile.
   const [serverRmProblem, setServerRmProblem] = useState<string | null>(null);
+  const [removedValues, setRemovedValues] = useState<string[]>([]);
 
   const pointsWrong = isRule
     ? pointsProblem(v.points, POINTS_LIMITS.ruleMin, POINTS_LIMITS.ruleMax)
     : pointsProblem(v.points, POINTS_LIMITS.costMin, POINTS_LIMITS.costMax);
+  const noPointsYet = v.points.trim() === '';
   // RM value (BR-PTS-26): a new reward needs one, and a set one can't be cleared. A reward made before it was asked for
   // may still be saved for other changes while it has none — flagged, not blocked.
-  const rmTyped = v.rmValue.trim();
   const rmProblem = isRule ? null : rmValueProblem(v.rmValue) ?? serverRmProblem;
-  const noValueYet = !isRule && !!item && !(item as ManagedRewardItem).rmValue && rmTyped === '';
+  const noValueYet = !isRule && !!item && start.rmValue === '' && v.rmValue.trim() === '';
   const rmBlocks = rmProblem !== null && !noValueYet;
   // Red (and announced) only for a real problem — not before anything is typed, nor mid-way through "15.".
   const rmWrong = rmBlocks && !rmValueUnfinished(v.rmValue);
   const nameMissing = v.label.trim() === '';
-  const canSave = !nameMissing && !pointsWrong && !rmBlocks && !saving;
+  const nameTooLong = tooLongText(v.label.trim(), POINTS_LIMITS.itemLabelMax);
+  const detailTooLong = tooLongText(v.detail.trim(), isRule ? POINTS_LIMITS.ruleDescriptionMax : POINTS_LIMITS.rewardDescriptionMax);
+  const canSave = !nameMissing && !nameTooLong && !detailTooLong && !pointsWrong && !rmBlocks && !saving;
 
-  const send = async () => {
-    const shared = { icon: v.icon, label: v.label.trim(), active: v.active };
-    const detail = v.detail.trim() || null;
-    const points = Number(v.points.trim());
-    if (isRule) {
-      const body = { ...shared, description: detail, amount: points, category: v.category };
-      await (item ? updateRule(item.id, body) : createRule(body));
-    } else {
-      const body = { ...shared, sub: detail, cost: points, stock: v.stock };
-      // Sent as typed. An edit with no value yet leaves it out, so the reward keeps none.
-      if (item) await updateReward(item.id, rmTyped === '' ? body : { ...body, rmValue: rmTyped });
-      else await createReward({ ...body, rmValue: rmTyped });
+  /** Why the server refused it: said under the field it's about, or in a toast. */
+  const explain = (err: unknown) => {
+    const body = err instanceof ApiError ? err.body : undefined;
+    const badRmValue = (body?.errors as { path?: unknown[]; message: string }[] | undefined)?.find(x => x.path?.[0] === 'rmValue');
+    if (badRmValue) { setServerRmProblem(badRmValue.message); return; }
+    if (err instanceof ApiError && err.code === 'CORE_VALUES_GONE') {
+      const goneIds = body?.coreValueIds as string[];
+      setRemovedValues(v.coreValues.filter(c => goneIds.includes(c.id)).map(c => c.name));
+      setV(old => ({ ...old, coreValues: old.coreValues.filter(c => !goneIds.includes(c.id)) }));
+      void qc.invalidateQueries({ queryKey: ['settings'] });
+      return;
     }
+    showToast(`Couldn’t save the ${kind}.`, 'error');
   };
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (!canSave) return;
     setSaving(true);
     try {
-      await send();
+      await send(kind, item, start, v);
     } catch (err) {
       setSaving(false);
-      // A refused RM value: the server's words under the field. Anything else: the toast.
-      const errors = err instanceof ApiError ? (err.body?.errors as { path?: unknown[]; message: string }[] | undefined) : undefined;
-      const refused = errors?.find(x => x.path?.[0] === 'rmValue');
-      if (refused) setServerRmProblem(refused.message);
-      else showToast(`Couldn’t save the ${kind}.`, 'error');
+      explain(err);
       return;
     }
     // Waited for, so opening the item again straight away never shows (and saves back) the old values.
@@ -103,60 +143,51 @@ export default function PointsItemForm({ kind, item, onDone }: {
     if (onScreen.current) onDone();
   };
 
-  const box: React.CSSProperties = { ...input, ...(isMobile ? { minHeight: 44, fontSize: 16 } : { minHeight: 36 }) };
+  const box = pointsInput(isMobile);
   const saveLabel = saving ? 'Saving…' : item ? 'Save' : isRule ? 'Add rule' : 'Add reward';
+  const waiting = item && 'waiting' in item ? item.waiting : 0;
+  const offHint = isRule
+    ? 'Inactive: staff don’t see it and it can’t be picked when granting points.'
+    : `Inactive: staff don’t see it in the catalogue.${waiting ? ` ${stillToDeliver(waiting)}` : ''}`;
   return (
     <form onSubmit={save} noValidate style={{ ...listCard, padding: isMobile ? 16 : 24, display: 'flex', flexDirection: 'column', gap: 24 }}>
       <style>{`
         .pts-input:focus { outline: none; border-color: ${C.accent}; box-shadow: 0 0 0 3px ${C.accentSoft}; }
+        .pts-grow { field-sizing: content; }
         @media (hover: hover) {
           .pts-icon:not([aria-pressed="true"]):hover { background: ${C.greySoft}; }
           .pts-cancel:hover { background: ${C.tint}; }
         }
       `}</style>
 
-      <IconPicker options={isRule ? RULE_ICON_OPTIONS : REWARD_ICON_OPTIONS} value={v.icon} onChange={icon => set({ icon })} />
-
       <Field label={isRule ? 'Activity' : 'Reward name'} hint={isRule ? SAFETY_HINT : undefined}
-        problem={nameMissing && <span style={quietLine}>{isRule ? 'Enter the activity.' : 'Enter the reward’s name.'}</span>}>
-        {a11y => <input {...a11y} className="pts-input" value={v.label} onChange={e => set({ label: e.target.value })} placeholder={isRule ? 'Complete a mission' : 'Coffee voucher'} style={box} />}
+        problem={nameMissing ? <span style={quietLine}>{isRule ? 'Enter the activity.' : 'Enter the reward’s name.'}</span> : nameTooLong && <Wrong>{nameTooLong}</Wrong>}>
+        {a11y => <input {...a11y} aria-invalid={!!nameTooLong} className="pts-input" autoFocus={!item} value={v.label} onChange={e => set({ label: e.target.value })} placeholder={isRule ? 'Complete a mission' : 'Coffee voucher'} style={box} />}
       </Field>
 
-      {isRule && (
-        <Field label="Category">
-          {a11y => (
-            <select {...a11y} className="pts-input" value={v.category} onChange={e => set({ category: e.target.value as RuleCategory })} style={box}>
-              {(Object.keys(RULE_CATEGORY_META) as RuleCategory[]).map(k => <option key={k} value={k}>{RULE_CATEGORY_META[k].label}</option>)}
-            </select>
-          )}
-        </Field>
-      )}
-
-      <Field label="Description" hint={isRule ? 'Staff see this under the name, e.g. when the points are given.' : 'Staff see this under the name, e.g. “Any drink at the café”.'}>
+      <Field label="Description" hint={isRule ? 'Staff see this under the name, e.g. when the points are given.' : 'Staff see this under the name, e.g. “Any drink at the café”.'}
+        problem={detailTooLong && <Wrong>{detailTooLong}</Wrong>}>
         {a11y => (
-          <textarea {...a11y} className="pts-input" rows={3} value={v.detail} onChange={e => set({ detail: e.target.value })}
-            placeholder={isRule ? 'Given when a mission is approved' : 'Any drink at the café'} style={{ ...box, resize: 'vertical', minHeight: 72, lineHeight: 1.5 }} />
+          <textarea {...a11y} aria-invalid={!!detailTooLong} className="pts-input pts-grow" rows={2} value={v.detail} onChange={e => set({ detail: e.target.value })}
+            placeholder={isRule ? 'Given when a mission is approved' : 'Any drink at the café'}
+            style={{ ...box, resize: 'vertical', lineHeight: 1.5, minHeight: 'calc(3em + 18px)' }} />
         )}
       </Field>
 
-      {/* Reward: cost and RM value side by side, then stock (one column on a phone). Rule: the points alone. */}
-      <div style={{ display: 'grid', gap: 16, gridTemplateColumns: !isRule && !isMobile ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
-        <Field label={isRule ? 'Points granted' : 'Cost (points)'} hint={isRule ? undefined : 'What staff spend.'}
-          problem={pointsWrong && <span role="alert" style={problemLine(C.red)}>{pointsWrong}</span>}>
+      {/* Half the form wide each, one column on a phone. Reward: cost and RM value, then stock. Rule: the points alone. */}
+      <div style={{ display: 'grid', gap: '24px 16px', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1fr)' }}>
+        <Field label={isRule ? 'Points granted' : 'Cost (points)'} hint={othersHint(kind, items, item?.id) ?? (isRule ? undefined : 'What staff spend.')}
+          problem={pointsWrong && (noPointsYet ? <span style={quietLine}>{pointsWrong}</span> : <Wrong>{pointsWrong}</Wrong>)}>
           {a11y => (
             <input {...a11y} className="pts-input" type="text" inputMode="numeric" value={v.points} onChange={e => set({ points: e.target.value })}
-              aria-invalid={!!pointsWrong} style={{ ...box, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }} />
+              aria-invalid={!!pointsWrong && !noPointsYet} style={{ ...box, fontVariantNumeric: 'tabular-nums' }} />
           )}
         </Field>
         {!isRule && (
           <Field label="RM value" hint="Staff never see this." problem={rmProblem && <RmValueLine problem={rmProblem} noValueYet={noValueYet} wrong={rmWrong} />}>
             {a11y => (
-              <span style={{ position: 'relative', display: 'block' }}>
-                <span aria-hidden style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 13, fontWeight: 600, color: C.muted, pointerEvents: 'none' }}>RM</span>
-                <input {...a11y} className="pts-input" type="text" inputMode="decimal" placeholder="0.00" value={v.rmValue}
-                  onChange={e => { set({ rmValue: e.target.value }); setServerRmProblem(null); }}
-                  aria-invalid={rmWrong} style={{ ...box, paddingLeft: 40, fontVariantNumeric: 'tabular-nums' }} />
-              </span>
+              <RmBox {...a11y} mobile={isMobile} value={v.rmValue} aria-invalid={rmWrong}
+                onChange={e => { set({ rmValue: e.target.value }); setServerRmProblem(null); }} />
             )}
           </Field>
         )}
@@ -171,37 +202,19 @@ export default function PointsItemForm({ kind, item, onDone }: {
         )}
       </div>
 
-      <FormSwitch on={v.active} onChange={active => set({ active })} title="Active" trailing={isMobile}
-        hint={v.active ? 'Staff can see it.' : isRule ? 'Inactive: staff don’t see it and it can’t be picked when granting points.' : 'Inactive: staff don’t see it in the catalogue.'} />
+      {isRule && (
+        <CoreValuesField picked={v.coreValues} onChange={coreValues => { set({ coreValues }); setRemovedValues([]); }} removed={removedValues} />
+      )}
+
+      <IconPicker options={isRule ? RULE_ICON_OPTIONS : REWARD_ICON_OPTIONS} value={v.icon} onChange={icon => set({ icon })} />
+
+      <FormSwitch on={v.active} onChange={active => set({ active })} title="Active" trailing={isMobile} hint={v.active ? 'Staff can see it.' : offHint} />
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 16, borderTop: `1px solid ${C.line}` }}>
         <button type="button" onClick={onDone} className="pts-cancel" style={{ ...filledBtn(isMobile), background: '#fff', color: C.body, border: `1px solid ${C.border}` }}>Cancel</button>
         <button type="submit" disabled={!canSave} style={filledBtn(isMobile, !canSave)}>{saveLabel}</button>
       </div>
     </form>
-  );
-}
-
-function IconPicker({ options, value, onChange }: { options: typeof RULE_ICON_OPTIONS; value: string; onChange: (name: string) => void }) {
-  const id = useId();
-  return (
-    <div role="group" aria-labelledby={id} style={stack}>
-      <span id={id} style={fieldLabel}>Icon</span>
-      <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(56px, 1fr))' }}>
-        {options.map(o => {
-          const picked = o.name === value;
-          return (
-            <button key={o.name} type="button" className="pts-icon" onClick={() => onChange(o.name)} aria-pressed={picked} title={o.name}
-              style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center', height: 48, borderRadius: 8, fontSize: 18, cursor: 'pointer',
-                background: picked ? C.accentSoft : '#fff', color: picked ? C.accent : C.muted, border: `1px solid ${picked ? C.accent : C.border}`,
-              }}>
-              <FontAwesomeIcon icon={o.icon} />
-            </button>
-          );
-        })}
-      </div>
-    </div>
   );
 }
 
@@ -218,31 +231,10 @@ function RmValueLine({ problem, noValueYet, wrong }: { problem: string; noValueY
     );
   }
   if (!wrong) return <span style={quietLine}>{problem}</span>;
-  return <span role="alert" style={problemLine(C.red)}>{problem}</span>;
+  return <Wrong>{problem}</Wrong>;
 }
 
-/** A label, its box, and what's said about it. The hint and the problem describe the box (`a11y`) rather than naming it. */
-function Field({ label, hint, problem, children }: {
-  label: string; hint?: string; problem?: ReactNode; children: (a11y: { id: string; 'aria-describedby'?: string }) => ReactNode;
-}) {
-  const id = useId();
-  const describedBy = [hint && `${id}-hint`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined;
-  return (
-    <div style={stack}>
-      <label htmlFor={id} style={fieldLabel}>{label}</label>
-      {hint && <span id={`${id}-hint`} style={{ fontSize: 12, color: C.muted, lineHeight: 1.4 }}>{hint}</span>}
-      {children({ id, 'aria-describedby': describedBy })}
-      {problem && <div id={`${id}-problem`} style={{ display: 'flex' }}>{problem}</div>}
-    </div>
-  );
+/** What can't be kept as typed, in red and announced. */
+function Wrong({ children }: { children: string }) {
+  return <span role="alert" style={problemLine(C.red)}>{children}</span>;
 }
-
-const stack: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 };
-const fieldLabel: React.CSSProperties = { fontSize: 13, fontWeight: 600, color: C.text };
-const problemLine = (color: string): React.CSSProperties => ({ fontSize: 12, fontWeight: 600, lineHeight: 1.4, color });
-/** Still to fill in or half typed: nothing is wrong yet. */
-const quietLine: React.CSSProperties = { ...problemLine(C.muted), fontWeight: 400 };
-const input: React.CSSProperties = {
-  width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '8px 12px', borderRadius: 8, border: `1px solid ${C.border}`,
-  background: '#fff', color: C.text, fontSize: 13, fontFamily: 'inherit',
-};

@@ -1,5 +1,5 @@
 // UI-facing constants for the Points & Rewards feature — icon name<->object
-// registries, category and stock labels. The real backend stores icon
+// registries and stock labels. The real backend stores icon
 // as a NAME string (varchar(40)); these registries resolve that name to a
 // FontAwesome icon object for display, and back to a name when saving from
 // an icon picker. Data-only (no fetching) so it stays reusable from both
@@ -14,44 +14,35 @@ import {
   faClock, faHourglassHalf, faCircleCheck, faBan,
 } from '@fortawesome/free-solid-svg-icons';
 
-export type RuleCategory =
-  | 'mission' | 'attendance' | 'performance' | 'training' | 'referral' | 'other';
-
-export const RULE_CATEGORY_META: Record<RuleCategory, { label: string }> = {
-  mission:     { label: 'Mission' },
-  attendance:  { label: 'Attendance' },
-  performance: { label: 'Performance' },
-  training:    { label: 'Training' },
-  referral:    { label: 'Referral' },
-  other:       { label: 'Other' },
-};
-
 export const STOCK_LABEL: Record<'in' | 'limited' | 'out', string> = { in: 'In stock', limited: 'Limited', out: 'Out of stock' };
+
+/** `name` is what's stored; `label` is what it shows, in words, for the picker. */
+export interface PointsIconOption { name: string; icon: IconDefinition; label: string }
 
 // Curated icon palettes for the pickers. Rule icons lean activity/effort,
 // reward icons lean perks/experience. Names must match what real seed data
 // and any admin-created rows use in the `icon` column.
-export const RULE_ICON_OPTIONS: { name: string; icon: IconDefinition }[] = [
-  { name: 'mission',     icon: faRoad },
-  { name: 'attendance',  icon: faCalendarCheck },
-  { name: 'excellence',  icon: faStar },
-  { name: 'training',    icon: faGraduationCap },
-  { name: 'referral',    icon: faUserPlus },
-  { name: 'trophy',      icon: faTrophy },
-  { name: 'medal',       icon: faMedal },
-  { name: 'partnership', icon: faHandshake },
-  { name: 'study',       icon: faBookOpen },
+export const RULE_ICON_OPTIONS: PointsIconOption[] = [
+  { name: 'mission',     icon: faRoad, label: 'Road' },
+  { name: 'attendance',  icon: faCalendarCheck, label: 'Calendar' },
+  { name: 'excellence',  icon: faStar, label: 'Star' },
+  { name: 'training',    icon: faGraduationCap, label: 'Graduation cap' },
+  { name: 'referral',    icon: faUserPlus, label: 'New person' },
+  { name: 'trophy',      icon: faTrophy, label: 'Trophy' },
+  { name: 'medal',       icon: faMedal, label: 'Medal' },
+  { name: 'partnership', icon: faHandshake, label: 'Handshake' },
+  { name: 'study',       icon: faBookOpen, label: 'Open book' },
 ];
-export const REWARD_ICON_OPTIONS: { name: string; icon: IconDefinition }[] = [
-  { name: 'coffee',     icon: faMugSaucer },
-  { name: 'food',       icon: faUtensils },
-  { name: 'gift',       icon: faGift },
-  { name: 'health',     icon: faBriefcaseMedical },
-  { name: 'leave',      icon: faLeaf },
-  { name: 'time',       icon: faBusinessTime },
-  { name: 'training',   icon: faGraduationCap },
-  { name: 'milestone',  icon: faStar },
-  { name: 'attendance', icon: faCalendarCheck },
+export const REWARD_ICON_OPTIONS: PointsIconOption[] = [
+  { name: 'coffee',     icon: faMugSaucer, label: 'Coffee cup' },
+  { name: 'food',       icon: faUtensils, label: 'Fork and knife' },
+  { name: 'gift',       icon: faGift, label: 'Gift' },
+  { name: 'health',     icon: faBriefcaseMedical, label: 'First-aid case' },
+  { name: 'leave',      icon: faLeaf, label: 'Leaf' },
+  { name: 'time',       icon: faBusinessTime, label: 'Briefcase and clock' },
+  { name: 'training',   icon: faGraduationCap, label: 'Graduation cap' },
+  { name: 'milestone',  icon: faStar, label: 'Star' },
+  { name: 'attendance', icon: faCalendarCheck, label: 'Calendar' },
 ];
 
 export function resolveRuleIcon(name: string): IconDefinition {

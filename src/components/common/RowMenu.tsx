@@ -2,7 +2,8 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import ReactDOM from 'react-dom';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faEllipsis } from '@fortawesome/free-solid-svg-icons';
+import { faEllipsis, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 // A row's ⋯ menu (UI-CONVENTIONS §4): icon + label items, separators, a red last item for the destructive one. A disabled
@@ -38,14 +39,17 @@ function ensureStyles(): void {
   document.head.appendChild(el);
 }
 
-export default function RowMenu({ label, items, title }: {
+export default function RowMenu({ label, items, title, busy = false }: {
   /** e.g. "Actions for Aisyah binti Rahman". */
   label: string;
   items: RowMenuEntry[];
   /** Phone: the line at the sheet's top naming the row it acts on (the sheet covers the row). */
   title?: string;
+  /** Something picked here is still being worked out: the ⋯ takes no presses and, after a moment, spins. Say what in `label`. */
+  busy?: boolean;
 }) {
   const { isMobile } = useIsMobile();
+  const spinning = useDelayedFlag(busy);
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -126,14 +130,14 @@ export default function RowMenu({ label, items, title }: {
 
   return (
     <>
-      <button ref={btn} type="button" aria-label={label} title="Actions" aria-haspopup="menu" aria-expanded={open}
-        onClick={e => { e.stopPropagation(); if (open) close(false); else setOpen(true); }}
+      <button ref={btn} type="button" aria-label={label} title="Actions" aria-haspopup="menu" aria-expanded={open} aria-disabled={busy || undefined}
+        onClick={e => { e.stopPropagation(); if (busy) return; if (open) close(false); else setOpen(true); }}
         className="row-menu-btn"
         style={{
           width: isMobile ? 44 : 28, height: isMobile ? 44 : 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          border: 'none', borderRadius: 6, background: open ? '#f1f5f9' : 'none', color: C.muted, cursor: 'pointer',
+          border: 'none', borderRadius: 6, background: open ? '#f1f5f9' : 'none', color: C.muted, cursor: busy ? 'default' : 'pointer',
         }}>
-        <FontAwesomeIcon icon={faEllipsis} style={{ fontSize: 14 }} />
+        <FontAwesomeIcon icon={spinning ? faSpinner : faEllipsis} spin={spinning} style={{ fontSize: 14 }} />
       </button>
       {open && ReactDOM.createPortal(isMobile ? (
         <div onClick={e => { e.stopPropagation(); close(false); }} style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15,23,42,0.35)', display: 'flex', alignItems: 'flex-end' }}>

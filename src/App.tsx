@@ -140,6 +140,7 @@ import FinanceSettingsPage from './pages/FinanceSettingsPage.js';
 import EarningRulesPage from './pages/settings/points/EarningRulesPage.js';
 import RewardsSettingsPage from './pages/settings/points/RewardsSettingsPage.js';
 import PointsItemPage from './pages/settings/points/PointsItemPage.js';
+import RmValuesPage from './pages/settings/points/RmValuesPage.js';
 import PointsRewardsRedirect from './pages/settings/points/PointsRewardsRedirect.js';
 import SetupAccountPage from './pages/SetupAccountPage.js';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage.js';
@@ -408,6 +409,7 @@ export default function App() {
             <Route path="/settings/earning-rules/new" element={<ErrorBoundary><PointsItemPage kind="rule" /></ErrorBoundary>} />
             <Route path="/settings/earning-rules/:id/edit" element={<ErrorBoundary><PointsItemPage kind="rule" /></ErrorBoundary>} />
             <Route path="/settings/rewards" element={<ErrorBoundary><RewardsSettingsPage /></ErrorBoundary>} />
+            <Route path="/settings/rewards/rm-values" element={<ErrorBoundary><RmValuesPage /></ErrorBoundary>} />
             <Route path="/settings/rewards/new" element={<ErrorBoundary><PointsItemPage kind="reward" /></ErrorBoundary>} />
             <Route path="/settings/rewards/:id/edit" element={<ErrorBoundary><PointsItemPage kind="reward" /></ErrorBoundary>} />
             {/* Points & rewards was one page until 1.253.0. */}

@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import {
   LastDayPill, NO_GRANT_ACCESS, NO_ONE_IN_LINE, OWN_POINTS, SHORT_REFUSAL, firstNameOf, isPersonRefusal, leftReason, listNames,
-  refusalText, tooLongText,
+  refusalText,
 } from '../../pages/hr/points/pointsHrUi.js';
+import { tooLongText } from '../../utils/tooLongText.js';
 
 // HR's points screens' shared words (FB-102 F1; points-rewards.md BR-PTS-121 to 123; ADR 0042): the server's one reason a
 // reader may not change someone's points (own, left, no "Grant points", nobody above them, not in your team) in words,

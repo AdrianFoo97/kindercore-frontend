@@ -1,17 +1,20 @@
 import { useEffect, useId, useState, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { fetchSettings, patchSetting, saveCoreValues } from '../api/settings.js';
+import { fetchSettings, patchSetting, saveCoreValues, type CoreValueInUse } from '../api/settings.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPen, faXmark, faCheck, faPlus, faLocationDot, faBuilding, faSitemap, faArrowUpRightFromSquare, faCircleExclamation, faClock, faGripVertical } from '@fortawesome/free-solid-svg-icons';
 import type { CompanyBranch, CoreValue, Settings } from '../types/index.js';
+import { readCoreValues } from '../utils/coreValues.js';
 import { ApiError } from '../api/client.js';
 import { nameKey } from '../utils/nameKey.js';
 import { withMapsLink } from '../utils/mapsLink.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
+import { useOnScreen } from '../hooks/useOnScreen.js';
 import { useToast } from '../components/common/Toast.js';
 import BranchFormModal from './branches/BranchFormModal.js';
 import { branchChanged } from './branches/branchForm.js';
 import { NO_HOURS_TEXT, formatOpeningHours } from './branches/branchHours.js';
+import ConfirmDialog from '../components/common/ConfirmDialog.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 
 const C = {
@@ -95,19 +98,16 @@ const sameRows = (a: TextRow[], b: TextRow[]) => a.length === b.length && a.ever
 /** The longest core value the server takes. */
 const MAX_CORE_VALUE_NAME = 191;
 
-/** The stored core values, or null when they can't be read (plain names from before they had ids): never shown as empty. */
-function readCoreValues(stored: unknown): CoreValue[] | null {
-  if (stored === undefined || stored === null) return [];
-  const readable = Array.isArray(stored) && stored.every(v => typeof v?.id === 'string' && typeof v?.name === 'string');
-  return readable ? stored as CoreValue[] : null;
-}
-
 function TextListEditor({ title, subtitle, items, isAdmin, onSave, placeholder, itemNoun, maxLength }: {
   title: string; subtitle: string; items: TextRow[]; isAdmin: boolean; maxLength?: number;
-  /** Saves the whole list; `before` is the list the changes were made on. Puts what was stored in `items`. */
-  onSave: (rows: TextRow[], before: TextRow[]) => Promise<void>; placeholder: string; itemNoun: string;
+  /**
+   * Saves the whole list; `before` is the list the changes were made on. Puts what was stored in `items`. False: they were
+   * asked something first and changed their mind, so nothing was saved.
+   */
+  onSave: (rows: TextRow[], before: TextRow[]) => Promise<boolean>; placeholder: string; itemNoun: string;
 }) {
   const { showToast } = useToast();
+  const onScreen = useOnScreen();
   /**
    * The list being worked on, and the one it started from; null shows `items`, so a refresh from the server is seen. Taken
    * as soon as a box opens: a refresh then can't move rows underneath it.
@@ -115,7 +115,6 @@ function TextListEditor({ title, subtitle, items, isAdmin, onSave, placeholder, 
   const { isMobile } = useIsMobile();
   const [draft, setDraft] = useState<{ rows: KeyedRow[]; before: TextRow[] } | null>(null);
   const list = draft?.rows ?? withKeys(items);
-  const dirty = draft !== null && !sameRows(draft.rows, draft.before);
   const [newItem, setNewItem] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -196,6 +195,9 @@ function TextListEditor({ title, subtitle, items, isAdmin, onSave, placeholder, 
     stopEditing();
   };
 
+  // A name left in its box counts as a change, also while it can't be used yet.
+  const dirty = draft !== null && !sameRows(editing?.left ? withTypedName(draft.rows) : draft.rows, draft.before);
+
   const handleSave = async () => {
     if (!draft || editBlocked) return;
     // A box can still be open: its name was taken when they left it, and free again since. Saved as it shows.
@@ -204,11 +206,14 @@ function TextListEditor({ title, subtitle, items, isAdmin, onSave, placeholder, 
     setEditing(null);
     setSaving(true); setError('');
     try {
-      await onSave(rows.map(({ id: rowId, name }) => ({ id: rowId, name })), draft.before);
+      if (!(await onSave(rows.map(({ id: rowId, name }) => ({ id: rowId, name })), draft.before))) return;
       setDraft(null);
       showToast(`${title} saved`);
-    } catch (err: unknown) { setError(err instanceof Error ? err.message : 'Save failed'); }
-    finally { setSaving(false); }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Save failed');
+      // Left meanwhile (the Branches tab, the menu): there's no card to say it on.
+      if (!onScreen.current) showToast(`Couldn’t save the ${itemNoun}s.`, 'error');
+    } finally { setSaving(false); }
   };
 
   return (
@@ -293,6 +298,60 @@ function TextListEditor({ title, subtitle, items, isAdmin, onSave, placeholder, 
         <SaveButton saving={saving} saved={false} dirty={dirty || editProblem !== null} blocked={editBlocked || !dirty} onSave={handleSave} onCancel={reset} error={error} />
       </div>
     </div>
+  );
+}
+
+/** The core values. Removing one that earning rules use is asked about first, as they lose it (BR-PTS-157). */
+function CoreValuesCard({ values, isAdmin, onStored }: { values: CoreValue[]; isAdmin: boolean; onStored: (values: CoreValue[]) => void }) {
+  const queryClient = useQueryClient();
+  const onScreen = useOnScreen();
+  /** The question before removed core values come off the rules that use them, and what to do with the answer. */
+  const [asking, setAsking] = useState<{ inUse: CoreValueInUse[]; answer: (remove: boolean) => void } | null>(null);
+  const askRemove = (inUse: CoreValueInUse[]) => new Promise<boolean>(resolve => {
+    setAsking({ inUse, answer: remove => { setAsking(null); resolve(remove); } });
+  });
+  const saveValues = async (rows: { id?: string; name: string }[], before: { id?: string; name: string }[]) => {
+    // The server says which removed values are in use, so the numbers are right at the moment of saving. Asked again only
+    // if a rule was linked to another of them meanwhile.
+    const takeOffRules: string[] = [];
+    try {
+      for (;;) {
+        try {
+          onStored((await saveCoreValues(rows, before as CoreValue[], takeOffRules)).value);
+          break;
+        } catch (e) {
+          // Left meanwhile: there's nowhere to ask, so it's a save that failed.
+          if (!(e instanceof ApiError && e.code === 'CORE_VALUES_IN_USE') || !onScreen.current) throw e;
+          const inUse = e.body?.inUse as CoreValueInUse[];
+          if (!(await askRemove(inUse))) return false;
+          takeOffRules.push(...inUse.map(v => v.id));
+        }
+      }
+      // Rules show the values' names.
+      void queryClient.invalidateQueries({ queryKey: ['points-rules'] });
+      return true;
+    } catch (e) {
+      // Changed by someone else: fetch theirs, which Cancel then shows.
+      if (e instanceof ApiError && e.code === 'CORE_VALUES_CHANGED') void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      throw e;
+    }
+  };
+
+  return (
+    <>
+      {asking && (
+        <ConfirmDialog destructive confirmLabel="Remove" onConfirm={() => asking.answer(true)} onCancel={() => asking.answer(false)}
+          title={asking.inUse.length === 1 ? `Remove “${asking.inUse[0].name}”?` : `Remove ${asking.inUse.length} core values?`}
+          message={asking.inUse.map(({ id, name, rules }) => (
+            <div key={id}>{rules === 1 ? `1 earning rule uses “${name}”. It’ll lose it.` : `${rules} earning rules use “${name}”. They’ll lose it.`}</div>
+          ))} />
+      )}
+      <TextListEditor
+        title="Core Values" subtitle="The principles that guide how we work."
+        items={values} isAdmin={isAdmin} onSave={saveValues} maxLength={MAX_CORE_VALUE_NAME}
+        placeholder="Add a core value…" itemNoun="core value"
+      />
+    </>
   );
 }
 
@@ -511,17 +570,7 @@ export default function CompanySettingsPage() {
     const list = rows.map(row => row.name);
     await patchSetting('company_missions', list);
     stored({ company_missions: list });
-  };
-  const saveValues = async (rows: { id?: string; name: string }[], before: { id?: string; name: string }[]) => {
-    try {
-      stored({ company_core_values: (await saveCoreValues(rows, before as CoreValue[])).value });
-      // Rules show the values' names.
-      void queryClient.invalidateQueries({ queryKey: ['points-rules'] });
-    } catch (e) {
-      // Changed by someone else: fetch theirs, which Cancel then shows.
-      if (e instanceof ApiError && e.code === 'CORE_VALUES_CHANGED') void queryClient.invalidateQueries({ queryKey: ['settings'] });
-      throw e;
-    }
+    return true;
   };
 
   return (
@@ -556,11 +605,7 @@ export default function CompanySettingsPage() {
               placeholder="Add a mission statement…" itemNoun="mission"
             />
             {coreValues ? (
-              <TextListEditor
-                title="Core Values" subtitle="The principles that guide how we work."
-                items={coreValues} isAdmin={isAdmin} onSave={saveValues} maxLength={MAX_CORE_VALUE_NAME}
-                placeholder="Add a core value…" itemNoun="core value"
-              />
+              <CoreValuesCard values={coreValues} isAdmin={isAdmin} onStored={list => stored({ company_core_values: list })} />
             ) : (
               <div style={st.card}>
                 <div style={st.cardHeader}><h2 style={st.cardTitle}>Core Values</h2></div>

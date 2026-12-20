@@ -1,6 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faDoorOpen, faUserSlash } from '@fortawesome/free-solid-svg-icons';
 import { lastDayText, leftDayText } from '../../../utils/lastDay.js';
+import { tooLongText } from '../../../utils/tooLongText.js';
 import type { PointsRefusal } from '../../../api/points.js';
 
 // HR's points screens (FB-102 F1): the admin look, the Last Working Day pills, and why a control is off — in the order
@@ -33,9 +34,6 @@ export function FieldHint({ children, tone = 'muted', id }: { children: React.Re
   return <p id={id} role={tone === 'error' ? 'alert' : undefined} style={{ margin: '4px 0 0', fontSize: 12, color: tone === 'error' ? HR.red : HR.muted }}>{children}</p>;
 }
 
-/** Past a field's limit: what's wrong. What was typed is kept (never cut short); Save stays off until it fits. */
-export const tooLongText = (text: string, max: number): string | null =>
-  text.length > max ? `Use ${max.toLocaleString('en-MY')} characters or fewer.` : null;
 /** A red border on a field past its limit. */
 export const limitBorder = (text: string, max: number): React.CSSProperties => (text.length > max ? { borderColor: HR.red } : {});
 /** The hint under a limited field — or, once past the limit, what's wrong, in red. */

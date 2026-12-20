@@ -9,7 +9,8 @@ import { ApiError } from '../../../api/client.js';
 import { POINTS_LIMITS, updateRedemption, type HrRedemption } from '../../../api/points.js';
 import { malaysiaDay } from '../../../utils/malaysiaDate.js';
 import { fmtDay } from '../../rewards/rewardsUi.js';
-import { HR, LimitHint, fieldStyle, limitBorder, tooLongText } from '../points/pointsHrUi.js';
+import { HR, LimitHint, fieldStyle, limitBorder } from '../points/pointsHrUi.js';
+import { tooLongText } from '../../../utils/tooLongText.js';
 import { alreadyDoneLine, personWord } from './rewardsHrUi.js';
 
 // Deliver a reward (FB-102 F2 §6.4): an optional voucher code and instructions the person sees, then Delivered. If

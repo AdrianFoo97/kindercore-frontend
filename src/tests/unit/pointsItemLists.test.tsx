@@ -7,8 +7,9 @@ import { DeleteDialogProvider } from '../../components/common/DeleteDialog.js';
 // Settings → Earning rules and Settings → Rewards, the two lists (points-rewards.md §6.11, BR-PTS-138 to 141, 143, 145,
 // BR-PTS-26 c, g; AC-PTS-96, 155 to 157, 161): each page has only its own things, live or not; each reward's RM value, or
 // an amber "Not set"; the note about rewards with none; a table on a desktop, rows on a phone; adding, opening and deleting;
-// and who may open them. The requests are faked (no server here); the pages, the Settings frame, the ⋯ menu and the delete
-// question render for real.
+// and who may open them. Switching in a row, the stock choices, how often each is used and the order are in
+// pointsListChanges.test.tsx. The requests are faked (no server here); the pages, the Settings frame, the ⋯ menu and the
+// delete question render for real.
 
 const api = vi.hoisted(() => ({
   rules: [] as unknown[], rewards: [] as unknown[], fetchRules: vi.fn(), fetchRewards: vi.fn(),
@@ -36,10 +37,11 @@ const { default: PointsRewardsRedirect } = await import('../../pages/settings/po
 const { default: SettingsLayout } = await import('../../pages/settings/SettingsLayout.js');
 
 const DAY = '2026-12-01T02:00:00Z';
-type Rule = { id: string; label: string; amount?: number; category?: string; active?: boolean; description?: string | null };
+type Rule = { id: string; label: string; amount?: number; coreValues?: { id: string; name: string }[]; active?: boolean; description?: string | null };
 type Reward = { id: string; label: string; rmValue: string | null; active?: boolean; cost?: number; stock?: 'in' | 'limited' | 'out' };
-const rule = (r: Rule) => ({ icon: 'star', description: null, amount: 50, category: 'mission', active: true, createdAt: DAY, updatedAt: DAY, ...r });
-const reward = (r: Reward) => ({ icon: 'gift', sub: null, cost: 100, stock: 'in', category: 'other', active: true, createdAt: DAY, updatedAt: DAY, ...r });
+const USED = { last12Months: 0, total: 0, lastOn: null };
+const rule = (r: Rule) => ({ icon: 'star', description: null, amount: 50, coreValues: [], active: true, usage: USED, createdAt: DAY, updatedAt: DAY, ...r });
+const reward = (r: Reward) => ({ icon: 'gift', sub: null, cost: 100, stock: 'in', category: 'other', active: true, usage: USED, waiting: 0, createdAt: DAY, updatedAt: DAY, ...r });
 /** AC-PTS-96: a weekend getaway worth RM 800, and seven rewards with no value — one of them inactive. */
 const EIGHT: Reward[] = [
   { id: 'r-getaway', label: 'Weekend getaway', rmValue: '800.00', cost: 4000 },
@@ -52,7 +54,7 @@ const REWARDS = '/settings/rewards';
 
 function Here() {
   const { pathname } = useLocation();
-  return <output>{pathname}</output>;
+  return <p data-testid="here">{pathname}</p>;
 }
 let client: QueryClient;
 /** `framed`: inside the Settings frame, which shows the sidebar and turns away anyone who may not open the page. */
@@ -83,20 +85,26 @@ function open(path: string, framed = false) {
 }
 const openRules = (...rules: Rule[]) => { api.rules = rules.map(rule); return open(RULES); };
 const openRewards = (...rewards: Reward[]) => { api.rewards = rewards.map(reward); return open(REWARDS); };
-const where = () => screen.getByRole('status').textContent;
+const where = () => screen.getByTestId('here').textContent;
 /** The table row (desktop) or list row (phone) of one item, found by its name. */
 const rowOf = async (label: string) => (await screen.findByRole('link', { name: label })).closest('tr, li') as HTMLElement;
 const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map(c => c.textContent);
+/** On a phone: what a row says under its name. */
+const under = async (label: string) => (await rowOf(label)).lastElementChild!.textContent!.replace(/\s+/g, ' ').trim();
 const note = () => screen.queryByRole('note');
+/** Whether one item's switch is on. */
+const isOn = (label: string) => screen.getByRole('switch', { name: label }).getAttribute('aria-checked');
 const choose = (label: string, item: string) => {
   fireEvent.click(screen.getByRole('button', { name: `Actions for ${label}` }));
   fireEvent.click(screen.getByRole('menuitem', { name: item }));
 };
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
-const DESKTOP = window.innerWidth;
+const JSDOM_WIDTH = window.innerWidth;
+const DESKTOP = 1280; // the table shows from 1200 px
 beforeEach(() => {
   vi.clearAllMocks();
+  window.innerWidth = DESKTOP;
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   Object.assign(me, { isAdmin: true, modules: [], views: [] });
   api.rules = []; api.rewards = [];
@@ -105,15 +113,15 @@ beforeEach(() => {
   api.deleteRule.mockImplementation(async (id: string) => { api.rules = api.rules.filter(r => (r as Rule).id !== id); });
   api.deleteReward.mockImplementation(async (id: string) => { api.rewards = api.rewards.filter(r => (r as Reward).id !== id); });
 });
-afterEach(() => { window.innerWidth = DESKTOP; });
+afterEach(() => { window.innerWidth = JSDOM_WIDTH; });
 
 describe('Settings — Earning rules and Rewards are two pages', () => {
   it('shows only earning rules on one page and only rewards on the other, switched-off ones included (AC-PTS-155)', async () => {
     api.rewards = [reward({ id: 'w-1', label: 'Coffee voucher', rmValue: null }), reward({ id: 'w-off', label: 'Retired mug', rmValue: '5.00', active: false })];
     api.rules = [rule({ id: 'r-1', label: 'First aid course' }), rule({ id: 'r-off', label: 'Old activity', active: false })];
     const first = open(RULES);
-    expect(within(await rowOf('Old activity')).getByText('Inactive')).toBeInTheDocument();
-    expect(within(await rowOf('First aid course')).queryByText('Inactive')).toBeNull();
+    await rowOf('Old activity');
+    expect([isOn('Old activity'), isOn('First aid course')]).toEqual(['false', 'true']);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Earning rules');
     expect(document.body.textContent).not.toMatch(/Coffee voucher|reward|RM value/i);
     expect(api.fetchRewards).not.toHaveBeenCalled();
@@ -121,7 +129,8 @@ describe('Settings — Earning rules and Rewards are two pages', () => {
     api.fetchRules.mockClear();
 
     open(REWARDS);
-    expect(within(await rowOf('Retired mug')).getByText('Inactive')).toBeInTheDocument();
+    await rowOf('Retired mug');
+    expect([isOn('Retired mug'), isOn('Coffee voucher')]).toEqual(['false', 'true']);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Rewards');
     expect(note()!.textContent).toContain('Coffee voucher has no RM value.');
     expect(document.body.textContent).not.toMatch(/First aid course|rule/i);
@@ -171,23 +180,21 @@ describe('Settings — Earning rules and Rewards are two pages', () => {
 });
 
 describe('Settings — the Earning rules list', () => {
-  it('shows each rule’s name, description, category and points — with a thousands comma, and “Other” for a category it doesn’t know', async () => {
+  it('shows each rule’s name, description, core values and points — with a thousands comma, and “No core value” for one with none', async () => {
     openRules(
-      { id: 'r-1', label: 'Bring a friend', description: 'When they join', amount: 1500, category: 'referral' },
-      { id: 'r-2', label: 'Old activity', amount: 5, category: 'no-such-category' },
+      { id: 'r-1', label: 'Bring a friend', description: 'When they join', amount: 1500, coreValues: [{ id: 'cv-2', name: 'Kindness' }] },
+      { id: 'r-2', label: 'Old activity', amount: 5 },
     );
-    expect(cells(await rowOf('Bring a friend')).slice(0, 3)).toEqual(['Bring a friendWhen they join', 'Referral', '+1,500 pts']);
-    expect(cells(await rowOf('Old activity')).slice(0, 3)).toEqual(['Old activity', 'Other', '+5 pts']);
-    expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Rule', 'Category', 'Points', 'Actions']);
+    expect(cells(await rowOf('Bring a friend')).slice(0, 3)).toEqual(['Bring a friendWhen they join', 'Kindness', '1,500 pts']);
+    expect(cells(await rowOf('Old activity')).slice(0, 3)).toEqual(['Old activity', 'No core value', '5 pts']);
+    expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Rule', 'Core values', 'Points', 'Given in 12 months', 'On', 'Actions']);
   });
 
-  it('on a phone, puts the points and the category on one line under the rule, with no table', async () => {
+  it('on a phone, puts the points and how often it was given on one line under the rule, its core values below, with no table', async () => {
     window.innerWidth = 390;
-    openRules({ id: 'r-1', label: 'Bring a friend', description: 'When they join', amount: 500, category: 'referral' });
-    const row = await rowOf('Bring a friend');
+    openRules({ id: 'r-1', label: 'Bring a friend', description: 'When they join', amount: 500, coreValues: [{ id: 'cv-2', name: 'Kindness' }] });
+    expect(await under('Bring a friend')).toBe('When they join500 pts · Never given Core values: Kindness');
     expect(screen.queryByRole('table')).toBeNull();
-    expect(within(row).getByText('+500 pts · Referral')).toBeInTheDocument();
-    expect(within(row).getByText('When they join')).toBeInTheDocument();
   });
 });
 
@@ -195,7 +202,7 @@ describe('Settings — the Rewards list and its RM values', () => {
   it('shows “RM 800.00” for a reward worth RM 800, and “Not set” with an amber flag for each of the seven with none — the inactive one included (AC-PTS-96)', async () => {
     openRewards(...EIGHT);
     expect(cells(await rowOf('Weekend getaway')).slice(0, 4)).toEqual(['Weekend getaway', 'In stock', '4,000 pts', 'RM 800.00']);
-    expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Reward', 'Stock', 'Cost', 'RM value', 'Actions']);
+    expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Reward', 'Stock', 'Cost', 'RM value', 'Redeemed in 12 months', 'On', 'Actions']);
     const notSet = screen.getAllByText('Not set');
     expect(notSet).toHaveLength(7);
     for (const flag of notSet) {
@@ -223,7 +230,8 @@ describe('Settings — the Rewards list and its RM values', () => {
   it('says above the list how many rewards have no RM value — 7 of 8 — and the note goes once the last value is set (AC-PTS-96)', async () => {
     openRewards(...EIGHT);
     await waitFor(() => expect(note()).not.toBeNull());
-    expect(note()!.textContent).toBe('7 rewards have no RM value. Their redemptions are recorded without one.');
+    expect(note()!.textContent).toBe('7 rewards have no RM value. Their redemptions are recorded without one. Set values');
+    expect(within(note()!).getByRole('link', { name: 'Set values' }).getAttribute('href')).toBe('/settings/rewards/rm-values');
     // HR sets the last values; the list is read again after a save.
     api.rewards = EIGHT.map(r => reward({ ...r, rmValue: r.rmValue ?? '10.00' }));
     await client.invalidateQueries({ queryKey: ['points-rewards'] });
@@ -246,11 +254,11 @@ describe('Settings — the Rewards list and its RM values', () => {
       { id: 'r-2', label: 'Coffee voucher', rmValue: '15.00', stock: 'limited' },
       { id: 'r-3', label: 'Retired mug', rmValue: null, stock: 'out', active: false },
     );
-    expect(within(await rowOf('Weekend getaway')).getByText('4,000 pts · RM 800.00')).toBeInTheDocument();
-    expect(within(await rowOf('Coffee voucher')).getByText('100 pts · RM 15.00 · Limited')).toBeInTheDocument();
+    expect(await under('Weekend getaway')).toBe('4,000 pts · RM 800.00 · Never redeemed');
+    expect(await under('Coffee voucher')).toBe('100 pts · RM 15.00 · Never redeemed · Limited');
     const none = within(await rowOf('Retired mug')).getByText('No RM value');
     expect(none.style.color).toBe(AMBER);
-    expect(none.parentElement!.textContent!.replace(/\s+/g, ' ')).toBe('100 pts · No RM value · Out of stock');
+    expect(await under('Retired mug')).toBe('100 pts · No RM value · Never redeemed · Out of stock');
     expect(screen.queryByRole('table')).toBeNull();
     expect(note()!.textContent).toContain('Retired mug has no RM value.');
   });
@@ -308,8 +316,8 @@ describe('Settings — opening and deleting a rule or a reward from its list', (
 
   it('asks before deleting a rule or a reward, says what is kept, deletes only that one and stays on its page (BR-PTS-143)', async () => {
     for (const [path, thing, kept, remove, done] of [
-      [RULES, 'earning rule', 'Points already granted for it stay.', api.deleteRule, 'Rule deleted'],
-      [REWARDS, 'reward', 'Rewards already redeemed keep their name, cost and value.', api.deleteReward, 'Reward deleted'],
+      [RULES, 'earning rule', 'Nobody has been given points for this.', api.deleteRule, 'Rule deleted'],
+      [REWARDS, 'reward', 'Nobody has redeemed this.', api.deleteReward, 'Reward deleted'],
     ] as const) {
       api.toast.mockClear();
       api.rules = [rule({ id: 'x-1', label: 'The first' }), rule({ id: 'x-2', label: 'The second' })];
@@ -317,7 +325,7 @@ describe('Settings — opening and deleting a rule or a reward from its list', (
       const page = open(path);
       await rowOf('The first');
       choose('The first', 'Delete…');
-      const dialog = screen.getByRole('dialog');
+      const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByRole('heading').textContent).toBe(`Delete ${thing} The first?`);
       expect(within(dialog).getByText(kept)).toBeInTheDocument();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -325,7 +333,7 @@ describe('Settings — opening and deleting a rule or a reward from its list', (
       expect(remove).not.toHaveBeenCalled();
 
       choose('The first', 'Delete…');
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
       await waitFor(() => expect(screen.queryByRole('link', { name: 'The first' })).toBeNull());
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(remove.mock.calls).toEqual([['x-1']]);
@@ -347,6 +355,7 @@ describe('Settings — opening and deleting a rule or a reward from its list', (
       const page = open(path);
       await rowOf('The first');
       choose('The first', 'Delete…');
+      await screen.findByRole('dialog');
       const press = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
       press();
       await waitFor(() => expect(api.toast.mock.calls).toEqual([[failed, 'error']]));

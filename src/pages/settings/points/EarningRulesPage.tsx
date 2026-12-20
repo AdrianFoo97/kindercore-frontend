@@ -1,24 +1,44 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchAllEarningRules, type PointsEarningRule } from '../../../api/points.js';
-import { RULE_CATEGORY_META, resolveRuleIcon, type RuleCategory } from '../../../constants/pointsMeta.js';
+import { fetchAllEarningRules, type ManagedEarningRule } from '../../../api/points.js';
+import CoreValuesLine from '../../../components/common/CoreValuesLine.js';
+import { resolveRuleIcon } from '../../../constants/pointsMeta.js';
+import { byMostPoints } from '../../../utils/pointsOrder.js';
+import { SR_ONLY } from '../../../utils/srOnly.js';
 import PointsItemList from './PointsItemList.js';
-import { C } from './pointsSettings.js';
-import { useDeletePointsItem } from './useDeletePointsItem.js';
+import { UsageCell, usageFacts } from './UsageCell.js';
+import { C, itemsQuery } from './pointsSettings.js';
 
-const categoryOf = (r: PointsEarningRule) => (RULE_CATEGORY_META[r.category as RuleCategory] ?? RULE_CATEGORY_META.other).label;
-const pointsOf = (r: PointsEarningRule) => `+${r.amount.toLocaleString('en-MY')} pts`;
+const pointsOf = (r: ManagedEarningRule) => `${r.amount.toLocaleString('en-MY')} pts`;
+const valueNames = (r: ManagedEarningRule) => (r.coreValues ?? []).map(v => v.name);
+const NoCoreValue = () => <span style={{ color: C.muted }}>No core value</span>;
 
-/** Settings → Earning rules: what staff earn points for, and how many — live or not (BR-PTS-139). */
+/** Settings → Earning rules: what staff earn points for, how many, and how often each is given — on or off (BR-PTS-139, 207). */
 export default function EarningRulesPage() {
-  const query = useQuery({ queryKey: ['points-rules', 'all'], queryFn: fetchAllEarningRules });
-  const askDelete = useDeletePointsItem('rule');
+  const query = useQuery({ ...itemsQuery('rule'), queryFn: fetchAllEarningRules });
   return (
-    <PointsItemList<PointsEarningRule> kind="rule" query={query} onDelete={askDelete}
+    <PointsItemList<ManagedEarningRule> kind="rule" query={query} staffOrder={byMostPoints}
+      allOffNote="Every rule is off, so staff see no ways to earn."
       icon={r => resolveRuleIcon(r.icon)} description={r => r.description}
       columns={[
-        { label: 'Category', width: 160, cell: categoryOf },
-        { label: 'Points', width: 140, right: true, cell: r => <span style={{ fontWeight: 600, color: C.text }}>{pointsOf(r)}</span> },
+        { label: 'Core values', width: 200, cell: r => <CoreValuesCell names={valueNames(r)} /> },
+        { label: 'Points', width: 96, right: true, cell: r => <span style={{ fontWeight: 600, color: C.text }}>{pointsOf(r)}</span> },
+        { label: 'Given in 12 months', width: 160, cell: r => <UsageCell kind="rule" usage={r.usage} /> },
       ]}
-      facts={r => `${pointsOf(r)} · ${categoryOf(r)}`} />
+      facts={r => [pointsOf(r), ...usageFacts('rule', r.usage)]}
+      extraLine={r => (valueNames(r).length
+        ? <CoreValuesLine names={valueNames(r)} />
+        : <div style={{ marginTop: 4, fontSize: 13 }}><NoCoreValue /></div>)} />
+  );
+}
+
+/** The first two names, then "+1 more" — all of them on hover and to a screen reader. */
+function CoreValuesCell({ names }: { names: string[] }) {
+  if (names.length === 0) return <NoCoreValue />;
+  if (names.length <= 2) return <>{names.join(' · ')}</>;
+  return (
+    <span title={names.join(' · ')}>
+      <span aria-hidden>{names.slice(0, 2).join(' · ')} +{names.length - 2} more</span>
+      <span style={SR_ONLY}>{names.join(', ')}</span>
+    </span>
   );
 }

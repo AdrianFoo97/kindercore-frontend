@@ -5,8 +5,8 @@ import { ApiError } from '../../api/client.js';
 
 // Settings → Company → Core Values (and Mission, the same kind of list) — ADR 0044 piece 1; points-rewards.md BR-PTS-154,
 // 156, 158, 162; AC-PTS-177. Each core value has a lasting id: the page must send the right name with the right id whatever
-// else happens on the list meanwhile, keep what's typed, and say why a name can't be used. The page renders for real; only
-// the settings requests are faked.
+// else happens on the list meanwhile, keep what's typed, and say why a name can't be used. Removing one that earning rules
+// use is asked about first (BR-PTS-157, AC-PTS-176). The page renders for real; only the settings requests are faked.
 
 const api = vi.hoisted(() => ({ fetchSettings: vi.fn(), patchSetting: vi.fn(), saveCoreValues: vi.fn(), toast: vi.fn((_message: string, _type?: string) => {}) }));
 vi.mock('../../api/settings.js', () => ({ fetchSettings: api.fetchSettings, patchSetting: api.patchSetting, saveCoreValues: api.saveCoreValues }));
@@ -86,7 +86,7 @@ describe('Settings → Company — core values keep their ids', () => {
     expect(names()).toEqual(['Love', 'Care', 'Joy']);
     fireEvent.click(button('Save Changes'));
     await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    expect(sent()).toEqual([[LOVE, { id: 'cv-2', name: 'Care' }, { id: undefined, name: 'Joy' }], [INTEGRITY, KINDNESS, LOVE]]);
+    expect(sent()).toEqual([[LOVE, { id: 'cv-2', name: 'Care' }, { id: undefined, name: 'Joy' }], [INTEGRITY, KINDNESS, LOVE], []]);
     expect(api.patchSetting).not.toHaveBeenCalled();
     expect(saveBar()).toBeNull();
 
@@ -112,7 +112,7 @@ describe('Settings → Company — core values keep their ids', () => {
     expect(names()).toEqual(['Kindness']);
     fireEvent.click(button('Save Changes'));
     await waitFor(() => expect(api.saveCoreValues).toHaveBeenCalledTimes(1));
-    expect(sent()).toEqual([[{ id: 'cv-1', name: 'Kindness' }], [INTEGRITY, KINDNESS]]);
+    expect(sent()).toEqual([[{ id: 'cv-1', name: 'Kindness' }], [INTEGRITY, KINDNESS], []]);
   });
 
   it('saves the name that is showing in an open box when Save is pressed straight after the clash is gone', async () => {
@@ -140,7 +140,7 @@ describe('Settings → Company — core values keep their ids', () => {
     expect(button('Save Changes').disabled).toBe(false);
     fireEvent.click(button('Save Changes'));
     await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    expect(sent(1)).toEqual([[{ id: 'cv-1', name: 'Kindness' }], [INTEGRITY, KINDNESS]]);
+    expect(sent(1)).toEqual([[{ id: 'cv-1', name: 'Kindness' }], [INTEGRITY, KINDNESS], []]);
     expect(names()).toEqual(['Kindness']);
     expect(card().queryByRole('textbox', { name: /^Rename/ })).toBeNull();
     expect(saveBar()).toBeNull();
@@ -157,7 +157,7 @@ describe('Settings → Company — core values keep their ids', () => {
     fireEvent.click(button('Save Changes'));
     await waitFor(() => expect(api.saveCoreValues).toHaveBeenCalledTimes(1));
     // Sent with the list the change was made on, so the server refuses it if that has changed.
-    expect(sent()).toEqual([[{ id: 'cv-1', name: 'Honesty' }, KINDNESS], [INTEGRITY, KINDNESS]]);
+    expect(sent()).toEqual([[{ id: 'cv-1', name: 'Honesty' }, KINDNESS], [INTEGRITY, KINDNESS], []]);
   });
 
   it('shows a newer list from the server when nothing is being changed — also after a rename is left as it was', async () => {
@@ -235,6 +235,115 @@ describe('Settings → Company — saving core values', () => {
     expect(client.getQueryState(['settings'])?.status).toBe('error');
     expect(screen.queryByText(/Couldn’t load/)).toBeNull();
     expect(names()).toEqual(['[Hones]', 'Kindness', 'Love']);
+  });
+});
+
+describe('Settings → Company — removing a core value that earning rules use', () => {
+  const question = () => screen.queryByRole('alertdialog');
+  const answer = (name: string) => fireEvent.click(within(question()!).getByRole('button', { name }));
+  /** The server's refusal while a removed value is still on rules. */
+  const inUse = (...values: { id: string; name: string; rules: number }[]) => new ApiError('In use', 409, 'CORE_VALUES_IN_USE', { code: 'CORE_VALUES_IN_USE', inUse: values });
+  const refuseOnce = (...values: { id: string; name: string; rules: number }[]) => api.saveCoreValues.mockImplementationOnce(async () => { throw inUse(...values); });
+
+  it('asks first and says how many rules use it; Cancel saves nothing and keeps the list as they had it, to save or cancel (AC-PTS-176)', async () => {
+    await open();
+    refuseOnce({ id: 'cv-2', name: 'Kindness', rules: 2 });
+    remove('Kindness');
+    add('Love');
+    fireEvent.click(button('Save Changes'));
+    await waitFor(() => expect(question()).not.toBeNull());
+    expect(within(question()!).getByText('Remove “Kindness”?')).toBeInTheDocument();
+    expect(within(question()!).getByText('2 earning rules use “Kindness”. They’ll lose it.')).toBeInTheDocument();
+    answer('Cancel');
+    await settle();
+    expect(question()).toBeNull();
+    expect(api.saveCoreValues).toHaveBeenCalledTimes(1); // the refused one
+    expect(server.company_core_values).toEqual([INTEGRITY, KINDNESS]);
+    expect([names(), problem()]).toEqual([['Integrity', 'Love'], null]);
+    expect(api.toast).not.toHaveBeenCalled();
+    expect(button('Save Changes').disabled).toBe(false);
+    fireEvent.click(button('Cancel'));
+    expect(names()).toEqual(['Integrity', 'Kindness']);
+  });
+
+  it('on Remove, saves it off those rules, and the rules are read again so they stop naming it', async () => {
+    await open();
+    client.setQueryData(['points-rules', 'all'], []);
+    refuseOnce({ id: 'cv-2', name: 'Kindness', rules: 1 });
+    remove('Kindness');
+    fireEvent.click(button('Save Changes'));
+    await waitFor(() => expect(question()).not.toBeNull());
+    expect(within(question()!).getByText('1 earning rule uses “Kindness”. It’ll lose it.')).toBeInTheDocument();
+    answer('Remove');
+    await waitFor(() => expect(api.toast.mock.calls).toEqual([['Core Values saved']]));
+    expect(api.saveCoreValues.mock.calls).toEqual([[[INTEGRITY], [INTEGRITY, KINDNESS], expect.any(Array)], [[INTEGRITY], [INTEGRITY, KINDNESS], ['cv-2']]]);
+    expect([names(), question(), saveBar()]).toEqual([['Integrity'], null, null]);
+    expect(client.getQueryState(['points-rules', 'all'])!.isInvalidated).toBe(true);
+  });
+
+  it('asks a second time, about the new one only, when a rule was linked to another removed value meanwhile — and then sends both answers', async () => {
+    server.company_core_values = [INTEGRITY, KINDNESS, LOVE];
+    await open();
+    refuseOnce({ id: 'cv-2', name: 'Kindness', rules: 2 });
+    refuseOnce({ id: 'cv-3', name: 'Love', rules: 1 });
+    remove('Kindness');
+    remove('Love');
+    fireEvent.click(button('Save Changes'));
+    await waitFor(() => expect(question()).not.toBeNull());
+    answer('Remove');
+    expect(await screen.findByText('Remove “Love”?')).toBeInTheDocument();
+    expect(within(question()!).queryByText(/Kindness/)).toBeNull();
+    expect(server.company_core_values).toHaveLength(3); // nothing saved yet
+    answer('Remove');
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
+    expect(sent(2)[2]).toEqual(['cv-2', 'cv-3']);
+  });
+
+  it('asks once about several, with how many rules each', async () => {
+    await open();
+    refuseOnce({ id: 'cv-1', name: 'Integrity', rules: 1 }, { id: 'cv-2', name: 'Kindness', rules: 4 });
+    remove('Integrity');
+    remove('Kindness');
+    fireEvent.click(button('Save Changes'));
+    expect(await screen.findByText('Remove 2 core values?')).toBeInTheDocument();
+    expect(within(question()!).getByText('1 earning rule uses “Integrity”. It’ll lose it.')).toBeInTheDocument();
+    expect(within(question()!).getByText('4 earning rules use “Kindness”. They’ll lose it.')).toBeInTheDocument();
+  });
+});
+
+describe('Settings → Company — leaving while a list is being saved', () => {
+  it('says it wasn’t saved, wherever they are now, when the save then fails for any reason — and asks nothing', async () => {
+    for (const [title, save, failure, toast] of [
+      ['Core Values', api.saveCoreValues, new Error('No connection'), 'Couldn’t save the core values.'],
+      ['Core Values', api.saveCoreValues, new ApiError('Changed', 409, 'CORE_VALUES_CHANGED'), 'Couldn’t save the core values.'],
+      ['Core Values', api.saveCoreValues, new ApiError('In use', 409, 'CORE_VALUES_IN_USE', { inUse: [{ id: 'cv-2', name: 'Kindness', rules: 2 }] }), 'Couldn’t save the core values.'],
+      ['Mission', api.patchSetting, new Error('No connection'), 'Couldn’t save the missions.'],
+    ] as const) {
+      api.toast.mockClear();
+      save.mockClear();
+      let fail: (e: unknown) => void = () => {};
+      save.mockImplementationOnce(() => new Promise((_, no) => { fail = no; }));
+      await open();
+      type(addBox(title), 'Something new');
+      enter(addBox(title));
+      fireEvent.click(button('Save Changes', title));
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+      cleanup(); // they went to another page
+      await act(async () => { fail(failure); });
+      await settle();
+      expect(api.toast.mock.calls, `${title}: ${failure.message}`).toEqual([[toast, 'error']]);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(save).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('says it on the card alone, with no toast, while they are still there', async () => {
+    await open();
+    api.saveCoreValues.mockImplementationOnce(async () => { throw new Error('No connection'); });
+    add('Love');
+    fireEvent.click(button('Save Changes'));
+    expect((await card().findByRole('alert')).textContent?.trim()).toBe('No connection');
+    expect(api.toast).not.toHaveBeenCalled();
   });
 });
 

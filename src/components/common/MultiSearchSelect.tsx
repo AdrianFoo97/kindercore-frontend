@@ -22,6 +22,12 @@ interface Props {
   noMatches?: string;
   /** The surface's accent (ticks, focus); hover is a light wash of it. */
   accent?: string;
+  /** Can't be used now; the form says why beside it. What's picked still shows. */
+  disabled?: boolean;
+  /** Ids of the hint and problem about it (aria-describedby). */
+  describedBy?: string;
+  /** Sized like the settings forms' boxes on a desktop (36 high, 13 px). */
+  compact?: boolean;
 }
 
 /** Closed: who's picked, in words — "Amelia", "Amelia and James", "Amelia and 4 others". */
@@ -30,7 +36,7 @@ export function pickedLabel(names: string[]): string {
   return `${names[0]} and ${names.length - 1} others`;
 }
 
-export default function MultiSearchSelect({ id, options, values, onChange, placeholder, noMatches = 'Nothing matches.', accent }: Props) {
+export default function MultiSearchSelect({ id, options, values, onChange, placeholder, noMatches = 'Nothing matches.', accent, disabled, describedBy, compact }: Props) {
   const COLORS = accent ? { ...BASE, accent, hover: `color-mix(in srgb, ${accent} 10%, white)` } : BASE;
   const { isMobile } = useIsMobile();
   const auto = useId();
@@ -101,16 +107,16 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
 
   return (
     <div ref={box} style={{ position: 'relative' }}>
-      <input ref={inputRef} id={inputId} role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
+      <input ref={inputRef} id={inputId} role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list" disabled={disabled} aria-describedby={describedBy}
         aria-activedescendant={open && shown[active] ? `${listId}-${active}` : undefined} autoComplete="off"
         value={open ? query : pickedLabel(names)} placeholder={open && names.length ? `${names.length} picked — type to find more` : placeholder}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={e => { setQuery(e.target.value); setOpen(true); }} onKeyDown={onKey}
         style={{
-          width: '100%', boxSizing: 'border-box', padding: `8px ${isMobile && values.length ? 72 : 64}px 8px 12px`, minHeight: isMobile ? 44 : 40, fontSize: isMobile ? 16 : 14,
-          color: COLORS.text, background: '#fff', border: `1px solid ${COLORS.border}`, borderRadius: 8, fontFamily: 'inherit', cursor: 'text',
+          width: '100%', boxSizing: 'border-box', padding: `8px ${isMobile && values.length ? 72 : 64}px 8px 12px`, minHeight: isMobile ? 44 : compact ? 36 : 40, fontSize: isMobile ? 16 : compact ? 13 : 14,
+          color: disabled ? COLORS.muted : COLORS.text, background: disabled ? '#f8fafc' : '#fff', border: `1px solid ${COLORS.border}`, borderRadius: 8, fontFamily: 'inherit', cursor: disabled ? 'default' : 'text',
         }} />
       <span style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', display: 'flex', alignItems: 'center', gap: 4 }}>
-        {values.length > 0 && (
+        {values.length > 0 && !disabled && (
           <button type="button" aria-label="Clear" title="Clear" onClick={() => { onChange([]); setQuery(''); }}
             style={{ width: isMobile ? 44 : 28, height: isMobile ? 44 : 28, border: 'none', background: 'none', color: COLORS.muted, cursor: 'pointer', borderRadius: 6 }}>
             <FontAwesomeIcon icon={faXmark} />

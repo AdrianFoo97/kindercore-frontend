@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import type { CoreValue } from '../types/index.js';
 import { apiFetch, fetchPrivateFile } from './client.js';
 import { formatMoney } from '../utils/money.js';
 
@@ -145,10 +146,17 @@ export interface PointsRewardItem {
 }
 
 /**
- * A reward as Settings gets it (whole-school HR and admins): with its RM value, "15.00" as the server keeps it, or null on
- * a reward made before it was asked for (BR-PTS-26). Staff screens use PointsRewardItem, which has none.
+ * Not sent by a server older than this page (the two are released apart): the lists then show "—".
+ * How often a rule or a reward is used, ever and in the last 12 months; `lastOn` is null when it never was (BR-PTS-208).
  */
-export type ManagedRewardItem = PointsRewardItem & { rmValue: string | null };
+export interface PointsUsage { last12Months: number; total: number; lastOn: string | null }
+
+/**
+ * A reward as Settings gets it (whole-school HR and admins): with its RM value, "15.00" as the server keeps it, or null on
+ * a reward made before it was asked for (BR-PTS-26), its uses, and how many redeemed ones still need delivering. Staff
+ * screens use PointsRewardItem, which has none of these.
+ */
+export type ManagedRewardItem = PointsRewardItem & { rmValue: string | null; usage?: PointsUsage; waiting?: number };
 
 export interface PointsEarningRule {
   id: string;
@@ -156,11 +164,14 @@ export interface PointsEarningRule {
   label: string;
   description: string | null;
   amount: number;
-  category: string;
+  /** The company's core values it's linked to, in the company's order (BR-PTS-152). */
+  coreValues: CoreValue[];
   active: boolean;
   createdAt: string;
   updatedAt: string;
 }
+/** An earning rule as Settings gets it: with its uses, which staff are never sent (BR-PTS-217). */
+export type ManagedEarningRule = PointsEarningRule & { usage?: PointsUsage };
 
 /** Someone's photo on the Leaderboard: `id` changes with every upload, `url` is this viewer's short-lived link (ADR 0038). */
 export interface BoardPhoto { id: string; url: string }
@@ -209,6 +220,8 @@ export const POINTS_LIMITS = {
   grantMax: 10_000, ruleMin: 1, ruleMax: 10_000, costMin: 1, costMax: 100_000,
   /** A ledger row's label (what it's for), its private note, and why a correction, removal or cancel happened. */
   labelMax: 191, noteMax: 2000, reasonMax: 500,
+  /** An earning rule's or a reward's name, and what staff read under it. */
+  itemLabelMax: 191, ruleDescriptionMax: 2000, rewardDescriptionMax: 191,
   /** What HR gives with a delivered reward (backend redemptions fulfilSchema). */
   voucherCodeMax: 60, instructionsMax: 2000,
 } as const;
@@ -334,19 +347,32 @@ export const redeemReward = (teacherId: string, rewardId: string) =>
 export const fetchRewardCatalog = () => apiFetch<PointsRewardItem[]>('/api/points/rewards');
 export const fetchEarningRules = () => apiFetch<PointsEarningRule[]>('/api/points/rules');
 /** Settings (whole-school HR): every rule and reward, live or not. Staff screens read only the live ones above. */
-export const fetchAllEarningRules = () => apiFetch<PointsEarningRule[]>('/api/points/manage/rules');
+export const fetchAllEarningRules = () => apiFetch<ManagedEarningRule[]>('/api/points/manage/rules');
 export const fetchAllRewards = () => apiFetch<ManagedRewardItem[]>('/api/points/manage/rewards');
 
-export const createRule = (body: { icon: string; label: string; description?: string | null; amount: number; category?: string; active?: boolean }) =>
-  apiFetch<PointsEarningRule>('/api/points/rules', { method: 'POST', body: JSON.stringify(body) });
-export const updateRule = (id: string, body: Partial<{ icon: string; label: string; description: string | null; amount: number; category: string; active: boolean }>) =>
-  apiFetch<PointsEarningRule>(`/api/points/rules/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+export interface RuleBody {
+  icon: string; label: string; description: string | null; amount: number; coreValueIds: string[]; active: boolean;
+}
+export const createRule = (body: RuleBody) =>
+  apiFetch<ManagedEarningRule>('/api/points/rules', { method: 'POST', body: JSON.stringify(body) });
+/** Only the fields sent change. */
+export const updateRule = (id: string, body: Partial<RuleBody>) =>
+  apiFetch<ManagedEarningRule>(`/api/points/rules/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 export const deleteRule = (id: string) =>
   apiFetch<{ ok: true }>(`/api/points/rules/${id}`, { method: 'DELETE' });
 
-export const createReward = (body: { icon: string; label: string; sub?: string | null; cost: number; rmValue: string; stock?: 'in' | 'limited' | 'out'; category?: string; active?: boolean }) =>
+export interface RewardBody {
+  icon: string; label: string; sub: string | null; cost: number; rmValue: string; stock: PointsRewardItem['stock']; active: boolean;
+}
+export const createReward = (body: RewardBody) =>
   apiFetch<ManagedRewardItem>('/api/points/rewards', { method: 'POST', body: JSON.stringify(body) });
-export const updateReward = (id: string, body: Partial<{ icon: string; label: string; sub: string | null; cost: number; rmValue: string; stock: 'in' | 'limited' | 'out'; category: string; active: boolean }>) =>
+/** Only the fields sent change. */
+export const updateReward = (id: string, body: Partial<RewardBody>) =>
   apiFetch<ManagedRewardItem>(`/api/points/rewards/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+/** Give rewards with no RM value one, all together. `kept` had one by then and `gone` no longer exist: those weren't saved. */
+export const setMissingRmValues = (values: { id: string; rmValue: string }[]) =>
+  apiFetch<{ set: string[]; kept: { id: string; label: string; rmValue: string }[]; gone: string[] }>('/api/points/manage/rewards/rm-values', {
+    method: 'POST', body: JSON.stringify({ values }),
+  });
 export const deleteReward = (id: string) =>
   apiFetch<{ ok: true }>(`/api/points/rewards/${id}`, { method: 'DELETE' });

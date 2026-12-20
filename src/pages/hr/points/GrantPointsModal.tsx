@@ -16,7 +16,8 @@ import {
 import { useSignedInUser } from '../../../utils/signedInUser.js';
 import { todayInMalaysia } from '../../../utils/malaysiaDate.js';
 import { leftDayText } from '../../../utils/lastDay.js';
-import { FieldHint, HR, LimitHint, SHORT_REFUSAL, fieldStyle, firstNameOf, limitBorder, listNames, tooLongText } from './pointsHrUi.js';
+import { FieldHint, HR, LimitHint, SHORT_REFUSAL, fieldStyle, firstNameOf, limitBorder, listNames } from './pointsHrUi.js';
+import { tooLongText } from '../../../utils/tooLongText.js';
 
 // Grant points (FB-102 F1 §5.1): to one or several staff at once, for an earning rule (its points, locked) or another
 // reason (typed). One call per person, in turn; anyone already granted leaves the list, so nobody is granted twice.

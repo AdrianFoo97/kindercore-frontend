@@ -8,11 +8,12 @@ const rule = (text: string) => pointsProblem(text, POINTS_LIMITS.ruleMin, POINTS
 const cost = (text: string) => pointsProblem(text, POINTS_LIMITS.costMin, POINTS_LIMITS.costMax);
 
 describe('Points — what’s wrong with a typed number of points', () => {
-  it('keeps the same limits as the server: grants up to 10,000, a rule worth 1 to 10,000, a reward costing 1 to 100,000, and the longest reason, note, voucher code and instructions', () => {
+  it('keeps the same limits as the server: grants up to 10,000, a rule worth 1 to 10,000, a reward costing 1 to 100,000, and the longest reason, note, voucher code, instructions, name and description', () => {
     // The backend reads this file and checks each against its own (pointsLimits.parity.test.ts); this pins them here too.
     expect(POINTS_LIMITS).toEqual({
       grantMax: 10_000, ruleMin: 1, ruleMax: 10_000, costMin: 1, costMax: 100_000,
       labelMax: 191, noteMax: 2000, reasonMax: 500, voucherCodeMax: 60, instructionsMax: 2000,
+      itemLabelMax: 191, ruleDescriptionMax: 2000, rewardDescriptionMax: 191,
     });
   });
 

@@ -9,7 +9,8 @@ import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { ApiError } from '../../../api/client.js';
 import { POINTS_LIMITS, invalidatePoints, updateTransaction, type PointTransaction } from '../../../api/points.js';
 import { fmtDay } from '../../rewards/rewardsUi.js';
-import { FieldHint, HR, LimitHint, fieldStyle, firstNameOf, limitBorder, tooLongText } from './pointsHrUi.js';
+import { FieldHint, HR, LimitHint, fieldStyle, firstNameOf, limitBorder } from './pointsHrUi.js';
+import { tooLongText } from '../../../utils/tooLongText.js';
 import { correctPointsProblem, rowWhat } from './staffPointsHistory.js';
 
 // Correct a grant or deduction (FB-102 F1 §5.3): every field prefilled; the points are always typed as a positive number

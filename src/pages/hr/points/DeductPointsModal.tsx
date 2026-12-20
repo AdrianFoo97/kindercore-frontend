@@ -8,7 +8,8 @@ import { useToast } from '../../../components/common/Toast.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { ApiError } from '../../../api/client.js';
 import { POINTS_LIMITS, deductPoints, invalidatePoints, pointsProblem } from '../../../api/points.js';
-import { FieldHint, HR, LimitHint, fieldStyle, firstNameOf, limitBorder, tooLongText } from './pointsHrUi.js';
+import { FieldHint, HR, LimitHint, fieldStyle, firstNameOf, limitBorder } from './pointsHrUi.js';
+import { tooLongText } from '../../../utils/tooLongText.js';
 
 // Deduct points (FB-102 F1 §5.2): one person, up to their balance, with the reason they'll see. A grant made by mistake
 // is corrected or removed instead, so the Leaderboard stays right.

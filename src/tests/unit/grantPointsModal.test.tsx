@@ -37,7 +37,7 @@ const row = (teacherId: string, name: string, over: Partial<StaffPointsRow> = {}
 });
 const STAFF = [row('t-a', 'Aisyah Rahman'), row('t-b', 'Bea Lim'), row('t-c', 'Chen Wei')];
 const RULE: PointsEarningRule = {
-  id: 'rule-att', icon: 'star', label: 'Perfect monthly attendance', description: null, amount: 30, category: 'x', active: true, createdAt: '', updatedAt: '',
+  id: 'rule-att', icon: 'star', label: 'Perfect monthly attendance', description: null, amount: 30, coreValues: [], active: true, createdAt: '', updatedAt: '',
 };
 
 let client: QueryClient;
