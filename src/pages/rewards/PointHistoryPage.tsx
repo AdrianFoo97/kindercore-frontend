@@ -5,7 +5,7 @@ import { fetchTeacherPoints, fetchTransactions, type PointTransaction } from '..
 import { LEDGER_KIND_WORD } from '../../constants/pointsMeta.js';
 import { ON_RETURN } from '../../api/refresh.js';
 import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
-import { PAGE, RC, RewardsFrame, LoadState, EmptyCard, ViewOnlyBand, card, fmtDay, fmtPts, textButton, useRewardsViewer } from './rewardsUi.js';
+import { PAGE, RC, RewardsFrame, LoadState, EmptyCard, ViewOnlyBand, card, fmtDay, fmtPts, textButton, useRewardsViewer, whoDoes } from './rewardsUi.js';
 
 // Rewards → Point history (FB-102; BR-PTS-9, 132, 135): the whole ledger, newest first. A points notification opens it.
 
@@ -23,7 +23,7 @@ export default function PointHistoryPage() {
       // Its own screen now, with no balance card above: the way to earn is said here (AC-PTS-151).
       return (
         <EmptyCard line={<>
-          {name ? `Points ${name} earns show here.` : 'Points you earn show here.'}{' '}
+          {`Points ${whoDoes(isOwner, name, 'earn')} show here.`}{' '}
           <Link to={link(`/teachers/${id}/rewards/earn`)} style={{ ...textButton, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>How to earn ›</Link>
         </>}>
           {name ? `${name} has no points yet.` : 'No points yet.'}

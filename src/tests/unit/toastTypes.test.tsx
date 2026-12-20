@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ToastProvider, useToast, type ToastType } from '../../components/common/Toast.js';
 
 // The pop-up message at the top (Toast): done (green tick), failed (red, read out at once), and a heads-up ("info") with
@@ -27,5 +27,55 @@ describe('Toast — the three kinds of message', () => {
     expect(ok.look).toEqual(['status', 'rgb(15, 23, 42)', 'circle-check']);
     ok.unmount();
     expect(show('error').look).toEqual(['alert', 'rgb(185, 28, 28)', 'circle-xmark']);
+  });
+});
+
+describe('Toast — how long it stays', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  /** Two buttons, each showing its own message; the first one's has a “View”. */
+  function Two({ onView }: { onView: () => void }) {
+    const { showToast } = useToast();
+    return (
+      <>
+        <button type="button" onClick={() => showToast('First message', 'success', undefined, { label: 'View', onClick: onView })}>One</button>
+        <button type="button" onClick={() => showToast('Second message')}>Two</button>
+      </>
+    );
+  }
+  function start() {
+    vi.useFakeTimers();
+    const onView = vi.fn();
+    render(<ToastProvider><Two onView={onView} /></ToastProvider>);
+    return { onView, tap: (name: string) => fireEvent.click(screen.getByRole('button', { name })), wait: (ms: number) => act(() => { vi.advanceTimersByTime(ms); }) };
+  }
+
+  it('gives a second message its own full 5 seconds — the first one’s time never takes it away early', () => {
+    const { tap, wait } = start();
+    tap('One');
+    wait(4000);
+    expect(screen.getByText('First message')).toBeTruthy();
+    tap('Two');
+    expect(screen.queryByText('First message')).toBeNull();
+    wait(4999);
+    expect(screen.getByText('Second message')).toBeTruthy();
+    wait(1);
+    expect(screen.queryByText('Second message')).toBeNull();
+  });
+
+  it('goes away when dismissed or when its action is pressed, and the next message still gets its full 5 seconds', () => {
+    for (const close of ['Dismiss', 'View']) {
+      const { tap, wait, onView } = start();
+      tap('One');
+      wait(3000);
+      tap(close);
+      expect(onView, close).toHaveBeenCalledTimes(close === 'View' ? 1 : 0);
+      expect(screen.queryByText('First message'), close).toBeNull();
+      tap('Two');
+      wait(4999);
+      expect(screen.getByText('Second message'), close).toBeTruthy();
+      wait(1);
+      expect(screen.queryByText('Second message'), close).toBeNull();
+      cleanup();
+    }
   });
 });

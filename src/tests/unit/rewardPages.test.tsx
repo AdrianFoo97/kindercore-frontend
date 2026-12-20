@@ -6,9 +6,10 @@ import { faBan } from '@fortawesome/free-solid-svg-icons';
 // The app's real route list as text (Vite's ?raw import), to check ROUTES below against.
 import APP from '../../App.tsx?raw';
 
-// Staff app → Rewards, rebuilt (points-rewards.md BR-PTS-13, 33, 34, 40, 61 to 76, 132 to 137; ADR 0037; UI-CONVENTIONS §5):
-// Rewards is a hub — the balance card with four rows (All rewards · Past rewards · Point history · How to earn), then
-// In progress — and each list is a screen of its own (rewards/catalog, rewards/past, rewards/history). Old links to the
+// Staff app → Rewards, rebuilt (points-rewards.md BR-PTS-33, 34, 40, 61 to 76, 132 to 137, 148 to 151, 200 to 202; ADR 0037;
+// UI-CONVENTIONS §5): Rewards is a hub — the balance card with four buttons (Catalogue · Past rewards · Point history · How
+// to earn), then Waiting to receive and the last 3 Received — and each list is a screen of its own (rewards/catalog,
+// rewards/past, rewards/history). Redeeming, from a card or a reward's own page, is in rewardsRedeem.test.tsx. Old links to the
 // former tabs (?view=past|history) are sent on to those screens. Also: a reward's page (only the owner redeems — anyone
 // else sees Redeem off with the reason in the view-only band), the catalogue (one list, cheapest first), a redeemed
 // reward's page (the code to copy, the note that fits its status), who counts as the owner, and no reward goal anywhere
@@ -27,7 +28,7 @@ const api = vi.hoisted(() => ({
   calls: { points: 0, mine: 0, tx: 0, catalog: 0 },
   /** Whose points each request asked for (the staff id in the address). */
   askedFor: [] as string[],
-  /** Requests that fail: the balance, the reward list (In progress and Past rewards share it), the history, the catalogue. */
+  /** Requests that fail: the balance, the reward list (Rewards and Past rewards share it), the history, the catalogue. */
   fails: { points: false, mine: false, tx: false, catalog: false },
   /** The balance request never answers — it stays loading. */
   pointsHang: false,
@@ -66,7 +67,7 @@ const { default: RewardsPastPage } = await import('../../pages/rewards/RewardsPa
 const { default: PointHistoryPage } = await import('../../pages/rewards/PointHistoryPage.js');
 const { default: TeacherRewardDetailsPage } = await import('../../pages/TeacherRewardDetailsPage.js');
 const { default: TeacherRedeemedRewardPage } = await import('../../pages/TeacherRedeemedRewardPage.js');
-const { useRewardsViewer, VIEW_ONLY_BAND_ID, cancelledDay, deliveredDay, endedAt, isInProgress } = await import('../../pages/rewards/rewardsUi.js');
+const { useRewardsViewer, VIEW_ONLY_BAND_ID, cancelledDay, deliveredDay, endedAt, isWaiting } = await import('../../pages/rewards/rewardsUi.js');
 const { STAFF_REWARD_STATUS } = await import('../../constants/pointsMeta.js');
 
 const reward = (id: string, label: string, cost: number, stock: 'in' | 'limited' | 'out' = 'in') => ({
@@ -122,6 +123,8 @@ const open = (path: string) => render(
     <MemoryRouter initialEntries={[path]}>{ROUTES}</MemoryRouter>
   </QueryClientProvider>,
 );
+/** Text with its no-break spaces as plain ones (a count never wraps away from its heading). */
+const plain = (text: string) => text.replace(/\u00a0/g, ' ');
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
 /** What a screen reader reads as the button's description: the text of every element its aria-describedby names. */
 const description = (el: HTMLElement) => (el.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
@@ -239,14 +242,14 @@ describe('A reward’s page — the owner', () => {
   });
 });
 
-describe('The rewards catalogue (the All rewards screen; BR-PTS-65)', () => {
-  /** Every list on All rewards: its heading, then each reward's name with the lines under it (each its own line). */
+describe('The Rewards catalogue (BR-PTS-65, 201, 202)', () => {
+  /** Every list in the catalogue: its heading, then each card's name with how it stands (each its own line, above Redeem). */
   const lists = () => screen.getAllByRole('region').map(s => [
-    s.querySelector('h2')?.textContent,
-    ...within(s).getAllByRole('link').map(l => {
-      const name = l.querySelector('span span')!; // the first span after the icon tile
-      return [name.textContent, ...[...name.parentElement!.children].slice(1).map(line => line.textContent!.trim())];
-    }),
+    plain(s.querySelector('h2')!.textContent!),
+    ...within(s).getAllByRole('listitem').map(li => [
+      within(li).getByRole('link').textContent,
+      ...[...within(li).getByRole('button').parentElement!.children].slice(0, -1).map(line => line.textContent!.trim()),
+    ]),
   ]);
 
   it('shows every reward in one list, “Rewards · 5”, cheapest first and A to Z on the same cost — a sold-out one in its price place, with no groups or progress bar (AC-PTS-61)', async () => {
@@ -265,11 +268,11 @@ describe('The rewards catalogue (the All rewards screen; BR-PTS-65)', () => {
       ['Apron', '100 more points needed'],
       ['Book', '100 more points needed'],
     ]]);
-    const panel = screen.getByRole('region', { name: 'Rewards · 5' });
+    const panel = screen.getByRole('region', { name: /^Rewards\s· 5$/ });
     expect(panel.textContent).not.toMatch(/You can redeem|Can redeem|Save up for|Sold out ·|more to go|saving for|goal/i);
     // No bar filling part of the way, drawn or announced.
     expect(within(panel).queryByRole('progressbar')).toBeNull();
-    expect([...panel.querySelectorAll<HTMLElement>('*')].filter(el => el.style?.width?.endsWith('%'))).toEqual([]);
+    expect([...panel.querySelectorAll<HTMLElement>('*')].filter(el => /%$/.test(el.style?.width ?? '') && el.style.width !== '100%')).toEqual([]);
 
     // Book's own page: Redeem on screen but off, with the points still needed.
     fireEvent.click(screen.getByRole('link', { name: /Book/ }));
@@ -326,7 +329,7 @@ describe('The rewards catalogue (the All rewards screen; BR-PTS-65)', () => {
       const page = open('/teachers/t-1/rewards/catalog');
       const aside = await screen.findByText(words);
       // In the heading row, beside "Rewards · 1".
-      expect(aside.parentElement!.querySelector('h2')?.textContent, who).toBe('Rewards · 1');
+      expect(plain(aside.parentElement!.querySelector('h2')!.textContent!), who).toBe('Rewards · 1');
       page.unmount();
     }
   });
@@ -425,18 +428,22 @@ const txAt = (id: string, label: string, delta: number, day: number, kind = 'ear
   const date = `${YEAR}-12-${String(day).padStart(2, '0')}`;
   return { id, teacherId: 't-1', kind, label, delta, balanceAfter: 500, date, createdAt: `${date}T02:00:00Z` };
 };
-/** The names in a list, in order (each row's first line). */
-const namesIn = (el: HTMLElement) => within(el).queryAllByRole('link').map(l => l.querySelector('span span')?.textContent);
-const inProgress = () => screen.queryByRole('region', { name: /^In progress/ });
+/** The names in the lists under `el`, in order: each row's first line, or a catalogue card's name. */
+const namesIn = (el: HTMLElement) => [...el.querySelectorAll('li a')].map(l => l.querySelector('span span')?.textContent ?? l.textContent);
+const waiting = () => screen.queryByRole('region', { name: /^Waiting to receive/ });
+/** Waiting to receive, once it shows with this many. */
+const findWaiting = (n: number) => screen.findByRole('region', { name: new RegExp(`^Waiting to receive\\s· ${n}$`) });
+const received = () => screen.queryByRole('region', { name: 'Received' });
+const findReceived = () => screen.findByRole('region', { name: 'Received' });
 /** The balance card on Rewards. */
 const balanceCard = () => screen.getByRole('region', { name: 'Points' });
 const balanceShows = (pts: string) => waitFor(() => expect(balanceCard().textContent).toContain(`${pts} pts`));
-/** The balance card's rows, as [label, where it goes]. */
+/** The balance card's buttons, as [label, where it goes]. */
 const hubRows = () => within(screen.getByRole('navigation', { name: 'Rewards pages' })).getAllByRole('link')
   .map(l => [l.textContent, l.getAttribute('href')]);
-/** The four rows the card should have, in the designer's order, for t-1 (with `query` added, e.g. ?preview=1). */
+/** The four buttons the card should have, in the designer's order, for t-1 (with `query` added, e.g. ?preview=1). */
 const SPOKES = (query = '') => [
-  ['All rewards', `/teachers/t-1/rewards/catalog${query}`],
+  ['Catalogue', `/teachers/t-1/rewards/catalog${query}`],
   ['Past rewards', `/teachers/t-1/rewards/past${query}`],
   ['Point history', `/teachers/t-1/rewards/history${query}`],
   ['How to earn', `/teachers/t-1/rewards/earn${query}`],
@@ -459,7 +466,7 @@ describe('There is no reward goal (BR-PTS-76, AC-PTS-74)', () => {
     expect(document.body.textContent, who).not.toMatch(/goal/i);
   };
 
-  it('shows no “Saving for” card or goal progress on Rewards or All rewards — for the owner, someone looking or the Settings preview — even if an older server still sends a goal', async () => {
+  it('shows no “Saving for” card or goal progress on Rewards or the Rewards catalogue — for the owner, someone looking or the Settings preview — even if an older server still sends a goal', async () => {
     api.catalog = [reward('r-1', 'Coffee voucher', 100)];
     api.staleGoal = { rewardId: 'r-1', setAt: '2026-12-01' };
     for (const [who, teacherId, query] of VIEWERS) {
@@ -470,7 +477,7 @@ describe('There is no reward goal (BR-PTS-76, AC-PTS-74)', () => {
       hub.unmount();
       const all = open(`/teachers/t-1/rewards/catalog${query}`);
       await screen.findByRole('link', { name: /Coffee voucher/ });
-      expectNoGoal(`${who} on All rewards`);
+      expectNoGoal(`${who} on the catalogue`);
       all.unmount();
     }
   });
@@ -526,7 +533,7 @@ describe('A cancelled reward (BR-PTS-25, 66, 70; AC-PTS-64, 81, 82)', () => {
     expect(pill.style.color).toBe(rgb('#b91c1c'));
     expect(pill.style.background).toBe(rgb('#fef2f2'));
     past.unmount();
-    // A live one (In progress, on Rewards) keeps its dark name and the day it was redeemed.
+    // A live one (Waiting to receive, on Rewards) keeps its dark name and the day it was redeemed.
     open('/teachers/t-1/rewards');
     const live = await rowOf('Movie ticket');
     expect(live.name.style.color).toBe(rgb('#0f172a'));
@@ -618,33 +625,37 @@ describe('A cancelled reward (BR-PTS-25, 66, 70; AC-PTS-64, 81, 82)', () => {
   });
 });
 
-describe('Rewards — the hub (BR-PTS-63, 64, 71, 132 to 134; AC-PTS-56, 57, 59, 62, 148, 151)', () => {
-  it('shows the balance card with the rows “All rewards”, “Past rewards”, “Point history” and “How to earn”, then In progress — no switch, and no catalogue, past reward or history row on the page (AC-PTS-56, 148)', async () => {
+describe('Rewards — the hub (BR-PTS-63, 64, 71, 133, 134, 148 to 151, 200; AC-PTS-56, 57, 59, 62, 151, 164 to 169, 211)', () => {
+  it('shows the points card with the buttons “Catalogue”, “Past rewards”, “Point history” and “How to earn”, then Waiting to receive with its number, then Received — no button looking chosen, and no catalogue reward or history row on the page (AC-PTS-56, 164)', async () => {
     api.balance = 200;
     api.catalog = [reward('r-h', 'Hamper', 100)];
     api.mine = [mineAt('m-a', 'Coffee voucher', 'redeemed', 3), mineAt('m-c', 'Lunch voucher', 'delivered', 1)];
     api.tx = [txAt('x1', 'Great parent feedback', 200, 1)];
     openAfter(['/teachers/t-1/home', '/teachers/t-1/rewards']);
-    const section = await screen.findByRole('region', { name: 'In progress · 1' });
+    const section = await findWaiting(1);
     await balanceShows('200');
     expect(title()).toBe('Rewards');
-    // The rows sit inside the balance card, in the designer's order, each opening its own screen.
+    // The buttons sit inside the balance card, in the designer's order, each opening its own screen.
     expect(balanceCard().contains(screen.getByRole('navigation', { name: 'Rewards pages' }))).toBe(true);
     expect(hubRows()).toEqual(SPOKES());
-    // In progress follows the card, and nothing follows In progress.
+    // Waiting to receive follows the card, then Received; nothing follows Received.
     expect(balanceCard().compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(namesIn(section)).toEqual(['Coffee voucher']);
-    expect(section.nextElementSibling).toBeNull();
+    expect(section.nextElementSibling).toBe(received());
+    expect(received()!.querySelector('h2')!.textContent, 'no number').toBe('Received');
+    expect(namesIn(received()!)).toEqual(['Lunch voucher']);
+    expect(received()!.nextElementSibling).toBeNull();
+    expect(document.querySelector('[aria-current], [aria-selected], [aria-pressed]')).toBeNull();
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByRole('tabpanel')).toBeNull();
-    expect(screen.queryByText(/Hamper|Lunch voucher|Great parent feedback/)).toBeNull();
+    expect(screen.queryByText(/Hamper|Great parent feedback/)).toBeNull();
     // The hub asks for no list it doesn't show.
     expect(api.calls.catalog).toBe(0);
     expect(api.calls.tx).toBe(0);
   });
 
-  it('lists only Requested and Being arranged rewards in In progress, newest redeemed first; the Past rewards screen only Received and Cancelled; the All rewards screen only the catalogue (AC-PTS-57)', async () => {
+  it('lists only Requested and Being arranged rewards under Waiting to receive, newest redeemed first, and the received one — never the cancelled one — under Received; Past rewards only Received and Cancelled; the catalogue only its own rewards (AC-PTS-57, 166)', async () => {
     api.catalog = [reward('r-h', 'Hamper', 100)];
     api.mine = [
       mineAt('m-a', 'Coffee voucher', 'redeemed', 3),
@@ -653,7 +664,10 @@ describe('Rewards — the hub (BR-PTS-63, 64, 71, 132 to 134; AC-PTS-56, 57, 59,
       mineAt('m-d', 'Spa day', 'cancelled', 2, { cancelledAt: `${YEAR}-12-07T02:00:00Z` }),
     ];
     const hub = open('/teachers/t-1/rewards');
-    expect(namesIn(await screen.findByRole('region', { name: 'In progress · 2' }))).toEqual(['Movie ticket', 'Coffee voucher']);
+    expect(namesIn(await findWaiting(2))).toEqual(['Movie ticket', 'Coffee voucher']);
+    expect(namesIn(received()!)).toEqual(['Lunch voucher']);
+    expect(screen.queryByText(/Spa day/)).toBeNull();
+    expect(within(received()!).getByRole('link', { name: 'See all past rewards' }).getAttribute('href')).toBe('/teachers/t-1/rewards/past');
     hub.unmount();
     const past = open('/teachers/t-1/rewards/past');
     await screen.findByRole('link', { name: /Spa day/ });
@@ -664,50 +678,122 @@ describe('Rewards — the hub (BR-PTS-63, 64, 71, 132 to 134; AC-PTS-56, 57, 59,
     expect(namesIn(document.body)).toEqual(['Hamper']);
   });
 
-  it('shows no In progress and no balance card on the All rewards, Past rewards or Point history screen — only on Rewards (BR-PTS-64)', async () => {
+  it('shows no Waiting to receive and no balance card on the Rewards catalogue, Past rewards or Point history screen — only on Rewards (BR-PTS-64)', async () => {
     api.catalog = [reward('r-h', 'Hamper', 100)];
     api.mine = [mineAt('m-a', 'Coffee voucher', 'redeemed', 3)];
     for (const [path, loaded] of [['catalog', 'Hamper'], ['past', 'No past rewards yet.'], ['history', 'No points yet.']] as const) {
       const page = open(`/teachers/t-1/rewards/${path}`);
       await screen.findByText(loaded);
-      expect(inProgress(), path).toBeNull();
-      expect(screen.queryByText(/In progress|Coffee voucher/), path).toBeNull();
+      expect(waiting(), path).toBeNull();
+      expect(screen.queryByText(/Waiting to receive|Coffee voucher/), path).toBeNull();
       expect(screen.queryByRole('region', { name: 'Points' }), path).toBeNull();
       expect(screen.queryByRole('navigation', { name: 'Rewards pages' }), path).toBeNull();
       page.unmount();
     }
   });
 
-  it('shows no In progress section, heading or empty card when nothing is Requested or Being arranged — none at all, or only Received and Cancelled ones — so nothing follows the balance card (AC-PTS-59)', async () => {
-    for (const [what, mine] of [
-      ['no rewards', []],
-      ['only past ones', [mineAt('m-c', 'Lunch voucher', 'delivered', 1), mineAt('m-d', 'Spa day', 'cancelled', 2)]],
+  it('shows no Waiting to receive section when nothing is Requested or Being arranged, and no Received one when nothing was received (AC-PTS-59)', async () => {
+    api.mine = [mineAt('m-c', 'Lunch voucher', 'delivered', 1), mineAt('m-d', 'Spa day', 'cancelled', 2)];
+    const past = open('/teachers/t-1/rewards');
+    expect(namesIn(await findReceived())).toEqual(['Lunch voucher']);
+    expect(waiting()).toBeNull();
+    expect(screen.queryByText(/Waiting to receive|No rewards yet/)).toBeNull();
+    expect(balanceCard().nextElementSibling).toBe(received());
+    past.unmount();
+
+    api.mine = [mineAt('m-a', 'Coffee voucher', 'redeemed', 3)];
+    open('/teachers/t-1/rewards');
+    const section = await findWaiting(1);
+    expect(received()).toBeNull();
+    expect(screen.queryByText('See all')).toBeNull();
+    expect(section.nextElementSibling).toBeNull();
+  });
+
+  it('shows one empty card — “No rewards yet.” — to someone who never redeemed, says where cancelled ones are when those are all they have, and names the person to someone looking (AC-PTS-59, 211)', async () => {
+    const CANCELLED = [mineAt('m-d', 'Spa day', 'cancelled', 2)];
+    for (const [what, teacherId, mine, says] of [
+      ['never redeemed', 't-1', [], ['No rewards yet.', 'Rewards you redeem show here.']],
+      ['only cancelled', 't-1', CANCELLED, ['No rewards yet.', 'Cancelled ones are in Past rewards.']],
+      ['a manager looking', 't-boss', [], ['Amelia has no rewards yet.', 'Rewards Amelia redeems show here.']],
+      ['a manager looking, only cancelled', 't-boss', CANCELLED, ['Amelia has no rewards yet.', 'Cancelled ones are in Past rewards.']],
     ] as const) {
+      signedInAs(teacherId);
       api.mine = [...mine];
       const page = open('/teachers/t-1/rewards');
       await balanceShows('500');
       await settle();
-      expect(inProgress(), what).toBeNull();
-      expect(screen.queryByText(/In progress/), what).toBeNull();
-      expect(balanceCard().nextElementSibling, what).toBeNull();
+      const card = balanceCard().nextElementSibling!;
+      expect([...card.querySelectorAll('p')].map(p => p.textContent), what).toEqual(says);
+      expect(card.nextElementSibling, what).toBeNull();
+      expect(screen.queryByRole('heading', { level: 2 }), what).toBeNull();
       page.unmount();
     }
   });
 
-  it('has no “Redeem rewards” or “See rewards” button on Rewards; a reward on the All rewards screen opens its page, and Back returns to the All rewards screen (AC-PTS-62, 150)', async () => {
+  it('words the empty card for someone looking before the name has come — “Rewards they redeem show here.”, never “you” or a blank name', async () => {
+    signedInAs('t-boss');
+    api.pointsHang = true;
+    open('/teachers/t-1/rewards');
+    const card = await screen.findByText('No rewards yet.');
+    expect(card.nextElementSibling?.textContent).toBe('Rewards they redeem show here.');
+    expect(screen.getByRole('note').textContent).toBe('Viewing someone else’s rewards. Only they can redeem.');
+  });
+
+  it('shows only the latest 3 of 5 received rewards, newest first by the day received, not the day redeemed; “See all” opens Past rewards with all 5, and Back returns to Rewards (AC-PTS-165)', async () => {
+    // Gift 5 was received last but redeemed first.
+    api.mine = [1, 2, 3, 4, 5].map(n => mineAt(`m-${n}`, `Gift ${n}`, 'delivered', n === 5 ? 1 : n + 1, { deliveredAt: `${YEAR}-12-${10 + n}T02:00:00Z` }));
+    openAfter(['/teachers/t-1/home', '/teachers/t-1/rewards']);
+    const section = await findReceived();
+    expect(namesIn(section)).toEqual(['Gift 5', 'Gift 4', 'Gift 3']);
+    // Each with its day and points; the heading already says they're received, so no status on each.
+    expect(within(section).getAllByRole('listitem').map(li => li.textContent)).toEqual(['Gift 515 Dec · 100 pts', 'Gift 414 Dec · 100 pts', 'Gift 313 Dec · 100 pts']);
+    fireEvent.click(within(section).getByRole('link', { name: 'See all past rewards' }));
+    await waitFor(() => expect(here()).toBe('/teachers/t-1/rewards/past by PUSH'));
+    expect(namesIn(document.body)).toEqual(['Gift 5', 'Gift 4', 'Gift 3', 'Gift 2', 'Gift 1']);
+    goBack();
+    await waitFor(() => expect(here()).toBe('/teachers/t-1/rewards by POP'));
+  });
+
+  it('opens a received reward from Rewards with its voucher code and how to use it for the owner, and without them for someone looking; Back returns to Rewards (AC-PTS-150, 167)', async () => {
+    for (const [who, teacherId, voucherCode, instructions] of [['the owner', 't-1', 'KC-LUNCH-9F4M', 'Show it at the staff lounge.'], ['a manager', 't-boss', null, null]] as const) {
+      signedInAs(teacherId);
+      api.mine = [mineAt('m-c', 'Lunch voucher', 'delivered', 1, { voucherCode, instructions })];
+      const page = openAfter(['/teachers/t-1/home', '/teachers/t-1/rewards']);
+      fireEvent.click(within(await findReceived()).getByRole('link', { name: /Lunch voucher/ }));
+      await waitFor(() => expect(here(), who).toBe('/teachers/t-1/rewards/my/m-c by PUSH'));
+      await screen.findByText('Reference RC-1');
+      expect([!!screen.queryByText('KC-LUNCH-9F4M'), !!screen.queryByText('Voucher code'), !!screen.queryByText('Show it at the staff lounge.')], who)
+        .toEqual(Array(3).fill(who === 'the owner'));
+      goBack();
+      await waitFor(() => expect(here(), who).toBe('/teachers/t-1/rewards by POP'));
+      page.unmount();
+    }
+  });
+
+  it('uses the old names “All rewards” and “Rewards in progress” nowhere in the app (BR-PTS-151; AC-PTS-168)', () => {
+    const files = Object.entries(import.meta.glob(['../../{pages,components,constants,api}/**/*.{ts,tsx}', '!../../pages/testCatalog.ts'], { query: '?raw', import: 'default', eager: true })) as [string, string][];
+    expect(files.length).toBeGreaterThan(300);
+    const saying = (words: RegExp, among = files) => among.filter(([, text]) => words.test(text)).map(([path]) => path);
+    expect(saying(/\ball rewards\b|rewards in progress/i)).toEqual([]);
+    const rewardScreens = files.filter(([path]) => /\/pages\/(rewards\/|TeacherReward|TeacherRedeemed)/.test(path));
+    expect(rewardScreens.length).toBeGreaterThan(8);
+    expect(saying(/in progress/i, rewardScreens)).toEqual([]);
+  });
+
+  it('has no “Redeem rewards” or “See rewards” button on Rewards; a reward in the Rewards catalogue opens its page, and Back returns to the catalogue (AC-PTS-62, 150)', async () => {
     api.catalog = [reward('r-h', 'Hamper', 100)];
     openAfter(['/teachers/t-1/home', '/teachers/t-1/rewards']);
     await balanceShows('500');
     expect(screen.queryByRole('link', { name: /Redeem rewards|See rewards/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Redeem/ })).toBeNull();
-    tapRow('All rewards');
+    tapRow('Catalogue');
     await waitFor(() => expect(here()).toBe('/teachers/t-1/rewards/catalog by PUSH'));
     fireEvent.click(await screen.findByRole('link', { name: /Hamper/ }));
     expect(await screen.findByRole('button', { name: 'Redeem' })).toBeTruthy();
     expect(here()).toBe('/teachers/t-1/rewards/catalog/r-h by PUSH');
     goBack();
     await waitFor(() => expect(here()).toBe('/teachers/t-1/rewards/catalog by POP'));
-    expect(title()).toBe('All rewards');
+    expect(title()).toBe('Rewards catalogue');
     expect(await screen.findByRole('link', { name: /Hamper/ })).toBeTruthy();
   });
 
@@ -721,28 +807,29 @@ describe('Rewards — the hub (BR-PTS-63, 64, 71, 132 to 134; AC-PTS-56, 57, 59,
     expect(title()).toBe('Past rewards');
   });
 
-  it('comes back to Rewards after opening a reward under In progress (AC-PTS-150)', async () => {
+  it('comes back to Rewards after opening a reward under Waiting to receive (AC-PTS-150)', async () => {
     api.mine = [mineAt('m-a', 'Coffee voucher', 'redeemed', 3)];
     openAfter(['/teachers/t-1/home', '/teachers/t-1/rewards']);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'In progress · 1' })).getByRole('link', { name: /Coffee voucher/ }));
+    fireEvent.click(within(await findWaiting(1)).getByRole('link', { name: /Coffee voucher/ }));
     await waitFor(() => expect(here()).toBe('/teachers/t-1/rewards/my/m-a by PUSH'));
     goBack();
     await waitFor(() => expect(here()).toBe('/teachers/t-1/rewards by POP'));
     expect(title()).toBe('Rewards');
   });
 
-  it('opens each list from its row as a screen of its own — All rewards, Past rewards, Point history — with Back to Rewards, then Back again to Home (AC-PTS-149)', async () => {
+  it('opens each list from its button as a screen of its own — Rewards catalogue, Past rewards, Point history — with Back to Rewards, then Back again to Home (AC-PTS-149)', async () => {
     api.catalog = [reward('r-h', 'Hamper', 100)];
     api.mine = [mineAt('m-c', 'Lunch voucher', 'delivered', 1)];
     api.tx = [txAt('x1', 'Great parent feedback', 50, 1)];
-    for (const [row, path, shows] of [
-      ['All rewards', 'catalog', 'Hamper'], ['Past rewards', 'past', 'Lunch voucher'], ['Point history', 'history', 'Great parent feedback'],
+    for (const [row, path, heading, shows] of [
+      ['Catalogue', 'catalog', 'Rewards catalogue', 'Hamper'], ['Past rewards', 'past', 'Past rewards', 'Lunch voucher'],
+      ['Point history', 'history', 'Point history', 'Great parent feedback'],
     ] as const) {
       const page = openAfter(['/teachers/t-1/home', '/teachers/t-1/rewards']);
       await screen.findByRole('navigation', { name: 'Rewards pages' });
       tapRow(row);
       await waitFor(() => expect(here(), row).toBe(`/teachers/t-1/rewards/${path} by PUSH`));
-      expect(title(), row).toBe(row);
+      expect(title(), row).toBe(heading);
       expect(await screen.findByText(shows), row).toBeTruthy();
       goBack();
       await waitFor(() => expect(here(), row).toBe('/teachers/t-1/rewards by POP'));
@@ -753,13 +840,13 @@ describe('Rewards — the hub (BR-PTS-63, 64, 71, 132 to 134; AC-PTS-56, 57, 59,
     }
   });
 
-  it('shows someone new all four rows and no In progress; “Past rewards” opens “No past rewards yet.” and “Point history” opens “No points yet.” with a How to earn link (AC-PTS-151)', async () => {
+  it('shows someone new all four buttons and neither section; “Past rewards” opens “No past rewards yet.” and “Point history” opens “No points yet.” with a How to earn link (AC-PTS-151)', async () => {
     api.balance = 0;
     openAfter(['/teachers/t-1/home', '/teachers/t-1/rewards']);
     await balanceShows('0');
     await settle();
     expect(hubRows()).toEqual(SPOKES());
-    expect(inProgress()).toBeNull();
+    expect([waiting(), received()]).toEqual([null, null]);
     tapRow('Past rewards');
     expect(await screen.findByText('No past rewards yet.')).toBeTruthy();
     goBack();
@@ -771,7 +858,7 @@ describe('Rewards — the hub (BR-PTS-63, 64, 71, 132 to 134; AC-PTS-56, 57, 59,
       .toBe('/teachers/t-1/rewards/earn');
   });
 
-  it('draws the four rows at once — while the balance is still loading, and when it fails, with “Couldn’t load the points.” and Retry in the balance’s place (BR-PTS-134)', async () => {
+  it('draws the four buttons at once — while the balance is still loading, and when it fails, with “Couldn’t load the points.” and Retry in the balance’s place (BR-PTS-134)', async () => {
     api.pointsHang = true;
     const loading = open('/teachers/t-1/rewards');
     expect(hubRows()).toEqual(SPOKES());
@@ -790,7 +877,7 @@ describe('Rewards — the hub (BR-PTS-63, 64, 71, 132 to 134; AC-PTS-56, 57, 59,
     expect(hubRows()).toEqual(SPOKES());
   });
 
-  it('keeps the balance’s place 66 px high while loading, when it fails and once it lands, so the rows under it don’t move', async () => {
+  it('keeps the balance’s place 66 px high while loading, when it fails and once it lands, so the buttons under it don’t move', async () => {
     /** The block the figure (or its loading / failed state) sits in. */
     const figureBlock = () => balanceCard().firstElementChild!.firstElementChild as HTMLElement;
     api.pointsHang = true;
@@ -819,25 +906,27 @@ describe('Rewards — the Past rewards screen (BR-PTS-63, 66, 75; AC-PTS-60, 65,
     return { link, line2: within(link).getByText(label).nextElementSibling as HTMLElement };
   };
 
-  it('moves a reward HR has delivered out of In progress and onto Past rewards as “Received”, with the day it was delivered — not the day it was redeemed (AC-PTS-60)', async () => {
-    api.mine = [mineAt('m-b', 'Movie ticket', 'pending', 1)];
+  it('moves a reward HR has delivered from Waiting to receive to the top of Received, and onto Past rewards as “Received”, with the day it was delivered — not the day it was redeemed (AC-PTS-60)', async () => {
+    const OLDER = mineAt('m-o', 'Older gift', 'delivered', 3, { deliveredAt: `${YEAR}-12-05T03:00:00Z` });
+    api.mine = [OLDER, mineAt('m-b', 'Movie ticket', 'pending', 1)];
     const hubBefore = open('/teachers/t-1/rewards');
-    expect(namesIn(await screen.findByRole('region', { name: 'In progress · 1' }))).toEqual(['Movie ticket']);
+    expect(namesIn(await findWaiting(1))).toEqual(['Movie ticket']);
+    expect(namesIn(received()!)).toEqual(['Older gift']);
     hubBefore.unmount();
     const pastBefore = open('/teachers/t-1/rewards/past');
-    expect(await screen.findByText('No past rewards yet.')).toBeTruthy();
+    await screen.findByRole('link', { name: /Older gift/ });
+    expect(namesIn(document.body)).toEqual(['Older gift']);
     pastBefore.unmount();
 
-    api.mine = [mineAt('m-b', 'Movie ticket', 'delivered', 1, { deliveredAt: `${YEAR}-12-10T03:00:00Z` })];
+    api.mine = [OLDER, mineAt('m-b', 'Movie ticket', 'delivered', 1, { deliveredAt: `${YEAR}-12-10T03:00:00Z` })];
     const past = open('/teachers/t-1/rewards/past');
     const row = await rowOn('Movie ticket');
     expect(within(row.link).getByText('Received')).toBeTruthy();
     expect(row.line2.textContent).toBe('10 Dec · 100 pts');
     past.unmount();
     open('/teachers/t-1/rewards');
-    await balanceShows('500');
-    await settle();
-    expect(inProgress()).toBeNull();
+    expect(namesIn(await findReceived())).toEqual(['Movie ticket', 'Older gift']);
+    expect(waiting()).toBeNull();
   });
 
   it('lists past rewards newest first by the day they ended — received on 10 December before received on 3 December even though it was redeemed earlier, with a cancel on 5 December between them (AC-PTS-65)', async () => {
@@ -891,7 +980,7 @@ describe('Rewards — the Point history screen (BR-PTS-67)', () => {
     });
   });
 
-  it('asks for the points history only on the Point history screen — not on Rewards, All rewards or Past rewards', async () => {
+  it('asks for the points history only on the Point history screen — not on Rewards, the Rewards catalogue or Past rewards', async () => {
     api.catalog = [reward('r-h', 'Hamper', 100)];
     for (const [path, loaded] of [['', null], ['/catalog', 'Hamper'], ['/past', 'No past rewards yet.']] as const) {
       const page = open(`/teachers/t-1/rewards${path}`);
@@ -1001,13 +1090,12 @@ describe('Rewards — notification links and old addresses (BR-PTS-135, 136; AC-
     }
   });
 
-  it('opens the All rewards screen at the old Redeem rewards address — also from the Settings preview, which stays a preview on the screen and every reward it opens (AC-PTS-91, 152)', async () => {
+  it('opens the Rewards catalogue at the old All rewards (and Redeem rewards) address — also from the Settings preview, which stays a preview on the screen and every reward it opens (AC-PTS-91, 152, 168)', async () => {
     api.catalog = [reward('r-h', 'Hamper', 100)];
     const old = openAfter(['/teachers/t-1/home', '/teachers/t-1/rewards/catalog']);
     expect(await screen.findByRole('link', { name: /Hamper/ })).toBeTruthy();
-    expect(title()).toBe('All rewards');
+    expect(title()).toBe('Rewards catalogue');
     expect(here()).toBe('/teachers/t-1/rewards/catalog by POP');
-    expect(screen.queryByRole('button', { name: /Redeem/ })).toBeNull();
     goBack();
     await waitFor(() => expect(here()).toBe('/teachers/t-1/home by POP'));
     old.unmount();
@@ -1017,11 +1105,13 @@ describe('Rewards — notification links and old addresses (BR-PTS-135, 136; AC-
     expect((await screen.findByRole('link', { name: /Hamper/ })).getAttribute('href')).toBe('/teachers/t-1/rewards/catalog/r-h?preview=1');
   });
 
-  it('keeps ?preview=1 on every row of Rewards in the Settings preview — the four rows and In progress — and on every reward the Past rewards screen opens (BR-PTS-137)', async () => {
+  it('keeps ?preview=1 on every way out of Rewards in the Settings preview — the four buttons, both lists and “See all” — and on every reward the Past rewards screen opens (BR-PTS-137)', async () => {
     api.mine = [mineAt('m-a', 'Coffee voucher', 'redeemed', 3), mineAt('m-c', 'Lunch voucher', 'delivered', 1)];
     const hub = open('/teachers/t-1/rewards?preview=1');
-    const section = await screen.findByRole('region', { name: 'In progress · 1' });
+    const section = await findWaiting(1);
     expect(hubRows()).toEqual(SPOKES('?preview=1'));
+    expect(within(received()!).getAllByRole('link').map(l => l.getAttribute('href')))
+      .toEqual(['/teachers/t-1/rewards/past?preview=1', '/teachers/t-1/rewards/my/m-c?preview=1']);
     expect(within(section).getByRole('link', { name: /Coffee voucher/ }).getAttribute('href')).toBe('/teachers/t-1/rewards/my/m-a?preview=1');
     hub.unmount();
     open('/teachers/t-1/rewards/past?preview=1');
@@ -1036,7 +1126,7 @@ describe('Rewards — nothing yet, and failures (BR-PTS-69; AC-PTS-67)', () => {
     return [p.textContent, p.nextElementSibling?.textContent ?? null];
   };
 
-  it('shows someone new the catalogue on All rewards, “No past rewards yet.” and “No points yet.”, each with its line (AC-PTS-67)', async () => {
+  it('shows someone new the Rewards catalogue, “No past rewards yet.” and “No points yet.”, each with its line (AC-PTS-67)', async () => {
     api.catalog = [reward('r-h', 'Hamper', 100)];
     const all = open('/teachers/t-1/rewards/catalog');
     expect(await screen.findByRole('link', { name: /Hamper/ })).toBeTruthy();
@@ -1048,7 +1138,7 @@ describe('Rewards — nothing yet, and failures (BR-PTS-69; AC-PTS-67)', () => {
     expect(await emptyCard('No points yet.')).toEqual(['No points yet.', 'Points you earn show here. How to earn ›']);
   });
 
-  it('says “No rewards to redeem yet.” on All rewards when the catalogue has no live reward (AC-PTS-67)', async () => {
+  it('says “No rewards to redeem yet.” in the Rewards catalogue when it has no live reward (AC-PTS-67)', async () => {
     api.catalog = [{ ...reward('r-off', 'Retired prize', 10), active: false }];
     open('/teachers/t-1/rewards/catalog');
     expect(await screen.findByText('No rewards to redeem yet.')).toBeTruthy();
@@ -1063,17 +1153,21 @@ describe('Rewards — nothing yet, and failures (BR-PTS-69; AC-PTS-67)', () => {
     expect(await emptyCard('Amelia has no points yet.')).toEqual(['Amelia has no points yet.', 'Points Amelia earns show here. How to earn ›']);
   });
 
-  it('shows a failed reward list once, with Retry — on Rewards in In progress’ place, with the four rows still drawn; on the Past rewards screen in the list’s place', async () => {
+  it('shows a failed reward list once, with Retry — on Rewards under the points card, with the four buttons still there; on the Past rewards screen in the list’s place (AC-PTS-169)', async () => {
     api.fails.mine = true;
     const hub = open('/teachers/t-1/rewards');
-    expect((await screen.findByRole('alert')).textContent).toBe('Couldn’t load rewards in progress.Retry');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Couldn’t load redeemed rewards.Retry');
+    expect(screen.queryByText(/No rewards yet/)).toBeNull();
+    await balanceShows('500');
+    expect(balanceCard().nextElementSibling).toBe(alert);
     expect(hubRows()).toEqual(SPOKES());
     hub.unmount();
     open('/teachers/t-1/rewards/past');
     await waitFor(() => expect(screen.getAllByRole('alert').map(a => a.textContent)).toEqual(['Couldn’t load past rewards.Retry']));
   });
 
-  it('says “Couldn’t load the point history.” on Point history and “Couldn’t load the rewards.” on All rewards, each with a Retry that loads it', async () => {
+  it('says “Couldn’t load the point history.” on Point history and “Couldn’t load the catalogue.” on the Rewards catalogue, each with a Retry that loads it', async () => {
     api.fails.tx = true;
     const history = open('/teachers/t-1/rewards/history');
     const txAlert = await screen.findByRole('alert');
@@ -1087,7 +1181,7 @@ describe('Rewards — nothing yet, and failures (BR-PTS-69; AC-PTS-67)', () => {
     api.fails.catalog = true;
     open('/teachers/t-1/rewards/catalog');
     const catalogAlert = await screen.findByRole('alert');
-    expect(catalogAlert.textContent).toBe('Couldn’t load the rewards.Retry');
+    expect(catalogAlert.textContent).toBe('Couldn’t load the catalogue.Retry');
     api.fails.catalog = false;
     fireEvent.click(within(catalogAlert).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('link', { name: /Hamper/ })).toBeTruthy();
@@ -1100,19 +1194,20 @@ describe('Someone else’s Rewards (BR-PTS-70, 137; AC-PTS-69, 153, 154)', () =>
     ['the Settings preview', 't-1', '?preview=1', 'Preview of'],
   ] as const;
 
-  it('shows a manager and the Settings preview the same Rewards under the view-only band — the person’s In progress and the same four rows (AC-PTS-69, 153)', async () => {
+  it('shows a manager and the Settings preview the same Rewards under the view-only band — the person’s Waiting to receive, Received and the same four buttons (AC-PTS-69, 153)', async () => {
     api.mine = [mineAt('m-a', 'Coffee voucher', 'redeemed', 3), mineAt('m-c', 'Lunch voucher', 'delivered', 1)];
     for (const [who, teacherId, query, verb] of LOOKERS) {
       signedInAs(teacherId);
       const page = open(`/teachers/t-1/rewards${query}`);
       await waitFor(() => expect(screen.getByRole('note').textContent, who).toBe(`${verb} Amelia’s rewards. Only Amelia can redeem.`)); // the name lands with the points
-      expect(namesIn(await screen.findByRole('region', { name: 'In progress · 1' })), who).toEqual(['Coffee voucher']);
+      expect(namesIn(await findWaiting(1)), who).toEqual(['Coffee voucher']);
+      expect(namesIn(received()!), who).toEqual(['Lunch voucher']);
       expect(hubRows(), who).toEqual(SPOKES(query));
       page.unmount();
     }
   });
 
-  it('shows a manager and the Settings preview the person’s own All rewards, Past rewards and Point history under the view-only band — never the viewer’s (AC-PTS-153)', async () => {
+  it('shows a manager and the Settings preview the person’s own Rewards catalogue, Past rewards and Point history under the view-only band — never the viewer’s (AC-PTS-153)', async () => {
     api.catalog = [reward('r-h', 'Hamper', 100)];
     api.mine = [mineAt('m-c', 'Lunch voucher', 'delivered', 1)];
     api.tx = [txAt('x1', 'Great parent feedback', 50, 1)];
@@ -1146,8 +1241,8 @@ describe('Someone else’s Rewards (BR-PTS-70, 137; AC-PTS-69, 153, 154)', () =>
     api.tx = [txAt('x1', 'Great parent feedback', 50, 1)];
     api.fails = { points: true, mine: true, tx: true, catalog: false };
     for (const [path, alerts] of [
-      ['', ['Couldn’t load the points.Retry', 'Couldn’t load rewards in progress.Retry']],
-      ['/catalog', ['Couldn’t load the rewards.Retry']],
+      ['', ['Couldn’t load the points.Retry', 'Couldn’t load redeemed rewards.Retry']],
+      ['/catalog', ['Couldn’t load the catalogue.Retry']],
       ['/past', ['Couldn’t load past rewards.Retry']],
       ['/history', ['Couldn’t load the point history.Retry']],
     ] as const) {
@@ -1160,11 +1255,11 @@ describe('Someone else’s Rewards (BR-PTS-70, 137; AC-PTS-69, 153, 154)', () =>
 });
 
 describe('Rewards — the rules behind the lists (BR-PTS-63, 66)', () => {
-  it('counts a reward as in progress while Requested or Being arranged — never once Received or Cancelled', () => {
-    expect(isInProgress({ status: 'redeemed' })).toBe(true);
-    expect(isInProgress({ status: 'pending' })).toBe(true);
-    expect(isInProgress({ status: 'delivered' })).toBe(false);
-    expect(isInProgress({ status: 'cancelled' })).toBe(false);
+  it('counts a reward as waiting to receive while Requested or Being arranged — never once Received or Cancelled', () => {
+    expect(isWaiting({ status: 'redeemed' })).toBe(true);
+    expect(isWaiting({ status: 'pending' })).toBe(true);
+    expect(isWaiting({ status: 'delivered' })).toBe(false);
+    expect(isWaiting({ status: 'cancelled' })).toBe(false);
   });
 
   it('takes the Malaysian day a reward was received — 3:59:59 pm UTC is still that day, 4 pm is the next — else the day it was redeemed', () => {

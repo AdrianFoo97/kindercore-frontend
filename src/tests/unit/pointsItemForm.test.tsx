@@ -130,7 +130,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
     type(screen.getByRole('textbox', { name: 'Description' }), ' ');
     const active = screen.getByRole('switch', { name: 'Active' });
     fireEvent.click(active);
-    expect(described(active)).toEqual(['Inactive: staff don’t see it in All rewards.']);
+    expect(described(active)).toEqual(['Inactive: staff don’t see it in the catalogue.']);
     fireEvent.click(saveButton('Save'));
     await waitFor(() => expect(api.updateReward.mock.calls).toEqual([
       ['w-1', { icon: 'gift', label: 'Coffee voucher', sub: null, cost: 120, stock: 'out', active: false, rmValue: '15.00' }],

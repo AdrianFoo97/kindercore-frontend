@@ -1,31 +1,35 @@
 import { useParams, useSearchParams, Link, Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronRight } from '@fortawesome/free-solid-svg-icons';
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
+import { faAward, faBoxArchive, faClockRotateLeft, faGift } from '@fortawesome/free-solid-svg-icons';
 import { fetchTeacherPoints, fetchMyRewards, type RewardRedemption } from '../api/points.js';
 import { ON_RETURN } from '../api/refresh.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import RedemptionRow from './rewards/RedemptionRow.js';
 import { oldViewPath } from './rewards/rewardsViewer.js';
 import {
-  RC, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, card, sectionGap, fmtPts, useRewardsViewer, isInProgress,
+  RC, EmptyCard, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, card, endedAt, sectionGap, fmtPts, isWaiting, useRewardsViewer, whoDoes,
 } from './rewards/rewardsUi.js';
 
-// Rewards (FB-102; UI-CONVENTIONS §5; BR-PTS-132 to 137): a hub — the balance with its ways out (All rewards, Past
-// rewards, Point history, How to earn), then what's on its way. Each list is its own screen. Opened from Home's Rewards
-// tile. Only the owner redeems; anyone else sees the same page with a band.
+// Rewards (FB-102; UI-CONVENTIONS §5; BR-PTS-132 to 137, 148 to 151): a hub — the balance with its ways out (Catalogue,
+// Past rewards, Point history, How to earn), then what they're waiting to receive and what they received last. Each list
+// is its own screen. Opened from Home's Rewards tile. Only the owner redeems; anyone else sees the same page with a band.
 
 type PointsQuery = ReturnType<typeof useQuery<Awaited<ReturnType<typeof fetchTeacherPoints>>>>;
 type RedemptionsQuery = ReturnType<typeof useQuery<RewardRedemption[]>>;
 type LinkFn = (path: string) => string;
 
-/** The balance card's rows, in the user's order (2026-12-18). */
-const SPOKES: { path: string; label: string }[] = [
-  { path: 'catalog', label: 'All rewards' },
-  { path: 'past', label: 'Past rewards' },
-  { path: 'history', label: 'Point history' },
-  { path: 'earn', label: 'How to earn' },
+/** The balance card's buttons, in order. */
+const SPOKES: { path: string; label: string; icon: IconDefinition }[] = [
+  { path: 'catalog', label: 'Catalogue', icon: faGift },
+  { path: 'past', label: 'Past rewards', icon: faBoxArchive },
+  { path: 'history', label: 'Point history', icon: faClockRotateLeft },
+  { path: 'earn', label: 'How to earn', icon: faAward },
 ];
+
+/** How many received rewards show before "See all" (BR-PTS-149). */
+const RECEIVED_SHOWN = 3;
 
 export default function TeacherRewardsPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -44,18 +48,18 @@ export default function TeacherRewardsPage() {
     <RewardsFrame title="Rewards">
       {!isOwner && <ViewOnlyBand name={points.data?.name} preview={preview} />}
       <Balance teacherId={id} points={points} link={link} />
-      <InProgress teacherId={id} q={redemptions} link={link} isMobile={isMobile} />
+      <MyRewards teacherId={id} q={redemptions} isOwner={isOwner} name={points.data?.name} link={link} isMobile={isMobile} />
     </RewardsFrame>
   );
 }
 
-/** The balance, and under it the ways out — always drawn, so the links never wait on the points (BR-PTS-134). */
+/** The balance, and under it the ways out — always drawn, so the buttons never wait on the points (BR-PTS-134). */
 function Balance({ teacherId, points, link }: { teacherId: string; points: PointsQuery; link: LinkFn }) {
   const b = points.data?.balance;
   return (
-    <section aria-label="Points" style={{ ...card, ...sectionGap }}>
+    <section aria-label="Points" style={{ ...card, ...sectionGap, overflow: 'hidden' }}>
       <div style={{ padding: '20px 20px 16px' }}>
-        {/* The same 66 px in every state, so the links don't move when the balance lands. */}
+        {/* The same 66 px in every state, so the buttons don't move when the balance lands. */}
         <div style={{ minHeight: 66, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
           {b ? (
             <>
@@ -70,15 +74,29 @@ function Balance({ teacherId, points, link }: { teacherId: string; points: Point
         </div>
       </div>
       <nav aria-label="Rewards pages">
-        <ul style={{ listStyle: 'none', margin: 0, padding: '0 20px' }}>
+        <style>{`
+          .rw-door { background: #fff; }
+          .rw-door:active { background: #f1f5f9; }
+          @media (hover: hover) { .rw-door:hover:not(:active) { background: #f8fafc; } }
+          /* Inside the link: the card would cut it off. */
+          .rw-door:focus-visible { outline-offset: -2px !important; }
+        `}</style>
+        {/* Two by two. The lines are the list's own colour showing through 1 px gaps, so they hold however it wraps: with
+            very large text a link takes a whole row rather than cut its label short. */}
+        <ul style={{ listStyle: 'none', margin: 0, padding: '1px 0 0', display: 'flex', flexWrap: 'wrap', gap: 1, background: RC.hairline }}>
           {SPOKES.map(s => (
-            <li key={s.path} style={{ borderTop: `1px solid ${RC.hairline}` }}>
-              <Link to={link(`/teachers/${teacherId}/rewards/${s.path}`)} style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48,
-                fontSize: 15, fontWeight: 600, color: RC.text, textDecoration: 'none',
+            <li key={s.path} style={{ flex: '1 1 calc(50% - 1px)', minWidth: 'min-content' }}>
+              <Link to={link(`/teachers/${teacherId}/rewards/${s.path}`)} className="rw-door" style={{
+                display: 'flex', alignItems: 'center', gap: 8, minHeight: 56, height: '100%', boxSizing: 'border-box', padding: '8px 8px 8px 12px',
+                fontSize: 13, fontWeight: 700, lineHeight: 1.3, color: RC.strong, textDecoration: 'none', whiteSpace: 'nowrap',
               }}>
+                <span aria-hidden style={{
+                  width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  background: RC.accentSoft, color: RC.accent, fontSize: 14,
+                }}>
+                  <FontAwesomeIcon icon={s.icon} />
+                </span>
                 {s.label}
-                <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: RC.muted }} />
               </Link>
             </li>
           ))}
@@ -88,25 +106,57 @@ function Balance({ teacherId, points, link }: { teacherId: string; points: Point
   );
 }
 
-/** Every reward still on its way, newest first; not shown at all when there are none (BR-PTS-64). */
-function InProgress({ teacherId, q, link, isMobile }: { teacherId: string; q: RedemptionsQuery; link: LinkFn; isMobile: boolean }) {
-  if (!q.data) {
-    if (!q.isError) return null;
+/**
+ * What they redeemed: every reward they're still waiting for, newest first, then the last few received (BR-PTS-64, 149).
+ * Cancelled ones are only on Past rewards (BR-PTS-150). `name`: whose they are — not known until the points load.
+ */
+function MyRewards({ teacherId, q, isOwner, name, link, isMobile }: {
+  teacherId: string; q: RedemptionsQuery; isOwner: boolean; name: string | null | undefined; link: LinkFn; isMobile: boolean;
+}) {
+  if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="redeemed rewards" />;
+  const waiting = q.data.filter(isWaiting)
+    .sort((a, b) => b.redeemedDate.localeCompare(a.redeemedDate) || b.createdAt.localeCompare(a.createdAt));
+  const received = q.data.filter(r => r.status === 'delivered').sort((a, b) => endedAt(b).localeCompare(endedAt(a)));
+
+  if (waiting.length === 0 && received.length === 0) {
+    const onlyCancelled = q.data.length > 0;
     return (
-      <div style={sectionGap}>
-        <LoadState loading={false} error onRetry={() => q.refetch()} what="rewards in progress" />
-      </div>
+      <EmptyCard line={onlyCancelled ? 'Cancelled ones are in Past rewards.' : `Rewards ${whoDoes(isOwner, name, 'redeem')} show here.`}>
+        {!isOwner && name ? `${name} has no rewards yet.` : 'No rewards yet.'}
+      </EmptyCard>
     );
   }
-  const open = q.data.filter(isInProgress)
-    .sort((a, b) => b.redeemedDate.localeCompare(a.redeemedDate) || b.createdAt.localeCompare(a.createdAt));
-  if (open.length === 0) return null;
+  const rows = (list: RewardRedemption[], showPill: boolean) => (
+    <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
+      {list.map((r, i) => (
+        <RedemptionRow key={r.id} to={link(`/teachers/${teacherId}/rewards/my/${r.id}`)} r={r} first={i === 0} isMobile={isMobile} showPill={showPill} />
+      ))}
+    </ul>
+  );
   return (
-    <section aria-labelledby="rw-open" style={sectionGap}>
-      <SectionLabel id="rw-open">In progress · {open.length}</SectionLabel>
-      <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
-        {open.map((r, i) => <RedemptionRow key={r.id} to={link(`/teachers/${teacherId}/rewards/my/${r.id}`)} r={r} first={i === 0} isMobile={isMobile} />)}
-      </ul>
-    </section>
+    <>
+      {waiting.length > 0 && (
+        <section aria-labelledby="rw-waiting" style={sectionGap}>
+          <SectionLabel id="rw-waiting">Waiting to receive{'\u00a0'}· {waiting.length}</SectionLabel>
+          {rows(waiting, true)}
+        </section>
+      )}
+      {received.length > 0 && (
+        <section aria-labelledby="rw-received" style={sectionGap}>
+          {/* The minus margins take back the link's touch height. On a phone the link ends where the card starts: the
+              card would cover, and take the taps of, anything lower. */}
+          <div style={{ display: 'flex', alignItems: isMobile ? 'flex-end' : 'center', justifyContent: 'space-between', gap: 8, margin: isMobile ? '-20px 2px 0' : '-6px 2px 2px' }}>
+            <div style={{ paddingBottom: isMobile ? 8 : 0 }}><SectionLabel id="rw-received" flush>Received</SectionLabel></div>
+            <Link to={link(`/teachers/${teacherId}/rewards/past`)} aria-label="See all past rewards" style={{
+              display: 'inline-flex', alignItems: 'center', minHeight: isMobile ? 44 : 28, padding: isMobile ? '13px 8px 0' : '0 8px', marginRight: -8, boxSizing: 'border-box',
+              fontSize: 13, fontWeight: 700, color: RC.accent, textDecoration: 'none',
+            }}>
+              See all
+            </Link>
+          </div>
+          {rows(received.slice(0, RECEIVED_SHOWN), false)}
+        </section>
+      )}
+    </>
   );
 }

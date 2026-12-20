@@ -6,10 +6,10 @@ import { ON_RETURN } from '../../api/refresh.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
 import RedemptionRow from './RedemptionRow.js';
-import { PAGE, RewardsFrame, LoadState, EmptyCard, ViewOnlyBand, card, endedAt, isInProgress, useRewardsViewer } from './rewardsUi.js';
+import { PAGE, RewardsFrame, LoadState, EmptyCard, ViewOnlyBand, card, endedAt, isWaiting, useRewardsViewer } from './rewardsUi.js';
 
 // Rewards → Past rewards (FB-102; BR-PTS-66, 75, 132): received and cancelled, newest first by the day it ended. The
-// redemptions query is the one Rewards' In progress uses, so it's shared.
+// redemptions query is the one Rewards uses, so it's shared.
 
 export default function RewardsPastPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -22,10 +22,10 @@ export default function RewardsPastPage() {
 
   const body = () => {
     if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="past rewards" />;
-    const past = q.data.filter(r => !isInProgress(r)).sort((a, b) => endedAt(b).localeCompare(endedAt(a)));
+    const past = q.data.filter(r => !isWaiting(r)).sort((a, b) => endedAt(b).localeCompare(endedAt(a)));
     if (past.length === 0) {
       return (
-        <EmptyCard line={name ? `Rewards ${name} has received show here.` : 'Rewards you’ve received show here.'}>
+        <EmptyCard line={`Rewards ${name ? `${name} has` : isOwner ? 'you’ve' : 'they’ve'} received show here.`}>
           {name ? `${name} has no past rewards yet.` : 'No past rewards yet.'}
         </EmptyCard>
       );

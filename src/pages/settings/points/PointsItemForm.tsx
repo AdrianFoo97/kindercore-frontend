@@ -172,7 +172,7 @@ export default function PointsItemForm({ kind, item, onDone }: {
       </div>
 
       <FormSwitch on={v.active} onChange={active => set({ active })} title="Active" trailing={isMobile}
-        hint={v.active ? 'Staff can see it.' : isRule ? 'Inactive: staff don’t see it and it can’t be picked when granting points.' : 'Inactive: staff don’t see it in All rewards.'} />
+        hint={v.active ? 'Staff can see it.' : isRule ? 'Inactive: staff don’t see it and it can’t be picked when granting points.' : 'Inactive: staff don’t see it in the catalogue.'} />
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 16, borderTop: `1px solid ${C.line}` }}>
         <button type="button" onClick={onDone} className="pts-cancel" style={{ ...filledBtn(isMobile), background: '#fff', color: C.body, border: `1px solid ${C.border}` }}>Cancel</button>

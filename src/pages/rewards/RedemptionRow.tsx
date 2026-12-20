@@ -5,10 +5,13 @@ import type { RewardRedemption } from '../../api/points.js';
 import { STAFF_REWARD_STATUS, resolveRewardIcon } from '../../constants/pointsMeta.js';
 import { RC, Tile, StatusPill, fmtDay, fmtPts, cancelledDay, deliveredDay } from './rewardsUi.js';
 
-// One redeemed reward in a list — Rewards' In progress and the Past rewards screen.
+// One redeemed reward in a list — Rewards' Waiting to receive and Received, and the Past rewards screen. `showPill`: off
+// where the list's heading already says the status.
 
-export default function RedemptionRow({ to, r, first, isMobile }: { to: string; r: RewardRedemption; first: boolean; isMobile: boolean }) {
-  const pill = <StatusPill {...STAFF_REWARD_STATUS[r.status]} />;
+export default function RedemptionRow({ to, r, first, isMobile, showPill = true }: {
+  to: string; r: RewardRedemption; first: boolean; isMobile: boolean; showPill?: boolean;
+}) {
+  const pill = showPill && <StatusPill {...STAFF_REWARD_STATUS[r.status]} />;
   // Cancelled: muted, and the day it was cancelled with the points that came back (never green — BR-PTS-9).
   const cancelled = r.status === 'cancelled';
   const when = cancelled

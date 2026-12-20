@@ -1,17 +1,16 @@
-import { useState, type CSSProperties } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { CSSProperties } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faGift } from '@fortawesome/free-solid-svg-icons';
 import { useGoBack } from '../hooks/useGoBack.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
-import { fetchTeacherPoints, fetchRewardCatalog, redeemReward as redeemRewardApi } from '../api/points.js';
+import { fetchTeacherPoints, fetchRewardCatalog } from '../api/points.js';
 import { resolveRewardIcon } from '../constants/pointsMeta.js';
 import { ON_RETURN } from '../api/refresh.js';
-import ConfirmDialog from '../components/common/ConfirmDialog.js';
-import { useToast } from '../components/common/Toast.js';
+import { useRedeem } from './rewards/useRedeem.js';
 import {
-  RC, RewardsFrame, LoadState, ViewOnlyBand, VIEW_ONLY_BAND_ID, card, primaryButton, offStyle, fmtPts, morePts, useRewardsViewer,
+  RC, RewardsFrame, LoadState, ViewOnlyBand, VIEW_ONLY_BAND_ID, card, primaryButton, offStyle, cantRedeem, fmtPts, useRewardsViewer,
   onlyOwnerCan,
 } from './rewards/rewardsUi.js';
 
@@ -24,19 +23,17 @@ const REASON_ID = 'rd-redeem-reason';
 export default function TeacherRewardDetailsPage() {
   const { id = '', rewardId } = useParams<{ id: string; rewardId: string }>();
   const navigate = useNavigate();
-  const { showToast } = useToast();
-  const qc = useQueryClient();
   const { isMobile } = useIsMobile();
   const { isOwner, preview, link } = useRewardsViewer(id);
-  // "Back to rewards" is the All rewards screen it was opened from (BR-PTS-133); a preview stays a preview.
+  // "Back to rewards" is the Rewards catalogue it was opened from (BR-PTS-133); a preview stays a preview.
   const goBack = useGoBack(link(`/teachers/${id}/rewards/catalog`));
-
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
 
   const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id, ...ON_RETURN });
   const catalog = useQuery({ queryKey: ['points-rewards'], queryFn: fetchRewardCatalog, ...ON_RETURN });
+  const { ask, busy, problem, dialog } = useRedeem({
+    teacherId: id, balance: points.data?.balance.current ?? 0, rewards: catalog.data,
+    open: (created, here) => navigate(`/teachers/${id}/rewards/my/${created.id}`, { replace: here }),
+  });
   const name = points.data?.name;
 
   if (!points.data || !catalog.data) {
@@ -64,44 +61,14 @@ export default function TeacherRewardDetailsPage() {
 
   const balance = points.data.balance.current;
   const after = balance - item.cost;
-  const soldOut = item.stock === 'out';
-  const affordable = balance >= item.cost;
   // A lasting reason (not the owner, sold out, too few points) keeps the button focusable with aria-disabled, so its
   // reason is reachable; native disabled is only for the moment a request is in flight.
-  const canRedeem = isOwner && affordable && !soldOut;
+  const reason = cantRedeem(item, balance);
+  const canRedeem = isOwner && !reason;
 
   // The owner's reason Redeem is off, under it. A viewer's reason is the band above — not said twice.
-  const redeemReason = !isOwner ? null
-    : soldOut ? 'Sold out — check again later.'
-    : !affordable ? `You need ${morePts(item.cost - balance)}.`
-    : null;
+  const redeemReason = isOwner ? reason : null;
   const redeemDescribedBy = !isOwner ? VIEW_ONLY_BAND_ID : redeemReason ? REASON_ID : undefined;
-
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ['points-teacher', id] });
-    qc.invalidateQueries({ queryKey: ['points-rewards'] });
-  };
-
-  const redeem = async () => {
-    setBusy(true);
-    setProblem(null);
-    try {
-      const created = await redeemRewardApi(id, item.id);
-      setConfirmOpen(false);
-      showToast('Reward redeemed');
-      refresh();
-      qc.invalidateQueries({ queryKey: ['points-tx', id] });
-      qc.invalidateQueries({ queryKey: ['points-redemptions', id] });
-      navigate(`/teachers/${id}/rewards/my/${created.id}`, { replace: true });
-    } catch (e) {
-      // The balance or the stock may have changed since this page loaded — say what the server said, show it fresh.
-      setConfirmOpen(false);
-      setProblem(e instanceof Error ? e.message : 'Couldn’t redeem this reward.');
-      refresh();
-    } finally {
-      setBusy(false);
-    }
-  };
 
   // Phone: full width. Wider: 320, left-aligned (as the Rewards hub).
   const width: CSSProperties = isMobile ? {} : { width: 320 };
@@ -136,14 +103,14 @@ export default function TeacherRewardDetailsPage() {
           fontSize: 15, color: RC.sub, fontVariantNumeric: 'tabular-nums',
         }}>
           {isOwner
-            ? <>You have {fmtPts(balance)} pts{affordable && !soldOut ? ` — ${fmtPts(after)} after this.` : '.'}</>
+            ? <>You have {fmtPts(balance)} pts{!reason ? ` — ${fmtPts(after)} after this.` : '.'}</>
             : <>{name ? `${name} has` : 'They have'} {fmtPts(balance)} pts</>}
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16 }}>
           <button type="button" disabled={busy} aria-disabled={!canRedeem || undefined}
             aria-describedby={redeemDescribedBy} title={isOwner ? redeemReason ?? undefined : onlyOwnerCan(name)}
-            onClick={() => { if (canRedeem) setConfirmOpen(true); }}
+            onClick={() => { if (canRedeem) ask(item); }}
             style={{ ...primaryButton, ...width, ...(canRedeem && !busy ? {} : offStyle) }}>
             <FontAwesomeIcon icon={faGift} /> Redeem
           </button>
@@ -152,21 +119,11 @@ export default function TeacherRewardDetailsPage() {
               {redeemReason}
             </p>
           )}
-          {problem && <p role="alert" style={{ margin: 0, fontSize: 13, color: RC.red }}>{problem}</p>}
+          {problem && <p role="alert" style={{ margin: 0, fontSize: 13, color: RC.red }}>{problem.text}</p>}
         </div>
       </div>
 
-      {confirmOpen && (
-        <ConfirmDialog
-          title={`Redeem ${item.label}?`}
-          message={`${fmtPts(item.cost)} pts will come off your balance, leaving ${fmtPts(after)}.`}
-          confirmLabel="Redeem"
-          accent={RC.accent}
-          loading={busy}
-          onConfirm={redeem}
-          onCancel={() => { if (!busy) setConfirmOpen(false); }}
-        />
-      )}
+      {dialog}
     </RewardsFrame>
   );
 }

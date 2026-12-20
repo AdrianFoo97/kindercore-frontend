@@ -72,7 +72,7 @@ const TITLES: Record<string, string> = {
   'my-compensation/annual-bonus': 'Annual Bonus',
   'rewards': 'Rewards',
   'rewards/earn': 'How to Earn Points',
-  'rewards/catalog': 'All Rewards',
+  'rewards/catalog': 'Rewards Catalogue',
   'rewards/past': 'Past Rewards',
   'rewards/history': 'Point History',
   'leaderboard': 'Leaderboard',

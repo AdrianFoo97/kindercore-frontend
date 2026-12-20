@@ -10,7 +10,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { isOwnRewardsView, isPreview } from './rewardsViewer.js';
 import { malaysiaDay } from '../../utils/malaysiaDate.js';
-import type { RewardRedemption } from '../../api/points.js';
+import type { PointsRewardItem, RewardRedemption } from '../../api/points.js';
 
 // The staff Rewards pages' shared frame (UI-CONVENTIONS §5; FB-102): Home's section eyebrow, white hairline cards,
 // 24 between sections, the four states, and the view-only band for anyone who isn't the owner (BR-PTS-33, 34).
@@ -33,6 +33,12 @@ export const fmtPts = (n: number) => n.toLocaleString('en-MY');
 /** What a reward still costs past the balance: "1 more point", "150 more points". */
 export const morePts = (n: number) => `${fmtPts(n)} more ${n === 1 ? 'point' : 'points'}`;
 
+/** Why the owner can't redeem this reward now, or null when they can (BR-PTS-202): sold out first, then too few points. */
+export const cantRedeem = (item: Pick<PointsRewardItem, 'stock' | 'cost'>, balance: number): string | null =>
+  item.stock === 'out' ? 'Sold out — check again later.'
+    : item.cost > balance ? `You need ${morePts(item.cost - balance)}.`
+    : null;
+
 /** The Malaysian day a reward was cancelled ('YYYY-MM-DD' for `fmtDay`) — its redeemed day if the time wasn't kept. */
 export const cancelledDay = (r: Pick<RewardRedemption, 'cancelledAt' | 'redeemedDate'>): string =>
   r.cancelledAt ? malaysiaDay(new Date(r.cancelledAt)) : r.redeemedDate;
@@ -42,9 +48,9 @@ export const deliveredDay = (r: Pick<RewardRedemption, 'deliveredAt' | 'redeemed
   r.deliveredAt ? malaysiaDay(new Date(r.deliveredAt)) : r.redeemedDate;
 
 /** Still on its way: in the wallet (Requested) or being arranged — not yet received or cancelled. */
-export const isInProgress = (r: Pick<RewardRedemption, 'status'>): boolean => r.status === 'redeemed' || r.status === 'pending';
+export const isWaiting = (r: Pick<RewardRedemption, 'status'>): boolean => r.status === 'redeemed' || r.status === 'pending';
 
-/** When a past reward ended (received or cancelled), for Past rewards' newest-first order (BR-PTS-66). */
+/** When a past reward ended (received or cancelled), for newest-first order on Past rewards and in Rewards' Received (BR-PTS-66, 149). */
 export const endedAt = (r: Pick<RewardRedemption, 'deliveredAt' | 'cancelledAt' | 'updatedAt'>): string =>
   r.deliveredAt ?? r.cancelledAt ?? r.updatedAt;
 
@@ -87,8 +93,8 @@ export function RewardsFrame({ title, children }: { title?: string; children: Re
     }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
         {title && (
-          <h1 style={{
-            margin: '0 0 16px', paddingLeft: 2, fontSize: isMobile ? 30 : 24, fontWeight: 800,
+          <h1 tabIndex={-1} style={{
+            outline: 'none', margin: '0 0 16px', paddingLeft: 2, fontSize: isMobile ? 30 : 24, fontWeight: 800,
             color: RC.strong, letterSpacing: '-0.02em',
           }}>
             {title}
@@ -158,6 +164,10 @@ export function EmptyCard({ children, line }: { children: ReactNode; line?: Reac
 
 /** Why a viewer can't redeem: "Only Amelia can …", or "Only they can …" before the name has loaded. */
 export const onlyOwnerCan = (name: string | null | undefined) => `Only ${name ?? 'they'} can redeem.`;
+
+/** "you redeem" for the owner, "Amelia redeems" for anyone else, "they redeem" while the name isn't known. */
+export const whoDoes = (isOwner: boolean, name: string | null | undefined, verb: string) =>
+  isOwner ? `you ${verb}` : name ? `${name} ${verb}s` : `they ${verb}`;
 
 /** The band's id, for a control that's off because the viewer isn't the owner to point aria-describedby at. */
 export const VIEW_ONLY_BAND_ID = 'rewards-view-only';

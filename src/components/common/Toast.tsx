@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleCheck, faCircleInfo, faCircleXmark, faArrowUpRightFromSquare, faXmark } from '@fortawesome/free-solid-svg-icons';
 
@@ -29,10 +29,13 @@ export type ToastType = 'success' | 'error' | 'info';
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastData | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const showToast = useCallback((message: string, type: ToastType = 'success', link?: string, action?: ToastAction) => {
     setToast({ message, type, link, action });
-    setTimeout(() => setToast(null), 5000);
+    // The last toast's time must not take this one away early.
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setToast(null), 5000);
   }, []);
 
   return (

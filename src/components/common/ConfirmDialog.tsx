@@ -81,7 +81,7 @@ export default function ConfirmDialog({
       const tag = (e.target as HTMLElement | null)?.tagName;
       // Return on a button presses that button; in a text box it's a new line — never the dialog's confirm.
       const ownsEnter = tag === 'BUTTON' || tag === 'TEXTAREA';
-      if (e.key === 'Enter' && !destructive && !confirmDisabled && !ownsEnter) { e.preventDefault(); onConfirm(); }
+      if (e.key === 'Enter' && !e.repeat && !destructive && !confirmDisabled && !ownsEnter) { e.preventDefault(); onConfirm(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -98,6 +98,9 @@ export default function ConfirmDialog({
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
+      // Return held down from the button that opened this would press Confirm by itself: it takes a fresh press. (Held in
+      // a text box it still adds lines.)
+      onKeyDown={e => { if (e.key === 'Enter' && e.repeat && (e.target as HTMLElement).tagName === 'BUTTON') e.preventDefault(); }}
       style={{
         position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1100,
         display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,

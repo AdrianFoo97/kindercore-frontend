@@ -54,6 +54,30 @@ describe('Confirmation dialog — the keyboard', () => {
   });
 });
 
+describe('Confirmation dialog — Return held down', () => {
+  /** Presses Return on it; false when the dialog stopped the browser from acting on it (pressing the button, adding a line). */
+  const pressesOn = (el: Element, held: boolean) => fireEvent.keyDown(el, { key: 'Enter', repeat: held });
+
+  it('does nothing on a button while Return is still held from the press that opened the question — a fresh press works', () => {
+    const { onConfirm } = open();
+    for (const name of ['Postpone', 'Cancel']) {
+      const button = screen.getByRole('button', { name });
+      expect(pressesOn(button, true), `${name}, held`).toBe(false);
+      expect(pressesOn(button, false), `${name}, fresh`).toBe(true);
+    }
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('never confirms from elsewhere in the dialog while Return is held, and still adds lines in a text box', () => {
+    const { onConfirm } = open();
+    pressesOn(screen.getByLabelText('Note'), true);
+    expect(pressesOn(screen.getByLabelText('Reason (optional)'), true), 'a held Return adds lines').toBe(true);
+    expect(onConfirm).not.toHaveBeenCalled();
+    pressesOn(screen.getByLabelText('Note'), false);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Confirmation dialog — while it works (FB-102 F2: Cancel reward)', () => {
   it('names what it is doing on the confirm button — “Cancelling…” — with both buttons off, and “Working…” when not told', () => {
     const props = { title: 'Cancel this reward?', message: 'Mei gets 80 points back.', confirmLabel: 'Cancel reward', destructive: true, loading: true, onConfirm: vi.fn(), onCancel: vi.fn() };
