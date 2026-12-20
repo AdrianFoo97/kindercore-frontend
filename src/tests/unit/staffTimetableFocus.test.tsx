@@ -39,7 +39,7 @@ const scrolls: { el: Element; opts: ScrollIntoViewOptions }[] = [];
 Element.prototype.scrollIntoView = function (this: Element, opts?: boolean | ScrollIntoViewOptions) { scrolls.push({ el: this, opts: opts as ScrollIntoViewOptions }); };
 
 const block = (over: Partial<MyTimetableBlock>): MyTimetableBlock => ({
-  dayOfWeek: 2, startMinute: 540, durationMinutes: 60, kind: 'lesson', title: 'Science', color: '#22c55e', icon: null, className: 'N1', branchName: 'Bukit Indah', ...over,
+  dayOfWeek: 2, startMinute: 540, durationMinutes: 60, kind: 'lesson', title: 'Science', color: '#22c55e', icon: null, classId: 'c-n1', className: 'N1', branchName: 'Bukit Indah', ...over,
 });
 // The grid runs from 8 AM (the branch opens at 8), 64 px an hour.
 const timetable = (blocks: MyTimetableBlock[]): MyTimetable => ({

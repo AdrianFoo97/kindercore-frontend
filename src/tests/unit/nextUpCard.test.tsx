@@ -15,7 +15,7 @@ vi.mock('../../api/staffTimetable.js', async importOriginal => ({
 const { NextUpCard } = await import('../../pages/teacherHome/NextUpCard.js');
 
 const lesson = (over: Partial<MyTimetableBlock>): MyTimetableBlock => ({
-  dayOfWeek: 0, startMinute: 540, durationMinutes: 60, kind: 'lesson', title: 'Math', color: '#ef4444', icon: null, className: 'N1', branchName: 'Bukit Indah', ...over,
+  dayOfWeek: 0, startMinute: 540, durationMinutes: 60, kind: 'lesson', title: 'Math', color: '#ef4444', icon: null, classId: 'c-n1', className: 'N1', branchName: 'Bukit Indah', ...over,
 });
 const timetable = (blocks: MyTimetableBlock[]): MyTimetable => ({
   teacherName: 'Tina', blocks, workHours: { startMinute: null, endMinute: null, days: [] },
@@ -40,7 +40,7 @@ describe('Staff Home — Next up', () => {
     vi.setSystemTime(new Date('2026-11-30T09:15:00')); // a Monday
     fetchStaffTimetable.mockResolvedValue(timetable([
       lesson({}),
-      lesson({ startMinute: 630, kind: 'task', title: 'Lunch Break', className: null, icon: null }),
+      lesson({ startMinute: 630, kind: 'task', title: 'Lunch Break', classId: null, className: null, icon: null }),
     ]));
     show();
     expect(await screen.findByText('Now · until 10 AM')).toBeTruthy();
@@ -69,7 +69,7 @@ describe('Staff Home — Next up', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-30T10:10:00')); // a Monday, during lunch
     const blocks = [
-      lesson({ startMinute: 600, kind: 'task', title: 'Lunch Break', className: null, icon: 'utensils', color: '#22c55e' }),
+      lesson({ startMinute: 600, kind: 'task', title: 'Lunch Break', classId: null, className: null, icon: 'utensils', color: '#22c55e' }),
       lesson({ startMinute: 660, title: 'Malay', color: '#22c55e' }),
     ];
     fetchStaffTimetable.mockResolvedValue(timetable(blocks));

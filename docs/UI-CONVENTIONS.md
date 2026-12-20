@@ -13,6 +13,7 @@
 - Every change works at phone width; Back goes where the person came from.
 - Buttons stay disabled until the form is valid; never silently change what the user typed.
 - No "what this page is" subtitle under a title.
+- Icon buttons side by side each have their own real box on touch, 44 × 44 with no overlap: the invisible touch area (`main.tsx`) lets the later button take the earlier one's taps.
 - Never hide a filter or picker because it has 0–1 choices — show it (one choice: still pickable; none: disabled) with a visible reason (user, 2026-12-06; §6).
 
 ## 1. Two audiences, two looks
@@ -662,12 +663,165 @@ with a class, never your own override:
     people reporting. Reward reporting and training instead." Always shown; never an amber note or a tooltip.
     **On / off**: `FormSwitch` titled "Active" — the title never changes (a screen reader says on / off after it), the hint does:
     "Staff can see it." / "Inactive: staff don’t see it and it can’t be picked when granting points." (reward: "Inactive: staff
-    don’t see it in All rewards."). A failed save keeps the form and toasts "Couldn’t save the rule." / "…the reward."
+    don’t see it in the catalogue."). A failed save keeps the form and toasts "Couldn’t save the rule." / "…the reward."
     An empty name keeps the button off and says why in the grey line under the box, as RM value does: "Enter the activity." /
     "Enter the reward’s name.". A field's hint and that line sit outside its `<label>`, tied to the box by `aria-describedby`, so
     a screen reader names the box "Activity" and then reads them.
   - *Delete*: rule "Points already granted for it stay."; reward "Rewards already redeemed keep their name, cost and
     value.". Failed: the dialog stays open, toast "Couldn’t delete the rule." / "…the reward."
+- **Earning rules and Rewards, redesigned** (user, 2026-12-21: "redesign the rewards and earning rules page. ensure it has a good ux
+  design"; *agreed, not built*; FB-119, BR-PTS-207 to 217 — layout and words are the designer's). Changes the 1.253.0 pages above;
+  what isn't named here stays. **[S]** = needs the server, everything else is screen only.
+  - *Table* (screen 1200 wide and up; below that the rows): first cell as today, then
+    | Page | Columns (width) |
+    |---|---|
+    | Earning rules | Core values 200 **[S]** (Category stays in its place until then) · Points 96 right · Given in 12 months 160 **[S]** · On 64 · ⋯ 52 |
+    | Rewards | Stock 120 · Cost 96 right · RM value 112 right · Redeemed in 12 months 176 **[S]** · On 64 · ⋯ 52 |
+
+    The row still opens the form. No "Inactive" pill any more: the switch says it, and the name is `#64748b`.
+  - *Used* **[S]**: "17 times" 13 `#475569` tabular over "Last 17 Dec" 12 `#64748b` (`fmtDay`); "1 time"; none in 12 months "Last given 3 Mar
+    2025"; "Never given" / "Never redeemed" `#64748b`. Always neutral: unused isn't an error. Usage failed or not sent → "—".
+  - *On* — one shared `RowSwitch` (`FormSwitch`'s track 36 × 20, no words; `role="switch"`, `aria-label` = the item's name) in a real box of its own,
+    44 × 44 on touch, 44 × 28 on desktop, never opening the row. Moves at once, saves only `{ active }`, no question, no toast; further presses on
+    it wait for the reply. Failed → it goes back, toast "Couldn’t switch off Coffee voucher." ("… switch on …"); gone (404) → toast "This
+    reward was deleted." and the list loads fresh.
+  - *Something is waiting* **[S]**: while a row is off, `faCircleInfo` 12 `#475569` as the last line under its name, `role="status"`: "2 already
+    redeemed still need delivering." / "3 requests can’t be approved while it’s off." (with FB-115). It stays as long as it's true, so it isn't a
+    toast. No link, and nothing while the row is on.
+  - *⋯ menu*: Edit · — · (rewards) **Mark as in stock · Mark as limited · Mark as out of stock**, the current one off with "Already in stock."
+    etc. · — · Delete… . Saves only `{ stock }`, toast "Stock updated"; failed "Couldn’t update the stock.". The Stock column stays plain text
+    and pills: the menu is as many clicks as a select in the row and keeps the row quiet.
+  - *Order*: on first, then off; rules by most points, rewards by lowest cost, then A–Z, as staff see them. The order is fixed by the first
+    up-to-date list after the page opens, so nothing moves under the pointer; coming back from a form sorts again. No band, headings to sort, search or pages.
+  - *Rows* (phone, and any screen under 1200): `padding: 12px 4px 12px 16px`. Line 1, `flex-wrap`: tile 36 · name 15/600 (`flex: 1 1 8em`, wraps) · switch · ⋯, the last two
+    in one no-wrap group, so very large text drops them under the name. Then, full width from the name's left edge, 4 apart: description
+    13, 2 lines → the facts 13 `#475569` tabular → the values line → "Staff can request it" → the waiting line. Facts, each item `nowrap`: "50 pts · Given 17
+    times · last 17 Dec" / "100 pts · RM 15.50 · Redeemed 6 times · last 17 Dec · Limited"; unused "… · Never given". In stock isn't said.
+  - *Notes above the card* (`SettingsNote`): no RM value (amber) — several: today's words + **"Set values"** → the page below; one: today's "Set
+    value" → its form. Everything off (info): "Every rule is off, so staff see no ways to earn." / "Every reward is off, so the staff catalogue is
+    empty."
+  - **Set RM values** `/settings/rewards/rm-values` **[S]** (a page like the forms: parent link "Rewards", title "Set RM values", 680 wide). 13 `#475569`
+    above the card: "Used from now on. Past redemptions keep what was recorded. Staff never see these values." One card, a row for each reward with none,
+    on or off, in the list's order: name 14/600 over "4,000 pts · 2-night staycation, RM 800 value" 12 `#64748b` (off: "Off · …") · RM box 144 at the right
+    (phone: full width under the name, 44 / 16), `aria-label` "RM value for Weekend getaway". Same checks and colours as the form's RM value, under the
+    box; an empty box says nothing. **Nothing suggested from the detail line.** Foot: Cancel · **Save**, off with one grey line "Enter at least one value." or red
+    "Fix the values marked above."; "Saving…" locks the boxes. All saved or none: failed → toast "Couldn’t save the values.", everything typed kept. Done → back to
+    Rewards, toast "Values saved". One already set by someone else, or deleted: stay, and an info note on top says "Coffee voucher already has RM 15.00, so
+    yours wasn’t saved." / "Tea was deleted."; the rest are saved and leave the list. None left: "Every reward has an RM value." + "Back to Rewards".
+  - *Form order*: **name → description → points → core values [S] → icon → switches** / **name → description → cost and RM value side by side → stock →
+    icon → Active**. Name first and focused on Add, the icon last of the fields. Description 2 rows, grows. Icons in a row of 44 × 44 buttons, 8 apart,
+    wrapping; each `aria-label` a word ("Coffee cup"), never the stored key. Switches: "Active", then "Staff can request it for a colleague" **[S, FB-115]**.
+  - *Points and cost*: **empty on Add** (a filled-in 50 gets saved by accident), grey "Enter the points." (both, from `pointsProblem`); red only for a wrong one. Hint, to compare with: "Other rules
+    give 30 to 500 points." / "Other rewards cost 100 to 4,000 points." — lowest and highest of the others that are on; fewer than two → no such hint.
+  - *Save* on Edit sends **only what changed**, so it can't undo a switch or stock change made in the list meanwhile; nothing changed → no request, "Saved".
+    Active off with something waiting: its hint adds that line.
+  - *Delete* (`DeleteDialog`) **[S]**: unused "Nobody has been given points for this." / "Nobody has redeemed this." Used: "Given 12 times. Those
+    points stay, with this name." / "Redeemed 5 times. Those keep their name, cost and value; 2 still need delivering." + (FB-115) "3 waiting requests can then only be declined." + while
+    it's on, "To stop using it but keep its record here, switch it off instead." Usage not known → today's words.
+  - *Left out*: figure cards, RM per point, charts, sorting, search, a preview of the staff page (user, 2026-12-20: "not needed in settings").
+- **Core values on earning rules** (user, 2026-12-20: "it should be able to bind to the core values of the company" · "Core
+  values should repace catgegory"; *agreed, not built*; BR-PTS-152 to 163, ADR 0044). Several per rule, optional, from the list in Settings → Company
+  (an admin edits it; HR only picks). **Category goes** — field, column and `RULE_CATEGORY_META`; existing rules start with
+  none. Names always in the Settings → Company order, joined " · " (the dot stays with the name before it).
+  - *Rule form*: "Core values (optional)" (Category goes; its place in the form is in "Earning rules and Rewards, redesigned"): `MultiSearchSelect` in the form's `Field`, at
+    the form's box size (36 / 13, phone 44 / 16), accent indigo; needs new `disabled` and described-by props. Placeholder
+    "Choose core values", "No core values match.", hint "Staff see these with the rule.". 3 or more picked → all the names
+    under the box, 12 `#475569` (the closed box says "Kindness and 2 others"). Off states, always in place: "Loading…" ·
+    "Couldn’t load the core values." + Retry (picks kept, the rest still saves) · none set up: grey `faCircleInfo` "No core
+    values yet. An admin adds them in Settings → Company." (an admin: "Add them in **Settings → Company**", new tab). A
+    picked one removed meanwhile: red "“Kindness” was removed from the core values. Choose again." Later on/off settings of
+    a rule sit with "Active" at the foot, 16 apart.
+  - *Earning rules list*: **Core values** column 200: the first two names, then "+1 more" (`title` and screen
+    reader: all); none → "No core value" `#64748b`, plain, never amber. Phone: "+500 pts", then a line with every name.
+  - **The values line** (one shared component; phone list and every staff row): `faHeart` 11 `#64748b` · 8 · names 13
+    `#475569`, 4 above, wrapping under the names, never cut (names can be 191 characters: `overflow-wrap: anywhere`);
+    screen reader "Core values: …". No values → nothing, no gap. How to earn: under the description. Point history: between
+    the label and the date. Staff points history: first line under What, 12.
+  - *Grant points*: under For, a `FieldHint` "Core values: Kindness · Respect"; nothing for none or "Other reason".
+  - *Settings → Company* (`CompanySettingsPage.tsx`; one list editor for Mission and Core values): a name already there, ignoring capitals
+    and extra spaces → red `faCircleExclamation` "“Kindness” is already in the list.", typed text kept, Add (or, on a
+    rename, Save) off. Over 191 characters is said the same way, never cut. Removing is only real on Save, so Save asks
+    once for every removed value in use (`ConfirmDialog`, destructive): "Remove “Kindness”?" / "Remove 2 core values?" ·
+    "2 earning rules use Kindness. They’ll lose it." (one line each) · **Remove**. None in use → no dialog. The counts
+    are the server's (its 409 to the first save); Cancel goes back to the unsaved list with nothing lost.
+- **Points requests for a colleague** (user, 2026-12-20: "allow user to set whether other staff can request to grant points
+  to other staff … it needs to be approved by its superivosr"; *agreed, not built*; BR-PTS-164 to 182, 205, 206, ADR 0045 —
+  the layout and words here are the designer's). A request is a suggestion; Approve is an ordinary grant.
+  - *Rule form*: `FormSwitch` **"Staff can request it for a colleague"** right after "Active", 16 apart, off at first. Hint on:
+    "Someone who can grant that person points approves each one." · off: "Only those who grant points can give it." · Active
+    off: "Can’t be requested while the rule is inactive." (the switch still works). *List*: a rule that allows it has "Staff
+    can request it" 12 `#64748b` as the last line under its name, phone and desktop; the others say nothing.
+  - *How to earn*: one `card` of two rows between the title and the rules, 24 above and below; min 56, tile 36 · label 15/700 · `›`:
+    **"Request points for a colleague"** `faHandHoldingHeart` · **"My requests"** `faListCheck`, with "2 waiting" 13 `#64748b`
+    before the `›` (none at 0). Always there. No rule allows it, loading or failed → the first row `offStyle`, no `›`,
+    `aria-disabled`, and under its label 13 `#64748b`, tied by `aria-describedby`: "No earning rule can be requested yet." /
+    "Loading…" / "Couldn’t load the earning rules." My requests stays on. Viewers and the preview: both off, "Only Amelia can
+    use this." in each, and the request calls aren't made (the server answers only the owner).
+  - *The form* (`rewards/requests/new`, `RewardsFrame` "Request points", top bar "Request Points"): one `card`, padding 16,
+    fields 20 apart, label above its box, boxes 44 / 16 (desktop 36 / 13).
+    1. **Colleague**: `SearchSelect` "Choose a colleague", "No colleagues match.". **Names only**; the hint is used just for two
+       people with the same name (their branch, or branch and position). Nobody can approve for someone → listed, off, "No one
+       can approve points for them yet" (`SearchSelect` needs `disabled` options, as `MultiSearchSelect` has). Someone you may
+       grant yourself can be picked; under the box, grey `faCircleInfo`: "You can grant Aisyah points yourself." + link **"Grant
+       points"** (`/hr/points/:id`), and Send stays off.
+    2. **For**: native `<select>` (`SearchSelect` past 15) "Choose an earning rule", only those that allow it, "Love children (20)";
+       a single one is not picked for them. Under it 13 `#64748b`: "20 points, set by the rule." then the values line. Already asked this
+       month → red "You already requested this for Aisyah this month." (from My requests; the server checks too).
+    3. **What you saw**: textarea, 4 rows, grows. Hint "Describe what your colleague did. Don’t name a child."; past 500 the text
+       stays and the hint turns red "Use 500 characters or fewer. This has 512."
+    Then, 13 `#475569`, 8 apart: "**Aisyah** will see that you suggested it." ("Your colleague …" before one is picked) · "About a
+    child’s safety? Use the **Incident Log**." (link to `/teachers/:id/incidents/new`). Then **"Send request"**, filled, 48 full width
+    (desktop 36, its own width, left). While it's off, one grey `faCircleInfo` line above it says the first thing missing: "Choose
+    a colleague." → "Choose an earning rule." → "Write what you saw."; nothing when a red line already says it.
+    "Sending…" locks the form. Sent → My requests (replace), toast "Request sent". Refused → the server's words, red 13,
+    `role="alert"`, above Send, everything typed kept, the options loaded fresh. Leaving with words typed, the Incident Log link included, asks: "Leave
+    without sending?" · "What you wrote won’t be kept." · Stay / **Leave**. Nobody to pick: the box is off, "No colleagues yet."
+  - *My requests* (`rewards/requests`, owner only; anyone else gets one `EmptyCard` "Only Amelia can see this." and no request): newest
+    first, 20 then `LoadMoreSentinel`. One `card` of rows, hairlines, `16px 0`: colleague 15/700, pill right (under the name on a
+    phone) → rule · "3 Dec" 13 `#64748b` → what they wrote 13 `#475569`, 3 lines, then "Show more" / "Show less". Rows don't open.
+    | State | Pill | Extra line |
+    |---|---|---|
+    | Waiting | amber `faClock` "Waiting" | **Withdraw**, `textButton`, 44 (28 desktop) |
+    | Approved | green `faCircleCheck` "Approved" | "Aisyah got the points on 5 Dec." |
+    | Declined | grey `faCircleXmark` "Declined" | "Why: ⟨reason⟩", in full |
+    | Withdrawn | grey `faRotateLeft` "Withdrawn" | — |
+    | Closed | grey `faUserSlash` "Closed" | "Aisyah has left." |
+
+    Grey = `#f1f5f9` / `#475569`: a no is not an error. **Never who decided.** Withdraw: `ConfirmDialog` "Withdraw this request?" ·
+    "It won’t be decided. You can send it again." · "Keep request" / **"Withdraw"** ("Withdrawing…"), toast "Request withdrawn";
+    already decided → the dialog closes, info toast with the server's words, the list loads fresh. Loading / "Couldn’t load your requests." + Retry. Empty:
+    "No requests yet." + "Points you request for a colleague show here." + "Request points ›" (off with its reason, as on How to earn).
+  - *Staff points gets two views*: `SegmentedControl` **Staff · To approve (3)** under the title (max 280; phone full width, 44), on both
+    `/hr/points` and `/hr/points/requests` (replace). The count is what **this reader** can decide; none at 0. Title and "+ Grant points"
+    stay; search, the leaver toggle and the scope line belong to Staff.
+  - *To approve*: one table card, oldest first. Requested 112 ("1 Dec" over "17 days ago") · Staff 200 (name 13/600, position 12) ·
+    For (rule 13 "Love children", then the words 12 `#64748b`, 2 lines) · Points 80, right · Suggested by 160 · **"Review"** 88,
+    outline as "Deliver", 28. Whole-school HR also gets the ones they can't decide, under a 36 px `#f1f5f9` band **"Others decide ·
+    12"**, oldest first, their button **"View"**. Phone: a card of rows: staff 15/700 + "20 pts" right → rule 13 → "Mei · 1 Dec · 17 days ago" 13
+    `#64748b` → words, 2 lines → Review / View, outline, full width, 44. Empty: "Nothing to approve." Loading 200 px;
+    "Couldn’t load the requests." + Retry. **Never any sign of a request about the reader**: no "1 hidden", no different count.
+  - *Review* (`FormModal` 520 "Review request", subtitle "Aisyah · Love children"; sheet on a phone). Read-only rows, label 12 `#64748b` over the value
+    13 (phone 13 over 15): Points "20 points" + the values line → **What Mei saw**, the words in full, `pre-wrap` → Suggested by "Mei · 1
+    Dec" → Also waiting "2 others asked for the same." ("None") → Approved this year "Mei for Aisyah: 2 · Aisyah for Mei: 1" ("None
+    between them"). The last two are plain facts: always drawn, never amber. Then 12 `faCircleInfo`: "If this describes an
+    incident, check that it’s in the Incident Log." Notice `faBell` "**Aisyah gets 20 points** and is told Mei suggested it."
+    Foot: Cancel · **"Decline…"** (`secondary`) · **"Approve"** (filled, "Approving…"). Toast "Points granted".
+    - *Decline* is a second step in the same pop-up: title "Decline request", the same subtitle; **Reason** (required, textarea, 3 rows, focused, ≤
+      500), hint "Mei sees this, not who declined. Aisyah isn’t told."; Back (`secondary`; what's typed stays) · **"Decline"** red
+      (`tone`, "Declining…"). Toast "Request declined". Return never approves or declines from a textarea.
+    - *Off, with the reason* in `problemText` (info): rule switched off "This earning rule is inactive, so it can’t be approved."; deleted "This earning
+      rule was deleted, so it can’t be approved." — Decline still works. View only: both off, `refusalText`'s words.
+    - *Changed meanwhile* (409): points → the pop-up shows the new ones, red "The points changed to 30. Check before you approve.", Approve on;
+      already decided, withdrawn or closed → the body is one line ("Priya already approved this on 5 Dec." · "Mei withdrew this
+      request." · "Aisyah has left, so this closed.") + Close, and the list loads fresh. Focus goes back to the row's button, or to the
+      "To approve" segment when the row has gone.
+  - *After approval*: "Suggested by Mei" 13 `#64748b` in the receiver's Point history, after the values line; 12 in Staff points' history, with
+    By = the approver and Mei's words as the note. The receiver never sees the words or the approver.
+  - *Bells* (`faHandHoldingHeart`; **never what was written**): to approve "Mei suggested points for Aisyah", body "Love children" → `/hr/points/requests?r=:id`
+    (that row tinted, as Rewards to deliver); the requester "Your request for Aisyah was approved" / "… was declined" (body the reason) / "…
+    was closed" (body "Aisyah has left.") → My requests; the receiver the usual points bell + "Suggested by Mei". Groups: "3 points requests" ·
+    "2 updates on your requests".
+  - *320 and 200% text*: names, rules and reasons wrap (`overflow-wrap: anywhere`), pills drop under the name, the facts stay one under another.
 - **The Settings home** (`settings/SettingsHomePage.tsx` `GroupCards`, `settingsColumns.ts`; user, 2026-12-15: "always
   ensure the settings can be arrange such white space can be less" — built 2026-12-15): group cards in columns
   (≥ 300 px each, 16 apart), packed by their **measured** heights (`useCardHeights`: a `ResizeObserver` on an inner
@@ -1153,6 +1307,42 @@ with a class, never your own override:
   `faChevronRight` (13 px, `#94a3b8`, `aria-hidden`) centred at the right; nothing tappable inside it. Pressed:
   `filter: brightness(0.97)` (no lift, no scale); keyboard focus: `2px solid #7c3aed`, offset 2. Its `aria-label` names the
   destination first ("My career: Leonie, Supervisor, 0% to Shadow Principal").
+  **Exception: the identity card holds two links** (My strengths, below; *agreed 2026-12-20, not built*) — the top part
+  opens My Career, the row under the hairline opens My strengths. Two sibling links, never one inside the other; each has
+  its own pressed and focus look, chevron and `aria-label`. Any other Home card stays one link.
+- **My strengths** (user, 2026-12-20: "motivate the staff by showing their most core value demonstrated"; *agreed, not
+  built*; BR-PTS-183 to 199; needs Core values on earning rules). Counts times recognised per core value — never points, never a ranking of
+  staff, never a value they haven't been recognised for. Levels: Starter 3 · Role Model 8 · Champion 15, the same for
+  every value.
+  - **Not a third progress system.** Rank = my role (shield, violet ring, stars, %). Skill badge = what I can do (round
+    medal in the category's colour, lock, 1 / 12). Strength = what others recognise me for: a flat heart tile, a straight
+    bar, plain words. So never a ring, medal, star, lock, % or "x / y" on a strength, one colour (violet) for every
+    value, and value and level never one phrase ("Love" + a "Champion" pill, not "Love Champion" — a skill badge can be
+    called "Wellbeing Champion").
+  - *Home row* in `IdentityHero`, under a hairline (`#eef0f3`; `GOLD.border` on the gold card): 44 high, `faHeart` 13
+    `#7c3aed` · "Known for **Love** · 12 times" 13/600 `#475569` (value 800 `#1e293b`; only the value shortens with "…") ·
+    chevron. No current value at Starter yet: "Your strengths will show here" `#64748b`. Loading: no words, height kept.
+    Failed: "My strengths", still a link — no error on Home.
+  - *Page* `/teachers/:id/my-strengths` on `RewardsFrame` (one column everywhere): title "My strengths", top bar "My
+    Strengths", `GO_BACK`, Home lit; not inside Rewards. **KNOWN FOR** card (padding 20): tile 44 `faHeart` 18 · value 22/800,
+    wraps · level pill 12/700 `#5b21b6` on `#f5f3ff` + "12 times" 13 · bar 8 (`#7c3aed` on `#ede9fe`, count ÷ next level) · "3
+    more to Champion" 13/700 `#5b21b6`. Champion: no bar, no next line, the count goes on. **ALSO RECOGNISED FOR**: name
+    15/700 over "Starter · 3 more to Role Model" 13 `#64748b`, "5 times" right 15/800; no bars, no chevrons; most first, then
+    the latest. A value since removed from the company's list: last, "No longer a core value", never the top one.
+    **MOMENTS** (20, then `LoadMoreSentinel`): the rule's name 15/600 · the values line · "4 Dec · Suggested by Mei" — never
+    the points, who granted it, or what the colleague wrote. One grant = one row.
+  - *States*: no value at Starter → no Known for card, the list is "Recognised for" ("1 time", "2 more to Starter"). A tie →
+    the one recognised last, unsaid. Nothing → "Nothing here yet." + "When you’re recognised for a core value, it shows
+    here." (no core values set up: "Your school hasn’t added its core values."). Failed "Couldn’t load your strengths." +
+    Retry. A level lost with a removed grant: just the new count, no message.
+  - *Leaderboard* (step two): the top value's name only — `faHeart` 11 `#64748b` + 13 `#475569`, under the name on the podium (2
+    lines, then "…"), beside the movement in rows and Your place; not on climbers. No count or level; the order never
+    changes; none → nothing. Screen reader "Known for Love".
+  - *Staff record*: its own **Strengths** section (⋯ menu, `faHeart`, `?tab=strengths`, after Career History), view-only, admin
+    look: `faCircleInfo` "From points given. Not an appraisal." always · table Core value · Level · Recognised · then Moments
+    (Date · For · Core values · Suggested by). No bar or "more to". Someone
+    above the person who can't open staff records (a Team Lead without HRMS) opens their My strengths page instead, under
+    the band "Viewing Amelia’s strengths. From points given. Not an appraisal." (BR-PTS-195). Colleagues can't open either.
 - **Home's shortcut tiles come in two groups** (user, 2026-12-08: HR and operation kept apart; *built, not yet released* —
   `teacherHome/QuickActions.tsx`; My guide ideas only with the Operation module): **Around school** (Incident Log · Facilities · Request an item · My guide ideas), then **Pay & growth**
   (My pay · My appraisal · My training) — the staff's words, not the admin areas' (user, 2026-12-15: were "Operations" /
@@ -1170,10 +1360,10 @@ with a class, never your own override:
   *The Leaderboard tile is gone* — the Leaderboard became a tab (user, 2026-12-16; *agreed, not built*; "Staff tab bar"
   below). It was a fifth Pay & growth tile (`faTrophy`, `#c2410c` / `#fff7ed`), built the same day.
   **The Rewards pages' frame** (*built 2026-12-16, not yet released*; `pages/rewards/rewardsUi.tsx` — Rewards, Reward,
-  My reward, How to earn, All rewards, Past rewards, Point history — *the three lists became screens of their own, built
+  My reward, How to earn, Rewards catalogue, Past rewards, Point history — *the three lists became screens of their own, built
   2026-12-18, "The Rewards page" below*): `RewardsFrame` (title 30/800 `#334155`, 24 wider; 16 gutters; max 640; the
   staff font stack as one `STAFF_FONT`), `SectionLabel` (Home's eyebrow; `flush` = no margin of its own, inside a row that spaces it), `card` (white, `1px #eceef2`, radius 16, no shadow),
-  one card with hairline rows ≥ 56 for every list (text-only link rows, as in the balance card: 48), 24 between sections, `LoadState` (spinner after 250 ms in a 120 px card;
+  one card with hairline rows ≥ 56 for every list (the catalogue is cards), 24 between sections, `LoadState` (spinner after 250 ms in a 120 px card;
   "Couldn’t load … Retry"; `bare` = without a card of its own, inside a card that stays drawn), `EmptyCard`, `Tile` 36 (44 on a reward's own card), `StatusPill` (icon + word; staff words
   Requested / Being arranged / Received / Cancelled from `pointsMeta.ts` `STAFF_REWARD_STATUS`). **Someone else's points** (a manager,
   HR, an admin, or Settings' `?preview=1` — `useRewardsViewer`; `link()` keeps `?preview=1` on every rewards link): a grey
@@ -1189,23 +1379,25 @@ with a class, never your own override:
   **The Rewards page — a hub, the three lists on their own screens** (user, 2026-12-18: "the all reward, Pass Reward,
   Points history should be a link in the 200pts card"; *built 2026-12-18, not yet released*; `points-rewards.md`
   BR-PTS-132 to 137). It replaced a `SegmentedControl` of the three lists on one page (built 2026-12-17).
-  - *Rewards* (`/teachers/:id/rewards`, `TeacherRewardsPage.tsx`): title → band (viewers) → **balance card** → 24 →
-    **In progress** — **nothing below it**: no switch, no catalogue. **No filled button on the page** (Redeem lives on a
-    reward's page). **No goal** anywhere (user, 2026-12-16: "remove the save for, no need the set goal feature") — no
-    "Saving for", no "Set as goal", no stand-in "next reward" line, no progress bars.
-  - *Balance card* (`Balance`) = the figure block, then **four link rows in the same card**, in this order (`SPOKES`):
-    **All rewards · Past rewards · Point history · How to earn** (the user's three in the user's order, How to earn
-    with them, so the card has one kind of link). Figure block `padding: 20px 20px 16px`: the figure alone on its line
-    (36/800 tabular + "pts" 17/700 `#64748b`), the earned line 13 `#64748b` 4 under ("+250 this month · 830 earned in
-    total" / "None this month · …"). Rows: `<nav aria-label="Rewards pages">` → `<ul>` `padding: 0 20px` (hairlines
-    inset 20, the figure's left edge), each `<li>` `border-top: 1px solid #eef0f3` (the first too — it divides figure
-    from links), each a whole-row `Link` `min-height: 48` (phone and desktop alike), label 15/600 `#0f172a` left,
-    `faChevronRight` 12 `#64748b` right. **Not violet** — drill-in rows like every other row on these pages; no icons,
-    counts or badges (no extra fetch on the hub). Every row always shows and opens its screen, for a new person and for
-    viewers (BR-PTS-134); `link()` keeps `?preview=1`.
+  - *Rewards home* (`/teachers/:id/rewards`, `TeacherRewardsPage.tsx`; user, 2026-12-20; *in build, 1.254.0, not yet
+    released*; BR-PTS-148 to 151, 200): title → band (viewers) → **balance card** → 24 → **Waiting to receive** → 24 →
+    **Received**. **No filled button on the page** (Redeem lives on a reward's page). **No goal** anywhere (user,
+    2026-12-16: "remove the save for, no need the set goal feature") — no "Saving for", no "next reward" line, no bars.
+  - *Balance card* (`Balance`) = the figure block, then **four links, 2 × 2** (user, 2026-12-20: "Make this a 2 column card" —
+    our reading; *in build, 1.254.0*), read across: **Catalogue** `faGift` · **Past
+    rewards** `faBoxArchive` / **Point history** `faClockRotateLeft` · **How to earn** `faAward` (`SPOKES`). Figure block
+    `padding: 20px 20px 16px`: the figure alone on its line (36/800 tabular + "pts" 17/700 `#64748b`), the earned line 13
+    `#64748b` 4 under ("+250 this month · 830 earned in total" / "None this month · …"). Links: `<nav aria-label="Rewards
+    pages">` → `<ul>` `flex-wrap: wrap; gap: 1px` on `#eef0f3` with a `#eef0f3` top border, each `<li>` white — the gaps are the
+    hairlines, so they're right however it wraps (card `overflow: hidden`). `<li>` `flex: 1 1 calc(50% - 1px); min-width:
+    min-content`: 2 × 2 at every width, one under another when the text is too big, never a cut label. Each `Link` fills its cell:
+    min 56 high, padding `8px 8px 8px 12px`, icon 14 on a 32 tile (radius 10, `#7c3aed` on `#f5f3ff`) **beside** the label, 8
+    apart, 13/700 `#334155` line height 1.3; pressed `#f1f5f9`, hover (pointer only) `#f8fafc`, focus ring inside
+    (`outline-offset: -2px !important`, as the card clips and `main.tsx`'s ring rule is `!important`). No chevrons, counts or badges. All four always show and open, for a new
+    person and for viewers (BR-PTS-134); `link()` keeps `?preview=1`.
   - *Card states*: the card is **always drawn**, so the four links never wait on the balance. Loading / failed sit in
     the figure block as `LoadState bare` (delayed spinner "Loading the points"; "Couldn’t load the points." 15
-    `#334155` + Retry). **The rule: the rows must not move when the balance lands** — every state is the same height.
+    `#334155` + Retry). **The rule: the links must not move when the balance lands** — every state is the same height.
     How (*built 2026-12-18*): the block is padding only; inside it a wrapper `min-height: 66`, flex column, centred
     (no padding of its own, so the app's global `box-sizing: border-box` can't eat it); the figure `line-height: 44px`,
     the earned line `18px` (44 + 4 + 18 = 66); `LoadState bare` `min-height: 66`. Any inline text of another size on
@@ -1213,31 +1405,67 @@ with a class, never your own override:
     (the "pts" span has it, *built 2026-12-18*: without it the line measured 52 and the rows dropped 8 px). The
     first hairline sits 103 px under the card's top when loaded, loading and failed, at 390 and 1440 wide. A
     change to the figure block re-measures the first hairline in all three states.
-  - *In progress*: redemptions Requested or Being arranged (`isInProgress`), newest first, eyebrow "In progress · 2",
-    never capped, **left out at 0** (and while loading — nothing sits under it to jump); its failure shows in its place
-    ("Couldn’t load rewards in progress. Retry").
-  - *Three screens*, each `RewardsFrame` with its own title, the band for viewers, then the list — **no In progress, no
-    balance card** (BR-PTS-64). Routes and files: **All rewards** `/teachers/:id/rewards/catalog`
+  - *Waiting to receive*: redemptions Requested or Being arranged (`isWaiting`), newest first, eyebrow "Waiting to
+    receive · 2", never capped, left out at 0. (Was "In progress" — user, 2026-12-20: "it's not clear".)
+  - *Received* (user, 2026-12-20: "by default should also show their redeemd reward"): the latest 3 by the day received
+    (`endedAt`), eyebrow "Received", no count, no "Received" pill (`RedemptionRow showPill={false}` — the heading says it);
+    left out at 0. **"See all"** on the heading row, right: 13/700 `#7c3aed`, 44 tall (28 desktop; the box
+    ends at the card's top edge, so the card never covers part of it), `aria-label` "See all past rewards", opens Past
+    rewards. **It always shows with the section**, even with 3 or fewer (never hide a control; it also leads to the
+    cancelled ones). Cancelled rewards are only on Past rewards.
+  - *Both lists' states* (one query): loading one `LoadState` card; failed "Couldn’t load redeemed rewards." + Retry. Neither
+    list: `EmptyCard` "No rewards yet." + "Rewards you redeem show here."; only cancelled ones: "No rewards yet." +
+    "Cancelled ones are in Past rewards." Viewers: "Amelia has no rewards yet." + "Rewards Amelia redeems show here."
+  - *Three screens*, each `RewardsFrame` with its own title, the band for viewers, then the list — **no waiting
+    list, no balance card** (BR-PTS-64). Routes and files: **Rewards catalogue** `/teachers/:id/rewards/catalog`
     (`rewards/RewardsAllPage.tsx`; a reward stays at `catalog/:rewardId` under it) · **Past rewards** `rewards/past`
-    (`RewardsPastPage.tsx`) · **Point history** `rewards/history` (`PointHistoryPage.tsx`). Top bar `TITLES`: "All
-    Rewards" · "Past Rewards" · "Point History"; Home spokes with the back chevron (in-app Back returns to Rewards; a
+    (`RewardsPastPage.tsx`) · **Point history** `rewards/history` (`PointHistoryPage.tsx`). Top bar `TITLES`: "Rewards
+    Catalogue" · "Past Rewards" · "Point History"; Home spokes with the back chevron (in-app Back returns to Rewards; a
     deep link falls back to Home, as every Rewards spoke).
-  - *All rewards*: `RewardCatalogList` — **one list, cheapest first** (then A–Z; user, 2026-12-18: "a normal list, sort
-    from the least point to the most"). Heading row: "REWARDS · 8" (`SectionLabel flush`) left, the balance right via
-    `aside` — **"You have 1,070 pts"** (viewer "Amelia has 1,070 pts"; 13/600 `#475569`, tabular, baseline-aligned) —
-    so "N more points needed" reads against it. One card of rows: tile · name over one 13 px `#64748b` line · "100 pts"
-    15/800 tabular · ›. The line, first that applies: `faBan` "Sold out" (in its cost place) → "50 more points needed"
-    (`morePts`; "1 more point needed") with amber `faTriangleExclamation` "Only a few left" on its own line under it when
-    low → "Only a few left" → HR's detail line. No groups, no bars, no per-row button — the words, not a colour, say
-    what's out of reach; the reward's page keeps Redeem off with "You need 50 more points.". Band: the usual "Viewing
-    Amelia’s rewards. Only Amelia can redeem." Loading / failed wait on both the catalogue and the balance ("Couldn’t
-    load the rewards.").
+  - *Rewards catalogue* (titled "All rewards" until 1.253.0; its button says "Catalogue"): **cards in two columns, each with
+    its own Redeem** (user, 2026-12-20: "the card should have the redeem button, the button should be disabled if they do not
+    have enough point and need to tell them how many points left needed"; the catalogue as those cards is our reading;
+    BR-PTS-201 to 203; *in build, 1.254.0* — replaced the one-column rows and the "no per-row button" rule). Still **cheapest
+    first**, then A–Z, read across; no groups, chips or bars. Heading row: "REWARDS · 8" (`SectionLabel flush`) left, **"You have
+    1,070 pts"** right (viewer "Amelia has 1,070 pts"; 13/600 `#475569`, tabular).
+    - *Grid*, the same at every width, desktop too: `<ul>` `flex-wrap: wrap; gap: 12px`, each card `flex: 1 1 calc(50% - 6px); min-width: min-content`, and
+      the same `flex` on `ul::after` (empty) so an odd last card stays half wide: two columns at 320 and up, one when the text is too
+      big for two. Cards in a row are equally high.
+    - *Card*, **a gift card** (user, 2026-12-21: "this card can be improved, make it look nicer"; *in build*): white, `1px #eceef2`, radius 16, padding
+      `0 12px 8px` (desktop `0 12px 12px`), flex column, **no `overflow: hidden`** (it would clip the focus ring). Header band edge to edge, 92 high, radius `15px 15px 0 0`,
+      `aria-hidden`: soft violet gradient `135deg, #ede9fe → #d6cbfd` with two pale corner circles, the reward's icon 40 `#6d28d9` in the middle → 12 → name 15/700 line
+      height 1.3 (3 lines, then "…"; `break-word`, not `anywhere`) → 2 → HR's detail line 13 `#64748b` (2 lines, "…") → 6 → cost: the number 20/800, "pts" 13/700, both
+      `#5b21b6`, tabular → **foot pushed down** (`margin-top: auto; padding-top: 12px`): the reason, 8, Redeem — so buttons line up across a row however long
+      the names are. **Sold out**: band `#f1f5f9`, icon `#64748b`, cost `#475569`. Too few points keeps the full colour: it's still worth wanting. One violet for
+      every reward: tints per kind would borrow amber and green, which mean something here. No progress bar (goals were removed).
+    - *Reason*, above the button, 13, the first that applies: `faBan` "Sold out" `#475569` 600 → "70 more points needed"
+      (`morePts`) `#475569` 600, with amber `faTriangleExclamation` "Only a few left" under it when low → "Only a few left" alone.
+      The button always reads "Redeem": a label that changes is hard to scan and doesn't fit at 320.
+    - *Redeem*: a pill the width of the card's content, 14/700, that **looks 36 high but is 44** on a phone (`min-height: 44px`, a 4 px transparent border, `background-clip:
+      padding-box`, `margin: 0 -4px`); desktop 36, 13, no border. `nowrap`, **tinted** `#ede9fe` / `#5b21b6`: filled
+      violet on every card would leave nothing standing out; the filled one is in the dialog. Off: `#f1f5f9` / `#475569` (`offStyle`'s `#64748b` is 4.3:1 there), `aria-disabled`
+      (still focusable), `aria-describedby` the reason (a viewer: the band, `VIEW_ONLY_BAND_ID`). `aria-label` "Redeem Coffee voucher".
+    - **A card that opens a page and holds a button**: the name is the `Link`, its `::after` (`position: absolute; inset: 0`)
+      covers the card; the button sits above it (`position: relative; z-index: 1`). Never a button inside a link. Pressed: the
+      card `#f8fafc`; focus ring on the `::after`, round the whole card. No chevron. **Two app-wide rules in `main.tsx` get in the
+      way and must be undone on the link**: the 44 px touch area reuses `a::after`, so on a touch screen only the name opens the card
+      unless the link is `position: static` and its `::after` `width: auto; height: auto; transform: none`; and the `!important` focus ring
+      draws a second ring round the name unless `outline: none !important`.
+    - *Redeeming*: `useRedeem`, the same question as the reward's page ("Redeem Coffee voucher?" · "100 pts will come off your
+      balance, leaving 630." · Cancel / **Redeem**, "Redeeming…"). **The open question follows the live price, stock and
+      balance**: the figures change with them, and when it can't be redeemed any more the sentence becomes the reason and Redeem goes off —
+      "You need 40 more points." · "Sold out — check again later." · "This reward was taken off the list." Done: they **stay on the catalogue**, balance and cards redrawn,
+      toast "Reward redeemed" with "View" (opens the redeemed reward). Refused: the server's words, red 13, `role="alert"`, on that
+      card in place above the button, and everything redrawn. Cancel or done: focus returns to that card's button.
+    - *A viewer*: the same cards, every Redeem off; the band on top says why ("Only Amelia can redeem."), not each card. The
+      cards still say what Amelia needs. Loading / failed wait on both the catalogue and the balance ("Couldn’t load the
+      catalogue.").
   - *Past rewards*: Received and Cancelled, newest first by the day it ended (`endedAt`; a Received row's date is
     `deliveredDay`). *Point history*: the full ledger, newest first, no chevron (rows don't open). Both: no eyebrow (the
     title names it), 20 rows then 20 more by `LoadMoreSentinel` (§4, `PAGE`) — no "Show all"; band "Viewing Amelia’s
     past rewards." / "Viewing Amelia’s point history." (`ViewOnlyBand what`; "Preview of …" in the preview). Failed:
     "Couldn’t load past rewards." / "Couldn’t load the point history." + Retry — the screen's own words.
-  - **A redemption row** (`rewards/RedemptionRow.tsx` — In progress and Past rewards): on a phone the status pill starts
+  - **A redemption row** (`rewards/RedemptionRow.tsx` — Waiting to receive, Received and Past rewards): on a phone the status pill starts
     line 2, before "21 May · 100 pts" (wrapping), so the name never sits squeezed beside it; on desktop the pill stays at
     the right.
   - *Empties*, each one `EmptyCard` (title 15 `#334155`, optional `line` 13 `#64748b` 4 under): "No rewards to redeem
@@ -1250,11 +1478,12 @@ with a class, never your own override:
   - *Addresses*: a points notice opens **`rewards/history`** (BR-PTS-135); a delivered or cancelled reward opens
     `rewards/my/:id`. **Old links keep working** (BR-PTS-136): `rewards?view=history` / `?view=past` → `<Navigate
     replace>` to `rewards/history` / `rewards/past` (`oldViewPath`; `?preview=1` kept, other params dropped); any other
-    or no `view` is the hub. A reward's own page falls back to All rewards (`useGoBack(link(…/rewards/catalog))`,
+    or no `view` is the hub. A reward's own page falls back to the catalogue (`useGoBack(link(…/rewards/catalog))`,
     BR-PTS-133); a redemption's page falls back to the hub; both keep `?preview=1`. *Not built (optional)*: Back after a
     redirect on a fresh load.
   - *Desktop* (HR, a manager or an admin viewing; the preview): the same column (max 640), the same cards and rows — no
-    second layout. Viewers get the same screens; nothing on them is owner-only except Redeem on a reward's page.
+    second layout. Viewers get the same screens; nothing on them is owner-only except Redeem (on a
+    reward's page and on the catalogue's cards).
   **A cancelled reward** (*B7 interim built 2026-12-17, not yet released*; BR-PTS-25): `STAFF_REWARD_STATUS.cancelled` = "Cancelled",
   `#b91c1c` / `#fef2f2`, `faBan` (the school events' Cancelled). In Past rewards the row sits by the day it was
   cancelled with that pill, its name in `#64748b` (tile unchanged), line 2 "5 Dec · 100 pts back" — the Malaysian day of

@@ -22,13 +22,13 @@ import { ApiError } from '../../api/client.js';
 import { fetchPersonalTasks, personalTasksKey, type PersonalTask } from '../../api/personalTasks.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { clock } from '../planner/timeline.js';
-import { WEEK_DAYS, blocksOn, clashLabels, dayFromParam, hourSpan, offHours, schoolHours, sideBySide, teacherLine, timeRange } from './timetableView.js';
+import { WEEK_DAYS, blocksOn, clashLabels, classNowOrNext, dayFromParam, hourSpan, offHours, schoolHours, sideBySide, teacherLine, timeRange } from './timetableView.js';
 import { CALM } from '../../api/refresh.js';
 
 // Staff app → Timetable (a tab): the branch's PUBLISHED timetable, read-only, plus the person's own personal tasks
 // (personal-tasks.md; shown to them and the people above them in the reporting line, never part of the school timetable).
 //  • Mine — only your own lessons and tasks (every branch you work at), and your personal tasks.
-//  • By class — pick a class: its lessons and who teaches them.
+//  • By class — a class's lessons and who teaches them. Opens on the class they're teaching now or next (user, 2026-12-21).
 //  • My team — shown only to someone with people below them in the reporting
 //    line: pick a team member to see theirs.
 // The view, class, person and day are in the address, so Back returns to them.
@@ -68,6 +68,10 @@ export default function TeacherTimetablePage() {
   if (arrival.key !== focusKey) setArrival({ key: focusKey, shown: shownNow }); // React's "state from a changed prop" pattern
   const focus: FocusNow = { key: focusKey, done: focused, scrolledOnce, active: arrival.key !== focusKey || arrival.shown === shownNow };
 
+  const chosenClass = params.get('class');
+  const own = useClassNowOrNext(id, view === 'class' && !chosenClass);
+  const classId = chosenClass ?? own.classId;
+
   // Only the person themselves adds or changes their personal tasks (BR-PTASK-4); a manager reads them in My team.
   const me = useSignedInUser();
   const isOwn = !!id && me?.teacherId === id;
@@ -91,7 +95,7 @@ export default function TeacherTimetablePage() {
           )}
           <WhoseSelect options={views} value={view} onChange={v => set({ view: v === 'mine' ? null : v })} />
         </div>
-        {view === 'class' && <ClassPicker value={params.get('class')} onChange={c => set({ class: c })} />}
+        {view === 'class' && <ClassPicker value={classId} loading={own.loading} onChange={c => set({ class: c })} />}
         {view === 'team' && (
           <Picker label="Team member" value={params.get('who') ?? team.data?.[0]?.id ?? ''} onChange={w => set({ who: w })}
             options={(team.data ?? []).map(p => ({ value: p.id, label: p.name }))} />
@@ -103,13 +107,31 @@ export default function TeacherTimetablePage() {
           const who = params.get('who') ?? team.data![0].id;
           return <PersonDay teacherId={who} day={day} whose="their" focus={focus} onOpen={task => setSheet({ teacherId: who, target: { kind: 'view', task } })} />;
         })()}
-        {view === 'class' && <ClassDay classId={params.get('class')} day={day} focus={focus} />}
+        {view === 'class' && !own.loading && <ClassDay classId={classId} day={day} focus={focus} />}
       </div>
       <style>{PTASK_CSS}</style>
       {canAdd && isMobile && <TeacherFab label="Add task" onClick={addTask} />}
       {sheet && <SheetHost teacherId={sheet.teacherId} target={sheet.target} onClose={() => setSheet(null)} />}
     </div>
   );
+}
+
+/**
+ * The class By class opens on while none is chosen (`wanted`). Decided once, when both lists have come or failed, and kept
+ * until they leave By class: the class must not change under someone reading it, when the clock moves on or a timetable is
+ * published. If their timetable can't be read, they choose one themselves.
+ */
+function useClassNowOrNext(teacherId: string, wanted: boolean): { classId: string | null; loading: boolean } {
+  const mine = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId), enabled: wanted && !!teacherId, ...CALM });
+  const classes = useQuery({ queryKey: TIMETABLE_CLASSES_KEY, queryFn: fetchTimetableClasses, enabled: wanted });
+  const [decided, setDecided] = useState<{ teacherId: string; classId: string | null } | null>(null);
+  const known = decided?.teacherId === teacherId;
+  // React's "state from a changed prop" pattern, as the page's `arrival`.
+  if (!wanted && decided) setDecided(null);
+  if (wanted && !known && !mine.isLoading && !classes.isLoading) {
+    setDecided({ teacherId, classId: mine.data && classes.data ? classNowOrNext(mine.data.blocks, classes.data.map(c => c.id)) : null });
+  }
+  return { classId: wanted && known ? decided.classId : null, loading: wanted && !known };
 }
 
 /** The task sheet, fed from the same (cached) timetable and tasks the grid shows. */
@@ -195,9 +217,9 @@ function ClassDay({ classId, day, focus }: { classId: string | null; day: number
   return <DayGrid day={day} hours={[q.data]} work={q.data.workHours} offLabel="Outside class hours" notice={notice} focus={focus} items={blocks.map(classItem)} />;
 }
 
-function ClassPicker({ value, onChange }: { value: string | null; onChange: (id: string) => void }) {
+function ClassPicker({ value, loading, onChange }: { value: string | null; loading: boolean; onChange: (id: string) => void }) {
   const q = useQuery({ queryKey: TIMETABLE_CLASSES_KEY, queryFn: fetchTimetableClasses });
-  if (q.isPending) return <LoadingSpinner />;
+  if (q.isPending || loading) return <LoadingSpinner />;
   if (q.isError) return <ErrorState onRetry={() => void q.refetch()} />;
   if (!q.data.length) return <Empty title="No class timetables yet." body="They show here once a timetable is published." />;
   const branches = new Set(q.data.map(c => c.branchName)).size > 1;

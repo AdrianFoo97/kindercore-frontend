@@ -30,7 +30,7 @@ const { default: TeacherTimetablePage } = await import('../../pages/timetable/Te
 Element.prototype.scrollIntoView = function () { /* nothing to scroll in jsdom */ };
 
 const block = (over: Partial<MyTimetableBlock>): MyTimetableBlock => ({
-  dayOfWeek: 0, startMinute: 540, durationMinutes: 60, kind: 'lesson', title: 'Malay', color: '#22c55e', icon: null, className: 'N1', branchName: 'Bukit Indah', ...over,
+  dayOfWeek: 0, startMinute: 540, durationMinutes: 60, kind: 'lesson', title: 'Malay', color: '#22c55e', icon: null, classId: 'c-n1', className: 'N1', branchName: 'Bukit Indah', ...over,
 });
 const timetable = (blocks: MyTimetableBlock[]): MyTimetable => ({
   teacherName: 'Tina', blocks, workHours: { startMinute: 480, endMinute: 1020, days: [] },
@@ -63,8 +63,8 @@ describe('Staff Timetable — a task never looks like a lesson', () => {
     vi.setSystemTime(new Date('2026-11-30T08:00:00')); // a Monday
     api.fetchStaffTimetable.mockResolvedValue(timetable([
       block({}),
-      block({ startMinute: 720, durationMinutes: 30, kind: 'task', title: 'Lunch Break', className: null, icon: 'utensils' }),
-      block({ startMinute: 780, durationMinutes: 60, kind: 'task', title: 'Gate duty', className: null, icon: null, color: '#f97316' }),
+      block({ startMinute: 720, durationMinutes: 30, kind: 'task', title: 'Lunch Break', classId: null, className: null, icon: 'utensils' }),
+      block({ startMinute: 780, durationMinutes: 60, kind: 'task', title: 'Gate duty', classId: null, className: null, icon: null, color: '#f97316' }),
     ]));
     show();
     expect(await screen.findByText('Malay')).toBeTruthy();

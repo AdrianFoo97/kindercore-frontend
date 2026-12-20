@@ -7,7 +7,7 @@ export interface MyTimetableBlock {
   dayOfWeek: number; startMinute: number; durationMinutes: number;
   kind: 'lesson' | 'task';
   title: string; color: string; icon: string | null;
-  className: string | null; branchName: string;
+  classId: string | null; className: string | null; branchName: string;
 }
 
 /** A branch's opening hours (minutes from midnight; null = not set). */

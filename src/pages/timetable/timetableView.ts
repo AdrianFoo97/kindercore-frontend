@@ -119,6 +119,15 @@ export function nextUp<T extends DayBlock>(blocks: T[], now: Date = new Date()):
   return null;
 }
 
+/**
+ * The class By class opens on: the one they're teaching now, else the one they teach next (as Next up works it out), among
+ * the classes the picker offers. Null when they teach none — then they choose.
+ */
+export function classNowOrNext(blocks: (DayBlock & { kind: string; classId: string | null })[], classIds: string[], now: Date = new Date()): string | null {
+  const lessons = blocks.filter(b => b.kind === 'lesson' && b.classId !== null && classIds.includes(b.classId));
+  return nextUp(lessons, now)?.block.classId ?? null;
+}
+
 /** The card's small heading: "Now · until 10:30 AM", "Next · 10:30 AM", "Tomorrow · 8:30 AM", "Monday · 8:30 AM". */
 export function nextUpHeading(n: NextUp<DayBlock>, now: Date = new Date()): string {
   const end = n.block.startMinute + n.block.durationMinutes;

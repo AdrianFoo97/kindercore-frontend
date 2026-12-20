@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { blocksOn, clashLabels, dayFromParam, hourSpan, offHours, schoolHours, nextUp, nextUpHeading, openingDay, overlaps, sideBySide, teacherLine, timeRange } from '../../pages/timetable/timetableView';
+import { blocksOn, classNowOrNext, clashLabels, dayFromParam, hourSpan, offHours, schoolHours, nextUp, nextUpHeading, openingDay, overlaps, sideBySide, teacherLine, timeRange } from '../../pages/timetable/timetableView';
 
 // Staff app → Timetable: the day it opens on and what each row says.
 
@@ -161,6 +161,26 @@ describe('Staff timetable — the day view', () => {
       expect(title(at('2026-12-04T18:00:00'))).toEqual(['Math', 'later', null, 'Monday · 9 AM']); // Friday evening → next week
       expect(title(at('2026-12-06T10:00:00'))).toEqual(['Math', 'later', null, 'Tomorrow · 9 AM']); // Sunday
     });
+  });
+
+  it('opens By class on the class taught now, else the next lesson’s, over a weekend Monday’s first — never a task, or a class the picker doesn’t offer (AC-PLAN-96, 97)', () => {
+    const b = (dayOfWeek: number, startMinute: number, classId: string | null, kind = 'lesson') => ({ dayOfWeek, startMinute, durationMinutes: 60, classId, kind });
+    const OFFERED = ['tulip', 'rose', 'daisy'];
+    // Monday: Daisy 8–9. Tuesday: Tulip 9–10, lunch duty 12–1, Rose 2–3. Friday: a class with no published timetable.
+    const week = [b(1, 840, 'rose'), b(1, 720, null, 'task'), b(1, 540, 'tulip'), b(0, 480, 'daisy'), b(4, 540, 'orchid')];
+    const opensOn = (iso: string, blocks = week, offered = OFFERED) => classNowOrNext(blocks, offered, new Date(iso));
+    expect(opensOn('2026-12-01T09:00:00'), 'its first minute').toBe('tulip'); // a Tuesday
+    expect(opensOn('2026-12-01T09:59:00'), 'its last minute').toBe('tulip');
+    expect(opensOn('2026-12-01T10:00:00'), 'between lessons').toBe('rose');
+    expect(opensOn('2026-12-01T12:30:00'), 'on lunch duty').toBe('rose');
+    expect(opensOn('2026-12-01T15:00:00'), 'after the last lesson, Friday’s class passed over').toBe('daisy');
+    expect(opensOn('2026-12-05T10:00:00'), 'Saturday').toBe('daisy');
+    expect(opensOn('2026-12-06T10:00:00'), 'Sunday').toBe('daisy');
+    // A task for a class isn't teaching it.
+    expect(opensOn('2026-12-01T09:15:00', [b(1, 540, 'tulip', 'task'), b(1, 660, 'rose')])).toBe('rose');
+    for (const [blocks, offered] of [[[], OFFERED], [[b(1, 720, null, 'task')], OFFERED], [[b(1, 540, null)], OFFERED], [week, []]] as [typeof week, string[]][]) {
+      expect(opensOn('2026-12-01T09:15:00', blocks, offered)).toBeNull();
+    }
   });
 
   it('never leaves a class lesson’s teacher blank — an unnamed one says so', () => {

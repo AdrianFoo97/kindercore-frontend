@@ -52,10 +52,10 @@ const at = (h: number, m = 0) => h * 60 + m;
 const NINE_TO_FIVE: WorkHours = { startMinute: at(8), endMinute: at(17), days: [] };
 const MON_TO_THU: WorkHours = { ...NINE_TO_FIVE, days: [0, 1, 2, 3] };
 const block = (over: Partial<MyTimetableBlock>): MyTimetableBlock => ({
-  dayOfWeek: 2, startMinute: at(9, 30), durationMinutes: 60, kind: 'lesson', title: 'Science', color: '#22c55e', icon: null, className: 'N1', branchName: 'Bukit Indah', ...over,
+  dayOfWeek: 2, startMinute: at(9, 30), durationMinutes: 60, kind: 'lesson', title: 'Science', color: '#22c55e', icon: null, classId: 'c-n1', className: 'N1', branchName: 'Bukit Indah', ...over,
 });
 const SCIENCE = block({});
-const LUNCH = block({ startMinute: at(12, 30), durationMinutes: 30, kind: 'task', title: 'Lunch Break', className: null, icon: 'utensils' });
+const LUNCH = block({ startMinute: at(12, 30), durationMinutes: 30, kind: 'task', title: 'Lunch Break', classId: null, className: null, icon: 'utensils' });
 const timetable = (blocks: MyTimetableBlock[], workHours = NINE_TO_FIVE, published = true): MyTimetable => ({
   teacherName: 'Tina', blocks, workHours,
   branches: published ? [{ name: 'Bukit Indah', timetable: 'Term 1', publishedAt: null, openMinute: at(8), closeMinute: at(18) }] : [],
