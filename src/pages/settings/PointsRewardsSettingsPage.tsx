@@ -130,7 +130,7 @@ export default function PointsRewardsSettingsPage({ embedded = false }: { embedd
             )}
           </div>
           <Link to="/hr/points" className="prs-text-link" style={{ alignSelf: 'center', display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 13, fontWeight: 600, color: '#5a67d8', textDecoration: 'none', padding: '0 4px' }}>
-            Grant points ›
+            Staff points ›
           </Link>
           {previewTeacherId && (
             <Link

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
 import type { PointsEarningRule, StaffPointsRow, StaffPointsViewer } from '../../api/points.js';
@@ -31,9 +31,9 @@ vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: f
 const { default: GrantPointsModal } = await import('../../pages/hr/points/GrantPointsModal.js');
 const { ToastProvider } = await import('../../components/common/Toast.js');
 
-const VIEWER: StaffPointsViewer = { canGrant: true, canCorrect: true, scope: 'all', onStaff: true };
+const VIEWER: StaffPointsViewer = { canGrant: true, scope: 'all', onStaff: true };
 const row = (teacherId: string, name: string, over: Partial<StaffPointsRow> = {}): StaffPointsRow => ({
-  teacherId, name, positionName: 'Teacher', balance: 0, earnedThisMonth: 0, lastGrant: null, lastWorkingDay: null, hasLeft: false, ...over,
+  teacherId, name, positionName: 'Teacher', balance: 0, earnedThisMonth: 0, lastGrant: null, lastWorkingDay: null, hasLeft: false, changeRefusal: null, ...over,
 });
 const STAFF = [row('t-a', 'Aisyah Rahman'), row('t-b', 'Bea Lim'), row('t-c', 'Chen Wei')];
 const RULE: PointsEarningRule = {
@@ -172,5 +172,75 @@ describe('Grant points — who can’t be picked (AC-PTS-116)', () => {
     fireEvent.change(box, { target: { value: '' } });
     expect(screen.getByRole('option', { name: /Aisyah Rahman/ })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /Lee Left/ })).toBeNull();
+  });
+});
+
+describe('Grant points — only the reader’s team can be picked (BR-PTS-122; AC-PTS-138)', () => {
+  const IN_AND_OUT = [
+    row('t-a', 'Aisyah Rahman'),
+    row('t-b', 'Bea Lim', { positionName: 'Assistant', changeRefusal: 'notInLine' }),
+    row('t-n', 'Nadia Omar', { positionName: 'Principal', changeRefusal: 'noManager' }),
+  ];
+  function openWith(staff: StaffPointsRow[], viewer: StaffPointsViewer, initial: string[] = []) {
+    onClose = vi.fn();
+    render(
+      <QueryClientProvider client={client}><ToastProvider>
+        <GrantPointsModal staff={staff} viewer={viewer} initial={initial} onClose={onClose} />
+      </ToastProvider></QueryClientProvider>,
+    );
+  }
+  const optionNames = () => within(screen.getByRole('listbox')).getAllByRole('option').map(o => o.textContent);
+
+  it('lists only Aisyah (in the team), then “Only staff in your team” last; Bea and Nadia show only when searched for, greyed with why, and can’t be picked', async () => {
+    openWith(IN_AND_OUT, VIEWER);
+    const box = screen.getByLabelText('Staff');
+    fireEvent.focus(box);
+    await screen.findByRole('option', { name: /Hope Hassan \(you\)/ });
+    expect(optionNames()).toEqual(['Aisyah RahmanTeacher', 'Hope Hassan (you)You can’t grant to yourself', 'Only staff in your team']);
+    expect(screen.getByRole('option', { name: 'Only staff in your team' })).toHaveAttribute('aria-disabled', 'true');
+
+    fireEvent.change(box, { target: { value: 'bea' } });
+    const bea = await screen.findByRole('option', { name: /Bea Lim/ });
+    expect(bea).toHaveAttribute('aria-disabled', 'true');
+    expect(bea.textContent).toBe('Bea LimAssistant · Not in your team');
+    fireEvent.mouseDown(bea);
+    expect(screen.getByRole('option', { name: /Bea Lim/ })).toHaveAttribute('aria-selected', 'false');
+
+    fireEvent.change(box, { target: { value: 'nadia' } });
+    const nadia = await screen.findByRole('option', { name: /Nadia Omar/ });
+    expect(nadia).toHaveAttribute('aria-disabled', 'true');
+    expect(nadia.textContent).toBe('Nadia OmarPrincipal · No manager set');
+  });
+
+  it('shows no “Only staff in your team” row to someone who may grant to everyone listed (an admin), and shows it in team scope', async () => {
+    const admin = render(
+      <QueryClientProvider client={client}><ToastProvider>
+        <GrantPointsModal staff={STAFF} viewer={{ ...VIEWER, onStaff: false }} initial={[]} onClose={vi.fn()} />
+      </ToastProvider></QueryClientProvider>,
+    );
+    fireEvent.focus(screen.getByLabelText('Staff'));
+    await screen.findByRole('option', { name: /Aisyah Rahman/ });
+    expect(screen.queryByRole('option', { name: 'Only staff in your team' })).toBeNull();
+    admin.unmount();
+
+    openWith(STAFF, { ...VIEWER, scope: 'team' });
+    fireEvent.focus(screen.getByLabelText('Staff'));
+    expect(await screen.findByRole('option', { name: 'Only staff in your team' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('offers “Add rules” beside “No earning rules yet.” to whole-school readers only — not to a reader who sees just their team', async () => {
+    server.rules = [];
+    const all = render(
+      <QueryClientProvider client={client}><ToastProvider>
+        <GrantPointsModal staff={STAFF} viewer={VIEWER} initial={['t-a']} onClose={vi.fn()} />
+      </ToastProvider></QueryClientProvider>,
+    );
+    expect(await screen.findByText(/No earning rules yet\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Add rules/ })).toHaveAttribute('href', '/settings/points-rewards');
+    all.unmount();
+
+    openWith(STAFF, { ...VIEWER, scope: 'team' }, ['t-a']);
+    expect(await screen.findByText(/No earning rules yet\./)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Add rules/ })).toBeNull();
   });
 });

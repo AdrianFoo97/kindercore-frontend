@@ -1,15 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import {
-  LastDayPill, NO_GRANT_ACCESS, OWN_POINTS, firstNameOf, grantBlocker, leftReason, listNames, tooLongText,
+  LastDayPill, NO_GRANT_ACCESS, NO_ONE_IN_LINE, OWN_POINTS, SHORT_REFUSAL, firstNameOf, isPersonRefusal, leftReason, listNames,
+  refusalText, tooLongText,
 } from '../../pages/hr/points/pointsHrUi.js';
 
-// HR's points screens' shared words (FB-102 F1; points-rewards.md BR-PTS-98; AC-PTS-113, 119): why granting or deducting
-// is off — your own, then they've left, then no "Grant points" — how a sentence names someone, a field past its limit,
-// and the Last Working Day pill. Today is 18 December 2026 (a Malaysian date, as the screens pass it).
+// HR's points screens' shared words (FB-102 F1; points-rewards.md BR-PTS-121 to 123; ADR 0042): the server's one reason a
+// reader may not change someone's points (own, left, no "Grant points", nobody above them, not in your team) in words,
+// how a sentence names someone, a field past its limit, and the Last Working Day pill. Today is 18 December 2026 (a
+// Malaysian date, as the screens pass it).
 
 const TODAY = '2026-12-18';
-const person = (over: Partial<Parameters<typeof grantBlocker>[0]> = {}) => ({ name: 'Amelia Tan', hasLeft: false, lastWorkingDay: null, ...over });
+const AISYAH = { name: 'Aisyah binti Rahman', lastWorkingDay: null as string | null };
 
 describe('HR’s points screens — naming someone in a sentence', () => {
   it('takes the first word of a name, ignoring spaces around it', () => {
@@ -27,27 +29,31 @@ describe('HR’s points screens — naming someone in a sentence', () => {
   });
 });
 
-describe('HR’s points screens — why granting is off (AC-PTS-113, 119)', () => {
+describe('HR’s points screens — why changing someone’s points is off (BR-PTS-121; AC-PTS-135, 138, 139)', () => {
   it('says “Amelia left on 27 Nov, so Amelia’s points can’t change.” — with the year outside this one, and no day when none is saved', () => {
     expect(leftReason('Amelia Tan', '2026-11-27', TODAY)).toBe('Amelia left on 27 Nov, so Amelia’s points can’t change.');
     expect(leftReason('Amelia Tan', '2025-11-27', TODAY)).toBe('Amelia left on 27 Nov 2025, so Amelia’s points can’t change.');
     expect(leftReason('Amelia Tan', null, TODAY)).toBe('Amelia left, so Amelia’s points can’t change.');
   });
 
-  it('gives the first reason that applies: your own points, then they’ve left, then no “Grant points” — and none when all is well', () => {
-    // Your own, even if you've left and have no "Grant points".
-    expect(grantBlocker(person({ own: true, hasLeft: true, lastWorkingDay: '2026-11-27' }), false, TODAY)).toBe(OWN_POINTS);
-    // Left, even for a reader without "Grant points".
-    expect(grantBlocker(person({ hasLeft: true, lastWorkingDay: '2026-11-27' }), false, TODAY)).toBe('Amelia left on 27 Nov, so Amelia’s points can’t change.');
-    expect(grantBlocker(person(), false, TODAY)).toBe(NO_GRANT_ACCESS);
-    expect(grantBlocker(person(), true, TODAY)).toBeNull();
-    // A Last Working Day still ahead doesn't stop a grant.
-    expect(grantBlocker(person({ lastWorkingDay: '2026-12-31' }), true, TODAY)).toBeNull();
+  it('words each of the server’s five reasons as the design gives them, by first name — and none when the reader may change the points', () => {
+    expect(refusalText(null, AISYAH, TODAY)).toBeNull();
+    expect(refusalText('own', AISYAH, TODAY)).toBe('These are your points. Nobody grants, deducts or corrects their own.');
+    expect(refusalText('left', { ...AISYAH, lastWorkingDay: '2026-11-27' }, TODAY)).toBe('Aisyah left on 27 Nov, so Aisyah’s points can’t change.');
+    expect(refusalText('noGrant', AISYAH, TODAY)).toBe('Granting points isn’t part of your access.');
+    expect(refusalText('noManager', AISYAH, TODAY)).toBe('Nobody is set above Aisyah, so only an admin can change Aisyah’s points.');
+    expect(refusalText('notInLine', AISYAH, TODAY)).toBe('Aisyah isn’t in your team. Only Aisyah’s managers or an admin can change Aisyah’s points.');
   });
 
-  it('words the reasons as the design gives them', () => {
+  it('counts only “your own” and “they’ve left” as reasons about the person — the rest are about the reader', () => {
+    expect((['own', 'left', 'noGrant', 'noManager', 'notInLine', null] as const).filter(isPersonRefusal)).toEqual(['own', 'left']);
+  });
+
+  it('words the shared lines as the design gives them — your own, no “Grant points”, nobody in your team, and the Grant pop-up’s short reasons', () => {
     expect(OWN_POINTS).toBe('These are your points. Nobody grants, deducts or corrects their own.');
     expect(NO_GRANT_ACCESS).toBe('Granting points isn’t part of your access.');
+    expect(NO_ONE_IN_LINE).toBe('Nobody is in your team, so there’s nobody you can grant points to.');
+    expect(SHORT_REFUSAL).toEqual({ notInLine: 'Not in your team', noManager: 'No manager set' });
   });
 });
 

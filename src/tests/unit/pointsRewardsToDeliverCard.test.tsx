@@ -6,7 +6,7 @@ import type { RedemptionSummary } from '../../api/points.js';
 
 // Settings → Points & rewards, the "To deliver" card (FB-102 F3; points-rewards.md BR-PTS-111; AC-PTS-129): how many
 // rewards whole-school HR still has to deliver, how long the oldest has waited, and — first, in amber — how many are for
-// leavers; the whole card opens Rewards to deliver. It replaces "Redemption tracking — Coming soon". A "Grant points ›"
+// leavers; the whole card opens Rewards to deliver. It replaces "Redemption tracking — Coming soon". A "Staff points ›"
 // link opens Staff points. The page renders for real; the server's answers are faked; today is 18 December 2026.
 
 const server = vi.hoisted(() => ({ summary: null as RedemptionSummary | null, asked: 0 }));
@@ -75,13 +75,14 @@ describe('Settings — Points & rewards: the “To deliver” card (AC-PTS-129)'
     expect((await card(0)).textContent).toBe('To deliver0Nothing waiting');
   });
 
-  it('has no “Redemption tracking — Coming soon” card any more, and a “Grant points ›” link opens Staff points', async () => {
+  it('has no “Redemption tracking — Coming soon” card any more, and a “Staff points ›” link opens Staff points', async () => {
     server.summary = { toDeliver: 0, oldestRedeemedDate: null, forLeavers: 0 };
     open();
     await card(0);
     expect(screen.queryByText('Redemption tracking')).toBeNull();
     expect(screen.queryByText('Coming soon')).toBeNull();
-    fireEvent.click(screen.getByRole('link', { name: 'Grant points ›' }));
+    expect(screen.queryByRole('link', { name: 'Grant points ›' })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Staff points ›' }));
     expect(screen.getByText('Now at /hr/points')).toBeInTheDocument();
   });
 

@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import {
-  CORRECT_NEEDS_GRANT, changeLines, correctBlocker, correctPointsProblem, isCorrectable, removeWouldGoNegative, rowWhat,
+  changeLines, correctBlocker, correctPointsProblem, isCorrectable, removeWouldGoNegative, rowWhat,
 } from '../../pages/hr/points/staffPointsHistory.js';
-import { ONLY_WHOLE_SCHOOL_CORRECTS, OWN_POINTS } from '../../pages/hr/points/pointsHrUi.js';
+import { NO_GRANT_ACCESS, OWN_POINTS } from '../../pages/hr/points/pointsHrUi.js';
 import type { PointChange, PointTransaction } from '../../api/points.js';
 
 // HR's page of one person (FB-102 F1 §4–5; points-rewards.md BR-PTS-8, 36, 103, 104; AC-PTS-121 to 123): what a history
@@ -14,7 +14,8 @@ afterAll(() => { vi.useRealTimers(); });
 
 const KINDS: PointTransaction['kind'][] = ['earned', 'deducted', 'redeemed', 'refunded', 'lapsed'];
 const LEFT = 'Amelia left on 27 Nov, so Amelia’s points can’t change.';
-const HR_WITH_GRANT = { personReason: null, canCorrect: true, wholeSchool: true };
+const NOT_IN_TEAM = 'Amelia isn’t in your team. Only Amelia’s managers or an admin can change Amelia’s points.';
+const MAY_CHANGE = { personReason: null, readerReason: null };
 
 describe('A person’s points history — which rows can be corrected (BR-PTS-8)', () => {
   it('lets only a grant or a deduction be corrected or removed — never spent, returned or lapsed points', () => {
@@ -30,35 +31,33 @@ describe('A person’s points history — which rows can be corrected (BR-PTS-8)
   });
 });
 
-describe('A person’s points history — why Correct… and Remove… are off (AC-PTS-119, 121)', () => {
-  it('gives the person’s own reason first — their own points, or they’ve left — whatever the row and the reader’s access', () => {
+describe('A person’s points history — why Correct… and Remove… are off (BR-PTS-115, 121; AC-PTS-133, 139)', () => {
+  it('gives the person’s own reason first — their own points, or they’ve left — whatever the row and the reader’s reason', () => {
     for (const kind of KINDS) {
-      expect(correctBlocker({ kind }, { personReason: OWN_POINTS, canCorrect: false, wholeSchool: false }), kind).toBe(OWN_POINTS);
-      expect(correctBlocker({ kind }, { personReason: LEFT, canCorrect: true, wholeSchool: true }), kind).toBe(LEFT);
+      expect(correctBlocker({ kind }, { personReason: OWN_POINTS, readerReason: NOT_IN_TEAM }), kind).toBe(OWN_POINTS);
+      expect(correctBlocker({ kind }, { personReason: LEFT, readerReason: null }), kind).toBe(LEFT);
     }
   });
 
   it('then the row’s kind: spent points point to Rewards to deliver, returned and lapsed points can’t change — even for a reader who couldn’t correct anyway', () => {
-    const noAccess = { personReason: null, canCorrect: false, wholeSchool: false };
-    for (const ctx of [HR_WITH_GRANT, noAccess]) {
+    for (const readerReason of [null, NOT_IN_TEAM, NO_GRANT_ACCESS]) {
+      const ctx = { personReason: null, readerReason };
       expect(correctBlocker({ kind: 'redeemed' }, ctx)).toBe('Points spent on a reward can’t be changed. To give them back, cancel the reward in Rewards to deliver, if it hasn’t been delivered yet.');
       expect(correctBlocker({ kind: 'refunded' }, ctx)).toBe('Points back from a cancelled reward can’t be changed.');
       expect(correctBlocker({ kind: 'lapsed' }, ctx)).toBe('Lapsed points can’t be changed.');
     }
   });
 
-  it('then the reader’s access: a Team Lead is told to ask HR, whole-school HR without “Grant points” that it needs that too', () => {
+  it('then the reader’s reason, the same as for granting — no “Grant points”, or not in your team — on a grant or a deduction', () => {
     for (const kind of ['earned', 'deducted'] as const) {
-      expect(correctBlocker({ kind }, { personReason: null, canCorrect: false, wholeSchool: false })).toBe(ONLY_WHOLE_SCHOOL_CORRECTS);
-      expect(correctBlocker({ kind }, { personReason: null, canCorrect: false, wholeSchool: true })).toBe(CORRECT_NEEDS_GRANT);
+      expect(correctBlocker({ kind }, { personReason: null, readerReason: NO_GRANT_ACCESS })).toBe(NO_GRANT_ACCESS);
+      expect(correctBlocker({ kind }, { personReason: null, readerReason: NOT_IN_TEAM })).toBe(NOT_IN_TEAM);
     }
-    expect(ONLY_WHOLE_SCHOOL_CORRECTS).toBe('Only whole-school HR corrects points. Ask HR.');
-    expect(CORRECT_NEEDS_GRANT).toBe('Correcting points needs “Grant points” too.');
   });
 
-  it('leaves Correct… and Remove… on for a grant or deduction when whole-school HR with “Grant points” reads someone else’s current points', () => {
-    expect(correctBlocker({ kind: 'earned' }, HR_WITH_GRANT)).toBeNull();
-    expect(correctBlocker({ kind: 'deducted' }, HR_WITH_GRANT)).toBeNull();
+  it('leaves Correct… and Remove… on for a grant or deduction when the reader may change the person’s points', () => {
+    expect(correctBlocker({ kind: 'earned' }, MAY_CHANGE)).toBeNull();
+    expect(correctBlocker({ kind: 'deducted' }, MAY_CHANGE)).toBeNull();
   });
 });
 

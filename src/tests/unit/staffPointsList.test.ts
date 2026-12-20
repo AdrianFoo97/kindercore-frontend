@@ -7,7 +7,7 @@ import type { StaffPointsRow } from '../../api/points.js';
 
 const row = (name: string, over: Partial<StaffPointsRow> = {}): StaffPointsRow => ({
   teacherId: `t-${name.toLowerCase().replace(/\s+/g, '-')}`, name, positionName: null, balance: 0, earnedThisMonth: 0,
-  lastGrant: null, lastWorkingDay: null, hasLeft: false, ...over,
+  lastGrant: null, lastWorkingDay: null, hasLeft: false, changeRefusal: null, ...over,
 });
 const names = (rows: StaffPointsRow[]) => rows.map(r => r.name);
 

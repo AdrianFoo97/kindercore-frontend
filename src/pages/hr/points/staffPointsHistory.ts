@@ -2,7 +2,6 @@ import { LEDGER_KIND_WORD } from '../../../constants/pointsMeta.js';
 import { POINTS_LIMITS, pointsProblem, type PointChange, type PointTransaction } from '../../../api/points.js';
 import { fmtDay } from '../../rewards/rewardsUi.js';
 import { malaysiaDay } from '../../../utils/malaysiaDate.js';
-import { ONLY_WHOLE_SCHOOL_CORRECTS } from './pointsHrUi.js';
 
 // HR's page of one person (FB-102 F1 §4–5): what a history row says, why it can't be corrected, what a correction may
 // be, and how the Changes log words each entry. Pure, so the rules are tested apart from the screen.
@@ -17,7 +16,6 @@ export function rowWhat(t: Pick<PointTransaction, 'kind' | 'label'>): string {
   return word ? `${word}: ${t.label}` : t.label;
 }
 
-export const CORRECT_NEEDS_GRANT = 'Correcting points needs “Grant points” too.';
 const KIND_REASON: Partial<Record<PointTransaction['kind'], string>> = {
   redeemed: 'Points spent on a reward can’t be changed. To give them back, cancel the reward in Rewards to deliver, if it hasn’t been delivered yet.',
   refunded: 'Points back from a cancelled reward can’t be changed.',
@@ -26,14 +24,11 @@ const KIND_REASON: Partial<Record<PointTransaction['kind'], string>> = {
 
 /**
  * Why this row's Correct… / Remove… are off, or null when they're on — the person's own reason first (their own
- * points, or they've left), then the row's kind, then the reader's access.
+ * points, or they've left), then the row's kind, then the reader's (no "Grant points", or not in their line: the same
+ * people as granting, BR-PTS-119).
  */
-export function correctBlocker(t: Pick<PointTransaction, 'kind'>, ctx: { personReason: string | null; canCorrect: boolean; wholeSchool: boolean }): string | null {
-  if (ctx.personReason) return ctx.personReason;
-  const kind = KIND_REASON[t.kind];
-  if (kind) return kind;
-  if (!ctx.canCorrect) return ctx.wholeSchool ? CORRECT_NEEDS_GRANT : ONLY_WHOLE_SCHOOL_CORRECTS;
-  return null;
+export function correctBlocker(t: Pick<PointTransaction, 'kind'>, ctx: { personReason: string | null; readerReason: string | null }): string | null {
+  return ctx.personReason ?? KIND_REASON[t.kind] ?? ctx.readerReason;
 }
 
 /**

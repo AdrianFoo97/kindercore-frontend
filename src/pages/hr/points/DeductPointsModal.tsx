@@ -13,12 +13,10 @@ import { FieldHint, HR, LimitHint, fieldStyle, firstNameOf, limitBorder, tooLong
 // Deduct points (FB-102 F1 §5.2): one person, up to their balance, with the reason they'll see. A grant made by mistake
 // is corrected or removed instead, so the Leaderboard stays right.
 
-export default function DeductPointsModal({ teacherId, name, balance, canCorrect, onClose }: {
+export default function DeductPointsModal({ teacherId, name, balance, onClose }: {
   teacherId: string; name: string;
   /** Their balance as the screen has it now (refetched after a refusal, so pass the live copy). */
   balance: number;
-  /** Whole-school HR corrects a grant themselves; anyone else asks HR. */
-  canCorrect: boolean;
   onClose: () => void;
 }) {
   const { isMobile } = useIsMobile();
@@ -71,7 +69,7 @@ export default function DeductPointsModal({ teacherId, name, balance, canCorrect
       notice={!problem ? <span><FontAwesomeIcon icon={faBell} style={{ color: HR.muted, marginRight: 6 }} /><strong>{who} loses {n.toLocaleString('en-MY')} points</strong> and is told why.</span> : undefined}>
       <div style={{ display: 'grid', gap: 16 }}>
         <p style={{ margin: 0, fontSize: 12, color: HR.muted }}>
-          <span>Granted by mistake? {canCorrect ? 'Correct or remove that grant instead' : 'Ask HR to correct or remove that grant instead'}, so the Leaderboard stays right.</span>
+          <span>Granted by mistake? Correct or remove that grant instead, so the Leaderboard stays right.</span>
         </p>
         <FormRow label="Points" htmlFor={`${ids}-points`} isMobile={isMobile}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>

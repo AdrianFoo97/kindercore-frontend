@@ -16,7 +16,7 @@ import { todayInMalaysia } from '../../../utils/malaysiaDate.js';
 import { shortDay } from '../../../utils/lastDay.js';
 import GrantPointsModal from './GrantPointsModal.js';
 import DeductPointsModal from './DeductPointsModal.js';
-import { HR, LastDayPill, NO_GRANT_ACCESS, firstNameOf, grantBlocker } from './pointsHrUi.js';
+import { HR, LastDayPill, NO_GRANT_ACCESS, NO_ONE_IN_LINE, firstNameOf, refusalText } from './pointsHrUi.js';
 import { isDescending, matchesStaff, nextSort, parseSort, sortParam, sortStaff, type Sort, type SortKey } from './staffPointsList.js';
 
 // HRMS → Compensation & Benefits → Staff points (FB-102 F1 §3): the staff the reader may see, never themselves, with
@@ -56,18 +56,21 @@ export default function StaffPointsListPage() {
 
   const viewer = current.data?.viewer;
   const leftCount = current.data?.leftCount;
-  const readOnly = !!viewer && !viewer.canGrant;
+  // View only: no "Grant points" — or holding it with nobody on the list below them in the line (BR-PTS-121).
+  const noneInLine = current.isSuccess && current.data.staff.length > 0 && current.data.staff.every(r => r.changeRefusal);
+  const readOnlyText = !viewer ? null : !viewer.canGrant ? `View only. ${NO_GRANT_ACCESS}` : noneInLine ? `View only. ${NO_ONE_IN_LINE}` : null;
+  const readOnly = !!readOnlyText;
   const rows = sortStaff((current.data?.staff ?? []).filter(r => matchesStaff(r, query)), sort);
   const leftRows = showLeft ? sortStaff((leavers.data?.staff ?? []).filter(r => matchesStaff(r, query)), sort) : [];
   const nobody = current.isSuccess && current.data.staff.length === 0;
   const grantOff = !current.isSuccess ? (current.isError ? 'Couldn’t load staff.' : 'Loading staff…')
-    : readOnly ? NO_GRANT_ACCESS : nobody ? 'No one to grant points to yet.' : null;
+    : !viewer?.canGrant ? NO_GRANT_ACCESS : readOnlyText ?? (nobody ? 'No one to grant points to yet.' : null);
   // Deduct works from the live row, so a refetch after a refusal shows the new balance.
   const deductRow = dialog?.kind === 'deduct' ? [...(current.data?.staff ?? []), ...(leavers.data?.staff ?? [])].find(r => r.teacherId === dialog.teacherId) : undefined;
 
   const openGrant = (ids: string[] = []) => setDialog({ kind: 'grant', ids });
   const menuFor = (r: StaffPointsRow) => {
-    const blocker = grantBlocker(r, viewer?.canGrant ?? false, today);
+    const blocker = refusalText(r.changeRefusal, r, today);
     const deductBlocker = blocker ?? (r.balance <= 0 ? `${firstNameOf(r.name)} has no points to deduct.` : null);
     return (
       <RowMenu label={`Actions for ${r.name}`} title={r.name} items={[
@@ -115,7 +118,7 @@ export default function StaffPointsListPage() {
         </div>
         {readOnly && (
           <p id="points-readonly" style={{ margin: '6px 0 0', fontSize: 12, color: HR.muted }}>
-            <FontAwesomeIcon icon={faCircleInfo} style={{ marginRight: 6 }} />View only. {NO_GRANT_ACCESS}
+            <FontAwesomeIcon icon={faCircleInfo} style={{ marginRight: 6 }} />{readOnlyText}
           </p>
         )}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: isMobile ? 8 : 12, margin: '16px 0' }}>
@@ -129,14 +132,13 @@ export default function StaffPointsListPage() {
         <div style={{ background: '#fff', border: `1px solid ${HR.border}`, borderRadius: HR.radius, overflow: 'hidden' }}>
           {body()}
         </div>
-        {viewer && <ScopeLine viewer={viewer} />}
+        {viewer && <ScopeLine viewer={viewer} rows={current.data?.staff ?? []} />}
       </div>
       {dialog?.kind === 'grant' && viewer && (
         <GrantPointsModal staff={current.data?.staff ?? []} viewer={viewer} initial={dialog.ids} onClose={() => setDialog(null)} />
       )}
       {deductRow && (
-        <DeductPointsModal teacherId={deductRow.teacherId} name={deductRow.name} balance={deductRow.balance}
-          canCorrect={viewer?.canCorrect ?? false} onClose={() => setDialog(null)} />
+        <DeductPointsModal teacherId={deductRow.teacherId} name={deductRow.name} balance={deductRow.balance} onClose={() => setDialog(null)} />
       )}
       <style>{'@media (hover: hover) { .sp-row:hover { background: #f8fafc; } .sp-name:hover { text-decoration: underline; } }'}</style>
     </div>
@@ -161,9 +163,15 @@ function LeaverToggle({ on, count, mobile, onChange }: { on: boolean; count: num
   );
 }
 
-function ScopeLine({ viewer }: { viewer: StaffPointsViewer }) {
+function ScopeLine({ viewer, rows }: { viewer: StaffPointsViewer; rows: StaffPointsRow[] }) {
+  // Whole-school HR sees everyone but changes points only below them (ADR 0042): say how many, when it's some but not all.
+  const inLine = rows.filter(r => !r.changeRefusal);
+  const someInLine = viewer.scope === 'all' && viewer.canGrant && inLine.length > 0 && inLine.length < rows.length;
   const parts = [
     ...(viewer.scope === 'team' ? ['Staff who report to you.'] : []),
+    ...(someInLine ? [inLine.length === 1
+      ? `You can grant points only to ${firstNameOf(inLine[0].name)}, the one person in your team.`
+      : `You can grant points only to the ${inLine.length} staff in your team.`] : []),
     ...(viewer.onStaff ? ['You aren’t listed: nobody grants points to themselves.'] : []),
   ];
   if (!parts.length) return null;

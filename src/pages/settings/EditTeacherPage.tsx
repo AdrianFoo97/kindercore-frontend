@@ -10,6 +10,7 @@ import {
 import { fetchPositions, fetchLevelIncentives, fetchDepartments } from '../../api/salary.js';
 import { NOBODY, directReportsOf, inManagement, leftBy, managementFrom, reportsToAnswer, reportsToProblem, type LinePerson } from './orgStructure.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import LeaderboardTickCard from './LeaderboardTickCard.js';
 import ReportsToField from './ReportsToField.js';
 import { fetchCareerRecords, createCareerRecord, updateCareerRecord, deleteCareerRecord } from '../../api/career.js';
 import { useStaffAccess } from '../teachers/staffAccess.js';
@@ -88,7 +89,8 @@ export default function EditTeacherPage() {
   const qc = useQueryClient();
   const { showToast } = useToast();
   const { confirm: confirmDeleteRecord } = useDeleteDialog();
-  const isNew = id === 'new';
+  // /teachers/new has no :id.
+  const isNew = !id || id === 'new';
   // Without “See pay & salaries”: no Salary tab, no pay fields, no position/level
   // changes (they set the salary) — the server refuses them too.
   const { seesPay, wholeSchool } = useStaffAccess();
@@ -163,6 +165,8 @@ export default function EditTeacherPage() {
   const [hourlyRate, setHourlyRate] = useState(0);
   const [excludeFromProfitShare, setExcludeFromProfitShare] = useState(false);
   const [excludeFromStaffCost, setExcludeFromStaffCost] = useState(false);
+  // On the Leaderboard (ADR 0042): new staff are on.
+  const [onLeaderboard, setOnLeaderboard] = useState(true);
   const [overrideProfitShareWeight, setOverrideProfitShareWeight] = useState(false);
   const [customProfitShareWeight, setCustomProfitShareWeight] = useState<number>(0);
   const [hasEpf, setHasEpf] = useState(true);
@@ -216,6 +220,7 @@ export default function EditTeacherPage() {
       setHourlyRate(teacher.hourlyRate ?? 0);
       setExcludeFromProfitShare(teacher.excludeFromProfitShare ?? false);
       setExcludeFromStaffCost(teacher.excludeFromStaffCost ?? false);
+      setOnLeaderboard(teacher.onLeaderboard ?? true);
       setOverrideProfitShareWeight(teacher.overrideProfitShareWeight ?? false);
       setCustomProfitShareWeight(teacher.customProfitShareWeight ?? 0);
       setHasEpf(teacher.hasEpf ?? true);
@@ -335,6 +340,12 @@ export default function EditTeacherPage() {
     requestAnimationFrame(() => document.getElementById('et-reports-to')?.focus());
   };
 
+  // The server's answer (ADR 0042); a new record is whole-school HR's to add, so theirs to tick.
+  // Not loaded yet: no reason (nothing can be saved before the record loads). null from the server = may change it;
+  // no field at all (an older server) = the safe reading, view only.
+  const tickRefusal = isNew || !teacher ? null
+    : teacher.onLeaderboardRefusal === undefined ? 'notWholeSchool' : teacher.onLeaderboardRefusal;
+
   const handleSave = () => {
     if (!name.trim()) return;
     const d = {
@@ -356,6 +367,8 @@ export default function EditTeacherPage() {
       // New staff: left out (the record doesn't exist yet to point a manager at).
       // '' isn't sent (not answered — the button waits); Nobody goes as null.
       ...(reportsValue === '' ? {} : { reportsToTeacherId: reportsToAnswer(reportsValue) }),
+      // Only whole-school HR changes the Leaderboard tick, never their own (BR-PTS-125) — anyone else leaves it out.
+      ...(tickRefusal ? {} : { onLeaderboard }),
       // Pay is only sent by people who can see it (the record they loaded has none).
       ...(seesPay ? {
         positionId: positionId || null, level,
@@ -452,10 +465,6 @@ export default function EditTeacherPage() {
     }
   };
 
-  if (!isNew && !teacher && teachers.length > 0) {
-    return <div className="m-pad" style={s.page}><div style={s.inner}><p style={{ color: C.muted, textAlign: 'center', marginTop: 60 }}>Teacher not found.</p></div></div>;
-  }
-
   // Salary breakdown — from the career record in effect today, the same rule payroll and My Pay use, so this page
   // can't show a different salary from what's paid. No record yet (or none started) → the staff row's position/level.
   const payCareer = [...careerHistory]
@@ -518,6 +527,11 @@ export default function EditTeacherPage() {
     if (byDept.has('__none')) groups.push({ label: 'Other', items: byDept.get('__none')! });
     return groups;
   }, [allPositions, departmentList]);
+
+  // After every hook, so the hook order never changes between renders.
+  if (!isNew && !teacher && teachers.length > 0) {
+    return <div className="m-pad" style={s.page}><div style={s.inner}><p style={{ color: C.muted, textAlign: 'center', marginTop: 60 }}>Teacher not found.</p></div></div>;
+  }
 
   return (
     <div className="m-pad" style={s.page}>
@@ -796,6 +810,7 @@ export default function EditTeacherPage() {
                   </div>
                   )}
                 </div>
+                <LeaderboardTickCard on={onLeaderboard} onChange={setOnLeaderboard} refusal={tickRefusal} isMobile={isMobile} card={s.card} title={s.sectionTitle} />
               </>
             )}
 

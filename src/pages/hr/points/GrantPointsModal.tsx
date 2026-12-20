@@ -16,7 +16,7 @@ import {
 import { useSignedInUser } from '../../../utils/signedInUser.js';
 import { todayInMalaysia } from '../../../utils/malaysiaDate.js';
 import { leftDayText } from '../../../utils/lastDay.js';
-import { FieldHint, HR, LimitHint, fieldStyle, firstNameOf, limitBorder, listNames, tooLongText } from './pointsHrUi.js';
+import { FieldHint, HR, LimitHint, SHORT_REFUSAL, fieldStyle, firstNameOf, limitBorder, listNames, tooLongText } from './pointsHrUi.js';
 
 // Grant points (FB-102 F1 §5.1): to one or several staff at once, for an earning rule (its points, locked) or another
 // reason (typed). One call per person, in turn; anyone already granted leaves the list, so nobody is granted twice.
@@ -24,7 +24,7 @@ import { FieldHint, HR, LimitHint, fieldStyle, firstNameOf, limitBorder, listNam
 const OTHER = 'other';
 
 export default function GrantPointsModal({ staff, viewer, initial = [], onClose }: {
-  /** Current staff the reader may grant to (the list's rows). */
+  /** Current staff on the reader's list; those outside their line show only when searched for, and can't be picked. */
   staff: StaffPointsRow[];
   viewer: StaffPointsViewer;
   /** Pre-picked (from a row's ⋯ or a person's page). */
@@ -52,14 +52,19 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
   const active = (rules.data ?? []).filter(r => r.active);
   const rule = active.find(r => r.id === ruleId);
   const options = useMemo<SearchOption[]>(() => [
-    ...staff.map(s => ({ value: s.teacherId, label: s.name, hint: s.positionName ?? undefined })),
+    ...staff.filter(s => !s.changeRefusal).map(s => ({ value: s.teacherId, label: s.name, hint: s.positionName ?? undefined })),
+    // Outside the reader's line (ADR 0042): found by a search, so "where's Mei?" has an answer, but never picked.
+    ...staff.filter(s => s.changeRefusal).map(s => ({
+      value: s.teacherId, label: s.name, disabled: true, searchOnly: true,
+      hint: [s.positionName, s.changeRefusal && SHORT_REFUSAL[s.changeRefusal]].filter(Boolean).join(' · '),
+    })),
     ...(leavers.data?.staff ?? []).map(s => ({
       value: s.teacherId, label: s.name, disabled: true, searchOnly: true,
       // The position too, so two leavers with one name can be told apart.
       hint: [s.positionName, s.lastWorkingDay ? leftDayText(s.lastWorkingDay, today) : 'Left'].filter(Boolean).join(' · '),
     })),
     ...(viewer.onStaff && me ? [{ value: `self:${me.id}`, label: `${me.displayName || me.name} (you)`, hint: 'You can’t grant to yourself', disabled: true }] : []),
-    ...(viewer.scope === 'team' ? [{ value: 'rule:team', label: 'Only staff who report to you', disabled: true }] : []),
+    ...(viewer.scope === 'team' || staff.some(s => s.changeRefusal) ? [{ value: 'rule:team', label: 'Only staff in your team', disabled: true }] : []),
   ], [staff, leavers.data, viewer, me, today]);
 
   const points = rule ? rule.amount : Number(pointsText.trim());
@@ -129,7 +134,7 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
             )}
             <option value={OTHER}>Other reason</option>
           </select>
-          {rules.isSuccess && !active.length && <FieldHint>No earning rules yet.{viewer.canCorrect && <> <a href="/settings/points-rewards" target="_blank" rel="noreferrer" style={{ color: HR.accent, fontWeight: 600 }}>Add rules <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10 }} /></a></>}</FieldHint>}
+          {rules.isSuccess && !active.length && <FieldHint>No earning rules yet.{viewer.scope === 'all' && <> <a href="/settings/points-rewards" target="_blank" rel="noreferrer" style={{ color: HR.accent, fontWeight: 600 }}>Add rules <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10 }} /></a></>}</FieldHint>}
         </FormRow>
         {ruleId === OTHER && (
           <FormRow label="Reason" htmlFor={`${ids}-reason`} isMobile={isMobile}>

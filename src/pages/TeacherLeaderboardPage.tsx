@@ -14,11 +14,9 @@ import {
 } from './rewards/rewardsUi.js';
 
 // The Leaderboard (FB-102; points-rewards.md; UI-CONVENTIONS §5): this Malaysian month's or all-time top 5 by points
-// granted — the first three on a podium — the person's own place, this month's biggest climbers and the team total. It
+// granted — the first three on a podium — the person's own place, and this month's biggest climbers and team total. It
 // never shames: the server sends only the top 5 with points, rises, and the person's own row (BR-PTS-42 to 47).
 // Points only — no money (BR-PTS-21).
-
-const WHO_IS_ON = 'Staff in the first three steps of each career path. Management isn’t included.';
 
 /** Medal discs and rings for ranks 1–3: the number always shows, so the rank is never colour alone. */
 const MEDAL: Record<number, { bg: string; border: string; text: string }> = {
@@ -145,10 +143,8 @@ function Board({ data, id, isOwner, name, isMobile }: { data: Standings; id: str
         </section>
       )}
 
-      {!nobody && <TeamCard data={data} />}
-
-      {/* Who's on it — unless the place card above already says it (the viewer or owner isn't on the board). */}
-      {data.onBoard && <Info>{WHO_IS_ON}</Info>}
+      {/* This month only — an all-time total only grows and compares with nothing (user, 2026-12-18). */}
+      {current && !nobody && <TeamCard data={data} />}
     </>
   );
 }
@@ -205,11 +201,13 @@ function Podium({ rows, isOwner, shared, current, isMobile }: {
 }
 
 function TeamCard({ data }: { data: Standings }) {
-  const diff = data.team.vsPrevious;
+  // The server sends none on All time (BR-PTS-54).
+  if (!data.team) return null;
+  const diff: number | null = data.team.vsPrevious;
   const start = data.period.start;
   let sub: string;
-  if (data.period.kind === 'all' || diff === null || !start) {
-    sub = 'earned by the team in total'; // All time compares with nothing (BR-PTS-54)
+  if (diff === null || !start) {
+    sub = start ? `earned by the team in ${monthName(start)}` : 'earned by the team this month';
   } else {
     const before = monthBeforeName(start);
     const vs = diff > 0 ? `${fmtPts(diff)} more than ${before}` : diff < 0 ? `${fmtPts(-diff)} fewer than ${before}` : `Same as ${before}`;
@@ -238,7 +236,7 @@ function Place({ data, isOwner, name, current, nobody }: {
     body = (
       <Info>
         <strong style={{ color: RC.strong }}>{isOwner ? 'You’re not on the Leaderboard.' : `${who} ${name ? 'isn’t' : 'aren’t'} on the Leaderboard.`}</strong>
-        {' '}It’s for staff in the first three steps of each career path. Management isn’t included.
+        {' '}HR chooses who’s on it.{isOwner && ' Your points and rewards work as usual.'}
       </Info>
     );
   } else if (nobody || (isOwner && !data.me)) {

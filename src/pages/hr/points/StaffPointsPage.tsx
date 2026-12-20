@@ -25,7 +25,7 @@ import GrantPointsModal from './GrantPointsModal.js';
 import DeductPointsModal from './DeductPointsModal.js';
 import CorrectGrantModal from './CorrectGrantModal.js';
 import PointChangesModal from './PointChangesModal.js';
-import { HR, LastDayPill, NO_GRANT_ACCESS, fieldStyle, firstNameOf, grantBlocker } from './pointsHrUi.js';
+import { HR, LastDayPill, NO_GRANT_ACCESS, fieldStyle, firstNameOf, isPersonRefusal, refusalText } from './pointsHrUi.js';
 import { correctBlocker, isCorrectable, removeWouldGoNegative, rowWhat } from './staffPointsHistory.js';
 
 // HRMS → Staff points → one person (FB-102 F1 §4): their figures and their whole history, newest first. Grant and deduct
@@ -49,7 +49,6 @@ export default function StaffPointsPage() {
   const { hasModule, hasView } = usePermissions();
   const today = todayInMalaysia();
   const me = useSignedInUser();
-  const own = !!me?.teacherId && me.teacherId === teacherId;
   // The correction log is whole-school HR's and admins' (BR-PTS-36); nobody else asks for it.
   const wholeSchool = hasModule(MODULES.HR) && hasView('HR_SEE_ALL_STAFF');
 
@@ -66,14 +65,15 @@ export default function StaffPointsPage() {
   const name = p?.fullName ?? p?.name ?? '';
   const who = name ? firstNameOf(name) : '';
   const balance = p?.balance.current ?? 0;
-  const canGrant = p?.viewer?.canGrant ?? false;
-  const canCorrect = p?.viewer?.canCorrect ?? false;
   const hasLeft = p?.hasLeft ?? false;
-  // The first reason that applies: your own → they've left → no "Grant points". The first two hold for every action here.
-  const person = { name, hasLeft, lastWorkingDay: p?.lastWorkingDay ?? null, own };
-  const personReason = grantBlocker(person, true, today);
-  const blocker = grantBlocker(person, canGrant, today);
-  const grantOff = blocker === NO_GRANT_ACCESS ? `View only. ${NO_GRANT_ACCESS}` : blocker;
+  // The server's one rule (ADR 0042), first that applies: your own → they've left → no "Grant points" → not in your line.
+  // The first two are the person's (they outrank a row's kind), the rest the reader's; all hold for correcting too.
+  // A reply without a viewer is read as view only; `changeRefusal: null` means they may.
+  const refusal = !p ? null : p.viewer ? p.viewer.changeRefusal : 'noGrant';
+  const canGrant = !!p && !refusal;
+  const blocker = refusalText(refusal, { name, lastWorkingDay: p?.lastWorkingDay ?? null }, today);
+  const personReason = isPersonRefusal(refusal) ? blocker : null;
+  const grantOff = refusal === 'noGrant' ? `View only. ${NO_GRANT_ACCESS}` : blocker;
   const deductOff = grantOff ?? (balance <= 0 ? `${who} has no points to deduct.` : null);
 
   const status = points.error instanceof ApiError ? points.error.status : null;
@@ -121,7 +121,7 @@ export default function StaffPointsPage() {
   const changeCount = changes.data?.length ?? 0;
 
   const rowMenu = (t: PointTransaction): RowMenuEntry[] => {
-    const reason = correctBlocker(t, { personReason, canCorrect, wholeSchool });
+    const reason = correctBlocker(t, { personReason, readerReason: personReason ? null : blocker });
     const row = isCorrectable(t) ? (t as Correctable) : null;
     // Whole-school HR can cancel the reward instead: the reason links there.
     const note = !personReason && t.kind === 'redeemed' && wholeSchool
@@ -137,7 +137,7 @@ export default function StaffPointsPage() {
   const actionButton = (kind: 'grant' | 'deduct', off: string | null, wide = false) => {
     const grant = kind === 'grant';
     return (
-      <button type="button" aria-disabled={off ? true : undefined} title={off ?? undefined} aria-describedby={personReason || !canGrant ? 'points-off' : undefined}
+      <button type="button" aria-disabled={off ? true : undefined} title={off ?? undefined} aria-describedby={blocker ? 'points-off' : undefined}
         onClick={() => { if (!off) setDialog({ kind }); }}
         style={{
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, flex: wide ? 1 : undefined,
@@ -154,9 +154,13 @@ export default function StaffPointsPage() {
   const more = (
     <RowMenu label="More" items={[{ icon: faEye, label: `See ${who}’s Rewards page`, onClick: () => navigate(`/teachers/${teacherId}/rewards`) }]} />
   );
-  const offLine = (personReason || !canGrant) && (
+  const offLine = blocker && (
     <p id="points-off" style={{ margin: '8px 0 0', fontSize: 12, color: HR.muted }}>
       <FontAwesomeIcon icon={faCircleInfo} style={{ marginRight: 6 }} />{grantOff}
+      {/* Nobody set above them: whole-school HR keeps staff records, so the fix is one step away. */}
+      {refusal === 'noManager' && wholeSchool && (
+        <> <Link to={`/teachers/${teacherId}?tab=operations`} style={{ color: HR.accent, fontWeight: 600 }}>Set who {who} reports to ›</Link></>
+      )}
     </p>
   );
 
@@ -222,10 +226,10 @@ export default function StaffPointsPage() {
 
       {dialog?.kind === 'grant' && (
         <GrantPointsModal staff={staffList.data?.staff ?? [asStaffRow(teacherId, name, p.positionName ?? null, balance)]} initial={[teacherId]}
-          viewer={staffList.data?.viewer ?? { canGrant, canCorrect, scope: wholeSchool ? 'all' : 'team', onStaff: !!me?.teacherId }} onClose={() => setDialog(null)} />
+          viewer={staffList.data?.viewer ?? { canGrant, scope: wholeSchool ? 'all' : 'team', onStaff: !!me?.teacherId }} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'deduct' && (
-        <DeductPointsModal teacherId={teacherId} name={name} balance={balance} canCorrect={canCorrect} onClose={() => setDialog(null)} />
+        <DeductPointsModal teacherId={teacherId} name={name} balance={balance} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'correct' && <CorrectGrantModal row={dialog.row} name={name} balance={balance} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'remove' && <RemoveDialog row={dialog.row} name={name} balance={balance} onClose={() => setDialog(null)} />}
@@ -240,6 +244,7 @@ const noRetryOnRefusal = (count: number, e: unknown) => !(e instanceof ApiError 
 /** Until the list is in, the Grant pop-up holds just this person, prefilled. */
 const asStaffRow = (teacherId: string, name: string, positionName: string | null, balance: number): StaffPointsRow => ({
   teacherId, name, positionName, balance, earnedThisMonth: 0, lastGrant: null, lastWorkingDay: null, hasLeft: false,
+  changeRefusal: null,
 });
 
 /** Remove a grant or deduction (§5.4): a reason is required; a grant already partly spent can't be removed. */

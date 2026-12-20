@@ -14,9 +14,15 @@ export interface TeacherPoints {
   branchNames?: string[];
   lastWorkingDay?: string | null;
   hasLeft?: boolean;
-  /** What the reader may do to these points — the server's rule (never one's own, never once they've left). */
-  viewer?: { canGrant: boolean; canCorrect: boolean };
+  /** Why the reader may not grant, deduct or correct these points, or null when they may — the server's one rule. */
+  viewer?: { changeRefusal: PointsRefusal | null };
 }
+
+/**
+ * Why a reader may not change someone's points, first that applies (BR-PTS-121; ADR 0042): their own, they've left, no
+ * "Grant points", nobody is set above them (only an admin may), or they're not below the reader in the reporting line.
+ */
+export type PointsRefusal = 'own' | 'left' | 'noGrant' | 'noManager' | 'notInLine';
 
 /** Someone's latest grant: its Malaysian day and what it was for. */
 export interface LastGrant { date: string; label: string }
@@ -33,9 +39,11 @@ export interface StaffPointsRow {
   lastWorkingDay: string | null;
   /** Worked out on the server, in Malaysia time. */
   hasLeft: boolean;
+  /** Why the reader may not grant, deduct or correct their points, or null when they may — the server's one rule. */
+  changeRefusal: PointsRefusal | null;
 }
-/** What the reader may do on the list, and whose points it is: their team, or everyone. */
-export interface StaffPointsViewer { canGrant: boolean; canCorrect: boolean; scope: 'team' | 'all'; onStaff: boolean }
+/** Whose points the list holds (their team, or everyone); canGrant = holds "Grant points" — each row's changeRefusal says whose. */
+export interface StaffPointsViewer { canGrant: boolean; scope: 'team' | 'all'; onStaff: boolean }
 export interface StaffPointsList { staff: StaffPointsRow[]; leftCount: number; viewer: StaffPointsViewer }
 
 export interface PointTransaction {
@@ -183,7 +191,8 @@ export interface Standings {
   /** This month only (empty on All time). */
   climbers: { teacherId: string; displayName: string; realName: string; color: string; movement: number }[];
   /** Points granted in the period to the people on the board; the change from last month (null on All time). */
-  team: { totalPts: number; vsPrevious: number | null };
+  /** This month's team total and the change on last month; null on All time (BR-PTS-46, 54). */
+  team: { totalPts: number; vsPrevious: number } | null;
 }
 
 /**

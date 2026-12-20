@@ -397,6 +397,10 @@ export interface Teacher {
   hourlyRate: number | null;
   excludeFromProfitShare: boolean;
   excludeFromStaffCost: boolean;
+  /** On the Leaderboard (ADR 0042) — whole-school HR's tick. On the full staff row only. */
+  onLeaderboard?: boolean;
+  /** Why the reader may not change that tick (their own record, or not whole-school HR), or null — the server's answer. */
+  onLeaderboardRefusal?: 'own' | 'notWholeSchool' | null;
   overrideProfitShareWeight: boolean;
   customProfitShareWeight: number | null;
   hasEpf: boolean;
