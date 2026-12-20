@@ -86,7 +86,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Loading | `LoadingSpinner` | Page / section / `inline` |
 | A long list that grows as you scroll | `LoadMoreSentinel` (`components/common/LoadMoreSentinel.tsx`, `onReach`) at the end of the rows — the Notices board, Past notices, the SOP library | Fires 200 px before the end; give it `key={count}` so it fires again if the new rows still don't fill the screen. No "Load more" button, no spinner when the rows are already loaded. Only under the rows — never under an error card |
 | An event's date (month over day) | `schoolEvents/EventDateTile.tsx` (`day`, `size` 36 / 44, `tone`) — Home's Coming up (44) and the board / Past notices rows (36) | `upcoming` `#f1f5f9`, month 11 px 800 `#475569`, day 800 `#0f172a` · `today` `#f5f3ff`, both violet · `off` (cancelled) white, `1px #e2e8f0`, `#64748b`, the day struck through · `ended` the same outline, not struck. `aria-hidden` — the row says the date in words |
-| One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title. **When its rows open other pages, the view lives in the address** (*agreed 2026-12-16, built 2026-12-17* — the staff Rewards page; already so in the Guides library): `?view=…`, the default view = no param (so the bare link from Home or a tab opens it), changed with `replace` (a switch is never a Back step; Back from a row returns to the same view), merged with the page's other params (`preview=1`), an unknown value → the default. A view with nothing to open (the Leaderboard's period) may stay in state. **Something waiting for the person goes above the control, not in a view** — shown in every view, left out at 0 (the Rewards page's In progress) |
+| One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title. **When its rows open other pages, the view lives in the address** (*agreed 2026-12-16* — the Guides library; the staff Rewards page did this from 2026-12-17 until its views became screens of their own, 2026-12-18): `?view=…`, the default view = no param (so the bare link from Home or a tab opens it), changed with `replace` (a switch is never a Back step; Back from a row returns to the same view), merged with the page's other params (`preview=1`), an unknown value → the default. A view with nothing to open (the Leaderboard's period) may stay in state. **Something waiting for the person goes above the control, not in a view** — shown in every view, left out at 0 |
 | One choice from a fixed, short set inside a form — a Planner pop-up ("Any / Only these", "Any number / A set number"), a settings row (Settings → Talent matrix: each section "Performance · Values · Not counted"), the personal-task form's Day | `components/common/Segmented.tsx` `Segmented` (a `radiogroup`; `pages/planner/Segmented.tsx` re-exports it for the Planner) | Chosen = raised white + bold. Fixed, short sets only — a list that can grow is a select. In a label-left row (§5) it hugs its options (`fit`); on a phone full width with `height={44}`, under its label. An option that can't be picked takes `disabled` (built 2026-12-09): stays in place, text `#94a3b8`, `aria-disabled`, `cursor: default`, a tap does nothing — say why under the control (§5 "A weekday picker…") |
 | Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart |
 | Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it; an item with an icon and a colour shows its 24 px tile instead (the notice form's Category, `staffNotices/NoticeFormPage.tsx`, with the category's starting values as a 12 px caption under it on a new notice). E.g. the task pop-up's Category (`planner/EditTaskModal.tsx`, from Settings → Task categories, in list order). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
@@ -96,11 +96,11 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
 | A list page's toolbar controls (year, month, view, a filter that's on / off) | `components/common/FilterPill.tsx` — `PillSelect` (a styled native select, optional icon), `PillToggle` (2–3 views), `PILL_HEIGHT` 36; include `<FilterPillStyles />` once | Operating costs, the Analysis pages, School events. A list of presets plus a list that grows (the Talent matrix's period) is one `PillSelect` with an `<optgroup>` for the growing part (built: `PillOption.group` — consecutive options with the same `group` share one `<optgroup>`), never a toggle + a second pill. One height, border and radius for every control in a toolbar — never a bare checkbox or native select beside them. Hover = background `#f8fafc` + border `#cbd5e1` only — **no shadow growth** (house rule); focus = border `#5a67d8` + 3 px soft ring. **Disabled** (`disabled`; built 2026-12-06 — no fade, as opacity would take a shown value under 4.5:1): background `#f8fafc`, border `#e2e8f0`, no shadow, no opacity; text `#64748b` 13 px 600 (still readable — it may show a value, e.g. the one form); icon and chevron `#94a3b8`; no hover, no focus ring, `cursor: default`, not a tab stop; same size and place as when on. `title` / `describedBy` props carry the reason (§6 "0–1 choices"). In a filter bar (built): `prefix`, `clearValue` (applied look + ✕) and `PillOption.short` (the closed text, "All") — "A filter bar" below |
 | Search a list | `SearchBar`; pick from many → `SearchSelect` | On a phone pass `size="phone"` (built 2026-12-18, Staff points): 44 high, `padding: 0 16px`, input text 16 px (a 44 px target, and iOS zooms into smaller text). Older phone searches adopt it when touched |
-| Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips. A form field only (Clear is 44 px on a phone). A row's hint drops whole under the name, never wrapping beside it. A qualifier lives in the label *or* the hint, never both ("Old form (retired)", not "Old form (retired) retired"). In a filter bar use `FilterMultiPill` (next row). **A person who can't be picked** (built 2026-12-18 — the Grant points pop-up, §5; `SearchOption.disabled` in `SearchSelect.tsx`, honoured by `MultiSearchSelect`): the row stays, after the pickable ones (each group in the order given), name and hint both `#64748b` (still readable), the tick's 16 px slot left blank — the missing box and the reason say it can't be picked, not the colour — the reason as its hint ("Left 30 Nov"), `aria-disabled`, `cursor: default`, no hover highlight, a click does nothing; "Select all shown (n)" counts and ticks only pickable rows and shows with 2+ of them. `SearchOption.searchOnly`: the row shows only while the search box has text (leavers). **The viewer themselves** is one such row, always last: "Nur (you)" · "You can’t grant to yourself" (revised 2026-12-16). People who have left show **only while a search matches them** (the list never fills up with years of leavers, and "where's Mei?" is answered when it's asked). A rule that leaves a kind of person out is the **last disabled row**, no full stop ("Only staff who report to you") |
+| Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips. A form field only (Clear is 44 px on a phone). A row's hint drops whole under the name, never wrapping beside it. A qualifier lives in the label *or* the hint, never both ("Old form (retired)", not "Old form (retired) retired"). In a filter bar use `FilterMultiPill` (next row). **A person who can't be picked** (built 2026-12-18 — the Grant points pop-up, §5; `SearchOption.disabled` in `SearchSelect.tsx`, honoured by `MultiSearchSelect`): the row stays, after the pickable ones (each group in the order given), name and hint both `#64748b` (still readable), the tick's 16 px slot left blank — the missing box and the reason say it can't be picked, not the colour — the reason as its hint ("Left 30 Nov"), `aria-disabled`, `cursor: default`, no hover highlight, a click does nothing; "Select all shown (n)" counts and ticks only pickable rows and shows with 2+ of them. `SearchOption.searchOnly`: the row shows only while the search box has text (leavers). **The viewer themselves** is one such row, always last: "Nur (you)" · "You can’t grant to yourself" (revised 2026-12-16). People who have left show **only while a search matches them** (the list never fills up with years of leavers, and "where's Mei?" is answered when it's asked). A rule that leaves a kind of person out is the **last disabled row**, no full stop ("Only staff who report to you"); the people it leaves out who'd be looked for by name show as `searchOnly` disabled rows, the reason as the hint (built 2026-12-18 — the Grant points pop-up: "Junior EI · Not in your reporting line" for every such row; *open: BR-PTS-122 wants "Not in your team" / "Nobody set above them: admin only", one per reason*) |
 | Pick several in a filter bar | `components/common/FilterMultiPill.tsx` (built 2026-12-06: the Talent matrix's Forms and Staff) | A button trigger with the `PillSelect` filter-bar look ("Staff  All" / "Staff  Aisyah" / "Staff  3 selected" — `selectedLabel`; names as the trigger's tooltip) and a popover under it (§4 "A filter bar"). Props: `prefix`, `emptyText` (closed text with nothing ticked: "All", "None"), `allLabel` (a first row meaning no filter — "All staff", ticked while nothing is picked, clicking it clears), `clearable` (applied look + ✕; filters only — never Forms), `closedLabel`, `searchPlaceholder`, `noMatches`, `disabled` + `title` + `describedBy`. A search field from 8 options; "Select all shown (n)" only while searching. Nothing is `required` — every tick can come off |
 | Who something is for (staff audience) | `pages/staffNotices/AudienceField.tsx` — the notice form and the school-event form | "Who it’s for": Everyone / Some staff `SegmentedControl`, then Branches (only with more than one — *breaks the 0–1 choices rule (§6); fix when touched*) and Departments as `MultiSearchSelect`s, then the live count (`faUsers` + "3 staff", dimmed while it recounts). The caller runs the count query. Zero staff: notices red, blocking ("No staff match. Choose another branch or department."); `emptyAllowed` (events, BR-EV-8) grey `faCircleInfo`, not blocking ("No staff match yet, so nobody would be told. You can still save."). On a pop-up tab already named "Who it’s for" (the event pop-ups) the visible heading is left out — the segmented control keeps it as its `ariaLabel` (`heading={false}`) |
 | Who a staff member reports to | `pages/settings/ReportsToField.tsx` (*agreed 2026-12-04; built in v1.232.0 — details not yet re-audited against the code* — lifted from `EditTeacherPage`'s Reporting card) — the staff record, `/teachers/new`, `candidates/HireDetailsModal` (Confirm & hire, Approve & add to staff); rules in `orgStructure.ts` (`personReportsToProblem`, `suggestedManagers`; `staff-records.md` BR-STAFF-4..17) | Three values: **unanswered** (`''`), a person, **`NOBODY`** — never the empty option standing for Nobody. Label "Reports to" ("Reports to *" in the hire pop-up). Select (`SearchSelect` past ~15): a disabled placeholder **"Choose who they report to"** it starts on (never pre-filled) · "Nobody — top of the organisation" (only for a Management position) · the allowed current staff A–Z · a last disabled option naming the rule ("Only people above Junior EI in its line: Supervisor, Principal"; no position: "Only Management staff, until a position is chosen"). Under it the **suggestions**: "Their position reports to Supervisor: [Use Aisyah] [Use Siti]" (`#eef2ff`, `1px #c7d2fe`, `#5a67d8` 13 px 600, 32 px / 44 phone; one click, never applied by themselves; hidden once one is chosen). A choice the rules no longer allow stays chosen — "Aisyah (needs changing)" — with the reason in red 13 px under it; a manager who has left reads "Siti (has left)" + "**Needs changing — Siti has left.** Choose a current manager." No department marked Management and nobody to choose → the amber note "No department is marked Management, so nobody can be at the top." + "Mark one in Departments" (`faArrowUpRightFromSquare`, new tab, refetch on return, only for people who may open it). The form's add / save button stays off until it's answered and allowed, the reason as its tooltip **and** in words |
-| An on / off setting in a form | `FormSwitch` (`components/common/FormRow.tsx`) | Title + one-line hint; `trailing` on a phone (switch at the right); `accent` = the surface's accent (violet in the staff app, indigo default) |
+| An on / off setting in a form | `FormSwitch` (`components/common/FormRow.tsx`) | Title + one-line hint; `trailing` on a phone (switch at the right); `accent` = the surface's accent (violet in the staff app, indigo default). **`disabled`** (built 2026-12-18 — first use: the staff record's "Show on the Leaderboard" for those who may not change it): stays in place showing its state (knob position + `aria-checked`), track on `color-mix(in srgb, <accent> 40%, white)` / off `#e2e8f0`, title and hint `#64748b`, the input `disabled`, `cursor: default` on the whole row; the hint says who changes it — never hidden |
 | A yes / no about **this one save** (not a setting): "Announce the good news to staff" when a child is enrolled | a checkbox row (built 2026-12-08, not yet released: `components/students/AnnounceToStaff.tsx` + `useAnnounceChoice` — Enroll Student, Add Student, the add-sibling form; BR-NB-72 to 75) | The last field, just above the buttons. One `<label>`: box 16 px (20 phone, accent) · 8 · title 13 px 600 `#0f172a` over a hint 12 px `#64748b`; ≥ 44 px high on a phone; no card, no icon. The hint says what others will see. A default that follows another field stops following once the person ticks or unticks; while that default is off, the hint says why instead ("Left unticked because the first day is more than 30 days ago."); once they’ve set it themselves, just the fact ("The first day is more than 30 days ago."). In a tabbed form the choice lives in the form, not the pane (a pane forgets it when left). Turned off in Settings → still shown, unticked and disabled, the hint naming the setting. Never blocks the save |
 | A row's actions in an admin table or list (Staff points: a staff row's Grant / Deduct, a history row's Correct / Remove, the person page's ⋯) | `components/common/RowMenu.tsx` (built 2026-12-18; `label`, `items: RowMenuEntry[]` — `{ icon, label, onClick, disabledReason?, disabledNote?, danger? }` or `'separator'`; `title?`). Older row menus (`teachers/ActionMenu.tsx`, `onboarding/ActionMenu.tsx`) adopt it when touched | ⋯ button `faEllipsis` 14 `#64748b`, 28 × 28 (44 × 44 on a phone), radius 6, hover / open `#f1f5f9`, `aria-label` names the row ("Actions for Aisyah binti Rahman"), `title` "Actions", `aria-haspopup="menu"`. **Desktop:** a popover 220 wide, under the ⋯ right-aligned (flips above near the screen's foot), white, `1px #e2e8f0`, radius 10, the floating shadow; it closes on a click outside, Escape (focus back to the ⋯) and on scroll. Items 34 high, `padding: 0 16px`, icon-to-verb 8, FA icon 12 + verb 13 / 500 `#334155`, "…" when it opens a dialog, hover `#f8fafc` (only under `@media (hover: hover)`, one shared stylesheet for every menu on the page); the destructive one red `#b91c1c`, last, after a separator. Opening focuses the first item (even a disabled one, so its reason is read); ↑ / ↓ move round the items. **Phone:** an action sheet from the bottom — `title` (when given) as a first 13 px `#64748b` line naming the row ("Redeemed: Coffee voucher"; the sheet sits away from the row it came from), items 48 high, `padding: 0 24px`, 16 px, then a separate "Cancel" (48, bordered). **A disabled item stays in the list** (`#94a3b8`, `aria-disabled`, `cursor: default`, nothing happens) and its reason is **one 12 px `#64748b` line at the menu's foot** under a hairline (a phone has no tooltip), and the item's `title`; different reasons join in one line, each once. When the reason names a page the viewer may open, `disabledNote` is the same words with that page as a link (the foot line uses it; `title` keeps the plain `disabledReason`) — e.g. "… cancel the reward in [Rewards to deliver]." Put the ⋯ on **every** row of a table so the column lines up — items that don't apply to a row are disabled with the reason, never missing. The row's own click (open the person) stops at the ⋯ cell |
 | A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
@@ -337,7 +337,9 @@ with a class, never your own override:
   "Same day as 2 other events", one link per event ("Sports day · Sat 12 – Mon 14 Dec · Planning", new tab so a form isn't
   lost), then one plain line that it doesn't block.
 - **Granting points** (HRMS → Staff Points, `/hr/points` and `/hr/points/:teacherId`; *agreed 2026-12-16, revised by the
-  designer 2026-12-18 (FB-102 HR spec), built 2026-12-18 (F1), not yet released*; `points-rewards.md`, ADR 0037; files
+  designer 2026-12-18 (FB-102 HR spec), built 2026-12-18 (F1), not yet released; **"only a person's managers grant"**
+  (user, 2026-12-18) built 2026-12-18, not yet released — the parts marked ⟨line⟩*; `points-rewards.md` BR-PTS-114 to
+  123, ADRs 0037, 0042; files
   `pages/hr/points/`: `StaffPointsListPage`, `StaffPointsPage`, `GrantPointsModal`, `DeductPointsModal`,
   `CorrectGrantModal`, `PointChangesModal`, `pointsHrUi.tsx` (look, pills, reasons in order), `staffPointsList.ts` /
   `staffPointsHistory.ts` (sort, search, row words, correction checks — pure)). **Settled in the build** (where the spec
@@ -350,12 +352,24 @@ with a class, never your own override:
   red "Use 191 characters or fewer." and the primary is off; a leaver's picker hint reads "Senior EI · Left 27 Nov". The old `teacher-view` 3-step wizard is **one `FormModal`**. The person view is a **page, never a
   panel** (long history, pop-ups from it, an address for Back and links). It is the admin ledger; the staff Rewards page
   (`/teachers/:id/rewards`, view-only band) is what the person sees, opened from the page's ⋯ "See Aisyah’s Rewards page".
-  - *Who* (first reason that applies — own → left → access): readers are admins, HR + Whole-school HR, HR + "Grant
-    points" (their line); never listed themselves. **Controls are never hidden**: without "Grant points", Grant / Deduct
-    stay `aria-disabled` with "View only. Granting points isn’t part of your access." (one 12 px `faCircleInfo` line under
-    the title, `aria-describedby`); own page "These are your points. Nobody grants, deducts or corrects their own."; a
-    leaver "Mei left on 30 Nov, so Mei’s points can’t change."; Correct / Remove for a Team Lead "Only whole-school HR
-    corrects points. Ask HR." The correction log is content, not a control — not drawn for those the server refuses.
+  - *Who* (first reason that applies — own → left → access → nobody above → line): readers are admins, HR + Whole-school
+    HR, HR + "Grant points" (their line); never listed themselves. ⟨line⟩ **Only someone above a person in the "Reports
+    to" chain grants, deducts, corrects or removes their points** (holding "Grant points"); an admin, anyone.
+    Whole-school HR still *sees* everyone, but changes points only inside their own line. **The server decides, the
+    screen only words it**: one code per person, `StaffPointsRow.changeRefusal` / `TeacherPoints.viewer.changeRefusal`
+    — `'own' | 'left' | 'noGrant' | 'noManager' | 'notInLine'`, or null when the reader may (always null for an admin
+    past own / left) — worded by `pointsHrUi.tsx` `refusalText` (BR-PTS-121's words; `isPersonRefusal` = own / left,
+    which outrank a history row's kind). The list's `viewer.canGrant` only says whether they hold "Grant points".
+    **Controls are never hidden**: Grant / Deduct stay `aria-disabled` with the reason as one 12 px `faCircleInfo`
+    line under the title (`aria-describedby`) and as the ⋯ menu's foot line: no "Grant points" → "View only. Granting
+    points isn’t part of your access." (the menu foot without "View only."); own "These are your points. Nobody grants,
+    deducts or corrects their own."; a leaver "Mei left on 30 Nov, so Mei’s points can’t change."; ⟨line⟩ nobody set
+    above them "Nobody is set above Aisyah in the reporting line, so only an admin can change Aisyah’s points. Set who
+    Aisyah reports to on their staff record."; ⟨line⟩ outside your line "Aisyah isn’t in your team. Only someone Aisyah
+    reports to, directly or higher up, or an admin, can change Aisyah’s points." (first name, never "her" / "his").
+    *Open (designer review 2026-12-18): the last two run 5 lines in the 220 px ⋯ foot — shorter words proposed.*
+    Correct / Remove follow the same reasons (no separate "only whole-school HR corrects" rule any more). The correction
+    log is content, not a control — not drawn for those the server refuses.
   - *List* (Staff notices frame: 900, `24px 32px 48px`): title **"Staff points"** + filled "+ Grant points" → toolbar:
     `SearchBar` "Search staff" (`?q=`) + a **toggle pill "Show staff who have left · 4"** (the "Show cancelled" look,
     `aria-pressed`, `?left=1`; 0 → disabled, `title` "Nobody has left yet.") → one table card: Staff (name link 13/600,
@@ -365,7 +379,11 @@ with a class, never your own override:
     replace). Leavers, with the toggle on, follow under a 36 px `#f1f5f9` band "Left · 4". Pills, **neutral on this page**
     (nothing to act on): "Last day 31 Dec" (`faDoorOpen`, `lastDayText`) and "Left 27 Nov" (`faUserSlash`), `#f1f5f9` /
     `#475569`, 11/700. Under the card one `faCircleInfo` 12 px line: "Staff who report to you." (team) and / or "You
-    aren’t listed: nobody grants points to themselves." (viewer on staff). Phone: "+ Grant" 44 in the title row; search
+    aren’t listed: nobody grants points to themselves." (viewer on staff). ⟨line⟩ Whole-school HR holding Grant points
+    with some, not all, current rows changeable (`changeRefusal` null): "You can grant points to the 8 staff who report
+    to you." (one: "… to Aisyah, who reports to you."); all (an admin, the head) — no such line. Current rows but none
+    changeable → the view-only line under the title instead (`NO_ONE_IN_LINE`): "View only. Points are granted by each
+    person’s managers, and nobody reports to you." (the "+ Grant points" off, the same words as its `title`). No row marker for "in your line" — the ⋯ and the pop-up say it. Phone: "+ Grant" 44 in the title row; search
     and toggle (+ a "Sort" `PillSelect`) 44, wrapping; one card of link rows — name + "420 pts" ›, "Junior EI · 30 this
     month", the pill on its own line; leavers in their own card under a "LEFT · 4" eyebrow; no row ⋯.
   - *States*: title, button and toolbar always drawn; card body 200 px, spinner after 250 ms; "Couldn’t load staff
@@ -373,10 +391,13 @@ with a class, never your own override:
     to grant points to yet."); searched to nothing "No staff match “ais”." + "Clear search" (+ "Include staff who have
     left" while the toggle is off and some have left).
   - *Grant pop-up* (`FormModal` 560, label-left; sheet on a phone): **Staff** (`MultiSearchSelect` "Choose staff";
-    prefilled from a row or a person; leavers disabled "Left 30 Nov" only while a search matches; self last "Nur (you)" ·
-    "You can’t grant to yourself"; team scope adds the last rule row "Only staff who report to you") · **For** (native
+    prefilled from a row or a person; the rows with no `changeRefusal` A–Z, pickable; ⟨line⟩ current staff with one
+    disabled + `searchOnly`, "Junior EI · Not in your reporting line" (as built, for both `noManager` and `notInLine`);
+    leavers disabled "Left 30 Nov" only while a search matches; self last "Nur (you)" · "You can’t grant to yourself";
+    the last rule row "Only staff who report to you" in team scope or whenever a current row is refused) · **For** (native
     select, `SearchSelect` past ~15: disabled "Choose a reason", `<optgroup label="Earning rules">` "Perfect monthly
-    attendance (30)", then "Other reason"; no rules → "No earning rules yet." + "Add rules ↗" for whole-school HR) ·
+    attendance (30)", then "Other reason"; no rules → "No earning rules yet." + "Add rules ↗" when `viewer.scope` is
+    `all`) ·
     **Reason** (Other only, "Staff see this in their history.") · **Points** (96, `inputMode="numeric"`; a rule fills
     and locks it, "Set by the rule."; Other 1–10,000, grey "Enter the points." / red "Use a whole number." · "Use 1 to
     10,000 points.") · **Note** (optional, "Only managers and HR see it."). Notice `faBell` "**Aisyah gets 30 points** and
@@ -384,7 +405,7 @@ with a class, never your own override:
     "Points granted". Some fail: the pop-up stays, the granted leave the field, red `problemText` "Granted to Aisyah and
     Siti. Couldn’t grant to Mei: ⟨server’s words⟩".
   - *Deduct* (`FormModal` 440, subtitle the name): the 12 px `faCircleInfo` line "Granted by mistake? Correct or remove
-    that grant instead, so the Leaderboard stays right." (Team Lead: "… Ask HR to correct it, …") → Points ("Aisyah has
+    that grant instead, so the Leaderboard stays right." (one wording — whoever may deduct may correct) → Points ("Aisyah has
     420 points."; red "Aisyah has 420 points. Deduct 420 or fewer.") → Reason (required, "Aisyah sees this.") → Note
     (optional). Notice `faBell` "Aisyah loses 10 points and is told why."; **"Deduct points"** red `#b91c1c`
     ("Deducting…"); toast "Points deducted". Sent through the grant endpoint as a negative amount — only via
@@ -404,10 +425,12 @@ with a class, never your own override:
     points. Retry"; history alone failing keeps the figures; 403 "You can’t see this person’s points." + "Back to Staff
     points"; 404 "This person isn’t on the staff list."; no rows "No points yet." + "Points granted to Aisyah show here."
   - *Row ⋯* — on **every** history row, so the column lines up: "Correct…" · separator · "Remove…" (red). On only grant
-    and deduction rows, for admins and Whole-school HR holding Grant points, never own or a leaver's. Otherwise disabled
-    with the reason at the menu's foot: a Redeemed row "Points spent on a reward can’t be changed. To give them back,
-    cancel the reward in Rewards to deliver." (a link for those who may open it); "Points back from a cancelled reward
-    can’t be changed."; "Lapsed points can’t be changed."
+    and deduction rows, for whoever may grant to this person (the page's `changeRefusal` is null). Otherwise disabled
+    with one reason at the menu's foot (`staffPointsHistory.ts` `correctBlocker`: the person's own / left reason → the
+    row's kind → the reader's no-access / nobody-above / not-in-line reason): a Redeemed row "Points spent on a reward
+    can’t be changed. To give them back, cancel the reward in Rewards to deliver, if it hasn’t been delivered yet." (a
+    link for whole-school HR); "Points back from a cancelled reward can’t be changed."; "Lapsed points can’t be changed.";
+    then the *Who* reasons above.
   - *Correct* (`FormModal` 480 "Correct grant" / "Correct deduction", subtitle "Helped at the open day · 12 Nov"; all
     prefilled): Points (always positive — a deduction's is the amount taken off; sent signed) · For ("Staff see this in
     their history.") · Note · **Why it’s corrected** (required, up to 500, "Aisyah sees it.", a counter past 450). Red from
@@ -424,6 +447,16 @@ with a class, never your own override:
     14 Nov" / "**Removed** by …" → "Helped at the open day: 50 → 30 points" (`faArrowRight`), "“Open day” → “Helped at the
     open day”", removed "Helped at the open day, 50 points", **neither changed → "Note changed"** (the log keeps no note)
     → "Reason: ⟨why⟩" 12 `#64748b`.
+- **On the Leaderboard** — a per-person setting on the staff record (user, 2026-12-18; *built 2026-12-18, not yet
+  released*; replaces the "first three career steps" rule; BR-PTS-124 to 127; `settings/EditTeacherPage.tsx`): the
+  **Personal** section, its own card **"Points & rewards"** (the eyebrow card look) last (after Employment, outside the
+  pay block — pay surfaces never carry points), also on `/teachers/new` (on by default). One `FormSwitch` (`trailing`
+  on a phone): title **"Show on the Leaderboard"**, hint "Ranked with colleagues by points earned. Points and rewards
+  work either way." Saved with the record's Save, like every other field there — no instant save, no toast of its own;
+  sent only by those who may change it. Whole-school HR and admins change it, **never on their own record**; anyone
+  else sees it `disabled` in its state, the hint's second sentence saying who changes it: "Only whole-school HR changes
+  this." / on your own record "Someone else in whole-school HR changes this for you." A per-person *inclusion* setting
+  goes in the section about the thing it includes them in, never in a pay block.
 - **A queue HR works through** (HRMS → Rewards to Deliver, `/hr/rewards`, `pages/hr/rewards/RewardsToDeliverPage.tsx` +
   `DeliverRewardModal`, `DeliveryDetailsModal`, `rewardsHrUi.ts` (view param, "17 days ago", leaver counts and
   sentences, own-reward words — pure); *agreed 2026-12-16, revised by the designer 2026-12-18, built 2026-12-18 (F2), not
@@ -996,49 +1029,91 @@ with a class, never your own override:
   *The Leaderboard tile is gone* — the Leaderboard became a tab (user, 2026-12-16; *agreed, not built*; "Staff tab bar"
   below). It was a fifth Pay & growth tile (`faTrophy`, `#c2410c` / `#fff7ed`), built the same day.
   **The Rewards pages' frame** (*built 2026-12-16, not yet released*; `pages/rewards/rewardsUi.tsx` — Rewards, Reward,
-  My reward, How to earn; *the Redeem rewards page is gone, folded into Rewards → All rewards, built 2026-12-17*): `RewardsFrame` (title 30/800 `#334155`, 24 wider; 16 gutters; max 640; the
-  staff font stack as one `STAFF_FONT`), `SectionLabel` (Home's eyebrow), `card` (white, `1px #eceef2`, radius 16, no shadow),
-  one card with hairline rows ≥ 56 for every list, 24 between sections, `LoadState` (spinner after 250 ms in a 120 px card;
-  "Couldn’t load … Retry"), `EmptyCard`, `Tile` 36 (44 on a reward's own card), `StatusPill` (icon + word; staff words
+  My reward, How to earn, All rewards, Past rewards, Point history — *the three lists became screens of their own, built
+  2026-12-18, "The Rewards page" below*): `RewardsFrame` (title 30/800 `#334155`, 24 wider; 16 gutters; max 640; the
+  staff font stack as one `STAFF_FONT`), `SectionLabel` (Home's eyebrow; `flush` = no margin of its own, inside a row that spaces it), `card` (white, `1px #eceef2`, radius 16, no shadow),
+  one card with hairline rows ≥ 56 for every list (text-only link rows, as in the balance card: 48), 24 between sections, `LoadState` (spinner after 250 ms in a 120 px card;
+  "Couldn’t load … Retry"; `bare` = without a card of its own, inside a card that stays drawn), `EmptyCard`, `Tile` 36 (44 on a reward's own card), `StatusPill` (icon + word; staff words
   Requested / Being arranged / Received / Cancelled from `pointsMeta.ts` `STAFF_REWARD_STATUS`). **Someone else's points** (a manager,
   HR, an admin, or Settings' `?preview=1` — `useRewardsViewer`; `link()` keeps `?preview=1` on every rewards link): a grey
   `ViewOnlyBand` under the title ("Viewing Amelia’s rewards. Only Amelia can redeem." / "Preview of …"; on
-  one redeemed reward just "Viewing Amelia’s reward.", and no voucher code — the server leaves it out for viewers),
+  one redeemed reward just "Viewing Amelia’s reward.", and no voucher code — the server leaves it out for viewers; on
+  a list with nothing to spend, `what` names it: "Viewing Amelia’s past rewards."),
   and Redeem shown off
   (`offStyle`: `#f1f5f9` / `#64748b`, no fade), `aria-disabled` (still focusable) with `aria-describedby` on the band
   (`VIEW_ONLY_BAND_ID`) and `title` "Only Amelia can redeem." (`onlyOwnerCan`), no second reason line. *The goal
   ("Saving for", Set / Replace / Remove goal) was removed, built 2026-12-16 — below.* Point amounts: earned `+n` `#047857`, spent `−n` `#334155` — never red. Points that come back (a
   cancelled reward, a removed deduction) are `+n` in `#334155`: green is for earned only, as "earned" counts grants only
   (BR-PTS-9).
-  **The Rewards page** (`TeacherRewardsPage.tsx`; user, 2026-12-16; *built 2026-12-17, not yet released* — spec FB-102
-  "rewards-tabs"): title → band (viewers) → **balance card** → **In progress** → `SegmentedControl` **All rewards ·
-  Past rewards · Point history** (`ariaLabel` "Rewards view", no counts; full width on a phone, 360 on desktop;
-  `?view=past` / `?view=history`, All = no param, `replace`, params merged — `parseView`, §4) → the view in a
-  `role="tabpanel"`; 24 between, 16 from the control to the view. The bell's points notices (granted, taken off,
-  corrected) open `rewards?view=history`; a delivered or cancelled reward opens `rewards/my/:id`. *Balance card*: the
-  figure with **"How to earn ›"** at its right on the same line (`flex-wrap`: the link drops under the figure rather
-  than the figure shrinking), the earned line under it; **no Redeem button and no filled button on the page** (the
-  catalogue is on the page; Redeem is on a reward's page); nothing else in it. **No goal** anywhere (user, 2026-12-16: "remove the save for, no need the set goal
-  feature"; *removed, built 2026-12-16*) — no "Saving for", no "Goal" badge, no "Set as goal" on a reward's page, and no stand-in "next reward"
-  line: "Save up for" rows' bars are the saving cue. *In progress*: redemptions Requested or Being arranged, newest first, eyebrow
-  "In progress · 2", in every view, left out at 0, never capped (`isInProgress`). *All rewards*: the catalogue groups
-  (`pages/rewards/RewardCatalogList.tsx`: You can redeem / viewer "Can redeem" · Save up for · Sold out, cheapest
-  first; no "pts to spend" line — the balance is right above) — **the Redeem rewards page is gone**: `/rewards/catalog`
-  is `RewardCatalogRedirect` (to `/rewards`, `replace`, `?preview=1` kept); a reward's page stays at
-  `/rewards/catalog/:rewardId` and its Back falls back to Rewards ("Back to rewards"). *Past rewards*: Received and
-  Cancelled, newest first by the day it ended (`endedAt`; a Received row's date is `deliveredDay`). *Point history*:
-  the full ledger, fetched when the view is first opened. Past and history: 20 rows, then 20 more by
-  `LoadMoreSentinel` (§4) — no "Show all". **A redemption row** (In progress and Past): on a phone the status pill
-  starts line 2, before "21 May · 100 pts" (wrapping), so the name never sits squeezed beside it; on desktop the pill
-  stays at the right. States per area: the control is drawn once the redemptions answer (a spacer its height before, so it
-  never jumps down when In progress lands); each view loads, fails ("Couldn’t load past rewards. Retry") and empties on
-  its own, all in one `EmptyCard` (title 15 `#334155`, optional `line` 13 `#64748b` 4 under) — "No rewards to redeem
-  yet." · "No past rewards yet." + "Rewards you’ve received show here." · "No points yet." + "Points you earn show
-  here." (viewers: "Amelia has no past rewards yet." + "Rewards Amelia has received show here." · "Amelia has no points
-  yet." + "Points Amelia earns show here."). No How to earn link in an empty state — the balance card's is right
-  above (*built 2026-12-17*). A failed redemptions load is said once (in In progress's place,
-  or inside Past rewards when that's the view). No "filtered" empties — the segments are views, not filters. Viewers
-  get the same page; nothing on it is owner-only any more.
+  **The Rewards page — a hub, the three lists on their own screens** (user, 2026-12-18: "the all reward, Pass Reward,
+  Points history should be a link in the 200pts card"; *built 2026-12-18, not yet released*; `points-rewards.md`
+  BR-PTS-132 to 137). It replaced a `SegmentedControl` of the three lists on one page (built 2026-12-17).
+  - *Rewards* (`/teachers/:id/rewards`, `TeacherRewardsPage.tsx`): title → band (viewers) → **balance card** → 24 →
+    **In progress** — **nothing below it**: no switch, no catalogue. **No filled button on the page** (Redeem lives on a
+    reward's page). **No goal** anywhere (user, 2026-12-16: "remove the save for, no need the set goal feature") — no
+    "Saving for", no "Set as goal", no stand-in "next reward" line, no progress bars.
+  - *Balance card* (`Balance`) = the figure block, then **four link rows in the same card**, in this order (`SPOKES`):
+    **All rewards · Past rewards · Point history · How to earn** (the user's three in the user's order, How to earn
+    with them, so the card has one kind of link). Figure block `padding: 20px 20px 16px`: the figure alone on its line
+    (36/800 tabular + "pts" 17/700 `#64748b`), the earned line 13 `#64748b` 4 under ("+250 this month · 830 earned in
+    total" / "None this month · …"). Rows: `<nav aria-label="Rewards pages">` → `<ul>` `padding: 0 20px` (hairlines
+    inset 20, the figure's left edge), each `<li>` `border-top: 1px solid #eef0f3` (the first too — it divides figure
+    from links), each a whole-row `Link` `min-height: 48` (phone and desktop alike), label 15/600 `#0f172a` left,
+    `faChevronRight` 12 `#64748b` right. **Not violet** — drill-in rows like every other row on these pages; no icons,
+    counts or badges (no extra fetch on the hub). Every row always shows and opens its screen, for a new person and for
+    viewers (BR-PTS-134); `link()` keeps `?preview=1`.
+  - *Card states*: the card is **always drawn**, so the four links never wait on the balance. Loading / failed sit in
+    the figure block as `LoadState bare` (delayed spinner "Loading the points"; "Couldn’t load the points." 15
+    `#334155` + Retry). **The rule: the rows must not move when the balance lands** — every state is the same height.
+    How (*built 2026-12-18*): the block is padding only; inside it a wrapper `min-height: 66`, flex column, centred
+    (no padding of its own, so the app's global `box-sizing: border-box` can't eat it); the figure `line-height: 44px`,
+    the earned line `18px` (44 + 4 + 18 = 66); `LoadState bare` `min-height: 66`. Any inline text of another size on
+    a pinned line needs `line-height: 1` — it inherits the 44 px and, sitting on the baseline, makes the line taller
+    (the "pts" span has it, *built 2026-12-18*: without it the line measured 52 and the rows dropped 8 px). The
+    first hairline sits 103 px under the card's top when loaded, loading and failed, at 390 and 1440 wide. A
+    change to the figure block re-measures the first hairline in all three states.
+  - *In progress*: redemptions Requested or Being arranged (`isInProgress`), newest first, eyebrow "In progress · 2",
+    never capped, **left out at 0** (and while loading — nothing sits under it to jump); its failure shows in its place
+    ("Couldn’t load rewards in progress. Retry").
+  - *Three screens*, each `RewardsFrame` with its own title, the band for viewers, then the list — **no In progress, no
+    balance card** (BR-PTS-64). Routes and files: **All rewards** `/teachers/:id/rewards/catalog`
+    (`rewards/RewardsAllPage.tsx`; a reward stays at `catalog/:rewardId` under it) · **Past rewards** `rewards/past`
+    (`RewardsPastPage.tsx`) · **Point history** `rewards/history` (`PointHistoryPage.tsx`). Top bar `TITLES`: "All
+    Rewards" · "Past Rewards" · "Point History"; Home spokes with the back chevron (in-app Back returns to Rewards; a
+    deep link falls back to Home, as every Rewards spoke).
+  - *All rewards*: `RewardCatalogList` — **one list, cheapest first** (then A–Z; user, 2026-12-18: "a normal list, sort
+    from the least point to the most"). Heading row: "REWARDS · 8" (`SectionLabel flush`) left, the balance right via
+    `aside` — **"You have 1,070 pts"** (viewer "Amelia has 1,070 pts"; 13/600 `#475569`, tabular, baseline-aligned) —
+    so "N more points needed" reads against it. One card of rows: tile · name over one 13 px `#64748b` line · "100 pts"
+    15/800 tabular · ›. The line, first that applies: `faBan` "Sold out" (in its cost place) → "50 more points needed"
+    (`morePts`; "1 more point needed") with amber `faTriangleExclamation` "Only a few left" on its own line under it when
+    low → "Only a few left" → HR's detail line. No groups, no bars, no per-row button — the words, not a colour, say
+    what's out of reach; the reward's page keeps Redeem off with "You need 50 more points.". Band: the usual "Viewing
+    Amelia’s rewards. Only Amelia can redeem." Loading / failed wait on both the catalogue and the balance ("Couldn’t
+    load the rewards.").
+  - *Past rewards*: Received and Cancelled, newest first by the day it ended (`endedAt`; a Received row's date is
+    `deliveredDay`). *Point history*: the full ledger, newest first, no chevron (rows don't open). Both: no eyebrow (the
+    title names it), 20 rows then 20 more by `LoadMoreSentinel` (§4, `PAGE`) — no "Show all"; band "Viewing Amelia’s
+    past rewards." / "Viewing Amelia’s point history." (`ViewOnlyBand what`; "Preview of …" in the preview). Failed:
+    "Couldn’t load past rewards." / "Couldn’t load the point history." + Retry — the screen's own words.
+  - **A redemption row** (`rewards/RedemptionRow.tsx` — In progress and Past rewards): on a phone the status pill starts
+    line 2, before "21 May · 100 pts" (wrapping), so the name never sits squeezed beside it; on desktop the pill stays at
+    the right.
+  - *Empties*, each one `EmptyCard` (title 15 `#334155`, optional `line` 13 `#64748b` 4 under): "No rewards to redeem
+    yet." · "No past rewards yet." + "Rewards you’ve received show here." · "No points yet." + "Points you earn show
+    here." (viewers: "Amelia has no past rewards yet." + "Rewards Amelia has received show here." · "Amelia has no points
+    yet." + "Points Amelia earns show here."). **Point history's empty has "How to earn ›"** (AC-PTS-151; it's on its
+    own screen, with no balance card above it): a `Link` in `textButton` style, inline after the line, for the owner
+    and viewers alike (`link()` keeps `?preview=1`). The other empties have none. No "filtered" empties —
+    nothing filters these lists.
+  - *Addresses*: a points notice opens **`rewards/history`** (BR-PTS-135); a delivered or cancelled reward opens
+    `rewards/my/:id`. **Old links keep working** (BR-PTS-136): `rewards?view=history` / `?view=past` → `<Navigate
+    replace>` to `rewards/history` / `rewards/past` (`oldViewPath`; `?preview=1` kept, other params dropped); any other
+    or no `view` is the hub. A reward's own page falls back to All rewards (`useGoBack(link(…/rewards/catalog))`,
+    BR-PTS-133); a redemption's page falls back to the hub; both keep `?preview=1`. *Not built (optional)*: Back after a
+    redirect on a fresh load.
+  - *Desktop* (HR, a manager or an admin viewing; the preview): the same column (max 640), the same cards and rows — no
+    second layout. Viewers get the same screens; nothing on them is owner-only except Redeem on a reward's page.
   **A cancelled reward** (*B7 interim built 2026-12-17, not yet released*; BR-PTS-25): `STAFF_REWARD_STATUS.cancelled` = "Cancelled",
   `#b91c1c` / `#fef2f2`, `faBan` (the school events' Cancelled). In Past rewards the row sits by the day it was
   cancelled with that pill, its name in `#64748b` (tile unchanged), line 2 "5 Dec · 100 pts back" — the Malaysian day of
@@ -1063,8 +1138,8 @@ with a class, never your own override:
   periods) → `SegmentedControl` **This month · All time** (`ariaLabel` "Period"; full width on a phone, 280 wide on
   desktop; 44 high on a phone) → 24 → **TOP 5** eyebrow + one card: the **podium**, then a hairline (inset 16) and the
   rest of the top 5 as rows → **YOUR PLACE** (viewer: AMELIA'S PLACE) → **BIGGEST CLIMBERS** (This month only, and only
-  with any) → **team card** → the who's-included line last (`faCircleInfo` + 13 `#64748b`: "Staff in the first three
-  steps of each career path. Management isn't included.").
+  with any) → **team card** (This month only). *No who's-included line* (removed 2026-12-18, user: who is on the board
+  is a tick on each staff record, §5 "On the Leaderboard").
   *Medal disc* (ranks 1–3): 28 circle, the number 13/800 inside — gold `#fef3c7` / `1px #fcd34d` / `#92400e`, silver
   `#f1f5f9` / `#cbd5e1` / `#334155`, bronze `#ffedd5` / `#fdba74` / `#9a3412`. The number always shows (never the colour
   alone); shared ranks repeat it (screen reader "Joint 2nd").
@@ -1095,11 +1170,13 @@ with a class, never your own override:
   its own card; 0 points → "No points yet this month." / All time "No points yet.", no rank, medal or movement. A viewer
   always gets the place card, in or out of the top 5 (no "You", no drop; 0 points → "Amelia has no points yet this
   month." / "Amelia has no points yet."), and nothing gets the tint. **Not on the board:** the place card becomes
-  `faCircleInfo` + "You're not on the Leaderboard. It's for staff in the first three steps of each career path.
-  Management isn't included." (viewer: "Amelia isn't on …") and the last line is left out. **Climbers:** rows avatar ·
+  `faCircleInfo` + "**You’re not on the Leaderboard.** HR chooses who’s on it. Your points and rewards work as usual."
+  (viewer: "**Amelia isn’t on the Leaderboard.** HR chooses who’s on it." — built 2026-12-18, BR-PTS-130; the old
+  "first three steps" sentence is gone). **Climbers:** rows avatar ·
   the names (the owner's own with "You", no tint) · "Up 3 places" `#047857` at the right; All time has no climbers section at all (not an empty one).
   **Team card:** "4,080 pts" 28/800 tabular + 13 `#64748b` "earned by the team in December · 1,130 more than November"
-  ("… fewer than …" / "Same as November" — words, no colour); All time "earned by the team in total", no comparison.
+  ("… fewer than …" / "Same as November" — words, no colour); no previous month to compare → "earned by the team in
+  December". **All time has no team card** (built 2026-12-18 — a total that only grows compares with nothing; user).
   **Avatars** (`StaffAvatar`, shared beside `MyAvatar`): the profile photo, `object-fit: cover`, `alt=""` in an
   `aria-hidden` circle (the name is beside it); with no photo, until it arrives, or if it fails — the white initial
   (800, ~0.42 × size) on their colour (`staffAvatarColor` in `utils/avatarColor.ts`: the colour picked for them, or a
@@ -1458,7 +1535,7 @@ Order: **loading → error → empty → content.**
   Performance Management → Employee Relations — in the HRMS menu and as Settings groups (only modules with something show).
   E.g. appraisals / schedule / observations → Performance Management; career missions → Training & Development; payroll,
   points, rewards → Compensation & Benefits (*agreed 2026-12-16, revised 2026-12-18; all built 2026-12-18 (F1–F3), not yet
-  released — the Settings card and "Grant points ›" link in `settings/PointsRewardsSettingsPage.tsx` `ToDeliverCard`*: an HRMS menu section
+  released — the Settings card and "Staff points ›" link in `settings/PointsRewardsSettingsPage.tsx` `ToDeliverCard`*: an HRMS menu section
   "Compensation & Benefits" after Team — **Staff Points** `/hr/points` `faAward` with `HR_POINTS_GRANT` or
   `HR_SEE_ALL_STAFF` (the latter alone opens it read-only, §5 "Granting points"), **Rewards to Deliver** `/hr/rewards`
   `faBoxOpen` with `HR_SEE_ALL_STAFF`; the same two tiles in their own `managerAreas.ts` group "Compensation & Benefits"
@@ -1470,7 +1547,8 @@ Order: **loading → error → empty → content.**
   sub "Couldn’t load. Retry". No count anywhere else — not on the menu item: the bell already tells HR of each redemption
   (BR-PTS-24; "Reward redeemed: Coffee voucher — Mei Ling", body "100 points spent · to deliver" or "· Last day 31 Dec",
   opening `/hr/rewards?r=:id`, grouped "3 rewards redeemed") — and nothing new on the Settings home, so its packing doesn't
-  move. A quiet "Grant points ›" sits by "Preview teacher view"); **staff notices → Employee Relations** (built: HRMS menu item "Staff
+  move. A quiet **"Staff points ›"** sits by "Preview teacher view" (renamed from "Grant points ›", built 2026-12-18:
+  most readers can grant to only part of the list, so the link names where it goes, not an action); **staff notices → Employee Relations** (built: HRMS menu item "Staff
   Notices" at `/hr/staff-notices`, shown with `HR_NOTICES_POST`; Settings group "Employee Relations" → "Staff notices" at
   `/settings/staff-notices`; "Notice categories" at `/settings/notice-categories` (built), its own page — the ordered
   list pattern of Task categories, so the page keeps one filled button).

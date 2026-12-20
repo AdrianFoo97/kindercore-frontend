@@ -30,6 +30,8 @@ export const RC = {
 } as const;
 
 export const fmtPts = (n: number) => n.toLocaleString('en-MY');
+/** What a reward still costs past the balance: "1 more point", "150 more points". */
+export const morePts = (n: number) => `${fmtPts(n)} more ${n === 1 ? 'point' : 'points'}`;
 
 /** The Malaysian day a reward was cancelled ('YYYY-MM-DD' for `fmtDay`) — its redeemed day if the time wasn't kept. */
 export const cancelledDay = (r: Pick<RewardRedemption, 'cancelledAt' | 'redeemedDate'>): string =>
@@ -100,11 +102,11 @@ export function RewardsFrame({ title, children }: { title?: string; children: Re
 
 export const sectionGap: CSSProperties = { marginBottom: 24 };
 
-/** Home's section eyebrow: 11 / 800, uppercase. */
-export function SectionLabel({ id, children }: { id?: string; children: ReactNode }) {
+/** Home's section eyebrow: 11 / 800, uppercase. `flush`: no margin of its own, inside a row that spaces it. */
+export function SectionLabel({ id, children, flush = false }: { id?: string; children: ReactNode; flush?: boolean }) {
   return (
     <h2 id={id} style={{
-      margin: '0 2px 8px', fontSize: 11, fontWeight: 800, color: RC.sub,
+      margin: flush ? 0 : '0 2px 8px', fontSize: 11, fontWeight: 800, color: RC.sub,
       textTransform: 'uppercase', letterSpacing: '0.09em',
     }}>
       {children}
@@ -114,14 +116,21 @@ export function SectionLabel({ id, children }: { id?: string; children: ReactNod
 
 export const card: CSSProperties = { background: '#fff', border: `1px solid ${RC.border}`, borderRadius: 16 };
 
-/** Loading (spinner only after 250 ms) or error with Retry, inside a card. Null once there's data. */
-export function LoadState({ loading, error, onRetry, what }: {
-  loading: boolean; error: boolean; onRetry: () => void; what: string;
+/** Long lists show this many, then this many more as you scroll. */
+export const PAGE = 20;
+
+/**
+ * Loading (spinner only after 250 ms) or error with Retry, inside a card — or `bare`, without the card's own look (inside
+ * a card that stays drawn, like the balance card). Null once there's data.
+ */
+export function LoadState({ loading, error, onRetry, what, bare = false }: {
+  loading: boolean; error: boolean; onRetry: () => void; what: string; bare?: boolean;
 }) {
   const showSpinner = useDelayedFlag(loading);
+  const box: CSSProperties = bare ? {} : card;
   if (error) {
     return (
-      <div role="alert" style={{ ...card, padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+      <div role="alert" style={{ ...box, padding: bare ? 0 : 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 15, color: RC.strong }}>Couldn’t load {what}.</span>
         <button type="button" onClick={onRetry} style={textButton}>Retry</button>
       </div>
@@ -129,7 +138,7 @@ export function LoadState({ loading, error, onRetry, what }: {
   }
   if (loading) {
     return (
-      <div style={{ ...card, minHeight: 120, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ ...box, minHeight: bare ? 66 : 120, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {showSpinner && <LoadingSpinner inline label={`Loading ${what}`} />}
       </div>
     );
@@ -156,10 +165,11 @@ export const VIEW_ONLY_BAND_ID = 'rewards-view-only';
 /**
  * Shown under the title when the person looking isn't the owner. `item` is for one redeemed reward, where there's
  * nothing to redeem: just "Viewing Amelia's reward." `text` replaces the sentence on a page with nothing to spend
- * (the Leaderboard: "Viewing the Leaderboard as Amelia sees it.").
+ * (the Leaderboard: "Viewing the Leaderboard as Amelia sees it."). `what` names a list with nothing to spend on it
+ * ("past rewards" → "Viewing Amelia's past rewards.").
  */
-export function ViewOnlyBand({ name, preview, item = false, text }: {
-  name: string | null | undefined; preview: boolean; item?: boolean; text?: string;
+export function ViewOnlyBand({ name, preview, item = false, text, what }: {
+  name: string | null | undefined; preview: boolean; item?: boolean; text?: string; what?: string;
 }) {
   const whose = name ? `${name}’s` : 'someone else’s';
   return (
@@ -168,7 +178,7 @@ export function ViewOnlyBand({ name, preview, item = false, text }: {
       background: '#f1f5f9', borderRadius: 12, fontSize: 13, color: RC.sub, lineHeight: 1.45,
     }}>
       <FontAwesomeIcon icon={faEye} style={{ marginTop: 2, color: RC.muted }} />
-      <span>{text ?? <>{preview ? 'Preview of' : 'Viewing'} {whose} {item ? 'reward.' : <>rewards. {onlyOwnerCan(name)}</>}</>}</span>
+      <span>{text ?? <>{preview ? 'Preview of' : 'Viewing'} {whose} {what ? `${what}.` : item ? 'reward.' : <>rewards. {onlyOwnerCan(name)}</>}</>}</span>
     </div>
   );
 }

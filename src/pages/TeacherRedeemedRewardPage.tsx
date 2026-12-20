@@ -17,8 +17,8 @@ import {
 
 export default function TeacherRedeemedRewardPage() {
   const { id = '', redemptionId } = useParams<{ id: string; redemptionId: string }>();
-  const goBack = useGoBack(`/teachers/${id}/rewards`);
-  const { isOwner, preview } = useRewardsViewer(id);
+  const { isOwner, preview, link } = useRewardsViewer(id);
+  const goBack = useGoBack(link(`/teachers/${id}/rewards`));
   const mine = useQuery({ queryKey: ['points-redemptions', id], queryFn: () => fetchMyRewards(id), enabled: !!id, ...ON_RETURN });
   // Only for the name on the view-only band.
   const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id && !isOwner });

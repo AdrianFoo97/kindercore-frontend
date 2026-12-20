@@ -5,8 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Staff app → Rewards: how a person leaves a reward's page and a redeemed reward's page. The top bar's Back chevron is
 // the way out — there is no "Back to catalog", "Redeem for …" or "Done" button any more (the designer's rebuild,
-// UI-CONVENTIONS §5); the catalogue is Rewards' All rewards now (BR-PTS-71), so a reward that is gone offers "Back to
-// rewards". Rewards opens from a Home tile and from the bell, so leaving goes back through real history to
+// UI-CONVENTIONS §5); the catalogue is the All rewards screen (BR-PTS-71, 132), so a reward that is gone offers "Back to
+// rewards", which falls back to that screen (BR-PTS-133). Rewards opens from a Home tile and from the bell, so leaving goes back through real history to
 // wherever the person came from, never pushes a fresh copy of a screen (points-rewards.md BR-PTS-29, AC-PTS-16).
 // Only the points requests are faked (no server here); the pages and the real top bar render for real.
 
@@ -95,7 +95,7 @@ describe('Staff Rewards — leaving a reward’s page', () => {
     expect(where()).toBe('Now at /teachers/t-1/home by POP');
   });
 
-  it('on a reward that is gone, “Back to rewards” — never “Back to catalog” — goes back through history, or to Rewards in place of it when opened directly (AC-PTS-91)', async () => {
+  it('on a reward that is gone, “Back to rewards” — never “Back to catalog” — goes back through history, or to the All rewards screen in place of it when opened directly (AC-PTS-91, 150)', async () => {
     api.catalog = [];
     const first = openAfter(['/teachers/t-1/home', '/teachers/t-1/rewards/catalog/r-gone']);
     await screen.findByRole('heading', { name: 'Reward not found' });
@@ -106,7 +106,14 @@ describe('Staff Rewards — leaving a reward’s page', () => {
 
     openDirectly('/teachers/t-1/rewards/catalog/r-gone');
     fireEvent.click(await screen.findByRole('button', { name: 'Back to rewards' }));
-    expect(where()).toBe('Now at /teachers/t-1/rewards by REPLACE');
+    expect(where()).toBe('Now at /teachers/t-1/rewards/catalog by REPLACE');
+  });
+
+  it('in the Settings preview, a gone reward’s “Back to rewards” opened directly goes to the All rewards screen still as the preview (BR-PTS-133, 137)', async () => {
+    api.catalog = [];
+    openDirectly('/teachers/t-1/rewards/catalog/r-gone?preview=1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to rewards' }));
+    expect(where()).toBe('Now at /teachers/t-1/rewards/catalog?preview=1 by REPLACE');
   });
 });
 
@@ -130,5 +137,12 @@ describe('Staff Rewards — leaving a redeemed reward’s page', () => {
     openDirectly('/teachers/t-1/rewards/my/m-gone');
     fireEvent.click(await screen.findByRole('button', { name: 'Back to rewards' }));
     expect(where()).toBe('Now at /teachers/t-1/rewards by REPLACE');
+  });
+
+  it('in the Settings preview, a gone redeemed reward’s “Back to rewards” opened directly goes to Rewards still as the preview (BR-PTS-137)', async () => {
+    api.mine = [];
+    openDirectly('/teachers/t-1/rewards/my/m-gone?preview=1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to rewards' }));
+    expect(where()).toBe('Now at /teachers/t-1/rewards?preview=1 by REPLACE');
   });
 });

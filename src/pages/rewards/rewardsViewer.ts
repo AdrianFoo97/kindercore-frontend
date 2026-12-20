@@ -12,10 +12,10 @@ export function isOwnRewardsView(teacherId: string | undefined, signedInTeacherI
   return !!teacherId && teacherId === signedInTeacherId && !isPreview(search);
 }
 
-/** Rewards' three views (BR-PTS-62); the chosen one is kept in the address as ?view=. */
-export type RewardsView = 'all' | 'past' | 'history';
-
-/** The view in the address (`?view=past|history`); no param, or anything else, is All rewards. */
-export function parseView(raw: string | null): RewardsView {
-  return raw === 'past' || raw === 'history' ? raw : 'all';
+/**
+ * An old link to one of Rewards' former tabs (`?view=past|history`, kept in notifications already sent) → the screen it
+ * is now (BR-PTS-136); null for anything else, which stays on Rewards.
+ */
+export function oldViewPath(raw: string | null): 'past' | 'history' | null {
+  return raw === 'past' || raw === 'history' ? raw : null;
 }

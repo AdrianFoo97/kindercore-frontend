@@ -1,64 +1,61 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBan, faChevronRight, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import type { PointsRewardItem } from '../../api/points.js';
 import { resolveRewardIcon } from '../../constants/pointsMeta.js';
-import { RC, SectionLabel, EmptyCard, Tile, card, sectionGap, fmtPts } from './rewardsUi.js';
+import { RC, SectionLabel, EmptyCard, Tile, card, sectionGap, fmtPts, morePts } from './rewardsUi.js';
 
-// The catalogue on Rewards → All rewards (FB-102; UI-CONVENTIONS §5; BR-PTS-71): what the balance covers now, then what to
-// save up for, then sold out — cheapest first in each. A row opens the reward, where the owner redeems. No chips,
-// filters or per-row buttons.
+// The catalogue on Rewards → All rewards (FB-102; UI-CONVENTIONS §5; BR-PTS-71): one list, cheapest first (user,
+// 2026-12-18 — no "save up for" groups). A reward the balance doesn't cover says how many more points it needs; its
+// page keeps Redeem off with the reason. A row opens the reward, where the owner redeems. No chips, filters or per-row
+// buttons.
 
-export default function RewardCatalogList({ rewards, balance, isOwner, to }: {
-  rewards: PointsRewardItem[]; balance: number; isOwner: boolean; to: (rewardId: string) => string;
+export default function RewardCatalogList({ rewards, balance, to, aside }: {
+  rewards: PointsRewardItem[]; balance: number; to: (rewardId: string) => string;
+  /** The right of the heading row ("You have 1,070 pts"). */
+  aside?: ReactNode;
 }) {
-  const active = rewards.filter(r => r.active).sort((a, b) => a.cost - b.cost);
+  const active = rewards.filter(r => r.active).sort((a, b) => a.cost - b.cost || a.label.localeCompare(b.label));
   if (active.length === 0) return <EmptyCard>No rewards to redeem yet.</EmptyCard>;
-  // Sold out goes last in its own group — it's neither redeemable now nor worth saving towards today.
-  const inStock = active.filter(r => r.stock !== 'out');
-  const canRedeem = inStock.filter(r => r.cost <= balance);
-  const saveUp = inStock.filter(r => r.cost > balance);
-  const soldOut = active.filter(r => r.stock === 'out');
   return (
-    <>
-      {canRedeem.length > 0 && <Group id="rc-now" title={`${isOwner ? 'You can' : 'Can'} redeem · ${canRedeem.length}`} to={to} items={canRedeem} balance={balance} />}
-      {saveUp.length > 0 && <Group id="rc-save" title={`Save up for · ${saveUp.length}`} to={to} items={saveUp} balance={balance} />}
-      {soldOut.length > 0 && <Group id="rc-out" title={`Sold out · ${soldOut.length}`} to={to} items={soldOut} balance={balance} />}
-    </>
-  );
-}
-
-function Group({ id, title, to, items, balance }: {
-  id: string; title: string; to: (rewardId: string) => string; items: PointsRewardItem[]; balance: number;
-}) {
-  return (
-    <section aria-labelledby={id} style={sectionGap}>
-      <SectionLabel id={id}>{title}</SectionLabel>
-      <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
-        {items.map((r, i) => (
-          <li key={r.id} style={{ borderTop: i === 0 ? 'none' : `1px solid ${RC.hairline}` }}>
-            <Link to={to(r.id)}
-              style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0', textDecoration: 'none', color: 'inherit' }}>
-              <Tile icon={resolveRewardIcon(r.icon)} />
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: RC.text }}>{r.label}</span>
-                <SubLine item={r} balance={balance} />
-              </span>
-              <span style={{ fontSize: 15, fontWeight: 800, color: RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                {fmtPts(r.cost)} pts
-              </span>
-              <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: RC.muted }} />
-            </Link>
-          </li>
-        ))}
-      </ul>
+    <section aria-labelledby="rc-all" style={sectionGap}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, margin: '0 2px 8px' }}>
+        <SectionLabel id="rc-all" flush>Rewards · {active.length}</SectionLabel>
+        {aside}
+      </div>
+      <List to={to} items={active} balance={balance} />
     </section>
   );
 }
 
+function List({ to, items, balance }: { to: (rewardId: string) => string; items: PointsRewardItem[]; balance: number }) {
+  return (
+    <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
+      {items.map((r, i) => (
+        <li key={r.id} style={{ borderTop: i === 0 ? 'none' : `1px solid ${RC.hairline}` }}>
+          <Link to={to(r.id)}
+            style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0', textDecoration: 'none', color: 'inherit' }}>
+            <Tile icon={resolveRewardIcon(r.icon)} />
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: RC.text }}>{r.label}</span>
+              <SubLine item={r} balance={balance} />
+            </span>
+            <span style={{ fontSize: 15, fontWeight: 800, color: RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+              {fmtPts(r.cost)} pts
+            </span>
+            <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: RC.muted }} />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
- * Under the name: sold out first (nothing else matters then); otherwise how far off, with "Only a few left" beside it
- * when stock is low — the progress is the most useful line, so low stock never replaces it; then HR's detail line.
+ * Under the name: sold out first (nothing else matters then); otherwise how many more points it needs, with "Only a few
+ * left" on its own line when stock is low — what's missing is the most useful line, so low stock never replaces it;
+ * then HR's detail line.
  */
 function SubLine({ item, balance }: { item: PointsRewardItem; balance: number }) {
   const line: React.CSSProperties = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2, fontSize: 13, color: RC.muted };
@@ -71,16 +68,10 @@ function SubLine({ item, balance }: { item: PointsRewardItem; balance: number })
     </span>
   );
   if (item.cost > balance) {
-    const pct = Math.min(100, Math.round((balance / item.cost) * 100));
     // Low stock goes on its own second line — never a separator that a narrow screen leaves hanging.
     return (
       <>
-        <span style={{ ...line, gap: 8, fontVariantNumeric: 'tabular-nums' }}>
-          <span aria-hidden style={{ width: 56, height: 6, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden', flexShrink: 0 }}>
-            <span style={{ display: 'block', width: `${pct}%`, height: '100%', background: RC.accent }} />
-          </span>
-          {fmtPts(item.cost - balance)} more to go
-        </span>
+        <span style={{ ...line, fontVariantNumeric: 'tabular-nums' }}>{morePts(item.cost - balance)} needed</span>
         {fewLeft && <span style={line}>{fewLeft}</span>}
       </>
     );

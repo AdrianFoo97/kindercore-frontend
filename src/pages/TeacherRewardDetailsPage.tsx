@@ -11,7 +11,7 @@ import { ON_RETURN } from '../api/refresh.js';
 import ConfirmDialog from '../components/common/ConfirmDialog.js';
 import { useToast } from '../components/common/Toast.js';
 import {
-  RC, RewardsFrame, LoadState, ViewOnlyBand, VIEW_ONLY_BAND_ID, card, primaryButton, offStyle, fmtPts, useRewardsViewer,
+  RC, RewardsFrame, LoadState, ViewOnlyBand, VIEW_ONLY_BAND_ID, card, primaryButton, offStyle, fmtPts, morePts, useRewardsViewer,
   onlyOwnerCan,
 } from './rewards/rewardsUi.js';
 
@@ -27,8 +27,9 @@ export default function TeacherRewardDetailsPage() {
   const { showToast } = useToast();
   const qc = useQueryClient();
   const { isMobile } = useIsMobile();
-  const { isOwner, preview } = useRewardsViewer(id);
-  const goBack = useGoBack(`/teachers/${id}/rewards`);
+  const { isOwner, preview, link } = useRewardsViewer(id);
+  // "Back to rewards" is the All rewards screen it was opened from (BR-PTS-133); a preview stays a preview.
+  const goBack = useGoBack(link(`/teachers/${id}/rewards/catalog`));
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -72,7 +73,7 @@ export default function TeacherRewardDetailsPage() {
   // The owner's reason Redeem is off, under it. A viewer's reason is the band above — not said twice.
   const redeemReason = !isOwner ? null
     : soldOut ? 'Sold out — check again later.'
-    : !affordable ? `You need ${fmtPts(item.cost - balance)} more points.`
+    : !affordable ? `You need ${morePts(item.cost - balance)}.`
     : null;
   const redeemDescribedBy = !isOwner ? VIEW_ONLY_BAND_ID : redeemReason ? REASON_ID : undefined;
 

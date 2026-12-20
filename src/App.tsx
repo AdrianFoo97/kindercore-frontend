@@ -119,7 +119,9 @@ import TeacherMyCompensationEarnMorePage from './pages/TeacherMyCompensationEarn
 import TeacherMyCompensationBenefitsPage from './pages/TeacherMyCompensationBenefitsPage.js';
 import TeacherMyAppraisalPage from './pages/TeacherMyAppraisalPage.js';
 import TeacherRewardsPage from './pages/TeacherRewardsPage.js';
-import RewardCatalogRedirect from './pages/rewards/RewardCatalogRedirect.js';
+import RewardsAllPage from './pages/rewards/RewardsAllPage.js';
+import RewardsPastPage from './pages/rewards/RewardsPastPage.js';
+import PointHistoryPage from './pages/rewards/PointHistoryPage.js';
 import TeacherEarnPointsPage from './pages/TeacherEarnPointsPage.js';
 import TeacherRedeemedRewardPage from './pages/TeacherRedeemedRewardPage.js';
 import TeacherRewardDetailsPage from './pages/TeacherRewardDetailsPage.js';
@@ -566,7 +568,9 @@ export default function App() {
           <Route path="/teachers/:id/my-compensation/pools" element={<ErrorBoundary><TeacherMyCompensationPoolsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-compensation/annual-bonus" element={<ErrorBoundary><TeacherMyAnnualBonusPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards" element={<ErrorBoundary><TeacherRewardsPage /></ErrorBoundary>} />
-          <Route path="/teachers/:id/rewards/catalog" element={<RewardCatalogRedirect />} />
+          <Route path="/teachers/:id/rewards/catalog" element={<ErrorBoundary><RewardsAllPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/rewards/past" element={<ErrorBoundary><RewardsPastPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/rewards/history" element={<ErrorBoundary><PointHistoryPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/catalog/:rewardId" element={<ErrorBoundary><TeacherRewardDetailsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/earn" element={<ErrorBoundary><TeacherEarnPointsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/my/:redemptionId" element={<ErrorBoundary><TeacherRedeemedRewardPage /></ErrorBoundary>} />

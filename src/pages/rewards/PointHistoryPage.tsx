@@ -1,0 +1,65 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { fetchTeacherPoints, fetchTransactions, type PointTransaction } from '../../api/points.js';
+import { LEDGER_KIND_WORD } from '../../constants/pointsMeta.js';
+import { ON_RETURN } from '../../api/refresh.js';
+import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
+import { PAGE, RC, RewardsFrame, LoadState, EmptyCard, ViewOnlyBand, card, fmtDay, fmtPts, textButton, useRewardsViewer } from './rewardsUi.js';
+
+// Rewards → Point history (FB-102; BR-PTS-9, 132, 135): the whole ledger, newest first. A points notification opens it.
+
+export default function PointHistoryPage() {
+  const { id = '' } = useParams<{ id: string }>();
+  const { isOwner, preview, link } = useRewardsViewer(id);
+  const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id && !isOwner, ...ON_RETURN });
+  const q = useQuery({ queryKey: ['points-tx', id], queryFn: () => fetchTransactions(id), enabled: !!id, ...ON_RETURN });
+  const [count, setCount] = useState(PAGE);
+  const name = isOwner ? null : points.data?.name;
+
+  const body = () => {
+    if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="the point history" />;
+    if (q.data.length === 0) {
+      // Its own screen now, with no balance card above: the way to earn is said here (AC-PTS-151).
+      return (
+        <EmptyCard line={<>
+          {name ? `Points ${name} earns show here.` : 'Points you earn show here.'}{' '}
+          <Link to={link(`/teachers/${id}/rewards/earn`)} style={{ ...textButton, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>How to earn ›</Link>
+        </>}>
+          {name ? `${name} has no points yet.` : 'No points yet.'}
+        </EmptyCard>
+      );
+    }
+    return (
+      <>
+        <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
+          {q.data.slice(0, count).map((t, i) => <ActivityRow key={t.id} t={t} first={i === 0} />)}
+        </ul>
+        {q.data.length > count && <LoadMoreSentinel key={count} onReach={() => setCount(c => c + PAGE)} />}
+      </>
+    );
+  };
+  return (
+    <RewardsFrame title="Point history">
+      {!isOwner && <ViewOnlyBand name={points.data?.name} preview={preview} what="point history" />}
+      {body()}
+    </RewardsFrame>
+  );
+}
+
+function ActivityRow({ t, first }: { t: PointTransaction; first: boolean }) {
+  const word = LEDGER_KIND_WORD[t.kind];
+  const plus = t.delta > 0;
+  // Green only for points earned — a cancelled reward's points back is neutral (BR-PTS-9).
+  return (
+    <li style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: RC.text }}>{word ? `${word}: ${t.label}` : t.label}</span>
+        <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{fmtDay(t.date)}</span>
+      </span>
+      <span style={{ fontSize: 15, fontWeight: 800, color: t.kind === 'earned' ? RC.green : RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+        {plus ? '+' : '−'}{fmtPts(Math.abs(t.delta))}
+      </span>
+    </li>
+  );
+}

@@ -96,9 +96,12 @@ describe('Notifications — the bell refreshes the screens a new one is about', 
   it('refreshes nothing when it first loads — only what arrives while the app is open', async () => {
     server.notifications = { items: [note('n2', 'SCHOOL_NEWS'), note('n1', 'STAFF_NOTICE')], unread: 1 };
     showBell();
-    expect(await screen.findByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
+    // The file's first bell, so it also pays the start-up cost: on a busy machine the load can take over the finder's 1 s.
+    expect(await screen.findByRole('button', { name: 'Notifications, 1 unread' }, { timeout: 10_000 })).toBeTruthy();
+    // The load has landed; let anything it set off finish too, so a refresh can't slip in after the check.
+    await act(async () => { await new Promise(done => setTimeout(done, 50)); });
     expect(outOfDate()).toEqual([]);
-  });
+  }, 15_000);
 
   it('on a new School news notification, refreshes School news and the Notices badge — but not the board, or screens it isn’t about', async () => {
     showBell();
