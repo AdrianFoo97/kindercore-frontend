@@ -137,8 +137,10 @@ import { MODULES } from './constants/authModules.js';
 import NoAccessPage from './pages/NoAccessPage.js';
 import YearRolloverPage from './pages/settings/YearRolloverPage.js';
 import FinanceSettingsPage from './pages/FinanceSettingsPage.js';
-import PointsRewardsSettingsPage from './pages/settings/PointsRewardsSettingsPage.js';
-import PointsRewardsAddPage from './pages/settings/PointsRewardsAddPage.js';
+import EarningRulesPage from './pages/settings/points/EarningRulesPage.js';
+import RewardsSettingsPage from './pages/settings/points/RewardsSettingsPage.js';
+import PointsItemPage from './pages/settings/points/PointsItemPage.js';
+import PointsRewardsRedirect from './pages/settings/points/PointsRewardsRedirect.js';
 import SetupAccountPage from './pages/SetupAccountPage.js';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage.js';
 import TermsOfServicePage from './pages/TermsOfServicePage.js';
@@ -402,11 +404,16 @@ export default function App() {
             <Route path="/settings/attendance-reader" element={<ErrorBoundary><AttendanceReaderSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/data" element={<ErrorBoundary><SettingsDataPage /></ErrorBoundary>} />
             <Route path="/settings/recruitment" element={<ErrorBoundary><RecruitmentSettingsPage /></ErrorBoundary>} />
-            {/* Points & rewards, career missions and mission categories are settings pages of their own (they were
+            <Route path="/settings/earning-rules" element={<ErrorBoundary><EarningRulesPage /></ErrorBoundary>} />
+            <Route path="/settings/earning-rules/new" element={<ErrorBoundary><PointsItemPage kind="rule" /></ErrorBoundary>} />
+            <Route path="/settings/earning-rules/:id/edit" element={<ErrorBoundary><PointsItemPage kind="rule" /></ErrorBoundary>} />
+            <Route path="/settings/rewards" element={<ErrorBoundary><RewardsSettingsPage /></ErrorBoundary>} />
+            <Route path="/settings/rewards/new" element={<ErrorBoundary><PointsItemPage kind="reward" /></ErrorBoundary>} />
+            <Route path="/settings/rewards/:id/edit" element={<ErrorBoundary><PointsItemPage kind="reward" /></ErrorBoundary>} />
+            {/* Points & rewards was one page until 1.253.0. */}
+            <Route path="/settings/points-rewards/*" element={<PointsRewardsRedirect />} />
+            {/* Career missions and mission categories are settings pages of their own (they were
                 Payroll tabs) — shown in the settings frame, so their embedded look with the usual settings title. */}
-            <Route path="/settings/points-rewards" element={<ErrorBoundary><TitledSettingsPage title="Points & rewards"><PointsRewardsSettingsPage embedded /></TitledSettingsPage></ErrorBoundary>} />
-            <Route path="/settings/points-rewards/add/:kind" element={<ErrorBoundary><PointsRewardsAddPage /></ErrorBoundary>} />
-            <Route path="/settings/points-rewards/edit/:kind/:id" element={<ErrorBoundary><PointsRewardsAddPage /></ErrorBoundary>} />
             <Route path="/settings/employee-salary" element={<ErrorBoundary><EmployeeSalaryPage /></ErrorBoundary>} />
             <Route path="/settings/employee-salary/positions/new" element={<ErrorBoundary><PositionEditPage /></ErrorBoundary>} />
             <Route path="/settings/employee-salary/positions/:id/edit" element={<ErrorBoundary><PositionEditPage /></ErrorBoundary>} />

@@ -625,13 +625,13 @@ with a class, never your own override:
   - *Reminder words* (part 2, BR-ONB-39 to 46). Joiner: "3 onboarding tasks to do" / "Week 2 · by 17 January"; "2 onboarding tasks
     overdue" / "They were due 10 January."; both at once: "2 onboarding tasks overdue" / "3 more to do by 17 January." HR: "Aisyah
     has overdue onboarding tasks" / "1 HR task and 2 of their own."
-- **Settings → Earning rules and Settings → Rewards** (*agreed 2026-12-20, not built* — user: "separate into different
-  pages"; today one page, `settings/PointsRewardsSettingsPage.tsx`). Two items side by side in Compensation & Benefits,
+- **Settings → Earning rules and Settings → Rewards** (*built 2026-12-20, not yet released* — user: "separate into different
+  pages"; `settings/points/`: `EarningRulesPage` and `RewardsSettingsPage` on one `PointsItemList`). Two items side by side in Compensation & Benefits,
   after Payroll; no tabs, no hub page:
   **Earning rules** `/settings/earning-rules` `faAward` (Staff Points' icon) "What staff earn points for, and how many." ·
   **Rewards** `/settings/rewards` `faGift` "What staff can redeem, its cost and RM value.". Both `HR_ALL`. Forms at
   `…/new` and `…/:id/edit`. Old addresses redirect (`replace`): `/settings/points-rewards` and its rule forms → Earning
-  rules, its reward forms → Rewards.
+  rules, its reward forms → Rewards (`PointsRewardsRedirect`).
   **Settings holds set-up only** (user, 2026-12-20: "these are not needed in settings"): no "Staff points ›", no "Preview
   teacher view", no figure cards (the table says the same). The "To deliver" card goes too — it's waiting work, not set-up
   (user, 2026-12-20: "yes"); HR reaches it from HRMS → Rewards to Deliver and the bell.
@@ -639,26 +639,35 @@ with a class, never your own override:
     "Add reward", `faPlus`, indigo `#5a67d8` — Settings' accent, never violet; 36 high, 44 on a phone), 24 below → Rewards
     only: the amber RM value note → one card (`listCard`). The table has no heading of its own (it would repeat the title).
   - *Desktop table*: Rule · Category · Points ("+500 pts", right) · ⋯ / Reward · Stock · Cost ("4,000 pts", right) · RM value
-    (right) · ⋯. First cell: icon tile 36 (`#eef2ff` / `#5a67d8`) · 12 · the name as a link, 14 px 600, over the
+    (right) · ⋯; headings sentence case, 12 px 600 `#64748b`, as Staff points. First cell: icon tile 36 (`#eef2ff` / `#5a67d8`) · 12 · the name as a link, 14 px 600, over the
     description, 12 px `#64748b`. The row opens the form; ⋯ is `RowMenu`: Edit · — · Delete… (red). **No Status column**:
     an inactive item has an "Inactive" pill after its name and a `#64748b` name — never faded. "In stock" is plain text;
     "Limited" amber and "Out of stock" grey are pills. Category is plain text — its colour meant nothing.
   - *Phone*: no table and no sideways scroll. Hairline rows ≥ 56: tile · name 15 px 600 (wraps) · description 13 px
-    (2 lines) · a facts line 13 px `#475569` tabular ("+500 pts · Referral" / "4,000 pts · RM 15.00 · Limited"; no value →
-    amber `faCircleExclamation` "No RM value") · ⋯ 44. The row opens the form.
+    (2 lines) · a facts line 13 px `#475569` tabular ("+500 pts · Referral" / "4,000 pts · RM 15.00 · Limited"; "In stock" is
+    left out, only "Limited" / "Out of stock" show, as plain text; no value → amber `faCircleExclamation` "No RM value") · ⋯ 44. The row opens the form.
   - *States*: title and Add always drawn. Loading: the card 200 px high, spinner after 250 ms. Failed with nothing to show:
     "Couldn’t load the earning rules." / "Couldn’t load the rewards." + Retry — **never the empty state while loading or
     after a failure**. Empty: "No earning rules yet." + "Add rule" / "No rewards yet." + "Add reward" (text links).
   - *RM value note*: one reward as today; several: the same words with no "Show rewards" — the list is right under it, and
     each "Not set" links to that reward's form.
-  - *Form* (`PointsRewardsAddPage.tsx`): a settings detail page ("Earning rules" / "Rewards" as the parent link, "‹ Rewards"
+  - *Form* (`PointsItemPage` + `PointsItemForm`): a settings detail page ("Earning rules" / "Rewards" as the parent link, "‹ Rewards"
     44 on a phone, `useGoBack`). Title "Add earning rule" / "Edit earning rule" / "Add reward" / "Edit reward"; no
     breadcrumb, eyebrow or subtitle; the form card at most 680 wide. Button "Add rule" / "Add reward", editing "Save"; saved →
     back where they came from, toast "Rule added" / "Reward added" / "Saved". Editing: the form shows only once the item is
     in; failed → "Couldn’t load this reward. Retry"; gone → "This reward was deleted." + "Back to Rewards" — never a blank
     form that could save over it.
+    **Child-safety hint** (BR-PTS-41), rule form only, Add and Edit: the 12 px `#64748b` hint between the "Activity" label and
+    its box, where the choice of what to reward is made: "Don’t reward having no incidents, complaints or sick days. It stops
+    people reporting. Reward reporting and training instead." Always shown; never an amber note or a tooltip.
+    **On / off**: `FormSwitch` titled "Active" — the title never changes (a screen reader says on / off after it), the hint does:
+    "Staff can see it." / "Inactive: staff don’t see it and it can’t be picked when granting points." (reward: "Inactive: staff
+    don’t see it in All rewards."). A failed save keeps the form and toasts "Couldn’t save the rule." / "…the reward."
+    An empty name keeps the button off and says why in the grey line under the box, as RM value does: "Enter the activity." /
+    "Enter the reward’s name.". A field's hint and that line sit outside its `<label>`, tied to the box by `aria-describedby`, so
+    a screen reader names the box "Activity" and then reads them.
   - *Delete*: rule "Points already granted for it stay."; reward "Rewards already redeemed keep their name, cost and
-    value.".
+    value.". Failed: the dialog stays open, toast "Couldn’t delete the rule." / "…the reward."
 - **The Settings home** (`settings/SettingsHomePage.tsx` `GroupCards`, `settingsColumns.ts`; user, 2026-12-15: "always
   ensure the settings can be arrange such white space can be less" — built 2026-12-15): group cards in columns
   (≥ 300 px each, 16 apart), packed by their **measured** heights (`useCardHeights`: a `ResizeObserver` on an inner
@@ -685,7 +694,7 @@ with a class, never your own override:
   "Couldn’t load these settings." + Retry, the two in one wrapper `div` (a bare button directly in the page wrapper misses
   `.settings-frame`'s centred column and sits 40 px left of the title), never the default as if saved. *Staff notices still
   turns Save off when unchanged and has no grey / red split — fix when touched.*
-- **A money (RM) input** (built 2026-12-17, not yet released — FB-102 B9: a reward's RM value, `settings/PointsRewardsAddPage.tsx`;
+- **A money (RM) input** (built 2026-12-17, not yet released — FB-102 B9: a reward's RM value, `settings/points/PointsItemForm.tsx`;
   checks `api/points.ts` `rmValueProblem` + `rmValueUnfinished`): `type="text"`, `inputMode="decimal"`, `placeholder="0.00"`,
   value left-aligned, `tabular-nums`; **"RM" inside the field** on the left (`aria-hidden`, 13 px 600 `#64748b`,
   `position: absolute; left: 12`, `pointer-events: none`; input `paddingLeft: 40`) — never a separate box before it. Phone:
@@ -706,18 +715,13 @@ with a class, never your own override:
   cleared, but an item made before it was asked for **still saves for other changes** — amber `faCircleExclamation` 12 px
   600 `#b45309` "No RM value yet. Other changes still save." in the problem slot, Save on, the field left out of the save
   (never pushing people to type a false 0.00); typing a value replaces the amber line with the normal grey / red one. On
-  the Settings list (`settings/RewardCatalogSection.tsx`; *its own Rewards page, with a new phone row and note: agreed
-  2026-12-20, not built — "Settings → Earning rules and Settings → Rewards" above*) it's a right-aligned 120 px **Value** column after Cost:
-  "RM 15.00" (13 px 600 `#0f172a`, dims with an inactive row like Cost) or `faCircleExclamation` + "Not set" (12 px 600
-  `#b45309`, `title` "No RM value yet. Edit the reward to add one.", **never dimmed**); read-only places show "—". Phone
-  (the table scrolls sideways): no column — a line under the row's name spanning the whole row (`gridColumn: 1 / -1`,
-  row 2, `marginTop: -12` to sit 4 px under the detail line, `paddingLeft: 48` to line up with the name, `nowrap`), "RM
-  15.00" (12 px 600 `#475569`, dims on an inactive row) or the flag + "No RM value" (never dimmed). The rewards table's
-  phone `min-width` is 720 px (`.prs-head--rewards` / `.prs-row--rewards`; earning rules keep 600), so the Reward column
-  (~206 px) shows names in full. The amber `SettingsNote` at the top ("Settings page" above): one — "**Coffee
-  voucher** has no RM value. Its redemptions are recorded without one." + "Set value" (its edit page); several — "**8
-  rewards** have no RM value. …" + "Show rewards" (scrolls to the catalogue — instant under reduced motion — and focuses
-  its heading). Links in a note: 13 px 600 `#92400e`, underlined, after the sentence.
+  the Settings list (`settings/points/RewardsSettingsPage.tsx`; the rows are in "Settings → Earning rules and Settings →
+  Rewards" above) it's the right-aligned **RM value** column: "RM 15.00", or `faCircleExclamation` + "Not set" (600 `#b45309`,
+  `title` "No RM value yet. Edit the reward to add one."), a link to that reward's form; phone: "No RM value" in the facts
+  line. Never dimmed, also on an inactive row. Read-only places show "—". The amber `SettingsNote` above the list: one —
+  "**Coffee voucher** has no RM value. Its redemptions are recorded without one." + "Set value" (its form); several — "**8
+  rewards** have no RM value. Their redemptions are recorded without one.", no link. Links in a note: 13 px 600 `#92400e`,
+  underlined, after the sentence.
 - **An on / off per item, over a list that can grow** — the list *is* the form, so never a closed "7 selected" dropdown
   (it would hide what people come to check: what's off). Example: the Planner's **Staff to plan** pop-up (§5 "Planner
   resource tray" → Staff to plan; agreed 2026-12-18 — it replaces the Settings page that ticked positions). What carries
@@ -1676,21 +1680,14 @@ Order: **loading → error → empty → content.**
   Performance Management → Employee Relations — in the HRMS menu and as Settings groups (only modules with something show).
   E.g. appraisals / schedule / observations → Performance Management; career missions → Training & Development; payroll,
   points, rewards → Compensation & Benefits (*agreed 2026-12-16, revised 2026-12-18; all built 2026-12-18 (F1–F3), not yet
-  released — the Settings card and "Staff points ›" link in `settings/PointsRewardsSettingsPage.tsx` `ToDeliverCard`*: an HRMS menu section
+  released*: an HRMS menu section
   "Compensation & Benefits" after Team — **Staff Points** `/hr/points` `faAward` with `HR_POINTS_GRANT` or
   `HR_SEE_ALL_STAFF` (the latter alone opens it read-only, §5 "Granting points"), **Rewards to Deliver** `/hr/rewards`
   `faBoxOpen` with `HR_SEE_ALL_STAFF`; the same two tiles in their own `managerAreas.ts` group "Compensation & Benefits"
-  after Team (`ManagerArea` needs `anyView` for Staff Points); Settings → Points & rewards links to them (*going 2026-12-20: neither link
-  stays in Settings, §5 "Settings → Earning rules and Settings → Rewards"; until that's built:*) — the **"To
-  deliver" figure card** replaces "Redemption tracking — Coming soon": the `SummaryCard` shape, label "To deliver", the
-  count (24 px 700 tabular; 0 reads "0"), sub "Oldest 13 days ago" / "Nothing waiting" (amber `faCircleExclamation` "2 for
-  leavers" instead, when any), the whole card one `Link` to `/hr/rewards` with a trailing `faChevronRight` 12 px
-  `#94a3b8`, hover `#f8fafc` + border `#cbd5e1` only — no shadow; loading: value blank (no "0" flash); error: not a link,
-  sub "Couldn’t load. Retry". No count anywhere else — not on the menu item: the bell already tells HR of each redemption
+  after Team (`ManagerArea` needs `anyView` for Staff Points); nothing in Settings links to them
+  (user, 2026-12-20: "these are not needed in settings"; §5 "Settings → Earning rules and Settings → Rewards"). No count on the menu item either: the bell already tells HR of each redemption
   (BR-PTS-24; "Reward redeemed: Coffee voucher — Mei Ling", body "100 points spent · to deliver" or "· Last day 31 Dec",
-  opening `/hr/rewards?r=:id`, grouped "3 rewards redeemed") — and nothing new on the Settings home, so its packing doesn't
-  move. A quiet **"Staff points ›"** sits by "Preview teacher view" (renamed from "Grant points ›", built 2026-12-18:
-  most readers can grant to only part of the list, so the link names where it goes, not an action); **staff notices → Employee Relations** (built: HRMS menu item "Staff
+  opening `/hr/rewards?r=:id`, grouped "3 rewards redeemed"); **staff notices → Employee Relations** (built: HRMS menu item "Staff
   Notices" at `/hr/staff-notices`, shown with `HR_NOTICES_POST`; Settings group "Employee Relations" → "Staff notices" at
   `/settings/staff-notices`; "Notice categories" at `/settings/notice-categories` (built), its own page — the ordered
   list pattern of Task categories, so the page keeps one filled button).

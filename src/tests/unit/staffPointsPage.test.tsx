@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PointTransaction, PointsRefusal, TeacherPoints } from '../../api/points.js';
 
@@ -62,13 +62,17 @@ function aisyah(viewer: { changeRefusal: PointsRefusal | null } | undefined, ove
   };
 }
 
+function Elsewhere() {
+  const { pathname, search } = useLocation();
+  return <p>Now at {pathname}{search}</p>;
+}
 function open() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={['/hr/points/t-ai']}>
         <Routes>
           <Route path="/hr/points/:teacherId" element={<StaffPointsPage />} />
-          <Route path="*" element={<p>Somewhere else</p>} />
+          <Route path="*" element={<Elsewhere />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -120,6 +124,13 @@ describe('A person’s points page — a reader who may change them (an admin, o
     const deduct = await screen.findByRole('dialog', { name: 'Deduct points' });
     expect(within(deduct).getByText('Granted by mistake? Correct or remove that grant instead, so the Leaderboard stays right.')).toBeInTheDocument();
     expect(deduct.textContent).not.toContain('Ask HR');
+  });
+
+  it('opens what Aisyah sees from “See Aisyah’s Rewards page” in the ⋯ menu — her ordinary Rewards page, not a preview (AC-PTS-161)', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'See Aisyah’s Rewards page' }));
+    expect(screen.getByText('Now at /teachers/t-ai/rewards')).toBeInTheDocument();
   });
 
   it('keeps Grant points on but Deduct points off with “Aisyah has no points to deduct.” when her balance is 0', async () => {

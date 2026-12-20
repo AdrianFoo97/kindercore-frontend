@@ -34,7 +34,10 @@ describe('Settings navigation', () => {
     expect(itemForPath('/settings/appraisal-forms/abc')?.key).toBe('appraisal-forms');
     // A form's own Talent matrix page is guarded like the main one (AC-AA-1): whole-school HR only.
     expect(itemForPath('/settings/talent-matrix/forms/abc')?.key).toBe('talent-matrix');
-    expect(itemForPath('/settings/points-rewards/edit/rule/r1')?.key).toBe('points-rewards');
+    expect(itemForPath('/settings/earning-rules/r1/edit')?.key).toBe('earning-rules');
+    expect(itemForPath('/settings/rewards/new')?.key).toBe('rewards');
+    // The old Points & rewards address is guarded too, until it's sent on (BR-PTS-141, 142).
+    expect(itemForPath('/settings/points-rewards/edit/reward/r1')?.key).toBe('earning-rules');
     expect(itemForPath('/settings/mission-categories')?.key).toBe('mission-categories');
     expect(itemForPath('/settings/auth-roles/r1/views')?.key).toBe('roles');
     expect(itemForPath('/settings/timetable/classes')?.key).toBe('classes');
@@ -54,9 +57,9 @@ describe('Settings navigation', () => {
   });
 
   it('finds a setting by any word in its name, description, group or keywords, in any order', () => {
-    // On the live site "reward" finds only Points & rewards; on the test server also the dummy-points seed (Test tools).
-    expect(searchSettings('reward', visibleGroups(false)).map(r => r.item.key)).toEqual(['points-rewards']);
-    expect(searchSettings('reward').map(r => r.item.key)).toEqual(['points-rewards', 'seed-points']);
+    // On the live site "reward" finds only Rewards; on the test server also the dummy-points seed (Test tools).
+    expect(searchSettings('reward', visibleGroups(false)).map(r => r.item.key)).toEqual(['rewards']);
+    expect(searchSettings('reward').map(r => r.item.key)).toEqual(['rewards', 'seed-points']);
     expect(searchSettings('WHATSAPP').map(r => r.item.key)).toEqual(['messages']);
     // Appraisals have their own group, Performance Management; "appraisals" or "performance" finds all its parts (Talent matrix included).
     expect(searchSettings('people appraisal').map(r => r.item.key)).toEqual(['appraisal-forms']);
@@ -66,6 +69,27 @@ describe('Settings navigation', () => {
     expect(searchSettings('rubric').map(r => r.item.key)).toEqual(['rating-scales']);
     expect(searchSettings('   ')).toEqual([]);
     expect(searchSettings('nothing like this')).toEqual([]);
+  });
+
+  it('finds Earning rules by “earn” and “rules”, Rewards by “redeem”, “benefits” and “catalogue”, and both by “points” (AC-PTS-160)', () => {
+    const found = (words: string) => searchSettings(words, visibleGroups(false)).map(r => r.item.key);
+    expect(found('earn')).toEqual(['earning-rules']);
+    expect(found('rules')).toContain('earning-rules');
+    expect(found('rules')).not.toContain('rewards');
+    expect(found('redeem')).toEqual(['rewards']);
+    expect(found('catalogue')).toEqual(['rewards']);
+    expect(found('benefits')).toContain('rewards');
+    expect(found('points')).toEqual(expect.arrayContaining(['earning-rules', 'rewards']));
+  });
+
+  it('lists Earning rules and Rewards side by side under Compensation & Benefits, with no item for both together, for the same people (AC-PTS-155, 157)', () => {
+    const items = SETTINGS_GROUPS.flatMap(g => g.items);
+    const compensation = SETTINGS_GROUPS.find(g => g.key === 'compensation')!.items.map(i => [i.label, i.to]);
+    const at = compensation.findIndex(([label]) => label === 'Earning rules');
+    expect(compensation.slice(at, at + 2)).toEqual([['Earning rules', '/settings/earning-rules'], ['Rewards', '/settings/rewards']]);
+    expect(items.some(i => i.key === 'points-rewards' || i.to === '/settings/points-rewards' || i.label === 'Points & rewards')).toBe(false);
+    expect(SETTINGS_ACCESS['earning-rules']).toEqual([{ module: 'HR', fn: 'HR_SEE_ALL_STAFF' }]);
+    expect(SETTINGS_ACCESS.rewards).toEqual(SETTINGS_ACCESS['earning-rules']);
   });
 
   it('finds a branch’s opening hours under Company — Working day is only the lunch break now', () => {
@@ -98,7 +122,7 @@ describe('Settings navigation', () => {
     expect(keys(viewer(['ANALYSIS']))).toEqual(['finance']);
     // A Team Lead (HR alone) gets no HR set-up page — their work is in HRMS.
     expect(keys(viewer(['HR']))).toEqual([]);
-    expect(keys(viewer(['HR'], ['HR_SEE_ALL_STAFF', 'HR_SEE_PAY']))).toEqual(expect.arrayContaining(['org-chart', 'points-rewards', 'recruitment', 'appraisal-forms', 'career-missions', 'positions', 'payroll']));
+    expect(keys(viewer(['HR'], ['HR_SEE_ALL_STAFF', 'HR_SEE_PAY']))).toEqual(expect.arrayContaining(['org-chart', 'earning-rules', 'rewards', 'recruitment', 'appraisal-forms', 'career-missions', 'positions', 'payroll']));
     // Company-wide and Team & access pages stay Admin-only.
     for (const k of ['company', 'integrations', 'ai', 'users', 'roles']) expect(SETTINGS_ACCESS[k], k).toBeUndefined();
     expect(visibleGroups(false).flatMap(g => g.items).length).toBe(SETTINGS_GROUPS.flatMap(g => g.items.filter(i => !i.testServerOnly)).length);

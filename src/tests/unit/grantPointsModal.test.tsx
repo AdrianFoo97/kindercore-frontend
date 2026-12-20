@@ -236,7 +236,7 @@ describe('Grant points — only the reader’s team can be picked (BR-PTS-122; A
       </ToastProvider></QueryClientProvider>,
     );
     expect(await screen.findByText(/No earning rules yet\./)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Add rules/ })).toHaveAttribute('href', '/settings/points-rewards');
+    expect(screen.getByRole('link', { name: /Add rules/ })).toHaveAttribute('href', '/settings/earning-rules');
     all.unmount();
 
     openWith(STAFF, { ...VIEWER, scope: 'team' }, ['t-a']);

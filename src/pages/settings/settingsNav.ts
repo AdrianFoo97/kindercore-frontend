@@ -1,5 +1,6 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
+  faAward,
   faThumbtack, faBarsProgress, faBookOpen, faBoxesStacked, faBuilding, faChalkboard, faBook, faBullseye, faChalkboardUser, faGift, faTags, faCalendarDays, faClipboardCheck, faClockRotateLeft, faCoins,
   faFileImport, faBullhorn, faGears, faRobot, faGraduationCap, faIdBadge, faLayerGroup, faUserTie, faListCheck, faMessage, faMoneyBillTrendUp, faPlug, faReceipt, faSeedling, faTrash,
   faStarHalfStroke, faRankingStar, faTableCells, faSitemap, faUserCheck, faUserPlus, faUserShield, faUsers, faMugHot } from '@fortawesome/free-solid-svg-icons';
@@ -92,8 +93,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     key: 'compensation', label: 'Compensation & Benefits', section: HRMS, items: [
       { key: 'payroll', label: 'Payroll', to: '/settings/hr', icon: faCoins, alsoAt: ['/settings/employee-salary'],
         description: 'Salary bands by position, and allowances.', keywords: ['hr', 'salary', 'allowance', 'position', 'pay', 'people'] },
-      { key: 'points-rewards', label: 'Points & rewards', to: '/settings/points-rewards', icon: faGift,
-        description: 'Earning rules for granting points, and the reward catalog.', keywords: ['hr', 'points', 'rewards', 'redeem', 'benefits'] },
+      // The old Points & rewards page's address opens Earning rules; its reward forms go on to Rewards (PointsRewardsRedirect).
+      { key: 'earning-rules', label: 'Earning rules', to: '/settings/earning-rules', icon: faAward, alsoAt: ['/settings/points-rewards'],
+        description: 'What staff earn points for, and how many.', keywords: ['hr', 'points', 'rules', 'earn', 'grant'] },
+      { key: 'rewards', label: 'Rewards', to: '/settings/rewards', icon: faGift,
+        description: 'What staff can redeem, its cost and RM value.', keywords: ['hr', 'points', 'rewards', 'redeem', 'catalog', 'catalogue', 'voucher', 'benefits'] },
     ],
   },
   {
@@ -229,7 +233,7 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   students: only('STUDENTS'), 'school-news': only('STUDENTS'),
   // HR set-up is for HR Manager and above. A Team Lead's work (their team's records,
   // missions and points) is in HRMS, so no HR page shows for them here.
-  'org-chart': HR_ALL, 'points-rewards': HR_ALL, 'career-missions': HR_ALL, 'mission-categories': HR_ALL,
+  'org-chart': HR_ALL, 'earning-rules': HR_ALL, rewards: HR_ALL, 'career-missions': HR_ALL, 'mission-categories': HR_ALL,
   recruitment: HR_ALL, 'staff-onboarding': HR_ALL,
   'appraisal-forms': HR_ALL, 'scoring-forms': HR_ALL, 'rating-scales': HR_ALL, 'score-bands': HR_ALL, 'talent-matrix': HR_ALL, 'practice-observations': HR_ALL,
   positions: HR_PAY, payroll: HR_PAY,

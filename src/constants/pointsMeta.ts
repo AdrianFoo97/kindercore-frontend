@@ -1,5 +1,5 @@
 // UI-facing constants for the Points & Rewards feature — icon name<->object
-// registries, category badges, stock labels. The real backend stores icon
+// registries, category and stock labels. The real backend stores icon
 // as a NAME string (varchar(40)); these registries resolve that name to a
 // FontAwesome icon object for display, and back to a name when saving from
 // an icon picker. Data-only (no fetching) so it stays reusable from both
@@ -17,40 +17,16 @@ import {
 export type RuleCategory =
   | 'mission' | 'attendance' | 'performance' | 'training' | 'referral' | 'other';
 
-export type RewardCategory =
-  | 'food' | 'wellness' | 'merch' | 'leave' | 'experience' | 'other';
-
-// Subtle, premium palette — soft pastel backgrounds with muted text.
-// Each category reads as a distinct label without competing for
-// attention with the rest of the row. Borders kept very light so the
-// badges feel like quiet metadata, not status pills.
-export const RULE_CATEGORY_META: Record<RuleCategory, { label: string; color: string; bg: string; border: string }> = {
-  mission:     { label: 'Mission',     color: '#1e40af', bg: '#eff6ff', border: '#dbeafe' },
-  attendance:  { label: 'Attendance',  color: '#155e75', bg: '#ecfeff', border: '#cffafe' },
-  performance: { label: 'Performance', color: '#854d0e', bg: '#fefce8', border: '#fef9c3' },
-  training:    { label: 'Training',    color: '#5b21b6', bg: '#f5f3ff', border: '#ede9fe' },
-  referral:    { label: 'Referral',    color: '#9f1239', bg: '#fff1f2', border: '#ffe4e6' },
-  other:       { label: 'Other',       color: '#475569', bg: '#f8fafc', border: '#f1f5f9' },
+export const RULE_CATEGORY_META: Record<RuleCategory, { label: string }> = {
+  mission:     { label: 'Mission' },
+  attendance:  { label: 'Attendance' },
+  performance: { label: 'Performance' },
+  training:    { label: 'Training' },
+  referral:    { label: 'Referral' },
+  other:       { label: 'Other' },
 };
 
-// Categories shown as filter chips on the teacher catalog page. Order
-// here drives the on-screen chip order. Labels kept short so the row
-// scans cleanly on phones.
-export const REWARD_CATEGORY_META: Record<RewardCategory, { label: string }> = {
-  food:       { label: 'Food' },
-  wellness:   { label: 'Wellness' },
-  merch:      { label: 'Merch' },
-  leave:      { label: 'Leave' },
-  experience: { label: 'Experience' },
-  other:      { label: 'Other' },
-};
-
-// Stock label palette — kept here so both pages render the same chips.
-export function stockMeta(s: 'in' | 'limited' | 'out') {
-  return s === 'in'      ? { text: 'In stock',     palette: 'success' as const }
-    :    s === 'limited' ? { text: 'Limited',      palette: 'warning' as const }
-    :                      { text: 'Out of stock', palette: 'muted'   as const };
-}
+export const STOCK_LABEL: Record<'in' | 'limited' | 'out', string> = { in: 'In stock', limited: 'Limited', out: 'Out of stock' };
 
 // Curated icon palettes for the pickers. Rule icons lean activity/effort,
 // reward icons lean perks/experience. Names must match what real seed data

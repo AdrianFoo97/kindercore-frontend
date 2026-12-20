@@ -134,7 +134,7 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
             )}
             <option value={OTHER}>Other reason</option>
           </select>
-          {rules.isSuccess && !active.length && <FieldHint>No earning rules yet.{viewer.scope === 'all' && <> <a href="/settings/points-rewards" target="_blank" rel="noreferrer" style={{ color: HR.accent, fontWeight: 600 }}>Add rules <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10 }} /></a></>}</FieldHint>}
+          {rules.isSuccess && !active.length && <FieldHint>No earning rules yet.{viewer.scope === 'all' && <> <a href="/settings/earning-rules" target="_blank" rel="noreferrer" style={{ color: HR.accent, fontWeight: 600 }}>Add rules <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10 }} /></a></>}</FieldHint>}
         </FormRow>
         {ruleId === OTHER && (
           <FormRow label="Reason" htmlFor={`${ids}-reason`} isMobile={isMobile}>
