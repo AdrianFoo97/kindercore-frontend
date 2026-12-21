@@ -341,9 +341,10 @@ export const fetchPointChanges = (teacherId: string) => apiFetch<PointChange[]>(
 export const fetchMyRewards = (teacherId: string) =>
   apiFetch<RewardRedemption[]>(`/api/teachers/${teacherId}/rewards`);
 
-export const redeemReward = (teacherId: string, rewardId: string) =>
+/** `cost` is the price the person agreed to: the server refuses if it has changed (BR-PTS-204). */
+export const redeemReward = (teacherId: string, rewardId: string, cost: number) =>
   apiFetch<RewardRedemption>(`/api/teachers/${teacherId}/rewards/redeem`, {
-    method: 'POST', body: JSON.stringify({ rewardId }),
+    method: 'POST', body: JSON.stringify({ rewardId, cost }),
   });
 
 // ── Global catalog / rules (read: everyone; write: admin CRUD) ──────────

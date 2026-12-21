@@ -55,6 +55,8 @@ export default function TeacherRewardDetailsPage() {
             Back to rewards
           </button>
         </div>
+        {/* Still being sent: the question stays until it can say why. */}
+        {busy && dialog}
       </RewardsFrame>
     );
   }
@@ -111,7 +113,7 @@ export default function TeacherRewardDetailsPage() {
           <button type="button" disabled={busy} aria-disabled={!canRedeem || undefined}
             aria-describedby={redeemDescribedBy} title={isOwner ? redeemReason ?? undefined : onlyOwnerCan(name)}
             onClick={() => { if (canRedeem) ask(item); }}
-            style={{ ...primaryButton, ...width, ...(canRedeem && !busy ? {} : offStyle) }}>
+            style={{ ...primaryButton, scrollMargin: '120px 0', ...width, ...(canRedeem && !busy ? {} : offStyle) }}>
             <FontAwesomeIcon icon={faGift} /> Redeem
           </button>
           {redeemReason && (
@@ -119,7 +121,7 @@ export default function TeacherRewardDetailsPage() {
               {redeemReason}
             </p>
           )}
-          {problem && <p role="alert" style={{ margin: 0, fontSize: 13, color: RC.red }}>{problem.text}</p>}
+          {problem && <p role="alert" style={{ margin: 0, fontSize: 13, color: RC.red, ...(isMobile ? { textAlign: 'center' } : {}) }}>{problem.text}</p>}
         </div>
       </div>
 

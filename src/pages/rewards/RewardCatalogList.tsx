@@ -39,6 +39,8 @@ export default function RewardCatalogList({ rewards, balance, isOwner, to, onRed
         .rc-open:focus-visible::after { outline: 2px solid ${RC.accent}; outline-offset: 2px; }
         .rc-card:has(.rc-open:active) { background: #f8fafc !important; }
         @media (hover: hover) { .rc-card:has(.rc-open:hover) { background: #f8fafc !important; } }
+        /* Focus comes back here after a refusal, when a new price may have moved the card: clear of the top and bottom bars. */
+        .rc-redeem { scroll-margin: 120px 0; }
         .rc-redeem:not([aria-disabled]):active { background-color: #ddd6fe !important; }
         /* Two across, one when the text is too big for two. An odd last card stays half wide. */
         .rc-wrap { display: flex; flex-wrap: wrap; }

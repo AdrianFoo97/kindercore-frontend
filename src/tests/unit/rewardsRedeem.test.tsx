@@ -2,17 +2,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act, cleanup, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ApiError } from '../../api/client.js';
 
 // Staff app → redeeming a reward (points-rewards.md BR-PTS-13, 201 to 203; AC-PTS-212 to 222): from a card in the Rewards
 // catalogue, where the person stays on the catalogue, and from the reward's own page, which opens the redeemed reward. The
 // question that comes first follows the live price, stock and balance while it's open. Only the points requests and the
-// pop-up message are faked; the fake server takes the points off and keeps the redemption, as the real one does.
+// pop-up message are faked; the fake server takes the points off and keeps the redemption, as the real one does. What a redeem
+// that didn't go through says, and when, is in redeemRefused.test.tsx.
 
 const api = vi.hoisted(() => ({
   balance: 200,
   catalog: [] as { id: string; cost: number; label: string; stock: string; active: boolean }[],
   mine: [] as unknown[],
-  redeem: vi.fn(async (_teacherId: string, _rewardId: string): Promise<unknown> => undefined),
+  redeem: vi.fn(async (_teacherId: string, _rewardId: string, _cost: number): Promise<unknown> => undefined),
   toast: vi.fn((_message: string, _type?: string, _link?: string, _action?: { label: string; onClick: () => void }) => {}),
 }));
 vi.mock('../../api/points.js', async importOriginal => ({
@@ -42,8 +44,8 @@ const signedInAs = (teacherId: string) =>
 /** The server's redeem: refuses what it must, else takes the points off and keeps the redemption. */
 async function serverRedeems(_teacherId: string, rewardId: string) {
   const r = api.catalog.find(x => x.id === rewardId)!;
-  if (r.stock === 'out') throw new Error('Reward is out of stock');
-  if (api.balance < r.cost) throw new Error('Not enough points');
+  if (r.stock === 'out') throw new ApiError('It has just sold out. Nothing was spent.', 409);
+  if (api.balance < r.cost) throw new ApiError('Your balance has changed. Nothing was spent.', 409);
   api.balance -= r.cost;
   const n = api.mine.length + 1;
   const made = {
@@ -251,7 +253,7 @@ describe('The question before redeeming (BR-PTS-203)', () => {
       // Both land before the page has drawn anything again.
       await act(async () => { confirm.click(); confirm.click(); });
       await settle();
-      expect(api.redeem.mock.calls).toEqual([['t-1', 'r-tea']]);
+      expect(api.redeem.mock.calls).toEqual([['t-1', 'r-tea', 150]]);
       expect([api.balance, api.mine.length]).toEqual([250, 1]);
       cleanup();
     }
@@ -275,7 +277,7 @@ describe('The question before redeeming (BR-PTS-203)', () => {
     expect(document.activeElement).toBe(confirmButton());
     cancel();
     expect(document.activeElement, 'after Cancel').toBe(redeem);
-    api.redeem.mockImplementationOnce(async () => { throw new Error('No connection'); });
+    api.redeem.mockImplementationOnce(async () => { throw new ApiError('It has just sold out. Nothing was spent.', 409); });
     press(redeem);
     fireEvent.click(confirmButton());
     await screen.findByRole('alert');
@@ -291,10 +293,10 @@ describe('The question before redeeming (BR-PTS-203)', () => {
     press(redeem);
     cancel();
     expect(document.activeElement, 'after Cancel').toBe(redeem);
-    api.redeem.mockImplementationOnce(async () => { throw new Error('No connection'); });
+    api.redeem.mockImplementationOnce(async () => { throw new ApiError('It has just sold out. Nothing was spent.', 409); });
     press(redeem);
     fireEvent.click(confirmButton());
-    expect((await screen.findByRole('alert')).textContent).toBe('No connection');
+    expect((await screen.findByRole('alert')).textContent).toBe('It has just sold out. Nothing was spent.');
     expect(document.activeElement, 'after a refusal').toBe(redeem);
   });
 });
@@ -387,9 +389,9 @@ describe('After redeeming (BR-PTS-203)', () => {
     await settle();
     api.catalog = [PEN, { ...TEA, stock: 'out' }];
     fireEvent.click(confirmButton());
-    expect((await screen.findByRole('alert')).textContent).toBe('Reward is out of stock');
+    expect((await screen.findByRole('alert')).textContent).toBe('It has just sold out. Nothing was spent.');
     noQuestion();
-    await waitFor(() => expect(cardSays('Tea')).toEqual(['Sold out', 'Reward is out of stock']));
+    await waitFor(() => expect(cardSays('Tea')).toEqual(['Sold out', 'It has just sold out. Nothing was spent.']));
     expect(cardSays('Pen')).toEqual([]);
     expect([api.balance, api.mine.length, api.toast.mock.calls.length]).toEqual([200, 0, 0]);
 
@@ -400,7 +402,7 @@ describe('After redeeming (BR-PTS-203)', () => {
     api.balance = 40;
     fireEvent.click(confirmButton());
     await settle();
-    await waitFor(() => expect(cardSays('Pen')).toEqual(['60 more points needed', 'Not enough points']));
+    await waitFor(() => expect(cardSays('Pen')).toEqual(['60 more points needed', 'Your balance has changed. Nothing was spent.']));
     expect(screen.getByText('You have 40 pts')).toBeTruthy();
     expect(cardSays('Tea')).toEqual(['Sold out']);
     expect(isOn(await cardRedeem('Pen'))).toBe(false);
@@ -411,7 +413,7 @@ describe('After redeeming (BR-PTS-203)', () => {
     await settle();
     api.balance = 120;
     fireEvent.click(confirmButton());
-    expect((await screen.findByRole('alert')).textContent).toBe('Not enough points');
+    expect((await screen.findByRole('alert')).textContent).toBe('Your balance has changed. Nothing was spent.');
     expect(await screen.findByText('You need 30 more points.')).toBeTruthy();
     expect(screen.getByText('You have 120 pts.')).toBeTruthy();
     expect(isOn(screen.getByRole('button', { name: 'Redeem' }))).toBe(false);

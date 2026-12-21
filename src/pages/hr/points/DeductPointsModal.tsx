@@ -6,7 +6,7 @@ import FormModal from '../../../components/common/FormModal.js';
 import { FormRow } from '../../../components/common/FormRow.js';
 import { useToast } from '../../../components/common/Toast.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
-import { ApiError } from '../../../api/client.js';
+import { wasRefused } from '../../../api/client.js';
 import { POINTS_LIMITS, deductPoints, invalidatePoints, pointsProblem } from '../../../api/points.js';
 import { FieldHint, HR, LimitHint, fieldStyle, firstNameOf, limitBorder } from './pointsHrUi.js';
 import { tooLongText } from '../../../utils/tooLongText.js';
@@ -55,7 +55,7 @@ export default function DeductPointsModal({ teacherId, name, balance, onClose }:
     } catch (e) {
       // Most refusals mean the balance on screen was out of date: fetch it again.
       invalidatePoints(qc, [teacherId]);
-      setFailure(e instanceof ApiError ? e.message : 'Couldn’t deduct the points. Try again.');
+      setFailure(wasRefused(e) ? e.message : `We couldn’t confirm the deduction from ${who}. Check ${who}’s history before deducting again.`);
       setBusy(false);
     }
   };

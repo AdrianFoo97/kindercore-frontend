@@ -8,7 +8,7 @@ import MultiSearchSelect from '../../../components/common/MultiSearchSelect.js';
 import type { SearchOption } from '../../../components/common/SearchSelect.js';
 import { useToast } from '../../../components/common/Toast.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
-import { ApiError } from '../../../api/client.js';
+import { ApiError, wasRefused } from '../../../api/client.js';
 import {
   POINTS_LIMITS, fetchEarningRules, fetchStaffPoints, grantPoints, invalidatePoints, pointsProblem, staffPointsKey,
   type PointsEarningRule, type StaffPointsRow, type StaffPointsViewer,
@@ -109,7 +109,7 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
         await grantPoints(id, { amount: points, label, ruleId: rule?.id ?? null, note: note.trim() || null });
         done.push(id);
       } catch (e) {
-        const unsure = !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
+        const unsure = !wasRefused(e);
         refused = { id, message: e instanceof ApiError ? e.message : 'Something went wrong.', unsure, error: e };
         break;
       }

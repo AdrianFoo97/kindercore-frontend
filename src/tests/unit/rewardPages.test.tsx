@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { faBan } from '@fortawesome/free-solid-svg-icons';
 // The app's real route list as text (Vite's ?raw import), to check ROUTES below against.
 import APP from '../../App.tsx?raw';
+import { ApiError } from '../../api/client.js';
 
 // Staff app → Rewards, rebuilt (points-rewards.md BR-PTS-33, 34, 40, 61 to 76, 132 to 137, 148 to 151, 200 to 202; ADR 0037;
 // UI-CONVENTIONS §5): Rewards is a hub — the balance card with four buttons (Catalogue · Past rewards · Point history · How
@@ -219,11 +220,11 @@ describe('A reward’s page — the owner', () => {
 
   it('shows the server’s reason when a redeem is refused, and closes the confirmation', async () => {
     api.catalog = [reward('r-1', 'Coffee voucher', 100)];
-    api.redeem.mockImplementation(async () => { throw new Error('Reward is out of stock'); });
+    api.redeem.mockImplementation(async () => { throw new ApiError('It has just sold out. Nothing was spent.', 409); });
     open('/teachers/t-1/rewards/catalog/r-1');
     fireEvent.click(await screen.findByRole('button', { name: 'Redeem' }));
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Redeem' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('Reward is out of stock');
+    expect((await screen.findByRole('alert')).textContent).toBe('It has just sold out. Nothing was spent.');
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.queryByText('Another screen')).toBeNull();
   });

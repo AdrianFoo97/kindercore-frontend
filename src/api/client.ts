@@ -20,6 +20,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The server answered no, so nothing was saved. Anything else (no answer, a 5xx) may have gone through: say so, never "try again". */
+export const wasRefused = (e: unknown): e is ApiError => e instanceof ApiError && e.status > 0 && e.status < 500;
+
 /**
  * The server refused because what the screen showed was out of date (in use now, gone, or changed meanwhile) — 400 / 404
  * / 409. Refresh and let the person try again from the fresh copy; anything else (network, 500) is worth a plain retry.
