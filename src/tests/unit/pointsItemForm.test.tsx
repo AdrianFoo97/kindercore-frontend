@@ -122,7 +122,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
     }
   });
 
-  it('sends a new rule exactly as filled in: icon, name without spaces around it, description, points and switched off', async () => {
+  it('sends a new rule exactly as filled in: icon, name without spaces around it, description, points, switched off, and the request limit it starts with', async () => {
     open('/settings/earning-rules/new');
     type(screen.getByRole('textbox', { name: 'Activity' }), '  Bring a friend ');
     type(points(), ' 50 ');
@@ -139,7 +139,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
     expect(described(active)).toEqual(['Inactive: staff don’t see it and it can’t be picked when granting points.']);
     fireEvent.click(saveButton('Add rule'));
     await waitFor(() => expect(api.createRule.mock.calls).toEqual([[
-      { icon: 'excellence', label: 'Bring a friend', description: 'When they join', amount: 50, coreValueIds: [], active: false, staffCanRequest: false },
+      { icon: 'excellence', label: 'Bring a friend', description: 'When they join', amount: 50, coreValueIds: [], active: false, staffCanRequest: false, requestLimit: 1 },
     ]]));
   });
 
@@ -614,7 +614,7 @@ describe('Settings — “Staff can request it for a colleague” on a rule’s 
     type(points(), '20');
     fireEvent.click(saveButton('Add rule'));
     await waitFor(() => expect(api.createRule.mock.calls).toEqual([[
-      { icon: 'mission', label: 'Love children', description: null, amount: 20, coreValueIds: [], active: true, staffCanRequest: true },
+      { icon: 'mission', label: 'Love children', description: null, amount: 20, coreValueIds: [], active: true, staffCanRequest: true, requestLimit: 1 },
     ]]));
   });
 
@@ -636,9 +636,135 @@ describe('Settings — “Staff can request it for a colleague” on a rule’s 
     await waitFor(() => expect(api.updateRule.mock.calls[1]).toEqual(['r-2', { amount: 60 }]));
   });
 
-  it('has no such switch on a reward’s form', () => {
+  it('has no such switch, and no request limit, on a reward’s form', () => {
     open('/settings/rewards/new');
     expect(screen.getAllByRole('switch')).toEqual([screen.getByRole('switch', { name: 'Active' })]);
     expect(screen.queryByRole('switch', { name: 'Staff can request it for a colleague' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Request limit' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Request limit' })).toBeNull();
+  });
+});
+
+describe('Settings — a rule’s request limit (ADR 0049; BR-PTS-223; AC-PTS-255)', () => {
+  const ask = () => screen.getByRole('switch', { name: 'Staff can request it for a colleague' });
+  const limitBox = () => screen.getByRole('textbox', { name: 'Request limit' }) as HTMLInputElement;
+  const choice = (name: 'A set number' | 'No limit') => within(screen.getByRole('radiogroup', { name: 'Request limit' })).getByRole('radio', { name });
+  const picked = () => ['A set number', 'No limit'].filter(n => choice(n as 'No limit').getAttribute('aria-checked') === 'true');
+  const OFF_HINT = 'Turn on requests to set a limit.';
+  const SET_HINT = 'The most times one person may ask for the same colleague under this rule, each month.';
+  async function newRule() {
+    open('/settings/earning-rules/new');
+    type(screen.getByRole('textbox', { name: 'Activity' }), 'Help a colleague');
+    type(points(), '10');
+  }
+
+  it('sits under the request switch, off with the reason while requests are off, and shows 1 on a new rule', async () => {
+    await newRule();
+    expect(ask().compareDocumentPosition(limitBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ask()).not.toBeChecked();
+    expect(limitBox()).toBeDisabled();
+    expect(limitBox()).toHaveValue('1');
+    expect(described(limitBox())).toEqual([OFF_HINT]);
+    expect(picked()).toEqual(['A set number']);
+    for (const name of ['A set number', 'No limit'] as const) expect(choice(name)).toHaveAttribute('aria-disabled', 'true');
+    // Off, it can't be changed.
+    fireEvent.click(choice('No limit'));
+    expect(picked()).toEqual(['A set number']);
+    expect(saveButton('Add rule').disabled).toBe(false);
+  });
+
+  it('once requests are on, keeps what was typed and keeps Save off with the reason until it is a whole number from 1 to 31 — then sends it (AC-PTS-255)', async () => {
+    await newRule();
+    fireEvent.click(ask());
+    expect(limitBox()).toBeEnabled();
+    expect(described(limitBox())).toEqual([SET_HINT]);
+    for (const [text, why] of [['0', 'Use 1 to 31.'], ['32', 'Use 1 to 31.'], ['2.5', 'Use a whole number.'], ['ten', 'Use a whole number.']]) {
+      type(limitBox(), text);
+      expect(limitBox(), text).toHaveValue(text);
+      expect(described(limitBox()), text).toEqual([SET_HINT, why]);
+      expect(screen.getByRole('alert'), text).toHaveTextContent(why);
+      expect(limitBox(), text).toHaveAttribute('aria-invalid', 'true');
+      expect(saveButton('Add rule').disabled, text).toBe(true);
+    }
+    // Nothing typed yet: said in grey, not as an error.
+    type(limitBox(), '');
+    expect(described(limitBox())).toEqual([SET_HINT, 'Enter the limit.']);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(saveButton('Add rule').disabled).toBe(true);
+    type(limitBox(), '10');
+    expect(described(limitBox())).toEqual([SET_HINT]);
+    expect(saveButton('Add rule').disabled).toBe(false);
+    fireEvent.click(saveButton('Add rule'));
+    await waitFor(() => expect(api.createRule.mock.calls).toEqual([[
+      { icon: 'mission', label: 'Help a colleague', description: null, amount: 10, coreValueIds: [], active: true, staffCanRequest: true, requestLimit: 10 },
+    ]]));
+  });
+
+  it('with No limit picked, turns the box off saying “No limit is set.”, keeps what was typed, lets Save on, and sends no limit (AC-PTS-255)', async () => {
+    await newRule();
+    fireEvent.click(ask());
+    type(limitBox(), '0');
+    expect(saveButton('Add rule').disabled).toBe(true);
+    fireEvent.click(choice('No limit'));
+    expect(picked()).toEqual(['No limit']);
+    expect(limitBox()).toBeDisabled();
+    expect(limitBox()).toHaveValue('0');
+    expect(described(limitBox())).toEqual(['No limit is set.']);
+    expect(saveButton('Add rule').disabled).toBe(false);
+    // Back to a number: what was typed is there, and still wrong.
+    fireEvent.click(choice('A set number'));
+    expect(limitBox()).toHaveValue('0');
+    expect(saveButton('Add rule').disabled).toBe(true);
+    fireEvent.click(choice('No limit'));
+    fireEvent.click(saveButton('Add rule'));
+    await waitFor(() => expect(api.createRule.mock.calls[0][0]).toMatchObject({ staffCanRequest: true, requestLimit: null }));
+  });
+
+  it('switching requests off shows the saved limit again, never holds Save off, and saves it as saved with requests off (AC-PTS-255)', async () => {
+    api.rules = [{ ...rule('r-1'), staffCanRequest: true, requestLimit: 5 }];
+    open('/settings/earning-rules/r-1/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(limitBox()).toHaveValue('5');
+    type(limitBox(), '0');
+    expect(saveButton('Save').disabled).toBe(true);
+    fireEvent.click(ask());
+    expect(limitBox()).toHaveValue('5');
+    expect(limitBox()).toBeDisabled();
+    expect(described(limitBox())).toEqual([OFF_HINT]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(saveButton('Save').disabled).toBe(false);
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-1', { staffCanRequest: false }]]));
+  });
+
+  it('shows a rule saved with no limit as No limit — off while requests are off — and sends only a changed limit', async () => {
+    api.rules = [{ ...rule('r-1'), staffCanRequest: false, requestLimit: null }, { ...rule('r-2'), staffCanRequest: true, requestLimit: null }];
+    const first = open('/settings/earning-rules/r-1/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(picked()).toEqual(['No limit']);
+    expect(limitBox()).toBeDisabled();
+    expect(described(limitBox())).toEqual([OFF_HINT]);
+    first.unmount();
+    open('/settings/earning-rules/r-2/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(picked()).toEqual(['No limit']);
+    expect(described(limitBox())).toEqual(['No limit is set.']);
+    fireEvent.click(choice('A set number'));
+    // The box still holds 1 under No limit.
+    expect(limitBox()).toHaveValue('1');
+    type(limitBox(), ' 10 ');
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-2', { requestLimit: 10 }]]));
+  });
+
+  it('sends nothing about the limit when an older rule without one is saved for another change', async () => {
+    api.rules = [{ ...rule('r-1'), staffCanRequest: true }];
+    open('/settings/earning-rules/r-1/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(limitBox()).toHaveValue('1');
+    expect(picked()).toEqual(['A set number']);
+    type(points(), '60');
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-1', { amount: 60 }]]));
   });
 });

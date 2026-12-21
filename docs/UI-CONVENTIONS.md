@@ -780,7 +780,7 @@ with a class, never your own override:
     off: "Can’t be requested while the rule is inactive." (the switch still works). *List*: a rule that allows it has "Staff
     can request it" 12 `#64748b` as the last line under its name, phone rows and desktop table, inactive ones too; the others
     say nothing.
-  - *The request limit* (BR-PTS-220 to 226, user 2026-12-21; replaces once a month; ADR 0049; *designed, not built*). In the rule form,
+  - *The request limit* (BR-PTS-220 to 226, user 2026-12-21; replaces once a month; ADR 0049; *built in 1.262.0, not released; review 2026-12-21*). In the rule form,
     under the switch, 16 apart, a `Field` **"Request limit"**, hint "The most times one person may ask for the same colleague
     under this rule, each month." Box `pointsInput`, 96 wide (phone 120), numeric, tabular, then "times a month" 13 `#475569`
     beside it, 8 apart. Starts at 1. Problem line as "Points granted": empty → grey "Enter the limit."; not whole → red "Use a
@@ -797,8 +797,9 @@ with a class, never your own override:
     editable, its problem line back if it has one. Nothing typed is cleared while the form is open. Saved with No limit → no
     number is kept (reopened, the box shows 1).
     *Requests switched off*: the `Segmented` and the box are both off and show the **saved** choice (No limit, or the saved
-    number), hint "Turn on requests to set a limit."; nothing in them is sent or holds Save off; switching on again starts from
-    the saved choice.
+    number), hint "Turn on requests to set a limit."; nothing in them is sent or holds Save off; switching on again (same form)
+    brings back what was typed before (as built: nothing typed is lost). The `Segmented` and the box are 8 apart, inside the
+    `Field` (its own gap is 4).
     No limit elsewhere: list "Staff can request it · no limit"; the request form shows no count line, no at-limit line, and no
     rule is ever off for the limit; the approver's "How often" row stays.
   - *How to earn*: one `card` of two rows between the title and the rules, 24 above and below; min 56, tile 36 · label 15/700 · `›`:
@@ -826,11 +827,13 @@ with a class, never your own override:
        *The limit* (from the options: each rule's `limit` and this month's count per colleague and rule; replaces "already
        requested"): with a colleague and rule picked, a limit above 1 and some used, a third line 13 `#64748b`: "You can ask 7
        more times this month for Ali under this rule." ("1 more time"; none at 0 used, none for a limit of 1). At the limit,
-       instead, `faCircleInfo` 13 `#475569` (a limit, not a mistake — not red), and Send off with no second line: limit 1 "You’ve
+       the info line **takes the place of** the points and values lines (the rule can't be used now; review), `faCircleInfo` 13 `#475569` (a limit, not a mistake — not red), and Send off with no second line: limit 1 "You’ve
        already asked for Ali under “Help a colleague” in December. You can ask again in January." · higher "You’ve asked for Ali
        under “Help a colleague” 10 times in December, the most this rule allows. You can ask again in January." (Malaysia's
-       month). With a colleague picked, a rule at its limit for them stays in the list, `disabled`, its label ending " · asked
-       this month" (limit 1) / " · asked 10 of 10 this month"; never hidden. Picking the colleague after the rule keeps the rule
+       month). Over the limit (it was lowered after they asked, BR-PTS-224): "You’ve asked for Ali under “Help a colleague” 5
+       times in December; this rule now allows 3. You can ask again in January." (the real count, never the limit as the
+       count). With a colleague picked, a rule at its limit for them stays in the list, `disabled`, its label ending " · asked
+       this month" (limit 1) / " · asked 10 of 10 this month" / over it " · asked 5, limit 3"; never hidden. Picking the colleague after the rule keeps the rule
        picked and shows the at-limit line.
     3. **What you saw**: hint above the box "Describe what your colleague did. Having no incidents, complaints or sick days isn’t a
        reason. Don’t name a child." (BR-PTS-182); textarea, 4 rows, grows. Past 500 the text stays and the hint turns red "Use 500
@@ -2000,6 +2003,17 @@ Order: **loading → error → empty → content.**
 - An empty state shows **once per view**, in place of the content — never repeated per row, day or group. Its action is
   right there (a link / button that does it) — never "use the + button" pointing somewhere else.
 - Saving: progress in the button ("Saving…"), button disabled.
+- **A select never shows an option it doesn't hold** (the 3Y/4Y bug, 2026-12-21: a native select holding a value it has no
+  option for shows its first option and saves the held one). "Choose …" is its first option, disabled; a value that depends
+  on another (a package on its year) follows it **only to an exact match**, else empties with the reason; **nothing moves on
+  opening**. Example, built (student enrolment: the Initial Enrolment and Edit current forms, Change package, Edit enrolment
+  period; `EditStudentPage.tsx`, `packageForYear.ts`): Year starts at the package's year, and the held year is always in its list.
+  On an existing student only a Year change moves the package — to the same programme at that year's age; the class age
+  narrows the list but moves nothing. A 12 px `#64748b` note under the box: "Changed to the 2027 package for age 4." (cleared
+  by a pick by hand) · "No 2027 Full Day package for age 4. Choose another." · "Their package isn’t in the 2026 list. Choose
+  one." The box: a spinner while loading · "Couldn’t load the packages." + Retry · "No packages for 2028 yet." Save is off
+  with its reason beside the buttons, 12 `#64748b`, pushed left ("Choose a package." / "Choose a year with packages."). The
+  fee follows the package unless overridden. Cancel in Edit current puts back what it changed.
 - **A save with side effects** (e.g. it would break planned blocks): say so *before* the press, in the pop-up's `notice`
   (amber `#fffbeb`, `1px solid #fcd34d`, radius 8, `faTriangleExclamation` `#b45309`, bold first line + one plain line),
   and rename the button ("Save anyway"). No second dialog. If the check itself fails: "Couldn’t check the timetable. Retry",

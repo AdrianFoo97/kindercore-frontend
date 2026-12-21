@@ -174,8 +174,12 @@ export interface PointsEarningRule {
   createdAt: string;
   updatedAt: string;
 }
-/** An earning rule as Settings gets it: with its uses, which staff are never sent (BR-PTS-217). */
-export type ManagedEarningRule = PointsEarningRule & { usage?: PointsUsage };
+/** An earning rule as Settings gets it: with its uses, which staff are never sent (BR-PTS-217), and its request limit. */
+export type ManagedEarningRule = PointsEarningRule & {
+  usage?: PointsUsage;
+  /** How often one person may ask for the same colleague under it each month; null = no limit (ADR 0049). Absent = 1 (an older server). */
+  requestLimit?: number | null;
+};
 
 /** Someone's photo on the Leaderboard: `id` changes with every upload, `url` is this viewer's short-lived link (ADR 0038). */
 export interface BoardPhoto { id: string; url: string }
@@ -230,7 +234,22 @@ export const POINTS_LIMITS = {
   voucherCodeMax: 60, instructionsMax: 2000,
   /** What someone saw, when asking for points for a colleague (backend REQUEST_NOTE_MAX). */
   requestNoteMax: 500,
+  /** An earning rule's request limit, a month (backend REQUEST_LIMIT_MIN / MAX; ADR 0049). */
+  requestLimitMin: 1, requestLimitMax: 31,
 } as const;
+
+/** What's wrong with a typed request limit, or null. Reads what was typed; never changes it. */
+export function requestLimitProblem(text: string): string | null {
+  const t = text.trim();
+  if (t === '') return 'Enter the limit.';
+  if (!/^\d+$/.test(t)) return 'Use a whole number.';
+  const n = Number(t);
+  return n < POINTS_LIMITS.requestLimitMin || n > POINTS_LIMITS.requestLimitMax ? `Use ${POINTS_LIMITS.requestLimitMin} to ${POINTS_LIMITS.requestLimitMax}.` : null;
+}
+
+/** The rules list's line: "once a month", "10 times a month", "no limit". */
+export const requestLimitText = (limit: number | null | undefined) =>
+  limit === null ? 'no limit' : (limit ?? 1) === 1 ? 'once a month' : `${limit} times a month`;
 
 /** What's wrong with a typed number of points, or null when it's fine. Reads what was typed; never changes it. */
 export function pointsProblem(text: string, min: number, max: number): string | null {
@@ -360,12 +379,19 @@ export interface RequestColleague {
   branch?: string; position?: string;
   blocked: RequestPickBlock | null;
 }
-export interface RequestableRule { id: string; icon: string; label: string; amount: number; coreValues: CoreValue[] }
+export interface RequestableRule {
+  id: string; icon: string; label: string; amount: number; coreValues: CoreValue[];
+  /** A month, per colleague; null = no limit (ADR 0049). */
+  requestLimit: number | null;
+}
 export interface RequestOptions {
   rules: RequestableRule[];
   colleagues: RequestColleague[];
   /** Already asked this Malaysian month (waiting, approved or declined): once a month (BR-PTS-174). */
-  askedThisMonth: { teacherId: string; ruleId: string }[];
+  /** How many this person has asked this month for each colleague and rule (counted ones only); pairs above 0. */
+  askedThisMonth: { teacherId: string; ruleId: string; count: number }[];
+  /** The server's Malaysian month, 'YYYY-MM'. */
+  month: string;
 }
 export type PointsRequestStatus = 'WAITING' | 'APPROVED' | 'DECLINED' | 'WITHDRAWN' | 'CLOSED';
 /** One of the person's own requests. Never who decided (BR-PTS-172). */
@@ -379,7 +405,7 @@ export interface MyPointsRequest {
   createdAt: string; endedAt: string | null;
 }
 /** A refusal's code, so the form can say it beside the field it is about. */
-export type SendRequestRefusal = 'CAN_GRANT' | 'NO_DECIDER' | 'COLLEAGUE_GONE' | 'RULE_OFF' | 'ONCE_A_MONTH';
+export type SendRequestRefusal = 'CAN_GRANT' | 'NO_DECIDER' | 'COLLEAGUE_GONE' | 'RULE_OFF' | 'REQUEST_LIMIT';
 
 export const fetchRequestOptions = (teacherId: string) =>
   apiFetch<RequestOptions>(`/api/teachers/${teacherId}/points/requests/options`);
@@ -400,6 +426,8 @@ export const fetchAllRewards = () => apiFetch<ManagedRewardItem[]>('/api/points/
 export interface RuleBody {
   icon: string; label: string; description: string | null; amount: number; coreValueIds: string[]; active: boolean;
   staffCanRequest: boolean;
+  /** Null = no limit. */
+  requestLimit: number | null;
 }
 export const createRule = (body: RuleBody) =>
   apiFetch<ManagedEarningRule>('/api/points/rules', { method: 'POST', body: JSON.stringify(body) });

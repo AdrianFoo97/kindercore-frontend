@@ -5,8 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
 import type { RequestOptions } from '../../api/points.js';
 
-// Staff app → How to earn → Request points for a colleague (ADR 0045 piece 5; points-rewards.md BR-PTS-165 to 167, 174, 180,
-// 181; AC-PTS-183, 184, 190, 191, 195 — the form's half; UI-CONVENTIONS §5 "Points requests for a colleague"). The page
+// Staff app → How to earn → Request points for a colleague (ADR 0045 piece 5, ADR 0049; points-rewards.md BR-PTS-165 to 167,
+// 180, 181, 220 to 225; AC-PTS-183, 184, 190, 191, 195, 250, 256, 257 — the form's half; UI-CONVENTIONS §5 "Points requests for a colleague"). The page
 // renders for real; only the points and permission requests are faked, and the fake server refuses with the real one's
 // codes. jsdom has no scrollIntoView: it is faked and watched.
 
@@ -29,8 +29,8 @@ vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToas
 const { default: RequestPointsPage } = await import('../../pages/rewards/RequestPointsPage.js');
 const { clearDraft } = await import('../../pages/rewards/requestForm.js');
 
-const LOVE = { id: 'rule-love', icon: 'heart', label: 'Love children', amount: 20, coreValues: [{ id: 'cv-1', name: 'Kindness' }] };
-const HELP = { id: 'rule-help', icon: 'star', label: 'Helped a colleague', amount: 10, coreValues: [] };
+const LOVE = { id: 'rule-love', icon: 'heart', label: 'Love children', amount: 20, coreValues: [{ id: 'cv-1', name: 'Kindness' }], requestLimit: 1 as number | null };
+const HELP = { id: 'rule-help', icon: 'star', label: 'Helped a colleague', amount: 10, coreValues: [], requestLimit: 1 as number | null };
 const OPTIONS = (): RequestOptions => ({
   rules: [HELP, LOVE],
   colleagues: [
@@ -40,7 +40,8 @@ const OPTIONS = (): RequestOptions => ({
     { teacherId: 't-siti', name: 'Siti', blocked: 'canGrant' },
     { teacherId: 't-nora', name: 'Nora', blocked: 'noDecider' },
   ],
-  askedThisMonth: [{ teacherId: 't-ravi', ruleId: 'rule-love' }],
+  askedThisMonth: [{ teacherId: 't-ravi', ruleId: 'rule-love', count: 1 }],
+  month: '2026-12',
 });
 const NOTE = 'Stayed with a crying child at pick-up.';
 
@@ -158,14 +159,75 @@ describe('Request points — filling in the form', () => {
     expect(sendButton().disabled).toBe(true);
   });
 
-  it('says it was already requested this month for that colleague and rule, keeps Send off, and lets another rule be sent (AC-PTS-191)', async () => {
+  it('with a limit of 1, says it was already asked for that colleague under the rule in the server’s month, keeps the rule in the list off, keeps Send off, and lets another rule be sent (AC-PTS-191)', async () => {
+    api.options.month = '2027-01';
+    open();
+    await screen.findByRole('combobox', { name: 'Colleague' });
+    pickRule('rule-love');
+    await pickColleague('Ravi');
+    type(NOTE);
+    expect(ruleBox()).toHaveAccessibleDescription('You’ve already asked for Ravi under “Love children” in January. You can ask again in February.');
+    // A fact about the choice, not a mistake: not red, not announced.
+    expect(ruleBox()).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(within(ruleBox()).getAllByRole('option').map(o => [o.textContent, (o as HTMLOptionElement).disabled])).toEqual([
+      ['Choose an earning rule', false], ['Helped a colleague (10)', false], ['Love children (20) · asked this month', true],
+    ]);
+    expect(sendButton().disabled).toBe(true);
+    expect(sendButton()).not.toHaveAttribute('aria-describedby');
+    pickRule('rule-help');
+    expect(ruleBox()).toHaveAccessibleDescription('10 points, set by the rule.');
+    expect(sendButton().disabled).toBe(false);
+  });
+
+  it('says how many more times she can ask for that colleague under a limit above 1 once some is used — and nothing before any is used (AC-PTS-257)', async () => {
+    api.options.rules = [HELP, { ...LOVE, requestLimit: 10 }];
+    api.options.askedThisMonth = [{ teacherId: 't-ravi', ruleId: 'rule-love', count: 3 }];
     open();
     await fillIn('Ravi');
-    expect(ruleBox()).toHaveAccessibleDescription('You already requested this for Ravi this month.');
-    expect(ruleBox()).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('You can ask 7 more times this month for Ravi under this rule.')).toBeInTheDocument();
+    expect(ruleBox()).toHaveAccessibleDescription(/20 points, set by the rule..*You can ask 7 more times this month for Ravi under this rule.$/);
+    expect(sendButton().disabled).toBe(false);
+    await pickColleague('Nurul AisyahBangsar');
+    expect(screen.queryByText(/more times? this month/)).toBeNull();
+    expect(sendButton().disabled).toBe(false);
+  });
+
+  it('at a limit above 1, says she asked 10 times, the most the rule allows, keeps the rule off in the list, and keeps Send off (AC-PTS-250, 257)', async () => {
+    api.options.rules = [HELP, { ...LOVE, requestLimit: 10 }];
+    api.options.askedThisMonth = [{ teacherId: 't-ravi', ruleId: 'rule-love', count: 10 }];
+    open();
+    await screen.findByRole('combobox', { name: 'Colleague' });
+    pickRule('rule-love');
+    await pickColleague('Ravi');
+    type(NOTE);
+    expect(ruleBox()).toHaveAccessibleDescription('You’ve asked for Ravi under “Love children” 10 times in December, the most this rule allows. You can ask again in January.');
+    expect(within(ruleBox()).getAllByRole('option')[2]).toHaveTextContent('Love children (20) · asked 10 of 10 this month');
+    expect((within(ruleBox()).getAllByRole('option')[2] as HTMLOptionElement).disabled).toBe(true);
+    expect(screen.queryByText(/more times? this month/)).toBeNull();
     expect(sendButton().disabled).toBe(true);
-    pickRule('rule-help');
-    expect(ruleBox()).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('over a limit lowered below what she asked, says how many she asked and what the rule now allows, and lists it as “asked 5, limit 3” (AC-PTS-256)', async () => {
+    api.options.rules = [HELP, { ...LOVE, requestLimit: 3 }];
+    api.options.askedThisMonth = [{ teacherId: 't-ravi', ruleId: 'rule-love', count: 5 }];
+    open();
+    await screen.findByRole('combobox', { name: 'Colleague' });
+    pickRule('rule-love');
+    await pickColleague('Ravi');
+    expect(ruleBox()).toHaveAccessibleDescription('You’ve asked for Ravi under “Love children” 5 times in December; this rule now allows 3. You can ask again in January.');
+    expect(within(ruleBox()).getAllByRole('option')[2]).toHaveTextContent('Love children (20) · asked 5, limit 3');
+    expect(sendButton().disabled).toBe(true);
+  });
+
+  it('with no limit, shows no count and no limit line however often she asked, and lets her send (AC-PTS-257)', async () => {
+    api.options.rules = [HELP, { ...LOVE, requestLimit: null }];
+    api.options.askedThisMonth = [{ teacherId: 't-ravi', ruleId: 'rule-love', count: 40 }];
+    open();
+    await fillIn('Ravi');
+    expect(ruleBox()).toHaveAccessibleDescription(/^20 points, set by the rule./);
+    expect(document.body.textContent).not.toMatch(/more times? this month|You’ve asked|already asked/);
+    expect(within(ruleBox()).getAllByRole('option')[2]).toHaveTextContent(/^Love children \(20\)$/);
     expect(sendButton().disabled).toBe(false);
   });
 
@@ -315,12 +377,14 @@ describe('Request points — each refusal at its field', () => {
     expect(document.activeElement).toBe(ruleBox());
   });
 
-  it('says it was already requested this month, at For, until the colleague or the rule changes (AC-PTS-191)', async () => {
-    refuse('ONCE_A_MONTH');
+  it('says the limit was reached, worded from the refusal’s numbers, at For, until the colleague or the rule changes (AC-PTS-191, 250)', async () => {
+    api.send.mockRejectedValue(new ApiError('Refused', 409, 'REQUEST_LIMIT', { code: 'REQUEST_LIMIT', message: 'Refused', limit: 2, count: 2, month: '2026-12' }));
     open();
     await fillIn();
     fireEvent.click(sendButton());
-    await waitFor(() => expect(ruleBox()).toHaveAccessibleDescription('You already requested this for Nurul Aisyah this month.'));
+    await waitFor(() => expect(ruleBox()).toHaveAccessibleDescription('You’ve asked for Nurul Aisyah under “Love children” 2 times in December, the most this rule allows. You can ask again in January.'));
+    expect(ruleBox()).toHaveAttribute('aria-invalid', 'true');
+    expect(document.activeElement).toBe(ruleBox());
     expect(sendButton().disabled).toBe(true);
     await pickColleague('Nurul AisyahCheras');
     expect(ruleBox()).not.toHaveAttribute('aria-invalid');
@@ -329,6 +393,15 @@ describe('Request points — each refusal at its field', () => {
     await waitFor(() => expect(ruleBox()).toHaveAttribute('aria-invalid', 'true'));
     pickRule('rule-help');
     expect(ruleBox()).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('says the server’s own words for a limit refusal that came without its numbers', async () => {
+    api.send.mockRejectedValue(new ApiError('You’ve already asked for Nurul under “Love children” in December. You can ask again in January.', 409, 'REQUEST_LIMIT'));
+    open();
+    await fillIn();
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(ruleBox()).toHaveAccessibleDescription('You’ve already asked for Nurul under “Love children” in December. You can ask again in January.'));
+    expect(sendButton().disabled).toBe(true);
   });
 });
 

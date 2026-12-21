@@ -12,7 +12,7 @@ import { MODULES } from '../../constants/authModules.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { useWarnOnUnload } from '../../hooks/useWarnOnUnload.js';
-import { clearDraft, colleagueOptions, loadDraft, missing, saveDraft } from './requestForm.js';
+import { clearDraft, colleagueOptions, limitLeftText, limitReachedText, loadDraft, missing, ruleLimit, ruleOptions as forOptions, saveDraft } from './requestForm.js';
 import { RC, RewardsFrame, LoadState, EmptyCard, card, fmtPts, primaryButton, offStyle, onlyOwnerCanUse, useRewardsViewer } from './rewardsUi.js';
 
 // Request points for a colleague (ADR 0045; BR-PTS-164 to 182; UI-CONVENTIONS §5 "Points requests for a colleague").
@@ -23,8 +23,8 @@ import { RC, RewardsFrame, LoadState, EmptyCard, card, fmtPts, primaryButton, of
 const RULES_AS_SEARCH = 15;
 const NOTE_MAX = POINTS_LIMITS.requestNoteMax;
 
-/** A line at a field. `onceAMonth` is about the colleague and the rule together, so changing either clears it. */
-type FieldLine = { text: string; tone: 'red' | 'info'; onceAMonth?: boolean };
+/** A line at a field. `atLimit` is about the colleague and the rule together, so changing either clears it. */
+type FieldLine = { text: string; tone: 'red' | 'info'; atLimit?: boolean };
 const COLLEAGUE_BOX = 'request-colleague';
 const COLLEAGUE_LINE = `${COLLEAGUE_BOX}-line`;
 const RULE_BOX = 'request-rule';
@@ -71,11 +71,13 @@ function RequestForm({ teacherId, options, reload }: { teacherId: string; option
 
   const picked = options.colleagues.find(c => c.teacherId === colleague) ?? null;
   const rule = options.rules.find(r => r.id === ruleId) ?? null;
-  const askedAlready = !!picked && !!rule && options.askedThisMonth.some(a => a.teacherId === picked.teacherId && a.ruleId === rule.id);
+  // The rule's request limit for this colleague this month (BR-PTS-220 to 226); null with no limit.
+  const limit = picked ? ruleLimit(options, picked.teacherId, rule) : null;
+  const atLimit = !!limit && limit.left === 0;
   const tooLong = note.length > NOTE_MAX;
   const canGrant = !!picked && (picked.blocked === 'canGrant' || refusedCanGrant === picked.teacherId);
   // A line at a field already says why Send is off: no second line above it.
-  const fieldSaysWhy = canGrant || askedAlready || tooLong || colleagueLine?.tone === 'red' || ruleLine?.tone === 'red';
+  const fieldSaysWhy = canGrant || atLimit || tooLong || colleagueLine?.tone === 'red' || ruleLine?.tone === 'red';
   const why = missing({ colleague, ruleId, note });
   const canSend = !why && !fieldSaysWhy && !sending;
 
@@ -97,8 +99,8 @@ function RequestForm({ teacherId, options, reload }: { teacherId: string; option
 
   const pickColleague = (value: string) => {
     setColleague(value); setColleagueLine(null); setFormError(null);
-    // "Already requested this month" is about this colleague and this rule.
-    setRuleLine(l => (l?.onceAMonth ? null : l));
+    // The limit is about this colleague and this rule.
+    setRuleLine(l => (l?.atLimit ? null : l));
   };
   const pickRule = (value: string) => { setRuleId(value); setRuleLine(null); setFormError(null); };
 
@@ -121,8 +123,12 @@ function RequestForm({ teacherId, options, reload }: { teacherId: string; option
       setRuleLine({ tone: 'red', text: `“${rule?.label ?? 'That rule'}” can’t be requested any more. Choose another rule.` });
       after.current = 'rule'; return;
     }
-    if (code === 'ONCE_A_MONTH') {
-      setRuleLine({ tone: 'red', text: `You already requested this for ${name} this month.`, onceAMonth: true });
+    if (code === 'REQUEST_LIMIT') {
+      // Another tab's send reached it first. Worded here from the refusal's numbers, as the at-limit line is (one copy).
+      const { limit: max, count, month } = (e.body ?? {}) as { limit?: unknown; count?: unknown; month?: unknown };
+      const text = rule && typeof max === 'number' && typeof count === 'number' && typeof month === 'string'
+        ? limitReachedText(name, rule.label, max, month, count) : e.message;
+      setRuleLine({ tone: 'red', text, atLimit: true });
       after.current = 'rule'; return;
     }
     setFormError(e.message);
@@ -157,9 +163,11 @@ function RequestForm({ teacherId, options, reload }: { teacherId: string; option
     width: '100%', boxSizing: 'border-box', minHeight: isMobile ? 44 : 40, padding: '8px 12px', fontSize: isMobile ? 16 : 14,
     color: RC.text, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, fontFamily: 'inherit',
   };
-  const ruleOptions = options.rules.map(r => ({ value: r.id, label: `${r.label} (${fmtPts(r.amount)})` }));
+  const rulesAsSearch = options.rules.length > RULES_AS_SEARCH;
+  const ruleOptions = forOptions(options, picked?.teacherId ?? '', rulesAsSearch, fmtPts);
   const colleagueName = picked?.name ?? '';
-  const ruleWrong = !!ruleLine || askedAlready;
+  const ruleWrong = ruleLine?.tone === 'red';
+  const leftLine = picked ? limitLeftText(colleagueName, limit) : null;
 
   return (
     <form onSubmit={send} noValidate style={{ ...card, padding: 16 }}>
@@ -183,7 +191,7 @@ function RequestForm({ teacherId, options, reload }: { teacherId: string; option
 
         <div>
           <Label htmlFor={RULE_BOX}>For</Label>
-          {options.rules.length > RULES_AS_SEARCH ? (
+          {rulesAsSearch ? (
             <SearchSelect id={RULE_BOX} options={ruleOptions} value={ruleId} onChange={pickRule} placeholder="Choose an earning rule"
               noMatches="No rules match." invalid={ruleWrong} describedBy={RULE_LINE} />
           ) : (
@@ -191,16 +199,17 @@ function RequestForm({ teacherId, options, reload }: { teacherId: string; option
               aria-invalid={ruleWrong || undefined} aria-describedby={RULE_LINE}
               style={{ ...box, ...(options.rules.length ? {} : offStyle), ...(ruleWrong ? { borderColor: RC.red } : {}) }}>
               <option value="">{options.rules.length ? 'Choose an earning rule' : 'No earning rule can be requested now.'}</option>
-              {ruleOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {ruleOptions.map(o => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
             </select>
           )}
           <div id={RULE_LINE}>
             {ruleLine ? <Line tone={ruleLine.tone}>{ruleLine.text}</Line>
-              : askedAlready ? <Line tone="red">You already requested this for {colleagueName} this month.</Line>
+              : rule && limit && atLimit ? <Line tone="info">{limitReachedText(colleagueName, rule.label, limit.limit, options.month, limit.used)}</Line>
               : rule && (
                 <>
                   <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: RC.muted }}>{fmtPts(rule.amount)} points, set by the rule.</span>
                   <CoreValuesLine names={rule.coreValues.map(v => v.name)} />
+                  {leftLine && <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: RC.muted }}>{leftLine}</span>}
                 </>
               )}
           </div>

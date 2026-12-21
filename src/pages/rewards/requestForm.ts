@@ -1,4 +1,4 @@
-import type { RequestColleague, RequestOptions } from '../../api/points.js';
+import type { RequestColleague, RequestOptions, RequestableRule } from '../../api/points.js';
 import type { SearchOption } from '../../components/common/SearchSelect.js';
 
 // The Request points form's rules, on their own (ADR 0045; UI-CONVENTIONS §5 "Points requests for a colleague").
@@ -20,6 +20,56 @@ export function colleagueOptions(colleagues: RequestColleague[]): SearchOption[]
     return { value: c.teacherId, label: c.name, ...(hint ? { hint } : {}), ...(why ? { why } : {}), ...(c.blocked === 'noDecider' ? { disabled: true } : {}) };
   };
   return [...colleagues.filter(c => c.blocked !== 'noDecider'), ...colleagues.filter(c => c.blocked === 'noDecider')].map(option);
+}
+
+/** One rule’s request limit for one colleague this month (BR-PTS-220 to 226): null when the rule has no limit. */
+export interface RuleLimit { limit: number; used: number; left: number }
+
+export function ruleLimit(options: RequestOptions, colleagueId: string, rule: RequestableRule | null): RuleLimit | null {
+  if (!rule || rule.requestLimit == null) return null;
+  const used = options.askedThisMonth.find(a => a.teacherId === colleagueId && a.ruleId === rule.id)?.count ?? 0;
+  return { limit: rule.requestLimit, used, left: Math.max(0, rule.requestLimit - used) };
+}
+
+/** '2026-12' → ['December', 'January']: the month the limit counts by, and when it starts again. */
+export function monthNames(month: string): [string, string] {
+  const [y, m] = month.split('-').map(Number);
+  const name = (i: number) => new Date(Date.UTC(y, i, 1)).toLocaleString('en-MY', { month: 'long', timeZone: 'UTC' });
+  return [name(m - 1), name(m)];
+}
+
+/** At the limit, in the server’s words (BR-PTS-225). `used` is above the limit when it was lowered later (BR-PTS-224). */
+export function limitReachedText(colleague: string, rule: string, limit: number, month: string, used = limit): string {
+  const [now, next] = monthNames(month);
+  if (limit > 1 && used > limit) {
+    return `You’ve asked for ${colleague} under “${rule}” ${used} times in ${now}; this rule now allows ${limit}. You can ask again in ${next}.`;
+  }
+  return limit === 1
+    ? `You’ve already asked for ${colleague} under “${rule}” in ${now}. You can ask again in ${next}.`
+    : `You’ve asked for ${colleague} under “${rule}” ${limit} times in ${now}, the most this rule allows. You can ask again in ${next}.`;
+}
+
+/** The count line: only when the limit is above 1, some are used and some are left. */
+export function limitLeftText(colleague: string, l: RuleLimit | null): string | null {
+  if (!l || l.limit <= 1 || l.used === 0 || l.left === 0) return null;
+  return `You can ask ${l.left} more ${l.left === 1 ? 'time' : 'times'} this month for ${colleague} under this rule.`;
+}
+
+/**
+ * The For list. With a colleague picked, a rule at its limit for them stays, off, saying so: in its label for the native
+ * list, in `why` for the search box (its list only).
+ */
+export function ruleOptions(options: RequestOptions, colleagueId: string, asSearch: boolean, fmt: (n: number) => string): SearchOption[] {
+  const list = options.rules.map((r): SearchOption => {
+    const label = `${r.label} (${fmt(r.amount)})`;
+    const l = colleagueId ? ruleLimit(options, colleagueId, r) : null;
+    if (!l || l.left > 0) return { value: r.id, label };
+    const why = l.limit > 1 && l.used > l.limit ? `asked ${l.used}, limit ${l.limit}`
+      : l.limit === 1 ? 'asked this month' : `asked ${l.used} of ${l.limit} this month`;
+    return asSearch ? { value: r.id, label, why: why[0].toUpperCase() + why.slice(1), disabled: true } : { value: r.id, label: `${label} · ${why}`, disabled: true };
+  });
+  // The search box lists the ones that can be picked first.
+  return asSearch ? [...list.filter(o => !o.disabled), ...list.filter(o => o.disabled)] : list;
 }
 
 /** What keeps Send off, first first, or null. */

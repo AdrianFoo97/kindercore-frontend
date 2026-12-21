@@ -37,7 +37,7 @@ const { default: PointsRewardsRedirect } = await import('../../pages/settings/po
 const { default: SettingsLayout } = await import('../../pages/settings/SettingsLayout.js');
 
 const DAY = '2026-12-01T02:00:00Z';
-type Rule = { id: string; label: string; amount?: number; coreValues?: { id: string; name: string }[]; active?: boolean; description?: string | null; staffCanRequest?: boolean };
+type Rule = { id: string; label: string; amount?: number; coreValues?: { id: string; name: string }[]; active?: boolean; description?: string | null; staffCanRequest?: boolean; requestLimit?: number | null };
 type Reward = { id: string; label: string; rmValue: string | null; active?: boolean; cost?: number; stock?: 'in' | 'limited' | 'out' };
 const USED = { last12Months: 0, total: 0, lastOn: null };
 const rule = (r: Rule) => ({ icon: 'star', description: null, amount: 50, coreValues: [], active: true, usage: USED, createdAt: DAY, updatedAt: DAY, ...r });
@@ -197,16 +197,25 @@ describe('Settings — the Earning rules list', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
-  it('marks a rule staff can request for a colleague with “Staff can request it”, under its name in the table and last on a phone row — and nothing on one they can’t (ADR 0045)', async () => {
-    const page = openRules({ id: 'r-1', label: 'Love children', staffCanRequest: true }, { id: 'r-2', label: 'On time', staffCanRequest: false }, { id: 'r-3', label: 'Older rule' });
-    expect(cells(await rowOf('Love children'))[0]).toBe('Love childrenStaff can request it');
+  it('marks a rule staff can request for a colleague with “Staff can request it” and how often, under its name in the table and last on a phone row — and nothing on one they can’t (ADR 0045, 0049; AC-PTS-255)', async () => {
+    const page = openRules(
+      { id: 'r-1', label: 'Love children', staffCanRequest: true }, { id: 'r-2', label: 'On time', staffCanRequest: false }, { id: 'r-3', label: 'Older rule' },
+      { id: 'r-4', label: 'Help a colleague', staffCanRequest: true, requestLimit: 10 }, { id: 'r-5', label: 'Kind words', staffCanRequest: true, requestLimit: null },
+      { id: 'r-6', label: 'Tidy classroom', staffCanRequest: true, requestLimit: 1 }, { id: 'r-7', label: 'Off rule', staffCanRequest: false, requestLimit: 10 },
+    );
+    // A rule from an older server, with no limit sent, is once a month.
+    expect(cells(await rowOf('Love children'))[0]).toBe('Love childrenStaff can request it · once a month');
+    expect(cells(await rowOf('Help a colleague'))[0]).toBe('Help a colleagueStaff can request it · 10 times a month');
+    expect(cells(await rowOf('Kind words'))[0]).toBe('Kind wordsStaff can request it · no limit');
+    expect(cells(await rowOf('Tidy classroom'))[0]).toBe('Tidy classroomStaff can request it · once a month');
+    expect(cells(await rowOf('Off rule'))[0]).toBe('Off rule');
     expect(cells(await rowOf('On time'))[0]).toBe('On time');
     expect(cells(await rowOf('Older rule'))[0]).toBe('Older rule');
     page.unmount();
     window.innerWidth = 390;
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     openRules({ id: 'r-1', label: 'Love children', staffCanRequest: true, coreValues: [{ id: 'cv-2', name: 'Kindness' }] }, { id: 'r-2', label: 'On time' });
-    expect(await under('Love children')).toBe('50 pts · Never given Core values: KindnessStaff can request it');
+    expect(await under('Love children')).toBe('50 pts · Never given Core values: KindnessStaff can request it · once a month');
     expect(await under('On time')).not.toContain('request');
   });
 });

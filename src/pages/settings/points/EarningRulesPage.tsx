@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchAllEarningRules, type ManagedEarningRule } from '../../../api/points.js';
+import { fetchAllEarningRules, requestLimitText, type ManagedEarningRule } from '../../../api/points.js';
 import CoreValuesLine from '../../../components/common/CoreValuesLine.js';
 import { resolveRuleIcon } from '../../../constants/pointsMeta.js';
 import { joinNames } from '../../../utils/coreValues.js';
@@ -30,7 +30,7 @@ export default function EarningRulesPage() {
         ? <CoreValuesLine names={valueNames(r)} />
         : <div style={{ marginTop: 4, fontSize: 13 }}><NoCoreValue /></div>)}
       lastLine={r => r.staffCanRequest
-        ? <div style={{ marginTop: 4, fontSize: 12, color: C.muted }}>Staff can request it</div>
+        ? <div style={{ marginTop: 4, fontSize: 12, color: C.muted }}>Staff can request it · {requestLimitText(r.requestLimit)}</div>
         : null} />
   );
 }

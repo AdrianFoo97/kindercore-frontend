@@ -3,11 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
 import {
-  createReward, createRule, updateReward, updateRule, POINTS_LIMITS, pointsProblem, rmValueProblem, rmValueUnfinished,
+  createReward, createRule, updateReward, updateRule, POINTS_LIMITS, pointsProblem, requestLimitProblem, rmValueProblem, rmValueUnfinished,
   type ManagedEarningRule, type ManagedRewardItem, type PointsRewardItem, type RewardBody, type RuleBody,
 } from '../../../api/points.js';
 import { ApiError } from '../../../api/client.js';
 import { FormSwitch } from '../../../components/common/FormRow.js';
+import Segmented from '../../../components/common/Segmented.js';
 import { useToast } from '../../../components/common/Toast.js';
 import { REWARD_ICON_OPTIONS, RULE_ICON_OPTIONS, STOCK_LABEL } from '../../../constants/pointsMeta.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
@@ -37,6 +38,9 @@ function startingValues(kind: PointsItemKind, item: PointsItem | null) {
     rmValue: reward?.rmValue ?? '',
     active: item?.active ?? true,
     staffCanRequest: rule?.staffCanRequest ?? false,
+    // The request limit (ADR 0049): a set number (1 at first) or no limit. With no limit the box still holds 1.
+    limitMode: (rule?.requestLimit === null ? 'none' : 'set') as 'set' | 'none',
+    limit: String(rule?.requestLimit ?? 1),
   };
 }
 type Values = ReturnType<typeof startingValues>;
@@ -44,7 +48,13 @@ type Values = ReturnType<typeof startingValues>;
 const ruleBody = (v: Values): RuleBody => ({
   icon: v.icon, label: v.label.trim(), description: v.detail.trim() || null, amount: Number(v.points.trim()),
   coreValueIds: v.coreValues.map(c => c.id).sort(), active: v.active, staffCanRequest: v.staffCanRequest,
+  requestLimit: v.limitMode === 'none' ? null : Number(v.limit.trim()),
 });
+/**
+ * While requests are off, the limit can't be changed: it shows and saves as it was saved, whatever was typed before
+ * switching off, so an off field never holds Save off (BR-PTS-223).
+ */
+const withSavedLimit = (start: Values, v: Values): Values => (v.staffCanRequest ? v : { ...v, limitMode: start.limitMode, limit: start.limit });
 const rewardBody = (v: Values): RewardBody => ({
   icon: v.icon, label: v.label.trim(), sub: v.detail.trim() || null, cost: Number(v.points.trim()), rmValue: v.rmValue.trim(),
   stock: v.stock, active: v.active,
@@ -56,7 +66,8 @@ function changesOnly<T extends object>(before: T, after: T): Partial<T> {
 }
 
 /** Saves it. An edit that changed nothing sends nothing. */
-async function send(kind: PointsItemKind, item: PointsItem | null, start: Values, v: Values): Promise<void> {
+async function send(kind: PointsItemKind, item: PointsItem | null, start: Values, typed: Values): Promise<void> {
+  const v = withSavedLimit(start, typed);
   if (!item) { await (kind === 'rule' ? createRule(ruleBody(v)) : createReward(rewardBody(v))); return; }
   const changes = kind === 'rule' ? changesOnly(ruleBody(start), ruleBody(v)) : changesOnly(rewardBody(start), rewardBody(v));
   if (Object.keys(changes).length) await (kind === 'rule' ? updateRule(item.id, changes) : updateReward(item.id, changes));
@@ -111,7 +122,11 @@ export default function PointsItemForm({ kind, item, onDone }: { kind: PointsIte
   const nameMissing = v.label.trim() === '';
   const nameTooLong = tooLongText(v.label.trim(), POINTS_LIMITS.itemLabelMax);
   const detailTooLong = tooLongText(v.detail.trim(), isRule ? POINTS_LIMITS.ruleDescriptionMax : POINTS_LIMITS.rewardDescriptionMax);
-  const canSave = !nameMissing && !nameTooLong && !detailTooLong && !pointsWrong && !rmBlocks && !saving;
+  // Checked only while it can be changed and a number is wanted (BR-PTS-223).
+  const shownLimit = withSavedLimit(start, v);
+  const limitWrong = isRule && v.staffCanRequest && v.limitMode === 'set' ? requestLimitProblem(v.limit) : null;
+  const noLimitYet = v.limit.trim() === '';
+  const canSave = !nameMissing && !nameTooLong && !detailTooLong && !pointsWrong && !rmBlocks && !limitWrong && !saving;
 
   /** Why the server refused it: said under the field it's about, or in a toast. */
   const explain = (err: unknown) => {
@@ -217,6 +232,9 @@ export default function PointsItemForm({ kind, item, onDone }: { kind: PointsIte
             hint={!v.active ? 'Can’t be requested while the rule is inactive.'
               : v.staffCanRequest ? 'Someone who can grant that person points approves each one.'
               : 'Only those who grant points can give it.'} />
+          <RequestLimitField mobile={isMobile} canChange={v.staffCanRequest} mode={shownLimit.limitMode} limit={shownLimit.limit}
+            problem={limitWrong && (noLimitYet ? <span style={quietLine}>{limitWrong}</span> : <Wrong>{limitWrong}</Wrong>)}
+            onMode={limitMode => set({ limitMode })} onLimit={limit => set({ limit })} />
         </div>
       ) : (
         <FormSwitch on={v.active} onChange={active => set({ active })} title="Active" trailing={isMobile} hint={v.active ? 'Staff can see it.' : offHint} />
@@ -244,6 +262,40 @@ function RmValueLine({ problem, noValueYet, wrong }: { problem: string; noValueY
   }
   if (!wrong) return <span style={quietLine}>{problem}</span>;
   return <Wrong>{problem}</Wrong>;
+}
+
+/**
+ * How often one person may ask for the same colleague under the rule, a month (BR-PTS-223, UI-CONVENTIONS §5): "A set
+ * number · No limit", then the box. Off, with the reason, while requests are off; with No limit the box is off but keeps
+ * what was typed.
+ */
+function RequestLimitField({ mobile, canChange, mode, limit, problem, onMode, onLimit }: {
+  mobile: boolean; canChange: boolean; mode: 'set' | 'none'; limit: string; problem: React.ReactNode;
+  onMode: (mode: 'set' | 'none') => void; onLimit: (limit: string) => void;
+}) {
+  const boxOff = !canChange || mode === 'none';
+  const hint = !canChange ? 'Turn on requests to set a limit.'
+    : mode === 'none' ? 'No limit is set.'
+    : 'The most times one person may ask for the same colleague under this rule, each month.';
+  return (
+    <Field label="Request limit" hint={hint} problem={canChange && mode === 'set' ? problem : null}>
+      {a11y => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ maxWidth: mobile ? undefined : 280 }}>
+            <Segmented<'set' | 'none'> label="Request limit" height={mobile ? 44 : 36} isOn={k => k === mode} onPick={onMode}
+              options={[{ key: 'set', text: 'A set number', disabled: !canChange }, { key: 'none', text: 'No limit', disabled: !canChange }]} />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input {...a11y} className="pts-input" type="text" inputMode="numeric" value={limit} disabled={boxOff}
+              onChange={e => onLimit(e.target.value)} aria-invalid={!boxOff && !!problem}
+              style={{ ...pointsInput(mobile), width: mobile ? 120 : 96, fontVariantNumeric: 'tabular-nums',
+                ...(boxOff ? { background: '#f8fafc', color: '#64748b', cursor: 'default' } : {}) }} />
+            <span style={{ fontSize: 13, color: '#475569' }}>times a month</span>
+          </div>
+        </div>
+      )}
+    </Field>
+  );
 }
 
 /** What can't be kept as typed, in red and announced. */
