@@ -410,7 +410,7 @@ with a class, never your own override:
     420 points."; red "Aisyah has 420 points. Deduct 420 or fewer.") → Reason (required, "Aisyah sees this.") → Note
     (optional). Notice `faBell` "Aisyah loses 10 points and is told why."; **"Deduct points"** red `#b91c1c`
     ("Deducting…"); toast "Points deducted". Sent through the grant endpoint as a negative amount — only via
-    `api/points.ts` `deductPoints`, never negated on a screen. No answer or a 5xx (`wasRefused` is false; *1.259.0, in the app, not released*): it may have been
+    `api/points.ts` `deductPoints`, never negated on a screen. No answer or a 5xx (`wasRefused` is false; *1.259.0, on test, not in production*): it may have been
     saved, so red "We couldn’t confirm the deduction from Aisyah. Check Aisyah’s history before deducting again.", as Grant points says. At 0 points the buttons are off: "Aisyah has no points to
     deduct."
   - *A person*: "‹ Staff points" (13 `#64748b`; phone one 44 px button, `useGoBack('/hr/points')`) → the real name
@@ -730,7 +730,7 @@ with a class, never your own override:
     fresh. The list left meanwhile → nothing. Today's words (the 1.253.0 *Delete* above) only for an older server, whose reply has no usage.
   - *Left out*: figure cards, RM per point, charts, sorting, search, a preview of the staff page (user, 2026-12-20: "not needed in settings").
 - **Core values on earning rules** (user, 2026-12-20: "it should be able to bind to the core values of the company" · "Core
-  values should repace catgegory"; *the rule form, the list, How to earn and the Company question are in 1.257.0, on the test site, not in production; Grant points, the notification, Point history and Staff points history are in 1.258.0, in the app, not released*; BR-PTS-152 to 163, ADR 0044). Several per rule, optional, from the list in Settings → Company
+  values should repace catgegory"; *the rule form, the list, How to earn and the Company question are in 1.257.0, on the test site, not in production; Grant points, the notification, Point history and Staff points history are in 1.258.0, on test, not in production*; BR-PTS-152 to 163, ADR 0044). Several per rule, optional, from the list in Settings → Company
   (an admin edits it; HR only picks). **Category goes** — field, column and `RULE_CATEGORY_META`; existing rules start with
   none. Names always in the Settings → Company order, joined " · " (the dot stays with the name before it).
   - *Rule form*: "Core values (optional)" (Category goes; its place in the form is in "Earning rules and Rewards, redesigned"): `MultiSearchSelect` in the form's `Field`, at
@@ -750,7 +750,7 @@ with a class, never your own override:
   - *How to earn* (`TeacherEarnPointsPage.tsx`, *in 1.257.0, on the test site, not in production*): one `card`, a row per rule, 12 above and below, hairline between. Tile 36 at the top left ·
     12 · line 1, at least 36 high so it's level with the tile: name 15/700 (`flex: 1 1 8em`, wraps) and "+500 pts" 15/800 tabular at the right, on one baseline
     (very large text drops the points under the name). Then, the full width from the name's left edge: description 13 `RC.muted`, then the values line.
-  - *Grant points* (*1.258.0, in the app, not released*): under For, a `FieldHint` "Core values: Kindness · Respect"; nothing for none or "Other reason".
+  - *Grant points* (*1.258.0, on test, not in production*): under For, a `FieldHint` "Core values: Kindness · Respect"; nothing for none or "Other reason".
     The picked rule stays as it was picked (name, points, values) while the pop-up is open: a refresh behind it never changes or removes it, also when the
     rule was only switched off. Only a refused grant does (BR-PTS-161), said in the red `problemText` in place of "Couldn’t grant to Mei: …". Staff not yet
     granted and the note always stay:
@@ -760,7 +760,7 @@ with a class, never your own override:
     - *It was deleted*: For goes back to "Choose a reason" and takes the focus, the rule leaves its list, the values line goes, Points is empty, and "Grant
       points" is off: "“Helped a colleague” was deleted. Choose another reason." Some already granted: "Granted to Aisyah and Siti. Then “Helped a
       colleague” was deleted. Choose another reason for the rest."
-  - *Notification of a grant* (*1.258.0, in the app, not released*): title as today, "You received 20 points"; text = the rule's name, then its values: "Helped a colleague ·
+  - *Notification of a grant* (*1.258.0, on test, not in production*): title as today, "You received 20 points"; text = the rule's name, then its values: "Helped a colleague ·
     Kindness", several "Helped a colleague · Integrity · Kindness". No values, "Other reason", deductions and corrections: as today.
   - *Settings → Company* (`CompanySettingsPage.tsx`; one list editor for Mission and Core values): a name already there, ignoring capitals
     and extra spaces → red `faCircleExclamation` "“Kindness” is already in the list.", typed text kept, Add (or, on a
@@ -771,82 +771,132 @@ with a class, never your own override:
     The Company tab left while either list is saving, and the save fails for any reason (also because the question can't be asked any more) → toast "Couldn’t
     save the core values." / "Couldn’t save the missions."
 - **Points requests for a colleague** (user, 2026-12-20: "allow user to set whether other staff can request to grant points
-  to other staff … it needs to be approved by its superivosr"; *agreed, not built*; BR-PTS-164 to 182, 205, 206, ADR 0045 —
-  the layout and words here are the designer's). A request is a suggestion; Approve is an ordinary grant.
+  to other staff … it needs to be approved by its superivosr"; BR-PTS-164 to 182, 205, 206, ADR 0045 — the layout and words here
+  are the designer's). A request is a suggestion; Approve is an ordinary grant. *Piece 5, asking (the rule switch, How to earn,
+  the form, My requests): designed, not built. Piece 6, deciding (To approve, Review, after approval, bells): agreed, not built.*
   - *Rule form*: `FormSwitch` **"Staff can request it for a colleague"** right after "Active", 16 apart, off at first. Hint on:
     "Someone who can grant that person points approves each one." · off: "Only those who grant points can give it." · Active
     off: "Can’t be requested while the rule is inactive." (the switch still works). *List*: a rule that allows it has "Staff
-    can request it" 12 `#64748b` as the last line under its name, phone and desktop; the others say nothing.
+    can request it" 12 `#64748b` as the last line under its name, phone rows and desktop table, inactive ones too; the others
+    say nothing.
   - *How to earn*: one `card` of two rows between the title and the rules, 24 above and below; min 56, tile 36 · label 15/700 · `›`:
     **"Request points for a colleague"** `faHandHoldingHeart` · **"My requests"** `faListCheck`, with "2 waiting" 13 `#64748b`
     before the `›` (none at 0). Always there. No rule allows it, loading or failed → the first row `offStyle`, no `›`,
     `aria-disabled`, and under its label 13 `#64748b`, tied by `aria-describedby`: "No earning rule can be requested yet." /
-    "Loading…" / "Couldn’t load the earning rules." My requests stays on. Viewers and the preview: both off, "Only Amelia can
-    use this." in each, and the request calls aren't made (the server answers only the owner).
-  - *The form* (`rewards/requests/new`, `RewardsFrame` "Request points", top bar "Request Points"): one `card`, padding 16,
-    fields 20 apart, label above its box, boxes 44 / 16 (desktop 36 / 13).
-    1. **Colleague**: `SearchSelect` "Choose a colleague", "No colleagues match.". **Names only**; the hint is used just for two
-       people with the same name (their branch, or branch and position). Nobody can approve for someone → listed, off, "No one
-       can approve points for them yet" (`SearchSelect` needs `disabled` options, as `MultiSearchSelect` has). Someone you may
-       grant yourself can be picked; under the box, grey `faCircleInfo`: "You can grant Aisyah points yourself." + link **"Grant
-       points"** (`/hr/points/:id`), and Send stays off.
-    2. **For**: native `<select>` (`SearchSelect` past 15) "Choose an earning rule", only those that allow it, "Love children (20)";
-       a single one is not picked for them. Under it 13 `#64748b`: "20 points, set by the rule." then the values line. Already asked this
-       month → red "You already requested this for Aisyah this month." (from My requests; the server checks too).
-    3. **What you saw**: textarea, 4 rows, grows. Hint "Describe what your colleague did. Don’t name a child."; past 500 the text
-       stays and the hint turns red "Use 500 characters or fewer. This has 512."
-    Then, 13 `#475569`, 8 apart: "**Aisyah** will see that you suggested it." ("Your colleague …" before one is picked) · "About a
-    child’s safety? Use the **Incident Log**." (link to `/teachers/:id/incidents/new`). Then **"Send request"**, filled, 48 full width
-    (desktop 36, its own width, left). While it's off, one grey `faCircleInfo` line above it says the first thing missing: "Choose
-    a colleague." → "Choose an earning rule." → "Write what you saw."; nothing when a red line already says it.
-    "Sending…" locks the form. Sent → My requests (replace), toast "Request sent". Refused → the server's words, red 13,
-    `role="alert"`, above Send, everything typed kept, the options loaded fresh. Leaving with words typed, the Incident Log link included, asks: "Leave
-    without sending?" · "What you wrote won’t be kept." · Stay / **Leave**. Nobody to pick: the box is off, "No colleagues yet."
-  - *My requests* (`rewards/requests`, owner only; anyone else gets one `EmptyCard` "Only Amelia can see this." and no request): newest
-    first, 20 then `LoadMoreSentinel`. One `card` of rows, hairlines, `16px 0`: colleague 15/700, pill right (under the name on a
-    phone) → rule · "3 Dec" 13 `#64748b` → what they wrote 13 `#475569`, 3 lines, then "Show more" / "Show less". Rows don't open.
+    "Loading…" / "Couldn’t load the earning rules." My requests stays on. **The rule rows show nothing about requests** (the
+    form's For list offers only those that allow it). My requests is reached only from here (and later from its bells), not
+    from the Rewards hub. Viewers and the preview: both rows off, "Only Amelia can use this." in each, and no request call is
+    made (the server answers only the owner); opening `rewards/requests/new` or `rewards/requests` directly gives one
+    `EmptyCard` "Only Amelia can use this." / "Only Amelia can see this.". Desktop: the same, inside `RewardsFrame`.
+  - *The form* (`rewards/requests/new`, `RewardsFrame` "Request points", top bar "Request Points", back = `useGoBack`, else
+    How to earn): one `card`, padding 16, fields 24 apart, label 13/600 `#334155` 8 above its box, boxes 44 / 16 (desktop 36 / 13).
+    1. **Colleague**: `SearchSelect` "Choose a colleague", "No colleagues match.", A–Z. **Names only**; the hint is used just for two
+       people with the same name (their branch, or branch and position). `blocked: 'noDecider'` → listed after the pickable ones,
+       off, hint "No one can approve points for them yet" ("Bangsar · No one …" with a same-name hint) — `SearchSelect` needs
+       `disabled` options, as `MultiSearchSelect` has (greyed, `cursor: default`, arrows skip them, Return doesn't pick).
+       `blocked: 'canGrant'` → pickable, hint "You can grant them points yourself"; once picked, under the box, `faCircleInfo`
+       13 `#475569`: "You can grant Aisyah points yourself." + link **"Grant points"** (`/hr/points/:teacherId`, only for those who
+       can open Staff points; else "You can grant Aisyah points yourself, in Staff points."), and Send stays off. Nobody to pick:
+       the box is off, "No colleagues yet."
+    2. **For**: native `<select>` (`SearchSelect` past 15) "Choose an earning rule", only those that allow it, A–Z, "Love children (20)";
+       a single one is not picked for them. Under it 13 `#64748b`: "20 points, set by the rule." then the values line. Already asked
+       this month → red "You already requested this for Aisyah this month." (the server checks too).
+    3. **What you saw**: hint above the box "Describe what your colleague did. Having no incidents, complaints or sick days isn’t a
+       reason. Don’t name a child." (BR-PTS-182); textarea, 4 rows, grows. Past 500 the text stays and the hint turns red "Use 500
+       characters or fewer. This has 512."
+    Then, 16 below, 13 `#475569`, 8 apart: "If it’s approved, **Aisyah** will see that you suggested it." ("…, your colleague will
+    see …" before one is picked) · "About a child’s safety? Use the **Incident Log**." (link to `/teachers/:id/incidents/new`). Then,
+    16 below, **"Send request"**, filled, 48 full width (desktop 36, its own width, left). While it's off, one grey `faCircleInfo`
+    line above it says the first thing missing: "Choose a colleague." → "Choose an earning rule." → "Write what you saw."; nothing
+    when a line in a field already says why. "Sending…" locks the form. Sent → My requests (replace, so Back goes to How to earn),
+    toast "Request sent", the new row on top, focus on the title. Leaving with words typed, the Incident Log link included, asks:
+    "Leave without sending?" · "What you wrote won’t be kept." · Stay / **Leave**; a picked colleague or rule alone doesn't ask.
+    *Refused* — everything typed stays, the options load fresh, a red line is tied to its box and clears when that field changes:
+    | Code | Where | Words, then |
+    |---|---|---|
+    | CAN_GRANT | under Colleague, info | the canGrant line above; Send off; focus the link (or the box) |
+    | NO_DECIDER | under Colleague, red | "No one can approve points for Aisyah yet. Choose someone else."; Send off; focus Colleague |
+    | COLLEAGUE_GONE | under Colleague, red | "Aisyah has left. Choose another colleague."; the box empty; focus Colleague |
+    | RULE_OFF | under For, red | "“Love children” can’t be requested any more. Choose another rule."; For empty (none left: off, "No earning rule can be requested now."); focus For |
+    | ONCE_A_MONTH | under For, red | "You already requested this for Aisyah this month."; Send off; focus For |
+    | any other refusal | above Send, red 13, `role="alert"` | the server's words |
+    | no answer or a 5xx | above Send, red 13, `role="alert"` | "We couldn’t confirm the request. Check **My requests** before you send it again."; Send on; My requests loads fresh |
+  - *My requests* (`rewards/requests`, top bar "My Requests", owner only): newest first, 20 then `LoadMoreSentinel`. One `card` of
+    rows, hairlines, `16px 0`: colleague 15/700, pill right (under the name on a phone) → rule · "3 Dec" 13 `#64748b` → what they
+    wrote 13 `#475569`, 3 lines, then "Show more" / "Show less". Rows don't open. Points only on an approved row (a waiting one
+    could still change).
     | State | Pill | Extra line |
     |---|---|---|
     | Waiting | amber `faClock` "Waiting" | **Withdraw**, `textButton`, 44 (28 desktop) |
-    | Approved | green `faCircleCheck` "Approved" | "Aisyah got the points on 5 Dec." |
+    | Approved | green `faCircleCheck` "Approved" | "Aisyah got 20 points on 5 Dec." |
     | Declined | grey `faCircleXmark` "Declined" | "Why: ⟨reason⟩", in full |
     | Withdrawn | grey `faRotateLeft` "Withdrawn" | — |
     | Closed | grey `faUserSlash` "Closed" | "Aisyah has left." |
 
     Grey = `#f1f5f9` / `#475569`: a no is not an error. **Never who decided.** Withdraw: `ConfirmDialog` "Withdraw this request?" ·
-    "It won’t be decided. You can send it again." · "Keep request" / **"Withdraw"** ("Withdrawing…"), toast "Request withdrawn";
-    already decided → the dialog closes, info toast with the server's words, the list loads fresh. Loading / "Couldn’t load your requests." + Retry. Empty:
-    "No requests yet." + "Points you request for a colleague show here." + "Request points ›" (off with its reason, as on How to earn).
-  - *Staff points gets two views*: `SegmentedControl` **Staff · To approve (3)** under the title (max 280; phone full width, 44), on both
-    `/hr/points` and `/hr/points/requests` (replace). The count is what **this reader** can decide; none at 0. Title and "+ Grant points"
-    stay; search, the leaver toggle and the scope line belong to Staff.
-  - *To approve*: one table card, oldest first. Requested 112 ("1 Dec" over "17 days ago") · Staff 200 (name 13/600, position 12) ·
-    For (rule 13 "Love children", then the words 12 `#64748b`, 2 lines) · Points 80, right · Suggested by 160 · **"Review"** 88,
-    outline as "Deliver", 28. Whole-school HR also gets the ones they can't decide, under a 36 px `#f1f5f9` band **"Others decide ·
-    12"**, oldest first, their button **"View"**. Phone: a card of rows: staff 15/700 + "20 pts" right → rule 13 → "Mei · 1 Dec · 17 days ago" 13
-    `#64748b` → words, 2 lines → Review / View, outline, full width, 44. Empty: "Nothing to approve." Loading 200 px;
-    "Couldn’t load the requests." + Retry. **Never any sign of a request about the reader**: no "1 hidden", no different count.
+    "It won’t be decided. You can send it again." · "Keep request" / **"Withdraw"** ("Withdrawing…"), toast "Request withdrawn".
+    Already withdrawn (a second tap) → the same toast; decided meanwhile → the dialog closes, info toast "Already decided", the list
+    loads fresh; gone → info toast "Request not found", the list loads fresh; no answer → the dialog stays, red "Couldn’t withdraw
+    the request. Try again." Loading (after 200 ms) / "Couldn’t load your requests." + Retry. Empty: "No requests yet." + "Points
+    you request for a colleague show here." + "Request points ›" (off with its reason, as on How to earn).
+  - *Staff points gets two views* (piece 6, agreed, not built): `SegmentedControl` **Staff · To approve (3)** under the title
+    (max 280, 36; phone full width, 44), on both `/hr/points` and `/hr/points/requests` (replace). Anyone who can open Staff
+    points sees it. The count is the rows **this reader** can decide (`canDecide`); none at 0. Title and "+ Grant points" stay;
+    search, the leaver toggle and the scope line belong to Staff.
+  - *To approve* (`GET /points/requests`: waiting ones only, each with `rule {amount, active}` or `rule: null` when deleted,
+    `othersWaiting`, `approvedThisYear {toThem, fromThem}`, `canDecide`, `why`): one table card, oldest first. Requested 112
+    ("1 Dec" over "17 days ago") · Staff 200 (name 13/600, position 12) · For (rule 13 "Love children", then the words 12
+    `#64748b`, 2 lines) · Points 80, right · Suggested by 160 · **"Review"** 88, outline as "Deliver", 28. A rule made inactive
+    or deleted meanwhile → under the rule 12 `#64748b` "Rule inactive. Only Decline is possible." (deleted: "Rule deleted. Only
+    Decline is possible."). Whole-school HR also gets the ones they can't decide, under a 36 px `#f1f5f9` band **"Others
+    decide · 12"**, oldest first, their button **"View"**; a line manager sees only their own. Phone: a card of rows: staff
+    15/700 + "20 pts" right → rule 13 → "Mei · 1 Dec · 17 days ago" 13 `#64748b` → words, 2 lines → Review / View, outline,
+    full width, 44. Empty: "Nothing to approve." (above the band when there is one). Loading 200 px; "Couldn’t load the
+    requests." + Retry. **Never any sign of a request about the reader**: no "1 hidden", no different count.
+    *The bell's link* `?r=⟨id⟩`: listed → To approve chosen, the row tinted (as Rewards to deliver), scrolled to, focus on its
+    Review; the pop-up doesn't open by itself. Not listed (decided, withdrawn, closed or not theirs — the page can't tell) → one
+    line above the list, `faCircleInfo` 13 `#475569`: "That request is no longer waiting." Gone once another segment is chosen.
   - *Review* (`FormModal` 520 "Review request", subtitle "Aisyah · Love children"; sheet on a phone). Read-only rows, label 12 `#64748b` over the value
     13 (phone 13 over 15): Points "20 points" + the values line → **What Mei saw**, the words in full, `pre-wrap` → Suggested by "Mei · 1
     Dec" → Also waiting "2 others asked for the same." ("None") → Approved this year "Mei for Aisyah: 2 · Aisyah for Mei: 1" ("None
     between them"). The last two are plain facts: always drawn, never amber. Then 12 `faCircleInfo`: "If this describes an
     incident, check that it’s in the Incident Log." Notice `faBell` "**Aisyah gets 20 points** and is told Mei suggested it."
-    Foot: Cancel · **"Decline…"** (`secondary`) · **"Approve"** (filled, "Approving…"). Toast "Points granted".
-    - *Decline* is a second step in the same pop-up: title "Decline request", the same subtitle; **Reason** (required, textarea, 3 rows, focused, ≤
-      500), hint "Mei sees this, not who declined. Aisyah isn’t told."; Back (`secondary`; what's typed stays) · **"Decline"** red
-      (`tone`, "Declining…"). Toast "Request declined". Return never approves or declines from a textarea.
-    - *Off, with the reason* in `problemText` (info): rule switched off "This earning rule is inactive, so it can’t be approved."; deleted "This earning
-      rule was deleted, so it can’t be approved." — Decline still works. View only: both off, `refusalText`'s words.
-    - *Changed meanwhile* (409): points → the pop-up shows the new ones, red "The points changed to 30. Check before you approve.", Approve on;
-      already decided, withdrawn or closed → the body is one line ("Priya already approved this on 5 Dec." · "Mei withdrew this
-      request." · "Aisyah has left, so this closed.") + Close, and the list loads fresh. Focus goes back to the row's button, or to the
-      "To approve" segment when the row has gone.
-  - *After approval*: "Suggested by Mei" 13 `#64748b` in the receiver's Point history, after the values line; 12 in Staff points' history, with
-    By = the approver and Mei's words as the note. The receiver never sees the words or the approver.
-  - *Bells* (`faHandHoldingHeart`; **never what was written**): to approve "Mei suggested points for Aisyah", body "Love children" → `/hr/points/requests?r=:id`
-    (that row tinted, as Rewards to deliver); the requester "Your request for Aisyah was approved" / "… was declined" (body the reason) / "…
-    was closed" (body "Aisyah has left.") → My requests; the receiver the usual points bell + "Suggested by Mei". Groups: "3 points requests" ·
-    "2 updates on your requests".
+    Foot: Cancel · **"Decline…"** (`secondary`) · **"Approve"** (filled, "Approving…"). Approve sends `{amount}`, the points shown
+    (not editable). Toast "Points granted"; the list and count load fresh; focus goes to the next row's Review, or to the
+    "To approve" segment when none is left.
+    - *Decline* is a second step in the same pop-up: title "Decline request", the same subtitle; **Reason** (required, textarea, 3 rows,
+      focused, ≤ 500; past it the text stays and the hint turns red "Use 500 characters or fewer. This has 512."), hint "Mei sees
+      this, not who declined. Aisyah isn’t told."; while it's empty one grey line above the button, "Write a reason."; Back
+      (`secondary`; what's typed stays) · **"Decline"** red (`tone`, "Declining…"). Toast "Request declined". Return never approves
+      or declines from a textarea.
+    - *Off, with the reason* in `problemText` (info): `rule.active` false "This earning rule is inactive, so it can’t be approved.";
+      `rule: null` "This earning rule was deleted, so it can’t be approved." — Decline still works. View only (`canDecide`
+      false): both buttons there and off, the server's `why` words.
+    - *Refused or changed meanwhile* (the server's sentences are never shown for these):
+      | Answer | On screen | Then |
+      |---|---|---|
+      | 409 `RULE_CHANGED` `{rule}` | the new points; red "The points changed to 30. Check before you approve." | Approve stays on |
+      | 409 `RULE_OFF` | the "Off, with the reason" words, inactive or deleted picked from the reloaded row (`rule: null` = deleted) | Approve off; focus Decline… |
+      | 409 `ALREADY_DECIDED`, `byYou` | nothing extra: the success toast, the pop-up closes | as done |
+      | 409 `ALREADY_DECIDED` | one line + Close: "Priya already approved this on 5 Dec." · "Priya already declined this on 5 Dec." · "Mei withdrew this request." · "Aisyah has left, so this closed." (`decidedByName`, `endedAt`) | the list loads fresh |
+      | no answer or a 5xx | red, `role="alert"`, above the foot: "We couldn’t confirm this. Try again. It won’t be granted twice." (Decline: "… It won’t be declined twice.") | buttons on again |
+
+      Trying again is safe: a repeat approve or decline answers `ALREADY_DECIDED` and never grants twice. Focus after a
+      one-line answer goes back to the row's button, or to the "To approve" segment when the row has gone.
+  - *After approval*: receiver's Point history (`ActivityRow`) — the date line becomes "5 Dec · Suggested by Mei", 13 `RC.muted`;
+    viewers and the preview see the same. Staff points' history — By cell: the approver 13, "Suggested by Mei" 12 `HR.muted` under
+    it (phone: " · Suggested by Mei" after the By name); Mei's words as the locked note (`RowDetails`, `faLock`). The receiver never
+    sees the words or the approver: the server leaves the request note out of Point history and out of Staff points rows about
+    the reader. A suggester who has left keeps their name.
+  - *Bells* (`faHandHoldingHeart`, `#a16207` on `#fefce8` as MY_POINTS; **never what was written, never who decided**). Titles
+    are "⟨what⟩: ⟨subject⟩" so a group lists the names (`subjectOf`):
+    | Kind | To | Title | Body | Link | Group (one / many) |
+    |---|---|---|---|---|---|
+    | POINTS_REQUESTED | the nearest decider (an admin when none) | "Points request: Aisyah" | "Love children · suggested by Mei" | `/hr/points/requests?r=⟨id⟩` | "points request to decide" / "points requests to decide" |
+    | MY_POINTS_REQUEST | the requester | "Request approved: Aisyah" · "Request declined: Aisyah" · "Request closed: Aisyah" | "Love children · 20 points" · "Why: ⟨reason⟩" · "Aisyah has left." | `/teachers/:id/rewards/requests` | "update on your points requests" / "updates on your points requests" (not "…your requests": purchase requests use that) |
+    | MY_POINTS (as today) | the receiver | "You received 20 points" | "Love children · Kindness. Suggested by Mei." | as today | as today |
+
+    `api/refresh.ts`: POINTS_REQUESTED → the To approve list and its count; MY_POINTS_REQUEST → My requests and its waiting count.
   - *320 and 200% text*: names, rules and reasons wrap (`overflow-wrap: anywhere`), pills drop under the name, the facts stay one under another.
 - **The Settings home** (`settings/SettingsHomePage.tsx` `GroupCards`, `settingsColumns.ts`; user, 2026-12-15: "always
   ensure the settings can be arrange such white space can be less" — built 2026-12-15): group cards in columns
@@ -1483,7 +1533,7 @@ with a class, never your own override:
       "You need 40 more points." · "Sold out — check again later." · "This reward was taken off the list." Done: they **stay on the catalogue**, balance and cards redrawn,
       toast "Reward redeemed" with "View" (opens the redeemed reward). Refused: the server's words, red 13, `role="alert"`, on that
       card in place above the button, and everything redrawn. Cancel or done: focus returns to that card's button.
-    - **A refused redeem** (FB-118, BR-PTS-203, 204; *1.259.0, in the app, not released*; replaces "Refused" above): the same on the catalogue and the reward's page, every width.
+    - **A refused redeem** (FB-118, BR-PTS-203, 204; *1.259.0, on test, not in production*; replaces "Refused" above): the same on the catalogue and the reward's page, every width.
       The question stays up ("Redeeming…", its sentence as it was at confirm) until the fresh catalogue and balance are in, **5 seconds at most**, then closes and
       shows the reason in that same moment. A new price moves the card (cheapest first), so closing first would lose the message and the focus. A new price
       never stays in the open question: a second tap would spend it.
