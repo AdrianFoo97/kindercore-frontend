@@ -122,6 +122,8 @@ import TeacherRewardsPage from './pages/TeacherRewardsPage.js';
 import RewardsAllPage from './pages/rewards/RewardsAllPage.js';
 import RewardsPastPage from './pages/rewards/RewardsPastPage.js';
 import PointHistoryPage from './pages/rewards/PointHistoryPage.js';
+import RequestPointsPage from './pages/rewards/RequestPointsPage.js';
+import MyRequestsPage from './pages/rewards/MyRequestsPage.js';
 import TeacherEarnPointsPage from './pages/TeacherEarnPointsPage.js';
 import TeacherRedeemedRewardPage from './pages/TeacherRedeemedRewardPage.js';
 import TeacherRewardDetailsPage from './pages/TeacherRewardDetailsPage.js';
@@ -582,6 +584,8 @@ export default function App() {
           <Route path="/teachers/:id/rewards/history" element={<ErrorBoundary><PointHistoryPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/catalog/:rewardId" element={<ErrorBoundary><TeacherRewardDetailsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/earn" element={<ErrorBoundary><TeacherEarnPointsPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/rewards/requests" element={<ErrorBoundary><MyRequestsPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/rewards/requests/new" element={<ErrorBoundary><RequestPointsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/my/:redemptionId" element={<ErrorBoundary><TeacherRedeemedRewardPage /></ErrorBoundary>} />
           <Route path="/admin/test-catalog" element={<ErrorBoundary><TestCatalogPage /></ErrorBoundary>} />
           <Route path="/admin/database-design" element={<ErrorBoundary><DatabaseDesignPage /></ErrorBoundary>} />

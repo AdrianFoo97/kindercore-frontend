@@ -13,7 +13,7 @@ describe('Points — what’s wrong with a typed number of points', () => {
     expect(POINTS_LIMITS).toEqual({
       grantMax: 10_000, ruleMin: 1, ruleMax: 10_000, costMin: 1, costMax: 100_000,
       labelMax: 191, noteMax: 2000, reasonMax: 500, voucherCodeMax: 60, instructionsMax: 2000,
-      itemLabelMax: 191, ruleDescriptionMax: 2000, rewardDescriptionMax: 191,
+      itemLabelMax: 191, ruleDescriptionMax: 2000, rewardDescriptionMax: 191, requestNoteMax: 500,
     });
   });
 

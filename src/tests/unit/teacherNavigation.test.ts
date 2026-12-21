@@ -137,6 +137,8 @@ describe('Teacher app — the back arrow', () => {
       ['rewards', 'Rewards'], ['rewards/', 'Rewards'], ['rewards/catalog', 'Rewards Catalogue'], ['rewards/past', 'Past Rewards'],
       ['rewards/history', 'Point History'], ['rewards/catalog/r-1', 'Reward'],
       ['rewards/earn', 'How to Earn Points'], ['rewards/my/m-1', 'My Reward'],
+      // Asking for points for a colleague, opened from How to earn (ADR 0045).
+      ['rewards/requests', 'My Requests'], ['rewards/requests/new', 'Request Points'],
     ];
     for (const [tail, title] of cases) {
       expect(teacherTopBar(`/teachers/t/${tail}`), tail).toEqual({ title, showBack: true, backTo: GO_BACK });

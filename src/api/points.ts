@@ -169,6 +169,8 @@ export interface PointsEarningRule {
   /** The company's core values it's linked to, in the company's order (BR-PTS-152). */
   coreValues: CoreValue[];
   active: boolean;
+  /** Staff may ask for it for a colleague, who their manager then approves (ADR 0045). */
+  staffCanRequest?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -226,6 +228,8 @@ export const POINTS_LIMITS = {
   itemLabelMax: 191, ruleDescriptionMax: 2000, rewardDescriptionMax: 191,
   /** What HR gives with a delivered reward (backend redemptions fulfilSchema). */
   voucherCodeMax: 60, instructionsMax: 2000,
+  /** What someone saw, when asking for points for a colleague (backend REQUEST_NOTE_MAX). */
+  requestNoteMax: 500,
 } as const;
 
 /** What's wrong with a typed number of points, or null when it's fine. Reads what was typed; never changes it. */
@@ -347,6 +351,45 @@ export const redeemReward = (teacherId: string, rewardId: string, cost: number) 
     method: 'POST', body: JSON.stringify({ rewardId, cost }),
   });
 
+// ── Points requests for a colleague (ADR 0045): the person asking ─────────
+/** Why a colleague can't be picked: you may grant them yourself, or nobody can approve (BR-PTS-167, 169). */
+export type RequestPickBlock = 'canGrant' | 'noDecider';
+export interface RequestColleague {
+  teacherId: string; name: string;
+  /** Only for two people with the same name: their branch, and position when the branch is the same too. */
+  branch?: string; position?: string;
+  blocked: RequestPickBlock | null;
+}
+export interface RequestableRule { id: string; icon: string; label: string; amount: number; coreValues: CoreValue[] }
+export interface RequestOptions {
+  rules: RequestableRule[];
+  colleagues: RequestColleague[];
+  /** Already asked this Malaysian month (waiting, approved or declined): once a month (BR-PTS-174). */
+  askedThisMonth: { teacherId: string; ruleId: string }[];
+}
+export type PointsRequestStatus = 'WAITING' | 'APPROVED' | 'DECLINED' | 'WITHDRAWN' | 'CLOSED';
+/** One of the person's own requests. Never who decided (BR-PTS-172). */
+export interface MyPointsRequest {
+  id: string; teacherId: string; colleagueName: string; ruleId: string; ruleLabel: string; note: string;
+  status: PointsRequestStatus;
+  /** A decline's reason. */
+  reason: string | null;
+  /** The points given, once approved. */
+  amount: number | null;
+  createdAt: string; endedAt: string | null;
+}
+/** A refusal's code, so the form can say it beside the field it is about. */
+export type SendRequestRefusal = 'CAN_GRANT' | 'NO_DECIDER' | 'COLLEAGUE_GONE' | 'RULE_OFF' | 'ONCE_A_MONTH';
+
+export const fetchRequestOptions = (teacherId: string) =>
+  apiFetch<RequestOptions>(`/api/teachers/${teacherId}/points/requests/options`);
+export const fetchMyPointsRequests = (teacherId: string) =>
+  apiFetch<MyPointsRequest[]>(`/api/teachers/${teacherId}/points/requests`);
+export const sendPointsRequest = (teacherId: string, body: { teacherId: string; ruleId: string; note: string }) =>
+  apiFetch<{ id: string }>(`/api/teachers/${teacherId}/points/requests`, { method: 'POST', body: JSON.stringify(body) });
+export const withdrawPointsRequest = (teacherId: string, id: string) =>
+  apiFetch<{ ok: true }>(`/api/teachers/${teacherId}/points/requests/${id}/withdraw`, { method: 'POST' });
+
 // ── Global catalog / rules (read: everyone; write: admin CRUD) ──────────
 export const fetchRewardCatalog = () => apiFetch<PointsRewardItem[]>('/api/points/rewards');
 export const fetchEarningRules = () => apiFetch<PointsEarningRule[]>('/api/points/rules');
@@ -356,6 +399,7 @@ export const fetchAllRewards = () => apiFetch<ManagedRewardItem[]>('/api/points/
 
 export interface RuleBody {
   icon: string; label: string; description: string | null; amount: number; coreValueIds: string[]; active: boolean;
+  staffCanRequest: boolean;
 }
 export const createRule = (body: RuleBody) =>
   apiFetch<ManagedEarningRule>('/api/points/rules', { method: 'POST', body: JSON.stringify(body) });

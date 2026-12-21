@@ -1,15 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Rewards → How to earn points, as staff read it (points-rewards.md BR-PTS-153, 156, 160, 216; AC-PTS-172, 175, 239): each
 // earning rule with its core values under the description, the most points first. Only the points requests are faked.
+// The card above the rules, for asking points for a colleague, is earnPointsRequests.test.tsx.
 
 const api = vi.hoisted(() => ({ rules: [] as unknown[] }));
 vi.mock('../../api/points.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/points.js')>()),
   fetchEarningRules: async () => api.rules,
+  fetchMyPointsRequests: async () => [],
   fetchTeacherPoints: async () => ({ balance: { current: 0, earnedThisMonth: 0, lifetimeEarned: 0 }, pointsLastSeenAt: null, name: 'Amelia' }),
 }));
 const { default: TeacherEarnPointsPage } = await import('../../pages/TeacherEarnPointsPage.js');
@@ -27,7 +29,9 @@ async function open() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return (await screen.findAllByRole('listitem')).map(li => li.textContent!.replace(/\s+/g, ' ').trim());
+  // The rules' own list, under the requests card (earnPointsRequests.test.tsx).
+  await waitFor(() => expect(screen.getAllByRole('list')).toHaveLength(2));
+  return within(screen.getAllByRole('list')[1]).getAllByRole('listitem').map(li => li.textContent!.replace(/\s+/g, ' ').trim());
 }
 beforeEach(() => {
   localStorage.setItem('user', JSON.stringify({ id: 'u-1', email: 'x@kindertech.test', name: 'X', role: 'USER', teacherId: 't-1' }));
@@ -42,7 +46,7 @@ describe('Rewards → How to earn points', () => {
     expect(await open()).toEqual(['Helped a colleague+30 ptsAny branchCore values: Kindness · Integrity', 'On time+20 ptsEvery day', 'Open day+10 pts']);
     expect(document.body.textContent).not.toMatch(/no core value/i);
     // Read out with its own words, so the heart isn't the only sign.
-    expect(within(screen.getAllByRole('listitem')[0]).getByText('Core values:')).toBeInTheDocument();
+    expect(within(within(screen.getAllByRole('list')[1]).getAllByRole('listitem')[0]).getByText('Core values:')).toBeInTheDocument();
   });
 
   it('lists the rules with the most points first, then A to Z, and none that is switched off (AC-PTS-239)', async () => {

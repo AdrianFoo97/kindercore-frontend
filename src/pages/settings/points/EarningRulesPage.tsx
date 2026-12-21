@@ -28,7 +28,10 @@ export default function EarningRulesPage() {
       facts={r => [pointsOf(r), ...usageFacts('rule', r.usage)]}
       extraLine={r => (valueNames(r).length
         ? <CoreValuesLine names={valueNames(r)} />
-        : <div style={{ marginTop: 4, fontSize: 13 }}><NoCoreValue /></div>)} />
+        : <div style={{ marginTop: 4, fontSize: 13 }}><NoCoreValue /></div>)}
+      lastLine={r => r.staffCanRequest
+        ? <div style={{ marginTop: 4, fontSize: 12, color: C.muted }}>Staff can request it</div>
+        : null} />
   );
 }
 

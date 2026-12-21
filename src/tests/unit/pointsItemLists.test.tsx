@@ -37,7 +37,7 @@ const { default: PointsRewardsRedirect } = await import('../../pages/settings/po
 const { default: SettingsLayout } = await import('../../pages/settings/SettingsLayout.js');
 
 const DAY = '2026-12-01T02:00:00Z';
-type Rule = { id: string; label: string; amount?: number; coreValues?: { id: string; name: string }[]; active?: boolean; description?: string | null };
+type Rule = { id: string; label: string; amount?: number; coreValues?: { id: string; name: string }[]; active?: boolean; description?: string | null; staffCanRequest?: boolean };
 type Reward = { id: string; label: string; rmValue: string | null; active?: boolean; cost?: number; stock?: 'in' | 'limited' | 'out' };
 const USED = { last12Months: 0, total: 0, lastOn: null };
 const rule = (r: Rule) => ({ icon: 'star', description: null, amount: 50, coreValues: [], active: true, usage: USED, createdAt: DAY, updatedAt: DAY, ...r });
@@ -195,6 +195,19 @@ describe('Settings — the Earning rules list', () => {
     openRules({ id: 'r-1', label: 'Bring a friend', description: 'When they join', amount: 500, coreValues: [{ id: 'cv-2', name: 'Kindness' }] });
     expect(await under('Bring a friend')).toBe('When they join500 pts · Never given Core values: Kindness');
     expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('marks a rule staff can request for a colleague with “Staff can request it”, under its name in the table and last on a phone row — and nothing on one they can’t (ADR 0045)', async () => {
+    const page = openRules({ id: 'r-1', label: 'Love children', staffCanRequest: true }, { id: 'r-2', label: 'On time', staffCanRequest: false }, { id: 'r-3', label: 'Older rule' });
+    expect(cells(await rowOf('Love children'))[0]).toBe('Love childrenStaff can request it');
+    expect(cells(await rowOf('On time'))[0]).toBe('On time');
+    expect(cells(await rowOf('Older rule'))[0]).toBe('Older rule');
+    page.unmount();
+    window.innerWidth = 390;
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    openRules({ id: 'r-1', label: 'Love children', staffCanRequest: true, coreValues: [{ id: 'cv-2', name: 'Kindness' }] }, { id: 'r-2', label: 'On time' });
+    expect(await under('Love children')).toBe('50 pts · Never given Core values: KindnessStaff can request it');
+    expect(await under('On time')).not.toContain('request');
   });
 });
 

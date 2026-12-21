@@ -139,7 +139,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
     expect(described(active)).toEqual(['Inactive: staff don’t see it and it can’t be picked when granting points.']);
     fireEvent.click(saveButton('Add rule'));
     await waitFor(() => expect(api.createRule.mock.calls).toEqual([[
-      { icon: 'excellence', label: 'Bring a friend', description: 'When they join', amount: 50, coreValueIds: [], active: false },
+      { icon: 'excellence', label: 'Bring a friend', description: 'When they join', amount: 50, coreValueIds: [], active: false, staffCanRequest: false },
     ]]));
   });
 
@@ -593,5 +593,52 @@ describe('Settings — a form opened from an older copy of the list', () => {
     await screen.findByText('Left the form');
     expect(api.updateReward).not.toHaveBeenCalled();
     expect(api.toast.mock.calls).toEqual([['Saved']]);
+  });
+});
+
+describe('Settings — “Staff can request it for a colleague” on a rule’s form (ADR 0045; BR-PTS-164)', () => {
+  const ask = () => screen.getByRole('switch', { name: 'Staff can request it for a colleague' });
+
+  it('puts the switch right after Active, off on a new rule, says what each setting means, and sends it switched on', async () => {
+    open('/settings/earning-rules/new');
+    expect(screen.getAllByRole('switch')).toEqual([screen.getByRole('switch', { name: 'Active' }), ask()]);
+    expect(ask()).not.toBeChecked();
+    expect(described(ask())).toEqual(['Only those who grant points can give it.']);
+    fireEvent.click(ask());
+    expect(ask()).toBeChecked();
+    expect(described(ask())).toEqual(['Someone who can grant that person points approves each one.']);
+    fireEvent.click(screen.getByRole('switch', { name: 'Active' }));
+    expect(described(ask())).toEqual(['Can’t be requested while the rule is inactive.']);
+    fireEvent.click(screen.getByRole('switch', { name: 'Active' }));
+    type(screen.getByRole('textbox', { name: 'Activity' }), 'Love children');
+    type(points(), '20');
+    fireEvent.click(saveButton('Add rule'));
+    await waitFor(() => expect(api.createRule.mock.calls).toEqual([[
+      { icon: 'mission', label: 'Love children', description: null, amount: 20, coreValueIds: [], active: true, staffCanRequest: true },
+    ]]));
+  });
+
+  it('opens a rule that allows requests with the switch on, and sends only that change when it is switched off — nothing for an older rule that never had it', async () => {
+    api.rules = [{ ...rule('r-1'), staffCanRequest: true }, rule('r-2')];
+    const first = open('/settings/earning-rules/r-1/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(ask()).toBeChecked();
+    fireEvent.click(ask());
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-1', { staffCanRequest: false }]]));
+    await screen.findByText('Left the form');
+    first.unmount();
+    open('/settings/earning-rules/r-2/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(ask()).not.toBeChecked();
+    type(points(), '60');
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls[1]).toEqual(['r-2', { amount: 60 }]));
+  });
+
+  it('has no such switch on a reward’s form', () => {
+    open('/settings/rewards/new');
+    expect(screen.getAllByRole('switch')).toEqual([screen.getByRole('switch', { name: 'Active' })]);
+    expect(screen.queryByRole('switch', { name: 'Staff can request it for a colleague' })).toBeNull();
   });
 });

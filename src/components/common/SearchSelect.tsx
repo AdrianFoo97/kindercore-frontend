@@ -5,9 +5,12 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 export interface SearchOption {
   value: string; label: string;
-  /** Shown muted after the label, and searched too (e.g. a position). */
+  /** Shown muted after the label, and searched too (e.g. a position). Also in the closed box. */
   hint?: string;
-  /** MultiSearchSelect: listed but not pickable — greyed, after the pickable rows, never taken by "Select all shown". The hint says why. */
+  /** Why it can't (or needn't) be picked: muted after the hint in the list only — never in the closed box, not searched. */
+  why?: string;
+  /** Listed but not pickable — greyed, after the pickable rows (the caller orders them); the arrow keys skip it, Return and a
+   *  tap don't take it, MultiSearchSelect's "Select all shown" never does. The hint says why. */
   disabled?: boolean;
   /** MultiSearchSelect: listed only while a search matches it (e.g. staff who have left). */
   searchOnly?: boolean;
@@ -24,11 +27,15 @@ interface Props {
   disabled?: boolean;
   /** Shown when nothing matches what's typed. */
   noMatches?: string;
+  /** A line under the box that is about it (a hint, a problem). */
+  describedBy?: string;
+  /** What was chosen is wrong (red border, `aria-invalid`). */
+  invalid?: boolean;
 }
 
 const MAX_LIST_HEIGHT = 280;
 const LIST_GAP = 4;
-const COLORS = { text: '#0f172a', sub: '#334155', muted: '#64748b', border: '#cbd5e1', hover: '#eef2ff', accent: '#5a67d8' };
+const COLORS = { text: '#0f172a', sub: '#334155', muted: '#64748b', border: '#cbd5e1', hover: '#eef2ff', accent: '#5a67d8', red: '#b91c1c' };
 
 /** Every word typed appears in the label or hint, in any order, any case. */
 export const matchesQuery = (o: SearchOption, query: string) => {
@@ -41,7 +48,7 @@ export const matchesQuery = (o: SearchOption, query: string) => {
  * (staff, forms, positions). Arrow keys + Enter pick, Esc closes. Shows the
  * chosen option's label when closed.
  */
-export default function SearchSelect({ id, ariaLabel, options, value, onChange, placeholder, disabled, noMatches = 'Nothing matches.' }: Props) {
+export default function SearchSelect({ id, ariaLabel, options, value, onChange, placeholder, disabled, noMatches = 'Nothing matches.', describedBy, invalid }: Props) {
   const { isMobile } = useIsMobile();
   const auto = useId();
   const inputId = id ?? `ss-${auto}`;
@@ -56,6 +63,12 @@ export default function SearchSelect({ id, ariaLabel, options, value, onChange, 
   const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
   const chosen = options.find(o => o.value === value) ?? null;
   const shown = options.filter(o => matchesQuery(o, query));
+  /** The nearest pickable row from `from` in `step`'s direction, or `from` itself when there's none. */
+  const nextPickable = (from: number, step: 1 | -1) => {
+    for (let i = from + step; i >= 0 && i < shown.length; i += step) if (!shown[i].disabled) return i;
+    return from;
+  };
+  const firstPickable = Math.max(0, shown.findIndex(o => !o.disabled));
 
   useEffect(() => {
     if (!open) return;
@@ -63,7 +76,7 @@ export default function SearchSelect({ id, ariaLabel, options, value, onChange, 
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
-  useEffect(() => { setActive(0); }, [query]);
+  useEffect(() => { setActive(firstPickable); }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return;
     const measure = () => {
@@ -80,10 +93,10 @@ export default function SearchSelect({ id, ariaLabel, options, value, onChange, 
     return () => { window.removeEventListener('resize', measure); document.removeEventListener('scroll', measure, true); };
   }, [open]);
 
-  const pick = (o: SearchOption) => { onChange(o.value); setOpen(false); setQuery(''); };
+  const pick = (o: SearchOption) => { if (o.disabled) return; onChange(o.value); setOpen(false); setQuery(''); };
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive(a => Math.min(a + 1, shown.length - 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive(a => nextPickable(a, 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => nextPickable(a, -1)); }
     else if (e.key === 'Enter' && open && shown[active]) { e.preventDefault(); pick(shown[active]); }
     // An open list takes Escape for itself, so a pop-up it sits in stays open (FormModal skips a handled Escape).
     else if (e.key === 'Escape') { if (open) e.preventDefault(); setOpen(false); setQuery(''); }
@@ -92,14 +105,15 @@ export default function SearchSelect({ id, ariaLabel, options, value, onChange, 
   return (
     <div ref={box} style={{ position: 'relative' }}>
       <input ref={inputRef} id={inputId} role="combobox" aria-label={ariaLabel} aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
-        aria-activedescendant={open && shown[active] ? `${listId}-${active}` : undefined}
+        aria-activedescendant={open && shown[active] && !shown[active].disabled ? `${listId}-${active}` : undefined}
+        aria-describedby={describedBy} aria-invalid={invalid || undefined}
         disabled={disabled} autoComplete="off"
         value={open ? query : chosen ? `${chosen.label}${chosen.hint ? ` — ${chosen.hint}` : ''}` : ''}
         placeholder={open && chosen ? chosen.label : placeholder}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={e => { setQuery(e.target.value); setOpen(true); }} onKeyDown={onKey}
         style={{
           width: '100%', boxSizing: 'border-box', padding: '8px 64px 8px 12px', minHeight: isMobile ? 44 : 40, fontSize: isMobile ? 16 : 14,
-          color: COLORS.text, background: disabled ? '#f8fafc' : '#fff', border: `1px solid ${COLORS.border}`, borderRadius: 8, fontFamily: 'inherit',
+          color: COLORS.text, background: disabled ? '#f8fafc' : '#fff', border: `1px solid ${invalid ? COLORS.red : COLORS.border}`, borderRadius: 8, fontFamily: 'inherit',
           cursor: disabled ? 'default' : 'text',
         }} />
       <span style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -119,15 +133,16 @@ export default function SearchSelect({ id, ariaLabel, options, value, onChange, 
         }}>
           {shown.length === 0 && <li style={{ padding: '8px 12px', fontSize: 14, color: COLORS.muted }}>{noMatches}</li>}
           {shown.map((o, i) => (
-            <li key={o.value} id={`${listId}-${i}`} role="option" aria-selected={o.value === value}
-              onMouseDown={e => { e.preventDefault(); pick(o); }} onMouseEnter={() => setActive(i)}
+            <li key={o.value} id={`${listId}-${i}`} role="option" aria-selected={o.value === value} aria-disabled={o.disabled || undefined}
+              onMouseDown={e => { e.preventDefault(); pick(o); }} onMouseEnter={() => { if (!o.disabled) setActive(i); }}
               style={{
                 display: 'flex', alignItems: 'baseline', gap: 8, padding: '8px 12px', minHeight: isMobile ? 44 : 32, boxSizing: 'border-box', borderRadius: 6,
-                cursor: 'pointer', fontSize: 14, color: COLORS.text, background: i === active ? COLORS.hover : 'transparent',
+                cursor: o.disabled ? 'default' : 'pointer', fontSize: 14, color: o.disabled ? COLORS.muted : COLORS.text,
+                background: i === active && !o.disabled ? COLORS.hover : 'transparent',
                 fontWeight: o.value === value ? 600 : 400,
               }}>
               <span>{o.label}</span>
-              {o.hint && <span style={{ fontSize: 13, color: COLORS.muted }}>{o.hint}</span>}
+              {(o.hint || o.why) && <span style={{ fontSize: 13, color: COLORS.muted }}>{[o.hint, o.why].filter(Boolean).join(' · ')}</span>}
             </li>
           ))}
         </ul>

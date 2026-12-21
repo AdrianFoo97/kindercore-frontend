@@ -75,6 +75,8 @@ const TITLES: Record<string, string> = {
   'rewards/catalog': 'Rewards Catalogue',
   'rewards/past': 'Past Rewards',
   'rewards/history': 'Point History',
+  'rewards/requests': 'My Requests',
+  'rewards/requests/new': 'Request Points',
   'leaderboard': 'Leaderboard',
   'settings': 'My Profile',
   'settings/report-bug': 'Report a Bug',

@@ -162,6 +162,9 @@ export function EmptyCard({ children, line }: { children: ReactNode; line?: Reac
   );
 }
 
+/** Only the owner asks for points for a colleague: "Only Amelia can use this." / "… can see this." (ADR 0045). */
+export const onlyOwnerCanUse = (name: string | null | undefined, verb: 'use' | 'see' = 'use') => `Only ${name ?? 'they'} can ${verb} this.`;
+
 /** Why a viewer can't redeem: "Only Amelia can …", or "Only they can …" before the name has loaded. */
 export const onlyOwnerCan = (name: string | null | undefined) => `Only ${name ?? 'they'} can redeem.`;
 

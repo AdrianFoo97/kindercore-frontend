@@ -36,13 +36,14 @@ function startingValues(kind: PointsItemKind, item: PointsItem | null) {
     stock: reward?.stock ?? 'in' as PointsRewardItem['stock'],
     rmValue: reward?.rmValue ?? '',
     active: item?.active ?? true,
+    staffCanRequest: rule?.staffCanRequest ?? false,
   };
 }
 type Values = ReturnType<typeof startingValues>;
 
 const ruleBody = (v: Values): RuleBody => ({
   icon: v.icon, label: v.label.trim(), description: v.detail.trim() || null, amount: Number(v.points.trim()),
-  coreValueIds: v.coreValues.map(c => c.id).sort(), active: v.active,
+  coreValueIds: v.coreValues.map(c => c.id).sort(), active: v.active, staffCanRequest: v.staffCanRequest,
 });
 const rewardBody = (v: Values): RewardBody => ({
   icon: v.icon, label: v.label.trim(), sub: v.detail.trim() || null, cost: Number(v.points.trim()), rmValue: v.rmValue.trim(),
@@ -208,7 +209,18 @@ export default function PointsItemForm({ kind, item, onDone }: { kind: PointsIte
 
       <IconPicker options={isRule ? RULE_ICON_OPTIONS : REWARD_ICON_OPTIONS} value={v.icon} onChange={icon => set({ icon })} />
 
-      <FormSwitch on={v.active} onChange={active => set({ active })} title="Active" trailing={isMobile} hint={v.active ? 'Staff can see it.' : offHint} />
+      {isRule ? (
+        // A colleague may ask for it (ADR 0045): right after Active, as it only matters while the rule is on.
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <FormSwitch on={v.active} onChange={active => set({ active })} title="Active" trailing={isMobile} hint={v.active ? 'Staff can see it.' : offHint} />
+          <FormSwitch on={v.staffCanRequest} onChange={staffCanRequest => set({ staffCanRequest })} title="Staff can request it for a colleague" trailing={isMobile}
+            hint={!v.active ? 'Can’t be requested while the rule is inactive.'
+              : v.staffCanRequest ? 'Someone who can grant that person points approves each one.'
+              : 'Only those who grant points can give it.'} />
+        </div>
+      ) : (
+        <FormSwitch on={v.active} onChange={active => set({ active })} title="Active" trailing={isMobile} hint={v.active ? 'Staff can see it.' : offHint} />
+      )}
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 16, borderTop: `1px solid ${C.line}` }}>
         <button type="button" onClick={onDone} className="pts-cancel" style={{ ...filledBtn(isMobile), background: '#fff', color: C.body, border: `1px solid ${C.border}` }}>Cancel</button>

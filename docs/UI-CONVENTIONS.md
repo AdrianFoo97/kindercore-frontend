@@ -89,7 +89,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | An event's date (month over day) | `schoolEvents/EventDateTile.tsx` (`day`, `size` 36 / 44, `tone`) — Home's Coming up (44) and the board / Past notices rows (36) | `upcoming` `#f1f5f9`, month 11 px 800 `#475569`, day 800 `#0f172a` · `today` `#f5f3ff`, both violet · `off` (cancelled) white, `1px #e2e8f0`, `#64748b`, the day struck through · `ended` the same outline, not struck. `aria-hidden` — the row says the date in words |
 | One-of-few views of the same list | `SegmentedControl` | Equal width, ≤ 5 on a phone, text only, never actions. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title. **When its rows open other pages, the view lives in the address** (*agreed 2026-12-16* — the Guides library; the staff Rewards page did this from 2026-12-17 until its views became screens of their own, 2026-12-18): `?view=…`, the default view = no param (so the bare link from Home or a tab opens it), changed with `replace` (a switch is never a Back step; Back from a row returns to the same view), merged with the page's other params (`preview=1`), an unknown value → the default. A view with nothing to open (the Leaderboard's period) may stay in state. **Something waiting for the person goes above the control, not in a view** — shown in every view, left out at 0 |
 | One choice from a fixed, short set inside a form — a Planner pop-up ("Any / Only these", "Any number / A set number"), a settings row (Settings → Talent matrix: each section "Performance · Values · Not counted"), the personal-task form's Day | `components/common/Segmented.tsx` `Segmented` (a `radiogroup`; `pages/planner/Segmented.tsx` re-exports it for the Planner) | Chosen = raised white + bold. Fixed, short sets only — a list that can grow is a select. In a label-left row (§5) it hugs its options (`fit`); on a phone full width with `height={44}`, under its label. An option that can't be picked takes `disabled` (built 2026-12-09): stays in place, text `#94a3b8`, `aria-disabled`, `cursor: default`, a tap does nothing — say why under the control (§5 "A weekday picker…") |
-| Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart |
+| Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart. One per row in a list of classes (a subject's preferred days): the compact *day strip*, §5 "Preferred days for a subject" (designed, not built) |
 | Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it; an item with an icon and a colour shows its 24 px tile instead (the notice form's Category, `staffNotices/NoticeFormPage.tsx`, with the category's starting values as a 12 px caption under it on a new notice). E.g. the task pop-up's Category (`planner/EditTaskModal.tsx`, from Settings → Task categories, in list order). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
 | A choice a rule rules out, in a native select (why isn't X here?) | `<optgroup>` per group, built — Settings → Positions "Reports to" (`settings/PositionsPage.tsx` `reportsTo`; reasons from `settings/orgStructure.ts` `blockedChoices`) | Greyed out with the reason, **never just missing**. A whole group ruled out → one `<optgroup disabled label="Academic · not Management">` holding its items (reason after a `·`, 2–3 words, in the label — not on every item). One item ruled out in an open group → a disabled option with the reason in brackets: "Principal (already reports to this line)". Order: the empty choice ("Nobody — top of its line") → the saved value if the rules now refuse it, "(needs changing)" → its own group (a flat list, no labels, when no other group shows) → the other groups, open or ruled out, in their Settings order. A rule that hides a whole kind of choice says so as the **last, disabled option** — "Only the head, Supervisor, reports outside Academic" — no full stop, never a tooltip |
 | A toggle chip a rule affects (*built 2026-12-17*: Settings → Appraisal forms "Who it’s for", `appraisalForms/PositionChips.tsx` `notes` (`ChipNote { text, locked }`); a position is held only by a **live** form — user, 2026-12-17) | The chip stays, with the reason after its name: `Junior EI · Live on “Teachers 2026”` (12 px 400 `#64748b`, ellipsis past 220 px, full text in `title`). Allowed but blocking a later step (a draft) → still tickable; ticked it turns amber (`#fffbeb`, `1px #b45309`, text and note `#b45309`, ✓ kept) and the step's problem list says how to fix it ("Junior EI is on the live form “X” — untick it, or take it off that form first."). Not allowed (a live form, or a live form's next draft) → `#f8fafc`, `1px #e2e8f0`, a 10 px `faLock` `#94a3b8` before the name, name and note `#64748b`, `aria-disabled`, `cursor: default`, stays focusable; a ticked chip can always be unticked. Never hidden. Phone 44 px, `padding: 0 16px`. The same rule on the list row (`AppraisalFormsPage`, drafts only): an amber `faTriangleExclamation` line under "For …" — "Junior EI is live on “X”" (one line per holding form). *Gap: the 220 px cut hides a long reason on a phone, where there is no `title` — fix when touched* |
@@ -773,34 +773,65 @@ with a class, never your own override:
 - **Points requests for a colleague** (user, 2026-12-20: "allow user to set whether other staff can request to grant points
   to other staff … it needs to be approved by its superivosr"; BR-PTS-164 to 182, 205, 206, ADR 0045 — the layout and words here
   are the designer's). A request is a suggestion; Approve is an ordinary grant. *Piece 5, asking (the rule switch, How to earn,
-  the form, My requests): designed, not built. Piece 6, deciding (To approve, Review, after approval, bells): agreed, not built.*
+  the form, My requests): built in 1.261.0, not released; what the 2026-12-21 review changed is marked (review) and still to
+  build. Piece 6, deciding (To approve, Review, after approval, bells): agreed, not built.*
   - *Rule form*: `FormSwitch` **"Staff can request it for a colleague"** right after "Active", 16 apart, off at first. Hint on:
     "Someone who can grant that person points approves each one." · off: "Only those who grant points can give it." · Active
     off: "Can’t be requested while the rule is inactive." (the switch still works). *List*: a rule that allows it has "Staff
     can request it" 12 `#64748b` as the last line under its name, phone rows and desktop table, inactive ones too; the others
     say nothing.
+  - *The request limit* (BR-PTS-220 to 226, user 2026-12-21; replaces once a month; ADR 0049; *designed, not built*). In the rule form,
+    under the switch, 16 apart, a `Field` **"Request limit"**, hint "The most times one person may ask for the same colleague
+    under this rule, each month." Box `pointsInput`, 96 wide (phone 120), numeric, tabular, then "times a month" 13 `#475569`
+    beside it, 8 apart. Starts at 1. Problem line as "Points granted": empty → grey "Enter the limit."; not whole → red "Use a
+    whole number."; outside → red "Use 1 to 31." — what's typed stays, Save off. Requests switched off → the box is off
+    (`#f8fafc`, `#64748b`, `cursor: default`) with the rule's saved value, and the hint becomes "Turn on requests to set a
+    limit."; an off field never holds Save off: switching requests off puts the saved value back in the box (and the limit
+    isn't sent), switching on again lets it be changed. Rule inactive: the field still works, as the switch does.
+    *List*: the line becomes "Staff can request it · once a month" / "… · 10 times a month".
+    *No limit* (Q39, the user 2026-12-21: "Allow no limit"): under the hint, a `Segmented` **"A set number · No limit"** (max
+    280, 36; phone full width, 44; the Planner's "Any number / A set number" pattern), then the box and "times a month", 8
+    apart. A new rule starts on **"A set number", 1**; a saved no-limit rule opens on "No limit" with 1 in the box.
+    "No limit" → the box is off (as above) and **keeps what was typed**, greyed, without its problem line; the hint becomes
+    "No limit is set."; the number isn't checked or sent, so it never holds Save off. Back to "A set number" → the same number,
+    editable, its problem line back if it has one. Nothing typed is cleared while the form is open. Saved with No limit → no
+    number is kept (reopened, the box shows 1).
+    *Requests switched off*: the `Segmented` and the box are both off and show the **saved** choice (No limit, or the saved
+    number), hint "Turn on requests to set a limit."; nothing in them is sent or holds Save off; switching on again starts from
+    the saved choice.
+    No limit elsewhere: list "Staff can request it · no limit"; the request form shows no count line, no at-limit line, and no
+    rule is ever off for the limit; the approver's "How often" row stays.
   - *How to earn*: one `card` of two rows between the title and the rules, 24 above and below; min 56, tile 36 · label 15/700 · `›`:
     **"Request points for a colleague"** `faHandHoldingHeart` · **"My requests"** `faListCheck`, with "2 waiting" 13 `#64748b`
-    before the `›` (none at 0). Always there. No rule allows it, loading or failed → the first row `offStyle`, no `›`,
-    `aria-disabled`, and under its label 13 `#64748b`, tied by `aria-describedby`: "No earning rule can be requested yet." /
+    before the `›` (none at 0). Always there. No rule allows it, loading or failed → the first row stays white: its tile takes
+    `offStyle`'s grey, its label `#64748b`, no `›`, `role="link"` `aria-disabled`, and under its label 13 `#64748b`, tied by `aria-describedby`: "No earning rule can be requested yet." /
     "Loading…" / "Couldn’t load the earning rules." My requests stays on. **The rule rows show nothing about requests** (the
     form's For list offers only those that allow it). My requests is reached only from here (and later from its bells), not
     from the Rewards hub. Viewers and the preview: both rows off, "Only Amelia can use this." in each, and no request call is
     made (the server answers only the owner); opening `rewards/requests/new` or `rewards/requests` directly gives one
     `EmptyCard` "Only Amelia can use this." / "Only Amelia can see this.". Desktop: the same, inside `RewardsFrame`.
   - *The form* (`rewards/requests/new`, `RewardsFrame` "Request points", top bar "Request Points", back = `useGoBack`, else
-    How to earn): one `card`, padding 16, fields 24 apart, label 13/600 `#334155` 8 above its box, boxes 44 / 16 (desktop 36 / 13).
+    How to earn): one `card`, padding 16, fields 24 apart, label 13/600 `#334155` 8 above its box, boxes 44 / 16 (desktop 40 / 14, as `SearchSelect`; review).
     1. **Colleague**: `SearchSelect` "Choose a colleague", "No colleagues match.", A–Z. **Names only**; the hint is used just for two
        people with the same name (their branch, or branch and position). `blocked: 'noDecider'` → listed after the pickable ones,
        off, hint "No one can approve points for them yet" ("Bangsar · No one …" with a same-name hint) — `SearchSelect` needs
        `disabled` options, as `MultiSearchSelect` has (greyed, `cursor: default`, arrows skip them, Return doesn't pick).
+       The reason is shown in the list only, never in the closed box after a pick (`SearchOption.why`, not searched; review).
        `blocked: 'canGrant'` → pickable, hint "You can grant them points yourself"; once picked, under the box, `faCircleInfo`
        13 `#475569`: "You can grant Aisyah points yourself." + link **"Grant points"** (`/hr/points/:teacherId`, only for those who
        can open Staff points; else "You can grant Aisyah points yourself, in Staff points."), and Send stays off. Nobody to pick:
        the box is off, "No colleagues yet."
     2. **For**: native `<select>` (`SearchSelect` past 15) "Choose an earning rule", only those that allow it, A–Z, "Love children (20)";
-       a single one is not picked for them. Under it 13 `#64748b`: "20 points, set by the rule." then the values line. Already asked
-       this month → red "You already requested this for Aisyah this month." (the server checks too).
+       a single one is not picked for them. Under it 13 `#64748b`: "20 points, set by the rule." then the values line.
+       *The limit* (from the options: each rule's `limit` and this month's count per colleague and rule; replaces "already
+       requested"): with a colleague and rule picked, a limit above 1 and some used, a third line 13 `#64748b`: "You can ask 7
+       more times this month for Ali under this rule." ("1 more time"; none at 0 used, none for a limit of 1). At the limit,
+       instead, `faCircleInfo` 13 `#475569` (a limit, not a mistake — not red), and Send off with no second line: limit 1 "You’ve
+       already asked for Ali under “Help a colleague” in December. You can ask again in January." · higher "You’ve asked for Ali
+       under “Help a colleague” 10 times in December, the most this rule allows. You can ask again in January." (Malaysia's
+       month). With a colleague picked, a rule at its limit for them stays in the list, `disabled`, its label ending " · asked
+       this month" (limit 1) / " · asked 10 of 10 this month"; never hidden. Picking the colleague after the rule keeps the rule
+       picked and shows the at-limit line.
     3. **What you saw**: hint above the box "Describe what your colleague did. Having no incidents, complaints or sick days isn’t a
        reason. Don’t name a child." (BR-PTS-182); textarea, 4 rows, grows. Past 500 the text stays and the hint turns red "Use 500
        characters or fewer. This has 512."
@@ -809,16 +840,20 @@ with a class, never your own override:
     16 below, **"Send request"**, filled, 48 full width (desktop 36, its own width, left). While it's off, one grey `faCircleInfo`
     line above it says the first thing missing: "Choose a colleague." → "Choose an earning rule." → "Write what you saw."; nothing
     when a line in a field already says why. "Sending…" locks the form. Sent → My requests (replace, so Back goes to How to earn),
-    toast "Request sent", the new row on top, focus on the title. Leaving with words typed, the Incident Log link included, asks:
-    "Leave without sending?" · "What you wrote won’t be kept." · Stay / **Leave**; a picked colleague or rule alone doesn't ask.
-    *Refused* — everything typed stays, the options load fresh, a red line is tied to its box and clears when that field changes:
+    toast "Request sent", the new row on top, focus on the title. **Nothing typed is lost on leaving** (review; the app has no in-app route blocker, so no "Leave without sending?"): the
+    colleague, rule and words are kept as a draft for the tab (`sessionStorage`, per person) and are back when the form opens
+    again; a colleague or rule no longer listed is dropped (Send's line then says what to choose). Sending clears it. Closing or
+    reloading the tab with words typed gets the browser's own question (`useWarnOnUnload`).
+    *Refused* — everything typed stays, the options load fresh, a red line is tied to its box and clears when that field changes.
+    A line under Colleague is scrolled into view, but the box isn't focused: focusing a `SearchSelect` opens its list over the
+    line (and the keyboard on a phone). Focus waits until its target is on screen (review):
     | Code | Where | Words, then |
     |---|---|---|
-    | CAN_GRANT | under Colleague, info | the canGrant line above; Send off; focus the link (or the box) |
-    | NO_DECIDER | under Colleague, red | "No one can approve points for Aisyah yet. Choose someone else."; Send off; focus Colleague |
-    | COLLEAGUE_GONE | under Colleague, red | "Aisyah has left. Choose another colleague."; the box empty; focus Colleague |
+    | CAN_GRANT | under Colleague, info | the canGrant line above, shown at once (not only after the reload); Send off; focus the link, if there is one |
+    | NO_DECIDER | under Colleague, red | "No one can approve points for Aisyah yet. Choose someone else."; Send off |
+    | COLLEAGUE_GONE | under Colleague, red | "Aisyah has left. Choose another colleague."; the box empty |
     | RULE_OFF | under For, red | "“Love children” can’t be requested any more. Choose another rule."; For empty (none left: off, "No earning rule can be requested now."); focus For |
-    | ONCE_A_MONTH | under For, red | "You already requested this for Aisyah this month."; Send off; focus For |
+    | the limit code (replaces ONCE_A_MONTH) | under For, red | the at-limit words above (the server's are the same); Send off; focus For |
     | any other refusal | above Send, red 13, `role="alert"` | the server's words |
     | no answer or a 5xx | above Send, red 13, `role="alert"` | "We couldn’t confirm the request. Check **My requests** before you send it again."; Send on; My requests loads fresh |
   - *My requests* (`rewards/requests`, top bar "My Requests", owner only): newest first, 20 then `LoadMoreSentinel`. One `card` of
@@ -834,11 +869,14 @@ with a class, never your own override:
     | Closed | grey `faUserSlash` "Closed" | "Aisyah has left." |
 
     Grey = `#f1f5f9` / `#475569`: a no is not an error. **Never who decided.** Withdraw: `ConfirmDialog` "Withdraw this request?" ·
-    "It won’t be decided. You can send it again." · "Keep request" / **"Withdraw"** ("Withdrawing…"), toast "Request withdrawn".
+    "It won’t be decided. You can send it again." · "Keep request" / **"Withdraw"** ("Withdrawing…"), toast "Request withdrawn",
+    focus on the title (the button has gone; review).
     Already withdrawn (a second tap) → the same toast; decided meanwhile → the dialog closes, info toast "Already decided", the list
     loads fresh; gone → info toast "Request not found", the list loads fresh; no answer → the dialog stays, red "Couldn’t withdraw
     the request. Try again." Loading (after 200 ms) / "Couldn’t load your requests." + Retry. Empty: "No requests yet." + "Points
-    you request for a colleague show here." + "Request points ›" (off with its reason, as on How to earn).
+    you request for a colleague show here." + "Request points ›"; no rule can be requested → "Request points" stays there, off (`#64748b`, no `›`, `aria-disabled`), with
+    "No earning rule can be requested yet." under it (review; never hidden). "Show more" only when the words are really cut
+    (measured), not by their length. A decline with no reason has no "Why" line.
   - *Staff points gets two views* (piece 6, agreed, not built): `SegmentedControl` **Staff · To approve (3)** under the title
     (max 280, 36; phone full width, 44), on both `/hr/points` and `/hr/points/requests` (replace). Anyone who can open Staff
     points sees it. The count is the rows **this reader** can decide (`canDecide`); none at 0. Title and "+ Grant points" stay;
@@ -859,7 +897,8 @@ with a class, never your own override:
   - *Review* (`FormModal` 520 "Review request", subtitle "Aisyah · Love children"; sheet on a phone). Read-only rows, label 12 `#64748b` over the value
     13 (phone 13 over 15): Points "20 points" + the values line → **What Mei saw**, the words in full, `pre-wrap` → Suggested by "Mei · 1
     Dec" → Also waiting "2 others asked for the same." ("None") → Approved this year "Mei for Aisyah: 2 · Aisyah for Mei: 1" ("None
-    between them"). The last two are plain facts: always drawn, never amber. Then 12 `faCircleInfo`: "If this describes an
+    between them") → How often "Mei’s 4th request for Aisyah under this rule in December." ("Mei’s first …", then
+    2nd, 3rd, 4th … 21st, 22nd … 31st; the month it was sent, never "this month"; request limit, BR-PTS-226). The last three are plain facts: always drawn, never amber. Then 12 `faCircleInfo`: "If this describes an
     incident, check that it’s in the Incident Log." Notice `faBell` "**Aisyah gets 20 points** and is told Mei suggested it."
     Foot: Cancel · **"Decline…"** (`secondary`) · **"Approve"** (filled, "Approving…"). Approve sends `{amount}`, the points shown
     (not editable). Toast "Points granted"; the list and count load fresh; focus goes to the next row's Review, or to the
@@ -1706,6 +1745,64 @@ with a class, never your own override:
     an amber `faCircleExclamation` after the name — on the resource chip and the lane name — with the reason as its tooltip;
     clicking it opens where it's fixed — the Details pop-up for a class's hours or lessons; the teacher's staff record
     (Edit teacher) for working days and hours, which the Planner never edits (user's choice). It never stops other planning.
+  - *Preferred days for a subject* (FB-121; BR-PLAN-78 to 89, ADR 0048; user, 2026-12-21: "for the subject, allow user to
+    choose a preffered day …", per class, a quiet marker; *designed, not built*; piece 1 reviewed as a draft 2026-12-21, the rulings below). A wish, never a rule: no red, no amber, no
+    chip, never stops Publish, **planners only** (never in Mine, By class, My team, Next up, the export).
+    - *Piece 1, the editors* — one shared rows component for **both** Details → Subjects (`planner/PlanningDetailsModal.tsx`) and
+      Settings → Subjects' Edit subject (`settings/TimetableSettingsPage.tsx`, whose chip grid "Weekly Lessons per Class" it
+      replaces; that pop-up also loses its subtitle — "Update the details below" / "Add a new … to the timetable" — and its Save
+      is off, reason as the `title` as in `FormModal`, for an empty name or a lessons value that can't be saved, the red line
+      under that class). Group label **"Each class"**, hint 12 `#64748b` "Auto-plan tries a class’s preferred days first. None picked
+      means any day." Desktop, a 3-column grid, header 12/600 `#64748b` "Lessons a week" · "Preferred days":
+      `N1 · [− 2 +] · [Mo][Tu][We][Th][Fr]` (columns `1fr 112px auto`, gap 16; "Preferred days" 156 wide, the strip's width),
+      rows `6px 0` → 40 with the 28 controls, hairlines, then Total as today. First row **"All classes"** (no stepper):
+      a day is on when every class with lessons has it, mixed when some do; pressing it puts that day on every class with
+      lessons (or takes it off all, when on). It sets each class; there's no value for the subject.
+      *Day strip* (the per-row form of `DaysPicker`): 5 buttons 28 × 28, gap 4, radius 6, 12/600 two letters, `aria-label`
+      "Monday", `aria-pressed`. Off: white, `1px #e2e8f0`, `#475569`. On: filled `#5a67d8`, white (a fill, not just a hue).
+      Mixed ("All classes" only): `#eef2ff`, `1px #5a67d8`, `#4338ca`, `aria-pressed="mixed"`. A class with 0 lessons: the
+      strip is there and off, `cursor: default`: a day not picked `#f8fafc`, `1px #e2e8f0`, `#64748b`; **a day kept from before
+      `#cbd5e1`, `#334155` 600** (a clearly darker fill, so kept reads as "on, paused" — two near greys aren't enough; review).
+      The group's `title` "Give N1 lessons first" ("All classes" while no class has lessons: "Give a class lessons first"),
+      `aria-disabled` on each button, and the group's `aria-describedby` → the one line under the list, 12 `#64748b` "Days can be
+      picked for a class with lessons." (a `title` alone isn't read out). All
+      five picked stay five. Phone: each row is two lines — name + stepper (44 tall: its − / + are 44 × 44), then the strip full width, buttons flex, 44
+      tall, "Mon"…"Fri" — rows `12px 0`; "All classes" first, so most planners set one row.
+    - *Piece 1, the list* (Settings → Subjects): the class chip adds the days after " · ", only when set: "N1: 2/wk · Mon, Thu";
+      all five "Mon–Fri"; none → as today "N2: 2/wk". Never on the Planner's tray chips.
+    - *Piece 1, the marker* (`planner/WeekTimeline.tsx`, from one pure helper; By class and By teacher, never By task): a lesson
+      whose class has 1–4 preferred days for its subject and sits on another day gets `faCalendarDay` 9 px `#64748b` after
+      the lock, before the name — the lock's look, **no outline, no colour, no count**. `aria-label` "Not on a preferred day".
+      Hover card (`BlockHoverCard`, new `preferred` field): not a `problems` line — after the rows, 8 above, `faCalendarDay`
+      11 `#64748b` + 12 `#475569`: "N1’s preferred day for Music: Friday" · "N1’s preferred days for Music: Monday and
+      Thursday". The class name: the block's, else the class list's, else "This class". Locked lessons too. Moved onto a preferred day → gone at once. Dropping off a preferred day: no hint, no question.
+    - *Piece 2, the Auto-plan result*. Nothing to report (nothing unplaced, every preference met) → the toast as today. Otherwise
+      **no toast**: a banner under the toolbar, full width, min 40, `8px 16px`, 13, until closed (×, 28 / 44), the next run, **any** Undo
+      (the undo history can't tell which step was Auto-plan's; review), another branch, New or Open:
+      | Has | Look | Words |
+      |---|---|---|
+      | unplaced (± missed) | amber `#fffbeb` / `#fde68a`, `faCircleExclamation` `#b45309`, text `#0f172a` | "Planned 42 lessons. 2 couldn’t be placed, and 3 aren’t on their preferred day." |
+      | missed only | `#f8fafc` / `#e2e8f0`, `faCircleInfo` `#475569` | "Planned 42 lessons. 3 aren’t on their preferred day." |
+
+      Locked ones filled in: "Planned 42 lessons and filled in 3 locked." None planned: "Nothing planned. 2 couldn’t be
+      placed." One: "1 isn’t on its preferred day." Counts: lessons only (the server's `lessons`, never lunches or tasks);
+      couldn't place = the missing lessons added up; not on the preferred day = each row's lessons added up. The toast, when
+      there's nothing to report, uses the same count. Then the text button **"Show details"** (on a phone `12px 0` padding,
+      for the tap height). It opens `FormModal` 520 "Auto-plan result" (sheet on a phone), **read-only: no primary, only
+      `FormModal`'s own "Close"** (review: a "Done" primary would bring a Cancel; "Close" is what every read-only pop-up says). Section **"Couldn’t place · 2"** first,
+      then **"Not on the preferred day · 3"** (13/600; a section only when it has rows); rows hairline, `12px 0`, class order
+      then subject A–Z: "N1 · Music" 13/600 → the sentence 13 `#334155` → why 12 `#475569`.
+      Couldn’t place: "1 lesson not placed." + the server's reason. Not on the preferred day: "1 lesson on Wednesday, not
+      Friday." ("2 lessons on Tuesday and Wednesday, not Monday or Thursday."; "not" names only the preferred days that missed, the
+      ones with a reason) + one line per reason, days with the same reason joined: "N1 doesn’t run on Fridays." · "The
+      branch is closed on Fridays." · "No teacher who may teach Music works on Fridays." · "No teacher who may teach Music is
+      free then on Friday." · "N1’s Friday is already taken by other lessons or tasks." ("N1’s Monday and Thursday are …"; "… is free then on Monday
+      or Thursday.") · when keeping the day would have cost a lesson (ADR 0048's second run): "Using Friday would have left
+      other lessons unplaced." Each such row has **"Show"** (outline,
+      28 / 44, right; under the words on a phone): the pop-up closes and those lessons are selected and scrolled to, as a
+      header chip does (`goToNextOf`). Its lessons gone since (Undo, edits): "Show" stays, off (`aria-disabled`, `#f8fafc`,
+      `1px #e2e8f0`, `#64748b`, `cursor: default`), and under the row's words 12 `#64748b` "These lessons have changed since."
+      (tied by `aria-describedby`). Classes with no preference never appear.
   - *Who changed a timetable's status* (Planner home, `planner/home/PlannerHomePage.tsx`; BR-PLAN-59 — *agreed
     2026-12-14, not built*): no new line and no new style — it is the **first segment of the row's existing meta line**
     (12 px `#64748b`; 13 px on the Published card), capitalised, then the line as before after " · ". "<Verb> by <name>

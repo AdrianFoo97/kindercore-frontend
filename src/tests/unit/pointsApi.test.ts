@@ -11,6 +11,7 @@ vi.mock('../../api/client.js', async orig => ({
   apiFetch: async (url: string, init?: RequestInit) => { sent.calls.push({ url, init }); return {}; },
 }));
 const { deductPoints, invalidatePoints, staffPointsKey } = await import('../../api/points.js');
+const { fetchMyPointsRequests, fetchRequestOptions, sendPointsRequest, withdrawPointsRequest } = await import('../../api/points.js');
 
 beforeEach(() => { sent.calls = []; });
 
@@ -66,5 +67,25 @@ describe('HR’s points calls — what refreshes after points change', () => {
   it('keys the staff lists under ["points-hr", "staff"] — current and left apart', () => {
     expect(staffPointsKey(false)).toEqual(['points-hr', 'staff', 'current']);
     expect(staffPointsKey(true)).toEqual(['points-hr', 'staff', 'left']);
+  });
+});
+
+describe('Points requests for a colleague — the calls (ADR 0045)', () => {
+  it('reads the form’s options and the person’s own requests at their own address, and asks nothing else', async () => {
+    await fetchRequestOptions('t-mei');
+    await fetchMyPointsRequests('t-mei');
+    expect(sent.calls.map(c => [c.url, c.init?.method ?? 'GET'])).toEqual([
+      ['/api/teachers/t-mei/points/requests/options', 'GET'], ['/api/teachers/t-mei/points/requests', 'GET'],
+    ]);
+  });
+
+  it('sends a request with the colleague, the rule and the words, and withdraws one by its id — both at the asker’s own address', async () => {
+    await sendPointsRequest('t-mei', { teacherId: 't-ai', ruleId: 'rule-love', note: 'Stayed late' });
+    await withdrawPointsRequest('t-mei', 'req-1');
+    expect(sent.calls.map(c => [c.url, c.init?.method])).toEqual([
+      ['/api/teachers/t-mei/points/requests', 'POST'], ['/api/teachers/t-mei/points/requests/req-1/withdraw', 'POST'],
+    ]);
+    expect(JSON.parse(String(sent.calls[0].init?.body))).toEqual({ teacherId: 't-ai', ruleId: 'rule-love', note: 'Stayed late' });
+    expect(sent.calls[1].init?.body).toBeUndefined();
   });
 });

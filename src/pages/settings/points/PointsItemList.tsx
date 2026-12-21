@@ -42,6 +42,8 @@ interface Props<T extends PointsItem> {
   facts: (item: T) => ReactNode[];
   /** Rows: a line of its own under the facts. */
   extraLine?: (item: T) => ReactNode;
+  /** Rows and table: a quiet line, the last under the name ("Staff can request it"). */
+  lastLine?: (item: T) => ReactNode;
   /** While it's off: what is still owed or stuck. */
   waiting?: (item: T) => string | null;
   /** Between Edit and Delete in the ⋯ menu. `busy`: a change to this row is still being saved, so it can't take another. */
@@ -118,7 +120,7 @@ function useSettledOrder<T extends PointsItem>(items: T[], upToDate: boolean, st
   return { inOrder, settle: () => { order.current.settled = true; } };
 }
 
-function Items<T extends PointsItem>({ kind, query, items, staffOrder, icon, description, columns, facts, extraLine, waiting, menuItems }: Props<T> & { items: T[] }) {
+function Items<T extends PointsItem>({ kind, query, items, staffOrder, icon, description, columns, facts, extraLine, lastLine, waiting, menuItems }: Props<T> & { items: T[] }) {
   const navigate = useNavigate();
   const { isMobile, width } = useIsMobile();
   const { busy, change: save } = useChangePointsItem(kind);
@@ -180,6 +182,7 @@ function Items<T extends PointsItem>({ kind, query, items, staffOrder, icon, des
               <div style={{ marginTop: description(item) ? 4 : 0, fontSize: 13, lineHeight: 1.4, color: C.body, fontVariantNumeric: 'tabular-nums' }}><Facts facts={facts(item)} /></div>
               {extraLine?.(item)}
               {owed(item)}
+              {lastLine?.(item)}
             </div>
           </li>
         ))}
@@ -208,6 +211,7 @@ function Items<T extends PointsItem>({ kind, query, items, staffOrder, icon, des
                     {name(item, 14)}
                     {description(item) && <div style={{ ...twoLines, marginTop: 2, fontSize: 12, color: C.muted }}>{description(item)}</div>}
                     {owed(item)}
+                    {lastLine?.(item)}
                   </div>
                 </div>
               </td>

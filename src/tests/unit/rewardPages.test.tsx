@@ -1035,6 +1035,8 @@ describe('Rewards — notification links and old addresses (BR-PTS-135, 136; AC-
       ['rewards', 'TeacherRewardsPage'], ['rewards/catalog', 'RewardsAllPage'], ['rewards/past', 'RewardsPastPage'],
       ['rewards/history', 'PointHistoryPage'], ['rewards/earn', 'TeacherEarnPointsPage'],
       ['rewards/catalog/:rewardId', 'TeacherRewardDetailsPage'], ['rewards/my/:redemptionId', 'TeacherRedeemedRewardPage'],
+      // Asking for points for a colleague, opened from How to earn (ADR 0045).
+      ['rewards/requests', 'MyRequestsPage'], ['rewards/requests/new', 'RequestPointsPage'],
     ]) {
       expect(APP, path).toContain(`<Route path="/teachers/:id/${path}" element={<ErrorBoundary><${page} /></ErrorBoundary>} />`);
     }
