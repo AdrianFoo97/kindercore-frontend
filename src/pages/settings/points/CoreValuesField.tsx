@@ -8,7 +8,7 @@ import MultiSearchSelect from '../../../components/common/MultiSearchSelect.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { usePermissions } from '../../../hooks/usePermissions.js';
 import type { CoreValue } from '../../../types/index.js';
-import { readCoreValues } from '../../../utils/coreValues.js';
+import { joinNames, readCoreValues } from '../../../utils/coreValues.js';
 import { listLinkBtn } from '../orderedList/orderedListStyles.js';
 import { Field, problemLine, quietLine } from './PointsFields.js';
 import { C } from './pointsSettings.js';
@@ -54,7 +54,7 @@ export default function CoreValuesField({ picked, onChange, removed }: {
     );
   } else if (names.length > 2) {
     // The closed box only says "Kindness and 2 others".
-    line = <span style={{ ...quietLine, color: C.body, overflowWrap: 'anywhere' }}>{names.join(' · ')}</span>;
+    line = <span style={{ ...quietLine, color: C.body, overflowWrap: 'anywhere' }}>{joinNames(names)}</span>;
   }
 
   return (

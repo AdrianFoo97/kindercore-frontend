@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronLeft, faCircleInfo, faEye, faLock, faMinus, faPen, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import LoadMoreSentinel from '../../../components/common/LoadMoreSentinel.js';
+import CoreValuesLine from '../../../components/common/CoreValuesLine.js';
 import RowMenu, { type RowMenuEntry } from '../../../components/common/RowMenu.js';
 import DeleteDialog from '../../../components/common/DeleteDialog.js';
 import { useToast } from '../../../components/common/Toast.js';
@@ -325,17 +326,18 @@ function Delta({ t, size = 13 }: { t: PointTransaction; size?: number }) {
   return <span style={{ fontSize: size, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: t.kind === 'earned' ? '#047857' : HR.text, whiteSpace: 'nowrap' }}>{text}</span>;
 }
 
-/** Under a row's What: a corrected row's "Was" lines (one per changed fact), then the note. */
+/** Under a row's What: the core values it was granted for, a corrected row's "Was" lines (one per changed fact), then the note. */
 function RowDetails({ t }: { t: PointTransaction }) {
   const lines: React.ReactNode[] = [];
   if (t.was && t.was.delta !== t.delta) lines.push(<>Was <del>{Math.abs(t.was.delta).toLocaleString('en-MY')}</del></>);
   if (t.was && t.was.label !== t.label) lines.push(<>Was <del>{t.was.label}</del></>);
   return (
     <>
+      <CoreValuesLine names={(t.coreValues ?? []).map(v => v.name)} size={12} />
       {lines.map((l, i) => <span key={i} style={{ display: 'block', marginTop: 2, fontSize: 12, color: HR.muted, fontWeight: 400 }}>{l}</span>)}
       {t.note && (
-        <span style={{ display: 'flex', gap: 6, marginTop: 2, fontSize: 12, color: HR.muted, fontWeight: 400, overflowWrap: 'anywhere' }}>
-          <FontAwesomeIcon icon={faLock} aria-label="Note for managers and HR" style={{ fontSize: 10, marginTop: 3 }} />{t.note}
+        <span style={{ display: 'flex', gap: 8, marginTop: 2, fontSize: 12, color: HR.muted, fontWeight: 400, overflowWrap: 'anywhere' }}>
+          <FontAwesomeIcon icon={faLock} aria-label="Note for managers and HR" style={{ flexShrink: 0, fontSize: 11, marginTop: 3 }} />{t.note}
         </span>
       )}
     </>

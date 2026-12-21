@@ -1002,7 +1002,7 @@ describe('Rewards — long lists, 20 at a time (AC-PTS-92)', () => {
     }));
     open('/teachers/t-1/rewards/history');
     await screen.findByText('Grant 1');
-    const shown = () => screen.getAllByRole('listitem').map(li => li.querySelector('span span')?.textContent);
+    const shown = () => screen.getAllByRole('listitem').map(li => li.querySelector('span')?.textContent);
     const upTo = (n: number) => Array.from({ length: n }, (_, i) => `Grant ${i + 1}`);
     expect(shown()).toEqual(upTo(20));
     reachEnd();

@@ -98,7 +98,7 @@ export const TABLE_NOTES: Record<string, { domain: Domain; about: string }> = {
   // Points & rewards
   PointsEarningRule: { domain: 'Points & rewards', about: 'A grant template ("Perfect attendance month = 50 pts") supervisors pick from.' },
   PointsRewardItem: { domain: 'Points & rewards', about: 'A reward in the catalog teachers can redeem points for.' },
-  PointsTransaction: { domain: 'Points & rewards', about: 'The points ledger — every grant (+) and redemption/adjustment (−) with the running balance.' },
+  PointsTransaction: { domain: 'Points & rewards', about: 'The points ledger — every grant (+) and redemption/adjustment (−) with the running balance. A grant keeps its rule’s core values as they were that day, and who gave it.' },
   PointsTransactionChange: { domain: 'Points & rewards', about: 'The correction log — every grant or deduction corrected or removed: before, after, reason and who. Never changed.' },
   RewardRedemption: { domain: 'Points & rewards', about: 'A reward a teacher has claimed: redeemed → pending (applied to use) → delivered.' },
 

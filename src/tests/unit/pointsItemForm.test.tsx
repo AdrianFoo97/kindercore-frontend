@@ -464,7 +464,7 @@ describe('Settings — a rule’s core values', () => {
     pick('Kindness', 'Integrity');
     expect(field().value).toBe('Integrity and Kindness');
     pick('Love');
-    expect(described(field())).toEqual(['Staff see these with the rule.', 'Integrity · Kindness · Love']);
+    expect(described(field())).toEqual(['Staff see these with the rule.', 'Integrity\u00A0· Kindness\u00A0· Love']);
     pick('Love');
     fireEvent.click(saveButton('Add rule'));
     await screen.findByText('Left the form');

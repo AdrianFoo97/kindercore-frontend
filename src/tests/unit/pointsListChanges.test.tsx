@@ -509,7 +509,7 @@ describe('Earning rules and Rewards — a table or rows', () => {
     await screen.findByRole('switch', { name: 'Three' });
     const cell = (label: string) => within(row(label)).getAllByRole('cell')[1];
     expect(within(cell('Three')).getByText('Integrity · Kindness +1 more').parentElement!.title).toBe('Integrity · Kindness · Love');
-    expect([cell('Two').textContent, cell('None').textContent]).toEqual(['Integrity · Kindness', 'No core value']);
+    expect([cell('Two').textContent, cell('None').textContent]).toEqual(['Integrity\u00A0· Kindness', 'No core value']);
     table.unmount();
     window.innerWidth = 390;
     openRules(...rules);

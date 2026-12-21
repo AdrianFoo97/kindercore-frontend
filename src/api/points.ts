@@ -63,6 +63,8 @@ export interface PointTransaction {
   note: string | null;
   // Who wrote it, by name (never an email). Null to the person themselves, for a lapse, or when they had no name.
   createdByName: string | null;
+  /** The rule's core values as they were when it was granted (BR-PTS-159); null or missing: none. */
+  coreValues?: CoreValue[] | null;
   // What a corrected grant or deduction said before its first correction — on the history list, to whole-school HR and
   // admins only (BR-PTS-73). The grant and correct replies leave it out.
   was: { delta: number; label: string } | null;
@@ -270,6 +272,7 @@ export const fetchBoardPhoto = (url: string) => fetchPrivateFile(`${BASE_URL}${u
 export const fetchTransactions = (teacherId: string) =>
   apiFetch<PointTransaction[]>(`/api/teachers/${teacherId}/points/transactions`);
 
+/** From a rule, `amount` is the points the granter saw, and the server uses the rule's own name, not `label` (BR-PTS-161). */
 export const grantPoints = (teacherId: string, body: { amount: number; label: string; ruleId?: string | null; note?: string | null }) =>
   apiFetch<Omit<PointTransaction, 'was'>>(`/api/teachers/${teacherId}/points/grant`, {
     method: 'POST', body: JSON.stringify(body),

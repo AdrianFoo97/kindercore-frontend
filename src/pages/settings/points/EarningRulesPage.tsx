@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchAllEarningRules, type ManagedEarningRule } from '../../../api/points.js';
 import CoreValuesLine from '../../../components/common/CoreValuesLine.js';
 import { resolveRuleIcon } from '../../../constants/pointsMeta.js';
+import { joinNames } from '../../../utils/coreValues.js';
 import { byMostPoints } from '../../../utils/pointsOrder.js';
 import { SR_ONLY } from '../../../utils/srOnly.js';
 import PointsItemList from './PointsItemList.js';
@@ -34,10 +35,10 @@ export default function EarningRulesPage() {
 /** The first two names, then "+1 more" — all of them on hover and to a screen reader. */
 function CoreValuesCell({ names }: { names: string[] }) {
   if (names.length === 0) return <NoCoreValue />;
-  if (names.length <= 2) return <>{names.join(' · ')}</>;
+  if (names.length <= 2) return <>{joinNames(names)}</>;
   return (
     <span title={names.join(' · ')}>
-      <span aria-hidden>{names.slice(0, 2).join(' · ')} +{names.length - 2} more</span>
+      <span aria-hidden>{joinNames(names.slice(0, 2))} +{names.length - 2} more</span>
       <span style={SR_ONLY}>{names.join(', ')}</span>
     </span>
   );

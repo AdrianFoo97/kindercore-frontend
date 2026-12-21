@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowUpRightFromSquare, faBell } from '@fortawesome/free-solid-svg-icons';
@@ -11,12 +11,13 @@ import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { ApiError } from '../../../api/client.js';
 import {
   POINTS_LIMITS, fetchEarningRules, fetchStaffPoints, grantPoints, invalidatePoints, pointsProblem, staffPointsKey,
-  type StaffPointsRow, type StaffPointsViewer,
+  type PointsEarningRule, type StaffPointsRow, type StaffPointsViewer,
 } from '../../../api/points.js';
 import { useSignedInUser } from '../../../utils/signedInUser.js';
 import { todayInMalaysia } from '../../../utils/malaysiaDate.js';
 import { leftDayText } from '../../../utils/lastDay.js';
 import { FieldHint, HR, LimitHint, SHORT_REFUSAL, fieldStyle, firstNameOf, limitBorder, listNames } from './pointsHrUi.js';
+import { joinNames } from '../../../utils/coreValues.js';
 import { tooLongText } from '../../../utils/tooLongText.js';
 
 // Grant points (FB-102 F1 §5.1): to one or several staff at once, for an earning rule (its points, locked) or another
@@ -43,15 +44,27 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
   const leavers = useQuery({ queryKey: staffPointsKey(true), queryFn: () => fetchStaffPoints(true) });
 
   const [picked, setPicked] = useState<string[]>(initial);
-  const [ruleId, setRuleId] = useState('');
+  /**
+   * What it's for: nothing yet, another reason, or a rule as it was when picked. A refresh of the list must not change it:
+   * new points would go through unnoticed, and a rule only switched off meanwhile still grants. Only the server's refusal
+   * changes it (BR-PTS-161).
+   */
+  const [choice, setChoice] = useState<PointsEarningRule | typeof OTHER | null>(null);
+  const rule = choice === OTHER ? null : choice;
+  const ruleId = choice === OTHER ? OTHER : choice?.id ?? '';
+  const forBox = useRef<HTMLSelectElement>(null);
+  /** What takes the focus when a send fails, as the fields are off until then: where it was, or For when they must choose again. */
+  const focusNext = useRef<Element | null>(null);
   const [reason, setReason] = useState('');
   const [pointsText, setPointsText] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const active = (rules.data ?? []).filter(r => r.active);
-  const rule = active.find(r => r.id === ruleId);
+  const live = (rules.data ?? []).filter(r => r.active);
+  // The picked one stays in the list, as picked.
+  const choices = rule && !live.some(r => r.id === rule.id) ? [rule, ...live] : live.map(r => (r.id === rule?.id ? rule : r));
+  const choose = (id: string) => { setChoice(id === OTHER ? OTHER : choices.find(r => r.id === id) ?? null); setFailure(null); };
   const options = useMemo<SearchOption[]>(() => [
     ...staff.filter(s => !s.changeRefusal).map(s => ({ value: s.teacherId, label: s.name, hint: s.positionName ?? undefined })),
     // Outside the reader's line (ADR 0042): found by a search, so "where's Mei?" has an answer, but never picked.
@@ -86,17 +99,18 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
 
   const grant = async () => {
     if (problem || busy) return;
+    focusNext.current = document.activeElement;
     setBusy(true); setFailure(null);
     const done: string[] = [];
     // unsure: no answer, or the server failed (status 0 / 5xx) — the grant may have been saved, so it's never retried blind.
-    let refused: { id: string; message: string; unsure: boolean } | null = null;
+    let refused: { id: string; message: string; unsure: boolean; error: unknown } | null = null;
     for (const id of picked) {
       try {
         await grantPoints(id, { amount: points, label, ruleId: rule?.id ?? null, note: note.trim() || null });
         done.push(id);
       } catch (e) {
         const unsure = !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
-        refused = { id, message: e instanceof ApiError ? e.message : 'Something went wrong.', unsure };
+        refused = { id, message: e instanceof ApiError ? e.message : 'Something went wrong.', unsure, error: e };
         break;
       }
     }
@@ -108,9 +122,35 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
     setPicked(p => p.filter(id => !done.includes(id) && id !== maybe));
     const names = done.map(id => firstNameOf(nameOf(id)));
     const who = firstNameOf(nameOf(refused.id));
-    setFailure(`${names.length ? `Granted to ${listNames(names)}. ` : ''}${refused.unsure
+    const already = names.length ? `Granted to ${listNames(names)}. ` : '';
+    const moved = ruleMoved(refused.error, names.length > 0);
+    if (moved) { setFailure(already + moved); return; }
+    setFailure(`${already}${refused.unsure
       ? `We couldn’t confirm the grant to ${who}. Check ${who}’s history before granting again.`
       : `Couldn’t grant to ${who}: ${refused.message}`}`);
+  };
+
+  useEffect(() => {
+    if (busy || !focusNext.current) return;
+    const next = focusNext.current as HTMLElement;
+    focusNext.current = null;
+    // Not when they've moved on meanwhile, e.g. to Cancel.
+    if (next === forBox.current || document.activeElement === document.body) next.focus();
+  }, [busy]);
+
+  /** About the rule, not the person: its points were changed or it was deleted meanwhile. Shows it as it is now, and says so. */
+  const ruleMoved = (error: unknown, someDone: boolean): string | null => {
+    const code = error instanceof ApiError ? error.code : undefined;
+    if (!rule || (code !== 'RULE_CHANGED' && code !== 'RULE_GONE')) return null;
+    void qc.invalidateQueries({ queryKey: ['points-rules'] });
+    if (code === 'RULE_GONE') {
+      setChoice(null);
+      focusNext.current = forBox.current;
+      return `${someDone ? 'Then ' : ''}“${rule.label}” was deleted. Choose another reason${someDone ? ' for the rest' : ''}.`;
+    }
+    const now = (error as ApiError).body?.rule as Pick<PointsEarningRule, 'label' | 'amount' | 'coreValues'>;
+    setChoice({ ...rule, ...now });
+    return `${someDone ? 'Then the' : 'The'} points changed from ${rule.amount.toLocaleString('en-MY')} to ${now.amount.toLocaleString('en-MY')}. Check before you grant${someDone ? ' to the rest' : ''}.`;
   };
 
   const field = fieldStyle(isMobile);
@@ -120,22 +160,24 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
       primary={{ label: busy ? 'Granting…' : isMobile ? 'Grant' : 'Grant points', onClick: () => void grant(), busy, disabled: !!problem, hint: problem ?? undefined }}
       problemText={failure ?? (problem && unfinished ? problem : undefined)} problemTone={failure ? 'error' : 'info'}
       notice={notice && <span><FontAwesomeIcon icon={faBell} style={{ color: HR.muted, marginRight: 6 }} />{notice}</span>}>
-      <div style={{ display: 'grid', gap: 16 }}>
+      {/* Off while it's sent: the reply is about what was chosen when they pressed Grant. */}
+      <fieldset disabled={busy} style={{ display: 'grid', gap: 16, border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         <FormRow label="Staff" htmlFor={`${ids}-staff`} isMobile={isMobile}>
           <MultiSearchSelect id={`${ids}-staff`} options={options} values={picked} onChange={v => { setPicked(v); setFailure(null); }}
             placeholder="Choose staff" noMatches="No staff match." />
         </FormRow>
         <FormRow label="For" htmlFor={`${ids}-for`} isMobile={isMobile}>
-          <select id={`${ids}-for`} autoFocus={initial.length > 0} value={ruleId} onChange={e => { setRuleId(e.target.value); setFailure(null); }} style={{ ...field, maxWidth: '100%' }}>
+          <select ref={forBox} id={`${ids}-for`} autoFocus={initial.length > 0} value={ruleId} onChange={e => choose(e.target.value)} style={{ ...field, maxWidth: '100%' }}>
             <option value="" disabled>Choose a reason</option>
-            {active.length > 0 && (
+            {choices.length > 0 && (
               <optgroup label="Earning rules">
-                {active.map(r => <option key={r.id} value={r.id}>{r.label} ({r.amount.toLocaleString('en-MY')})</option>)}
+                {choices.map(r => <option key={r.id} value={r.id}>{r.label} ({r.amount.toLocaleString('en-MY')})</option>)}
               </optgroup>
             )}
             <option value={OTHER}>Other reason</option>
           </select>
-          {rules.isSuccess && !active.length && <FieldHint>No earning rules yet.{viewer.scope === 'all' && <> <a href="/settings/earning-rules" target="_blank" rel="noreferrer" style={{ color: HR.accent, fontWeight: 600 }}>Add rules <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10 }} /></a></>}</FieldHint>}
+          {!!rule?.coreValues?.length && <FieldHint>Core values: {joinNames(rule.coreValues.map(v => v.name))}</FieldHint>}
+          {rules.isSuccess && !choices.length && <FieldHint>No earning rules yet.{viewer.scope === 'all' && <> <a href="/settings/earning-rules" target="_blank" rel="noreferrer" style={{ color: HR.accent, fontWeight: 600 }}>Add rules <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10 }} /></a></>}</FieldHint>}
         </FormRow>
         {ruleId === OTHER && (
           <FormRow label="Reason" htmlFor={`${ids}-reason`} isMobile={isMobile}>
@@ -159,7 +201,7 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
             style={{ ...field, width: '100%', padding: '8px 12px', resize: 'vertical', ...limitBorder(note, POINTS_LIMITS.noteMax) }} />
           <LimitHint text={note} max={POINTS_LIMITS.noteMax}>Only managers and HR see it.</LimitHint>
         </FormRow>
-      </div>
+      </fieldset>
     </FormModal>
   );
 }
