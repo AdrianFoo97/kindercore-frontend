@@ -16,6 +16,7 @@ import WithdrawDialog from '../components/students/WithdrawDialog.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import AnnounceToStaff, { useAnnounceChoice } from '../components/students/AnnounceToStaff.js';
 import { firstDayProblem } from '../components/students/announceRules.js';
+import { ageInYear, packageProblem, packagesForAge, useFollowPackage, yearsWith } from './packageForYear.js';
 import { LIVE } from '../api/refresh.js';
 
 // ── Design tokens (mirrors EditTeacherPage) ─────────────────────────────
@@ -59,7 +60,18 @@ function defaultStartDate(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, '0')}-01`;
 }
 
+/**
+ * One form per student: the route keeps this component while only :id changes (a sibling's link, back from Create
+ * sibling), and the form loads its record once, so without the key the next Save would write the last child's fields
+ * onto this one.
+ */
 export default function EditStudentPage() {
+  const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  return <EditStudentForm key={`${id}?${searchParams.get('siblingOf') ?? ''}`} />;
+}
+
+function EditStudentForm() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -159,7 +171,8 @@ export default function EditStudentPage() {
     setParentPhone(student.lead.parentPhone);
     setDob(student.lead.childDob.split('T')[0]);
     setRfid(student.rfid ?? '');
-    setYear(new Date().getFullYear());
+    // The year of the package they're on, so its list holds that package (today's year's may not).
+    setYear(student.package?.year ?? new Date().getFullYear());
     setMonth(student.enrolmentMonth);
     setPackageId(student.packageId);
     setPaymentDate(student.enrolledAt.split('T')[0]);
@@ -204,11 +217,12 @@ export default function EditStudentPage() {
     queryFn: fetchPackageYears,
   });
 
-  const { data: packages = [] } = useQuery({
+  const packagesQuery = useQuery({
     queryKey: ['packages', year],
     queryFn: () => fetchPackages(year),
     enabled: !!year,
   });
+  const packages = packagesQuery.data ?? NO_PACKAGES;
 
   // Final enrolments list. If the backend already returned rows, use them
   // (sorted newest-first). Otherwise synthesize one row from the student's
@@ -313,23 +327,35 @@ export default function EditStudentPage() {
     }
   };
 
-  // Auto-match: ensure the selected package matches the child's current age.
-  // In create-sibling mode we use the source sibling's programme as the
-  // initial preference (siblings often share the same programme).
-  useEffect(() => {
-    if (packages.length === 0) return;
-    const targetAge = classAgeOverridden ? classAge : calculatedAge;
-    if (!targetAge) return;
-    const currentPkg = packages.find(p => p.id === packageId);
-    if (currentPkg && currentPkg.age === targetAge) return;
-    const preferredProgramme = student?.package?.programme ?? sourceSibling?.package?.programme;
-    const matched =
-      packages.find(p => p.programme === preferredProgramme && p.age === targetAge) ||
-      packages.find(p => p.age === targetAge) ||
-      packages[0];
-    if (matched && matched.id !== packageId) setPackageId(matched.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [packages, classAgeOverridden, classAge, calculatedAge]);
+  // The child's class age in the chosen package year: the class-age override is kept as an offset from this year's age.
+  // The package list and its follow-the-year pick both use it (packageForYear.ts), so what's shown is what's held. In
+  // create-sibling mode the source sibling's programme is the first preference (siblings often share it).
+  const ageOffset = classAgeOverridden ? classAge - calculatedAge : 0;
+  const childAge = ageInYear(isCreateSibling ? dob : student?.lead.childDob, year, ageOffset);
+  // Not before the student's own values are in: an earlier pick would replace their package.
+  const packagesReady = loaded && packagesQuery.data !== undefined;
+  const [packageNote, clearPackageNote, reopenPackage] = useFollowPackage({
+    ready: packagesReady, packages, year, age: childAge, heldId: packageId,
+    programme: student?.package?.programme ?? sourceSibling?.package?.programme,
+    pick: pkg => setPackageId(pkg?.id ?? ''),
+    // A student's class age is set on Personal: it narrows the list, but only a year change moves their package.
+    followAge: isCreateSibling,
+  });
+  const packagesFailed = packagesQuery.isError && packagesQuery.data === undefined;
+  const packageWhy = packageProblem(packagesReady, packages, packageId, packagesFailed);
+  const pickPackage = (pkg: Package | null) => { setPackageId(pkg?.id ?? ''); clearPackageNote(); };
+  // Cancel puts back what Edit current changed, so a later Save elsewhere on the page doesn't write it.
+  const cancelEditCurrent = () => {
+    if (student) {
+      setYear(student.package?.year ?? new Date().getFullYear());
+      setPackageId(student.packageId);
+      setFeeOverridden(student.feeOverridden ?? false);
+      setMonthlyFee(student.monthlyFee ?? 0);
+    }
+    if (currentEnrollment) setCurrentStartDate(currentEnrollment.startDate.slice(0, 10));
+    reopenPackage();
+    setEditCurrent(false);
+  };
 
   // Keep monthlyFee in sync with package price when not overridden.
   useEffect(() => {
@@ -391,7 +417,8 @@ export default function EditStudentPage() {
           childDob: dob,
           enrolmentYear: year,
           enrolmentMonth: month,
-          packageId,
+          // None held (their package isn't in the year's list): leave it as it is.
+          ...(packageId ? { packageId } : {}),
           enrolledAt: new Date(paymentDate).toISOString(),
           startDate: startDate || null,
           notes: notes || null,
@@ -465,13 +492,7 @@ export default function EditStudentPage() {
     ...(isNew ? [] : [{ key: 'attendance' as Tab, label: 'Attendance', icon: faCalendarCheck }]),
   ];
 
-  // Filter packages to those matching the child's class age. In edit mode
-  // we use the loaded student's DOB; in create-sibling mode we use the
-  // user-entered DOB.
-  const dobForFilter = isCreateSibling ? dob : student?.lead.childDob;
-  const dobAge = dobForFilter ? year - new Date(dobForFilter).getFullYear() : 0;
-  const childAge = classAgeOverridden ? classAge : dobAge;
-  const filteredPackages = packages.filter(p => p.age === childAge);
+  const shownPackages = packagesForAge(packages, childAge, packageId);
 
   // Display strings for the page header — differ between modes.
   const headingText = isCreateSibling
@@ -679,22 +700,8 @@ export default function EditStudentPage() {
                     </div>
                     <div style={{ flex: 1, minWidth: 240 }}>
                       <label style={s.label}>Package</label>
-                      {packages.length === 0 ? (
-                        <div style={{ ...s.input, color: C.muted }}><LoadingSpinner label="Loading packages" inline /></div>
-                      ) : (
-                        <select style={s.input} value={packageId} onChange={e => {
-                          setPackageId(e.target.value);
-                          if (!feeOverridden) {
-                            const pkg = packages.find(p => p.id === e.target.value);
-                            if (pkg) setMonthlyFee(pkg.price ?? 0);
-                          }
-                        }}>
-                          <option value="" disabled>Select a package…</option>
-                          {(filteredPackages.length > 0 ? filteredPackages : packages).map(p =>
-                            <option key={p.id} value={p.id}>{p.name}</option>,
-                          )}
-                        </select>
-                      )}
+                      <PackageSelect ready={packagesReady} failed={packagesFailed} onRetry={() => packagesQuery.refetch()} year={year} packages={packages} shown={shownPackages} value={packageId}
+                        note={packageNote} onPick={pickPackage} />
                     </div>
                   </div>
                   <div>
@@ -793,21 +800,8 @@ export default function EditStudentPage() {
                           </div>
                           <div style={{ flex: 1, minWidth: 240 }}>
                             <label style={s.label}>Package</label>
-                            {packages.length === 0 ? (
-                              <div style={{ ...s.input, color: C.muted }}><LoadingSpinner label="Loading packages" inline /></div>
-                            ) : (
-                              <select style={s.input} value={packageId} onChange={e => {
-                                setPackageId(e.target.value);
-                                if (!feeOverridden) {
-                                  const pkg = packages.find(p => p.id === e.target.value);
-                                  if (pkg) setMonthlyFee(pkg.price ?? 0);
-                                }
-                              }}>
-                                {(filteredPackages.length > 0 ? filteredPackages : packages).map(p =>
-                                  <option key={p.id} value={p.id}>{p.name}</option>,
-                                )}
-                              </select>
-                            )}
+                            <PackageSelect ready={packagesReady} failed={packagesFailed} onRetry={() => packagesQuery.refetch()} year={year} packages={packages} shown={shownPackages} value={packageId}
+                              note={packageNote} onPick={pickPackage} />
                           </div>
                         </div>
                         <div>
@@ -836,15 +830,16 @@ export default function EditStudentPage() {
                           Editing here corrects the current period in place — it doesn't create a new one.
                           To switch to a different package on a future date, use <strong>Change package</strong> instead.
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-                          <button type="button" onClick={() => setEditCurrent(false)} style={s.outlineBtn} disabled={saving}>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginTop: 12 }}>
+                          {packageWhy && <SaveWhy>{packageWhy}</SaveWhy>}
+                          <button type="button" onClick={cancelEditCurrent} style={s.outlineBtn} disabled={saving}>
                             Cancel
                           </button>
                           <button
                             type="button"
                             onClick={() => handleSave(undefined, { inline: true })}
-                            disabled={saving}
-                            style={{ ...s.solidBtn, opacity: saving ? 0.6 : 1, cursor: saving ? 'default' : 'pointer' }}
+                            disabled={saving || !!packageWhy}
+                            style={{ ...s.solidBtn, opacity: saving || packageWhy ? 0.6 : 1, cursor: saving || packageWhy ? 'default' : 'pointer' }}
                           >
                             {saving ? 'Saving…' : 'Save'}
                           </button>
@@ -953,11 +948,13 @@ export default function EditStudentPage() {
                   the global Save isn't shown there to avoid confusion.
                   The Attendance tab has its own per-row actions. */}
               {tab !== 'enrolments' && tab !== 'attendance' && (
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 4 }}>
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center', marginTop: 4 }}>
+                  {isCreateSibling && packageWhy && <SaveWhy>{packageWhy}</SaveWhy>}
                   <button type="button" onClick={() => navigate(isCreateSibling && sourceSibling ? `/students/${sourceSibling.id}` : '/students')} style={s.cancelBtn}>
                     Cancel
                   </button>
-                  <button type="submit" disabled={saving} style={{ ...s.saveBtn, opacity: saving ? 0.6 : 1, cursor: saving ? 'default' : 'pointer' }}>
+                  <button type="submit" disabled={saving || (isCreateSibling && !!packageWhy)}
+                    style={{ ...s.saveBtn, opacity: saving || (isCreateSibling && packageWhy) ? 0.6 : 1, cursor: saving || (isCreateSibling && packageWhy) ? 'default' : 'pointer' }}>
                     {saving ? 'Saving…' : (isCreateSibling ? 'Create sibling' : 'Save')}
                   </button>
                 </div>
@@ -971,7 +968,7 @@ export default function EditStudentPage() {
       <ChangePackageModal
         studentId={student.id}
         studentDob={student.lead.childDob}
-        classAge={classAgeOverridden ? classAge : null}
+        ageOffset={ageOffset}
         currentEnrollment={currentEnrollment}
         onClose={() => setChangePackageOpen(false)}
         onCreated={() => {
@@ -994,6 +991,7 @@ export default function EditStudentPage() {
       <EditEnrollmentModal
         enrollment={editingEnrollment}
         studentDob={student.lead.childDob}
+        ageOffset={ageOffset}
         onClose={() => setEditingEnrollment(null)}
         onSaved={() => {
           setEditingEnrollment(null);
@@ -1011,17 +1009,55 @@ export default function EditStudentPage() {
 // starting the same day with the chosen package + fee. The preview shows
 // exactly what the resulting timeline will look like.
 
+const NO_PACKAGES: Package[] = [];
+
+/**
+ * A package box: loading, none for the year, or the list with "Choose a package" first, so it never shows a package it
+ * doesn't hold. Then the quiet line saying the package followed the year.
+ */
+function PackageSelect({ ready, failed, onRetry, year, packages, shown, value, note, onPick }: {
+  ready: boolean; failed: boolean; onRetry: () => void; year: number; packages: Package[]; shown: Package[]; value: string;
+  note: string | null; onPick: (pkg: Package | null) => void;
+}) {
+  if (failed) {
+    return (
+      <div style={{ ...s.input, background: '#f8fafc', color: C.muted, display: 'flex', alignItems: 'center', gap: 8 }}>
+        Couldn’t load the packages.
+        <button type="button" onClick={onRetry} style={{ border: 'none', background: 'none', padding: 0, color: C.primary, fontWeight: 600, fontSize: 'inherit', cursor: 'pointer' }}>Retry</button>
+      </div>
+    );
+  }
+  if (!ready) return <div style={{ ...s.input, color: C.muted }}><LoadingSpinner label="Loading packages" inline /></div>;
+  if (packages.length === 0) return <div style={{ ...s.input, background: '#f8fafc', color: C.muted }}>No packages for {year} yet.</div>;
+  return (
+    <>
+      <select style={s.input} value={shown.some(p => p.id === value) ? value : ''}
+        onChange={e => onPick(packages.find(p => p.id === e.target.value) ?? null)}>
+        <option value="" disabled>Choose a package</option>
+        {shown.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      {note && <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>{note}</div>}
+    </>
+  );
+}
+
+/** Why Save is off, beside it. */
+function SaveWhy({ children }: { children: string }) {
+  return <span style={{ fontSize: 12, color: '#64748b', marginRight: 'auto' }}>{children}</span>;
+}
+
 interface ChangePackageModalProps {
   studentId: string;
   studentDob: string;
-  classAge: number | null;
+  /** The class-age override, as an offset from the age by DOB (0 without one). */
+  ageOffset: number;
   currentEnrollment: Enrollment;
   onClose: () => void;
   onCreated: () => void;
 }
 
 function ChangePackageModal({
-  studentId, studentDob, classAge, currentEnrollment, onClose, onCreated,
+  studentId, studentDob, ageOffset, currentEnrollment, onClose, onCreated,
 }: ChangePackageModalProps) {
   // Default effective date must satisfy the backend rule "effective > current
   // period start". For most cases that means today. But after a year rollover
@@ -1047,30 +1083,29 @@ function ChangePackageModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const { data: packages = [] } = useQuery({
+  const packagesQuery = useQuery({
     queryKey: ['packages', year],
     queryFn: () => fetchPackages(year),
     enabled: !!year,
   });
+  const packages = packagesQuery.data ?? NO_PACKAGES;
+  const ready = packagesQuery.data !== undefined;
+  const failed = packagesQuery.isError && !ready;
 
-  const dobAge = year - new Date(studentDob).getFullYear();
-  const childAge = classAge ?? dobAge;
-  const filteredPackages = packages.filter((p: Package) => p.age === childAge);
-  const visiblePackages = filteredPackages.length > 0 ? filteredPackages : packages;
-
-  // Default-pick the first matching package once packages load.
-  useEffect(() => {
-    if (!packageId && visiblePackages.length > 0) {
-      const first = visiblePackages[0];
-      setPackageId(first.id);
-      setMonthlyFee(first.price ?? 0);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visiblePackages]);
+  // The same programme at the child's age in the chosen year, picked at once and again when the year changes.
+  const childAge = ageInYear(studentDob, year, ageOffset);
+  const pickPackage = (pkg: Package | null) => {
+    setPackageId(pkg?.id ?? '');
+    if (pkg && !feeOverridden) setMonthlyFee(pkg.price ?? 0);
+  };
+  const [packageNote, clearPackageNote] = useFollowPackage({
+    ready, packages, year, age: childAge, heldId: packageId, programme: currentEnrollment.package?.programme, pick: pickPackage,
+  });
+  const packageWhy = packageProblem(ready, packages, packageId, failed);
 
   const selectedPackage = packages.find((p: Package) => p.id === packageId);
   const startTooEarly = effectiveDate <= currentEnrollment.startDate.split('T')[0];
-  const canSubmit = !!packageId && !!effectiveDate && !startTooEarly && !submitting;
+  const canSubmit = ready && !packageWhy && !!effectiveDate && !startTooEarly && !submitting;
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -1115,7 +1150,7 @@ function ChangePackageModal({
             <select style={s.input} value={year} onChange={e => setYear(Number(e.target.value))}>
               {(() => {
                 const now = new Date().getFullYear();
-                return [now - 1, now, now + 1].map(y => <option key={y} value={y}>{y}</option>);
+                return yearsWith([now - 1, now, now + 1], year).map(y => <option key={y} value={y}>{y}</option>);
               })()}
             </select>
           </div>
@@ -1123,19 +1158,8 @@ function ChangePackageModal({
 
         <div style={{ marginBottom: 12 }}>
           <label style={s.label}>New Package</label>
-          {packages.length === 0 ? (
-            <div style={{ ...s.input, color: C.muted }}><LoadingSpinner label="Loading packages" inline /></div>
-          ) : (
-            <select style={s.input} value={packageId} onChange={e => {
-              setPackageId(e.target.value);
-              if (!feeOverridden) {
-                const pkg = packages.find((p: Package) => p.id === e.target.value);
-                if (pkg) setMonthlyFee(pkg.price ?? 0);
-              }
-            }}>
-              {visiblePackages.map((p: Package) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          )}
+          <PackageSelect ready={ready} failed={failed} onRetry={() => packagesQuery.refetch()} year={year} packages={packages} shown={packagesForAge(packages, childAge, packageId)} value={packageId}
+            note={packageNote} onPick={pkg => { pickPackage(pkg); clearPackageNote(); }} />
         </div>
 
         <div style={{ marginBottom: 12 }}>
@@ -1196,7 +1220,8 @@ function ChangePackageModal({
         )}
         {error && <p style={{ color: '#dc2626', fontSize: 12, margin: '0 0 12px' }}>{error}</p>}
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center' }}>
+          {packageWhy && <SaveWhy>{packageWhy}</SaveWhy>}
           <button type="button" onClick={onClose} style={s.cancelBtn}>Cancel</button>
           <button type="button" disabled={!canSubmit} onClick={submit}
             style={{ ...s.saveBtn, opacity: canSubmit ? 1 : 0.5, cursor: canSubmit ? 'pointer' : 'default' }}>
@@ -1216,11 +1241,13 @@ function ChangePackageModal({
 interface EditEnrollmentModalProps {
   enrollment: Enrollment;
   studentDob: string;
+  /** The class-age override, as an offset from the age by DOB (0 without one). */
+  ageOffset: number;
   onClose: () => void;
   onSaved: () => void;
 }
 
-function EditEnrollmentModal({ enrollment, studentDob, onClose, onSaved }: EditEnrollmentModalProps) {
+function EditEnrollmentModal({ enrollment, studentDob, ageOffset, onClose, onSaved }: EditEnrollmentModalProps) {
   const [packageId, setPackageId] = useState(enrollment.packageId);
   const [year, setYear] = useState(() => enrollment.package?.year ?? new Date().getFullYear());
   const [feeOverridden, setFeeOverridden] = useState(enrollment.feeOverridden);
@@ -1231,15 +1258,25 @@ function EditEnrollmentModal({ enrollment, studentDob, onClose, onSaved }: EditE
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const { data: packages = [] } = useQuery({
+  const packagesQuery = useQuery({
     queryKey: ['packages', year],
     queryFn: () => fetchPackages(year),
     enabled: !!year,
   });
+  const packages = packagesQuery.data ?? NO_PACKAGES;
+  const ready = packagesQuery.data !== undefined;
+  const failed = packagesQuery.isError && !ready;
 
-  const dobAge = year - new Date(studentDob).getFullYear();
-  const filtered = packages.filter((p: Package) => p.age === dobAge);
-  const visiblePackages = filtered.length > 0 ? filtered : packages;
+  // The period's own package stays on opening; a year change follows it to the same programme at that year's age.
+  const childAge = ageInYear(studentDob, year, ageOffset);
+  const pickPackage = (pkg: Package | null) => {
+    setPackageId(pkg?.id ?? '');
+    if (pkg && !feeOverridden) setMonthlyFee(pkg.price ?? 0);
+  };
+  const [packageNote, clearPackageNote] = useFollowPackage({
+    ready, packages, year, age: childAge, heldId: packageId, programme: enrollment.package?.programme, pick: pickPackage,
+  });
+  const packageWhy = packageProblem(ready, packages, packageId, failed);
 
   const selectedPackage = packages.find((p: Package) => p.id === packageId);
   const isOpenPeriod = enrollment.endDate === null;
@@ -1310,25 +1347,14 @@ function EditEnrollmentModal({ enrollment, studentDob, onClose, onSaved }: EditE
             <select style={s.input} value={year} onChange={e => setYear(Number(e.target.value))}>
               {(() => {
                 const now = new Date().getFullYear();
-                return [now - 2, now - 1, now, now + 1].map(y => <option key={y} value={y}>{y}</option>);
+                return yearsWith([now - 2, now - 1, now, now + 1], year).map(y => <option key={y} value={y}>{y}</option>);
               })()}
             </select>
           </div>
           <div>
             <label style={s.label}>Package</label>
-            {packages.length === 0 ? (
-              <div style={{ ...s.input, color: C.muted }}><LoadingSpinner label="Loading packages" inline /></div>
-            ) : (
-              <select style={s.input} value={packageId} onChange={e => {
-                setPackageId(e.target.value);
-                if (!feeOverridden) {
-                  const pkg = packages.find((p: Package) => p.id === e.target.value);
-                  if (pkg) setMonthlyFee(pkg.price ?? 0);
-                }
-              }}>
-                {visiblePackages.map((p: Package) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            )}
+            <PackageSelect ready={ready} failed={failed} onRetry={() => packagesQuery.refetch()} year={year} packages={packages} shown={packagesForAge(packages, childAge, packageId)} value={packageId}
+              note={packageNote} onPick={pkg => { pickPackage(pkg); clearPackageNote(); }} />
           </div>
         </div>
 
@@ -1358,10 +1384,11 @@ function EditEnrollmentModal({ enrollment, studentDob, onClose, onSaved }: EditE
 
         {error && <p style={{ color: '#dc2626', fontSize: 12, margin: '0 0 12px' }}>{error}</p>}
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center' }}>
+          {packageWhy && <SaveWhy>{packageWhy}</SaveWhy>}
           <button type="button" onClick={onClose} style={s.cancelBtn}>Cancel</button>
-          <button type="button" disabled={!datesValid || submitting} onClick={submit}
-            style={{ ...s.saveBtn, opacity: !datesValid || submitting ? 0.5 : 1, cursor: !datesValid || submitting ? 'default' : 'pointer' }}>
+          <button type="button" disabled={!datesValid || submitting || !ready || !!packageWhy} onClick={submit}
+            style={{ ...s.saveBtn, opacity: !datesValid || submitting || !ready || packageWhy ? 0.6 : 1, cursor: !datesValid || submitting || !ready || packageWhy ? 'default' : 'pointer' }}>
             {submitting ? 'Saving…' : 'Save changes'}
           </button>
         </div>
