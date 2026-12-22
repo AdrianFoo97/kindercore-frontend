@@ -124,7 +124,8 @@ describe('Student page — Edit current follows the year (the 3Y/4Y bug)', () =>
     // What production showed: the 4Y package in the box. What it saved is the test.
     await waitFor(() => expect(shown(selectUnder('Package'))).toBe('2027 Full Day (4Y)'));
     expect.soft(screen.queryByText('Changed to the 2027 package for age 4.')).toBeInTheDocument();
-    expect.soft(feeBox().value).toBe('900');
+    // The fee follows the package one render later, so it is waited for (see followThenEmpty below).
+    await waitFor(() => expect(feeBox().value).toBe('900'));
     click('Save');
     await waitFor(() => expect(api.updateStudent).toHaveBeenCalledTimes(1));
     const [id, sent] = api.updateStudent.mock.calls[0];
@@ -269,7 +270,9 @@ describe('Student page — the page’s Save writes the package, its year and it
     await waitFor(() => expect(shown(selectUnder('Package'))).toBe(HD3_26.name));
     choose(selectUnder('Year'), 2027);
     await waitFor(() => expect(selectUnder('Package').value).toBe(HD4_27.id));
-    expect(feeBox().value).toBe('550');
+    // The fee follows the package one render later (the page's fee effect), so it is waited for, not read at once — read
+    // at once, the full run's load caught the RM 500 still showing (2026-12-22).
+    await waitFor(() => expect(feeBox().value).toBe('550'));
     choose(selectUnder('Year'), 2028);
     await screen.findByText('No packages for 2028 yet.', {}, WAIT);
   }

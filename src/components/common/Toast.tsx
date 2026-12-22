@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleCheck, faCircleInfo, faCircleXmark, faArrowUpRightFromSquare, faXmark } from '@fortawesome/free-solid-svg-icons';
 
@@ -37,6 +37,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setToast(null), 5000);
   }, []);
+  // A timer left running would fire after the provider is gone (seen in tests, after jsdom was torn down).
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   return (
     <ToastContext.Provider value={{ showToast }}>
