@@ -87,6 +87,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         description: 'Job titles, their department and who each reports to.', keywords: ['hr', 'position', 'job', 'title', 'rank', 'reports to', 'access role', 'career'] },
       { key: 'org-chart', label: 'Org chart', to: '/settings/org-chart', icon: faSitemap, alsoAt: ['/settings/org-structure'],
         description: 'Who reports to whom, with the people in each position.', keywords: ['hr', 'org chart', 'organisation', 'organization', 'hierarchy', 'reports to', 'structure', 'people'] },
+      // The school's default lunch length — HR's, as each person's own is (FB-126; ADR 0053). Was Operations → Working day.
+      { key: 'lunch-break', label: 'Lunch break', to: '/settings/lunch-break', icon: faMugHot, alsoAt: ['/settings/working-day'],
+        description: 'Minutes a day, unless a staff record sets its own.', keywords: ['hr', 'lunch', 'break', 'working day', 'working hours', 'planner', 'timetable'] },
     ],
   },
   {
@@ -184,8 +187,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { key: 'task-categories', label: 'Task categories', to: '/settings/task-categories', icon: faTags,
         alsoAt: ['/settings/timetable/tasks'],
         description: 'Categories and colours for timetable tasks.', keywords: ['tasks', 'timetable', 'planner', 'duties', 'break', 'category', 'colour', 'working time'] },
-      { key: 'working-day', label: 'Working day', to: '/settings/working-day', icon: faMugHot,
-        description: 'The default lunch break.', keywords: ['lunch', 'break', 'planner', 'timetable', 'working hours'] },
       { key: 'how-to-guides', label: 'How-to guides', to: '/settings/how-to-guides', icon: faBook,
         alsoAt: ['/settings/sop-categories', '/settings/sop-sections'],
         description: 'Categories and sections for organising guides.', keywords: ['sop', 'guides', 'categories', 'sections'] },
@@ -239,9 +240,11 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   positions: HR_PAY, payroll: HR_PAY,
   // Finance targets drive the Profit Sharing / Annual Bonus reports (Analysis).
   finance: only('ANALYSIS'), 'operating-cost': only('FINANCE'),
-  // Whoever may plan the timetable (BR-PLAN-48; ADR 0034), the Working day's lunch break included.
+  // Whoever may plan the timetable (BR-PLAN-48; ADR 0034).
   classes: only('OPERATION', 'OPERATION_TIMETABLE_PLAN'), subjects: only('OPERATION', 'OPERATION_TIMETABLE_PLAN'),
-  'task-categories': only('OPERATION', 'OPERATION_TIMETABLE_PLAN'), 'working-day': only('OPERATION', 'OPERATION_TIMETABLE_PLAN'),
+  'task-categories': only('OPERATION', 'OPERATION_TIMETABLE_PLAN'),
+  // The default lunch length is whole-school HR's (FB-126; ADR 0053) — as the server's settingKeyAccess says.
+  'lunch-break': HR_ALL,
   'how-to-guides': only('OPERATION', 'OPERATION_SOP_APPROVE'),
   // Planning school events includes keeping their stages (ADR 0026) — trackers read the names where they move a stage.
   'event-stages': only('OPERATION', 'OPERATION_EVENTS_MANAGE'),

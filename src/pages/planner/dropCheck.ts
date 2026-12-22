@@ -8,7 +8,8 @@
 
 import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
 import type { DropPlan } from './dropAction.js';
-import { branchTimeProblem, classTimeProblem, slotProblem, teachersOn } from './plannerRules.js';
+import { branchTimeProblem, classTimeProblem, lunchPlacementProblem, slotProblem, teachersOn } from './plannerRules.js';
+import { lunchTaskOf } from './lunchParts.js';
 import type { BranchHours } from '../branches/branchHours.js';
 import { taskProblem } from './taskRules.js';
 
@@ -83,6 +84,9 @@ export function dropProblem(plan: DropPlan, ctx: CheckCtx): string | null {
     if (b.taskId && ctx.tasks && !task) return 'That task no longer exists.';
     const taskIssue = taskProblem(task, b, others, ctx.teachers);
     if (taskIssue) return taskIssue;
+    // Each teacher's lunch in their own parts, and no block taking the last room for it (ADR 0053).
+    const lunchIssue = lunchPlacementProblem({ ...b, task }, others, ctx.teachers, lunchTaskOf(ctx.tasks), ctx.tasks);
+    if (lunchIssue) return lunchIssue;
     for (const id of teachersOn(b)) {
       const t = ctx.teachers.find(x => x.id === id);
       if (!t) return 'That teacher isn’t available any more.';

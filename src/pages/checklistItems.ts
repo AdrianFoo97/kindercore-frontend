@@ -7,7 +7,15 @@ export const MAX_TASK_LENGTH = 300;
 export const MAX_LINK_LABEL_LENGTH = 40;
 export const MAX_DESCRIPTION_LENGTH = 500;
 
-export interface ChecklistItem { task: string; description?: string; linkLabel?: string; linkUrl?: string }
+/** When a staff onboarding step is due (FB-109): a period, or a day number from the start date (day 1). Any time = none. */
+export type ChecklistWhen = 'beforeStart' | 'firstDay' | 'week1' | 'week2' | 'month1' | 'month2' | 'month3' | number;
+const WHEN_PERIODS = ['beforeStart', 'firstDay', 'week1', 'week2', 'month1', 'month2', 'month3'];
+/** A stored When the editor can show, or undefined (Any time). The server checks the same (checklist.logic.ts whenProblem). */
+export const validWhen = (w: unknown): ChecklistWhen | undefined =>
+  typeof w === 'number' ? (Number.isInteger(w) && w >= 1 && w <= 365 ? w : undefined)
+    : typeof w === 'string' && WHEN_PERIODS.includes(w) ? (w as ChecklistWhen) : undefined;
+
+export interface ChecklistItem { task: string; description?: string; linkLabel?: string; linkUrl?: string; when?: ChecklistWhen }
 
 /** Why a link can't be used — or null. Web addresses (http/https) or a page in this app ("/…"). */
 export function checklistLinkProblem(url: string): string | null {
@@ -41,7 +49,7 @@ export function parseChecklistTemplate(raw: unknown): ChecklistItem[] {
   return raw.flatMap((r): ChecklistItem[] => {
     if (typeof r === 'string') return r.trim() ? [{ task: r.trim() }] : [];
     if (!r || typeof r !== 'object' || !('task' in r)) return [];
-    const { task, description, linkLabel, linkUrl } = r as { task: unknown; description?: unknown; linkLabel?: unknown; linkUrl?: unknown };
+    const { task, description, linkLabel, linkUrl, when } = r as { task: unknown; description?: unknown; linkLabel?: unknown; linkUrl?: unknown; when?: unknown };
     const text = String(task ?? '').trim();
     if (!text) return [];
     const item: ChecklistItem = { task: text };
@@ -50,6 +58,8 @@ export function parseChecklistTemplate(raw: unknown): ChecklistItem[] {
     const label = typeof linkLabel === 'string' ? linkLabel.trim() : '';
     const url = typeof linkUrl === 'string' ? linkUrl.trim() : '';
     if (label && url && !checklistLinkProblem(url)) { item.linkLabel = label; item.linkUrl = url; }
+    const due = validWhen(when);
+    if (due !== undefined) item.when = due;
     return [item];
   });
 }

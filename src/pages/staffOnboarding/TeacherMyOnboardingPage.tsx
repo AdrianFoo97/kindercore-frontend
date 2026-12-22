@@ -1,0 +1,137 @@
+import { useEffect, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCircleCheck, faCircleInfo, faXmark } from '@fortawesome/free-solid-svg-icons';
+import {
+  fetchMyOnboardingPage, staffOnboardingKeys, tickOwnTask, type DatedTask, type MyOnboardingPageData,
+} from '../../api/staffOnboarding.js';
+import PeriodList from '../../components/onboarding/PeriodList.js';
+import { EmptyCard, LoadState, RC, RewardsFrame, ViewOnlyBand, useRewardsViewer } from '../rewards/rewardsUi.js';
+import { fullDay } from './periods.js';
+
+// My onboarding (FB-109; ADR 0043; UI-CONVENTIONS §5 "My onboarding"): the joiner's own tasks by period. Never an HR
+// task, "Mark all done" or "Complete onboarding" — HR completes it. HR (in scope) may open it and tick for them — selfOrTeam() on the server.
+
+const VIOLET = '#7c3aed';
+const TRACK = '#ede9fe';
+
+export default function TeacherMyOnboardingPage() {
+  const { id = '' } = useParams<{ id: string }>();
+  const { isOwner, preview } = useRewardsViewer(id);
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: staffOnboardingKeys.mine(id), queryFn: () => fetchMyOnboardingPage(id), enabled: !!id,
+    // The order is settled when the page opens: a refetch on focus would move rows under the finger.
+    refetchOnWindowFocus: false,
+  });
+  const [changed, setChanged] = useState(false);
+  // Ticks this visit, so the line and bar follow them before the next load.
+  const [ticked, setTicked] = useState<Map<string, boolean>>(new Map());
+  useEffect(() => { setTicked(new Map()); }, [q.data]);
+
+  const whose = isOwner ? 'your onboarding' : 'their onboarding';
+
+  const onTick = async (t: DatedTask, done: boolean) => {
+    if (!q.data) return;
+    setTicked(m => new Map(m).set(`${t.index}`, done));
+    try {
+      await tickOwnTask(id, { index: t.index, done, stepsKey: q.data.stepsKey });
+    } catch (e) {
+      setTicked(m => { const n = new Map(m); n.delete(`${t.index}`); return n; });
+      throw e;
+    }
+    qc.invalidateQueries({ queryKey: staffOnboardingKeys.list, exact: true });
+    qc.invalidateQueries({ queryKey: staffOnboardingKeys.person(id) });
+    // Stale for the Home card, without refetching (and re-sorting) this page.
+    qc.invalidateQueries({ queryKey: staffOnboardingKeys.mine(id), refetchType: 'none' });
+  };
+  const onReload = () => { setChanged(true); q.refetch(); };
+
+  const body = () => {
+    if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what={whose} />;
+    const d = q.data;
+    if (d.status === 'completed') return <EmptyCard>{isOwner ? 'Your onboarding is complete.' : `${d.name}’s onboarding is complete.`}</EmptyCard>;
+    if (d.status === 'left') return <EmptyCard>{isOwner ? 'You’re no longer onboarding.' : `${d.name} is no longer onboarding.`}</EmptyCard>;
+    const tasks = d.groups.flatMap(g => g.tasks);
+    if (tasks.length === 0) return <EmptyCard>No onboarding tasks.</EmptyCard>;
+    return (
+      <>
+        {changed && <ChangedBand onClose={() => setChanged(false)} />}
+        <Progress data={d} ticked={ticked} />
+        <div style={{ marginTop: 16 }}>
+          <PeriodList groups={d.groups} today={d.today} accent={VIOLET} touch onTick={onTick} onReload={onReload} />
+        </div>
+      </>
+    );
+  };
+
+  return (
+    <RewardsFrame title="My onboarding">
+      {!isOwner && <ViewOnlyBand name={q.data?.name} preview={preview} text={`This is ${q.data?.name ? `${q.data.name}’s` : 'their'} onboarding. Ticks you make here are saved for them.`} />}
+      {body()}
+    </RewardsFrame>
+  );
+}
+
+/** "4 of 6 done" and a bar; ahead of the start "You start on 4 January 2027 · 0 of 6 done"; all done: the green band. */
+function Progress({ data, ticked }: { data: MyOnboardingPageData; ticked: Map<string, boolean> }) {
+  const tasks = data.groups.flatMap(g => g.tasks);
+  const done = tasks.filter(t => ticked.get(`${t.index}`) ?? t.done).length;
+  const total = tasks.length;
+  const allDone = done === total;
+  const band = useRef<HTMLDivElement>(null);
+  const wasAllDone = useRef(allDone);
+  useEffect(() => {
+    // Only the tick that finishes the list scrolls up to the band — not a visit to an already-finished list.
+    if (allDone && !wasAllDone.current) {
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      band.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    }
+    wasAllDone.current = allDone;
+  }, [allDone]);
+
+  if (allDone) {
+    return (
+      <div ref={band} role="status" style={{
+        display: 'flex', alignItems: 'flex-start', gap: 10, padding: '12px 16px', borderRadius: 12,
+        background: '#ecfdf5', color: RC.green, fontSize: 15, fontWeight: 600, lineHeight: 1.45,
+      }}>
+        <FontAwesomeIcon icon={faCircleCheck} style={{ marginTop: 3 }} />
+        <span>All done. HR will complete your onboarding.</span>
+      </div>
+    );
+  }
+  const count = `${done} of ${total} done`;
+  return (
+    <div>
+      <p style={{ margin: '0 2px', fontSize: 15, color: RC.muted }}>
+        {data.started ? count : `You start on ${fullDay(data.dayOne)} · ${count}`}
+      </p>
+      {/* The words above say the same; the bar is only a picture of them. */}
+      <div aria-hidden style={{ height: 6, borderRadius: 999, background: TRACK, marginTop: 8, overflow: 'hidden' }}>
+        <div style={{ width: `${Math.round((done / total) * 100)}%`, height: '100%', borderRadius: 999, background: VIOLET }} />
+      </div>
+    </div>
+  );
+}
+
+/** The steps changed while the page was open: the latest list has loaded (UI-CONVENTIONS §5 "Ticking"). */
+function ChangedBand({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.focus(); ref.current?.scrollIntoView({ block: 'nearest' }); }, []);
+  return (
+    <div ref={ref} tabIndex={-1} role="status" style={{
+      display: 'flex', alignItems: 'center', gap: 10, padding: '4px 4px 4px 16px', marginBottom: 16, borderRadius: 12,
+      background: '#f1f5f9', color: RC.sub, fontSize: 13, lineHeight: 1.45, outline: 'none',
+    }}>
+      <FontAwesomeIcon icon={faCircleInfo} style={{ color: RC.muted }} />
+      <span style={{ flex: 1, padding: '8px 0' }}>These steps have changed. Check your last tick.</span>
+      <button type="button" aria-label="Dismiss" onClick={onClose} style={{
+        width: 44, height: 44, border: 'none', background: 'none', color: RC.muted, cursor: 'pointer', fontSize: 14,
+      }}>
+        <FontAwesomeIcon icon={faXmark} />
+      </button>
+    </div>
+  );
+}

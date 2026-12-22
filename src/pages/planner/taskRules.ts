@@ -33,6 +33,8 @@ export interface TaskForm {
   timeWindows: { start: number; end: number }[];
   /** At most this many at the same time; null = no limit. */
   maxAtOnce: number | null;
+  /** The lunch break (FB-126): its length and how often are set per teacher; it never counts as working time. */
+  isLunch: boolean;
 }
 
 /**
@@ -46,6 +48,7 @@ export function taskForm(t?: PlannerTask | null, firstCategory?: Pick<TaskCatego
     name: t?.name ?? '', categoryId: t?.categoryId ?? firstCategory?.id ?? '', defaultDuration: t?.defaultDuration ?? 30, days, counted,
     timesPerDay: counted ? t?.timesPerDay ?? 1 : 1, daysAWeek: counted && t?.timesPerWeek ? t.timesPerWeek : 0,
     icon: t?.icon ?? null, timeWindows: t?.timeWindows ?? [], maxAtOnce: t?.maxAtOnce ?? null, requiredForAll: !!t?.requiredForAll, usesWorkTime: t ? t.usesWorkTime !== false : firstCategory?.newTasksUseWorkTime !== false, autoPlanned: t ? t.autoPlanned !== false : true,
+    isLunch: !!t?.isLunch,
   };
 }
 
@@ -63,6 +66,8 @@ export function taskFormIssue(f: TaskForm, perDayText: string): { field: TaskFie
   if (!f.categoryId) return { field: 'category', message: 'Pick a category.' };
   if (!f.days.length) return { field: 'days', message: 'Pick at least one day.' };
   if (f.timeWindows.some(w => w.end <= w.start)) return { field: 'windows', message: 'Each time window must end after it starts.' };
+  // The lunch break's length and how often are each teacher's (FB-126) — its own length and counts aren't checked.
+  if (f.isLunch) return null;
   if (f.timeWindows.some(w => w.end - w.start < f.defaultDuration)) return { field: 'windows', message: 'A time window is shorter than the task itself.' };
   if (!f.counted) return null;
   const n = Number(perDayText);
@@ -82,7 +87,8 @@ export function taskBody(f: TaskForm, perDay: number) {
     name: f.name.trim(), categoryId: f.categoryId, defaultDuration: f.defaultDuration, icon: f.icon,
     daysOfWeek: daysToSave(f.days), timeWindows: f.timeWindows.length ? f.timeWindows : null, maxAtOnce: f.maxAtOnce,
     timesPerDay: f.counted ? perDay : null, timesPerWeek: f.counted && f.daysAWeek ? f.daysAWeek : null,
-    requiredForAll: f.requiredForAll, usesWorkTime: f.usesWorkTime, autoPlanned: f.autoPlanned,
+    requiredForAll: f.requiredForAll, usesWorkTime: f.isLunch ? false : f.usesWorkTime, autoPlanned: f.autoPlanned,
+    isLunch: f.isLunch,
   };
 }
 export type TaskBody = ReturnType<typeof taskBody>;
@@ -112,6 +118,8 @@ export function taskProblem(task: PlannerTask | undefined, b: Pick<ScheduleBlock
     const atOnce = others.filter(o => o.id !== b.id && o.taskId === task.id && (o.branchId ?? null) === (b.branchId ?? null) && o.dayOfWeek === b.dayOfWeek && o.startMinute < end && at.startMinute! < o.startMinute + o.durationMinutes).length;
     if (atOnce >= task.maxAtOnce) return `Only ${task.maxAtOnce} can have ${task.name} at the same time.`;
   }
+  // The lunch task's own counts are ignored: each teacher's parts are its blocks (ADR 0053; lunchPlacementProblem).
+  if (task.isLunch) return null;
   const often = howOften(task);
   if (!often) return null;
   const same = others.filter(o => o.id !== b.id && o.taskId === task.id);

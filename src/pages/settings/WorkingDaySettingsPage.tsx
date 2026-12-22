@@ -6,9 +6,9 @@ import { useToast } from '../../components/common/Toast.js';
 import { LUNCH_SETTING, defaultLunch, lunchProblem } from '../../utils/lunchBreak.js';
 import SettingsNote from './SettingsNote.js';
 
-// Settings → Operations → Working day: the lunch break every teacher gets unless their own is set (Planner: Details → Teachers). The planner takes it off
-// the time each teacher can be booked in a day. A branch's opening hours are set on the branch (Settings → Company →
-// Branches, BR-BRANCH-3).
+// Settings → HR Planning → Lunch break (FB-126; ADR 0053): the school's default lunch length — HR's, like each person's
+// own on their staff record, which wins over it. The Planner takes it off the time each teacher can be booked in a day
+// and splits it as the planner chooses. (Was Settings → Operations → Working day; that address redirects here.)
 
 const C = { text: '#0f172a', muted: '#64748b', border: '#e2e8f0', accent: '#5a67d8', red: '#b91c1c' };
 
@@ -27,11 +27,11 @@ export default function WorkingDaySettingsPage() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); showToast('Saved'); },
   });
 
-  if (isPending) return <div className="m-pad"><h1>Working day</h1><LoadingSpinner /></div>;
+  if (isPending) return <div className="m-pad"><h1>Lunch break</h1><LoadingSpinner /></div>;
   return (
     <div className="m-pad">
-      <h1>Working day</h1>
-      <SettingsNote>The planner never books a teacher for their whole working day — this much is left free for lunch. A teacher’s own lunch break (Planner: Details → Teachers) wins over this.</SettingsNote>
+      <h1>Lunch break</h1>
+      <SettingsNote>Used for anyone whose staff record doesn’t set their own.</SettingsNote>
       {/* Save is on whenever the value is valid (house rule); unchanged, nothing is sent. */}
       <form onSubmit={e => { e.preventDefault(); if (problem || save.isPending) return; if (changed) save.mutate(); else showToast('Saved'); }}
         style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap', padding: 16, background: '#fff', border: `1px solid ${C.border}`, borderRadius: 12 }}>

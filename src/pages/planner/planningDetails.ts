@@ -1,14 +1,15 @@
 // Operations Planner → Details menu (Teachers… / Subjects… / Classes…): the
 // planning details of a teacher, subject or class, edited without leaving the
 // Planner. Only the fields planning uses — the rest stays on the full pages
-// (Edit Teacher, Settings → Timetable). A teacher's working days and hours are
-// NOT here: they're part of their contract (and set hourly pay), so only HR
-// sets them, on the staff record. Typed values are kept as typed and
-// Save waits with the reason (never clamped). Pure, unit-tested.
+// (Edit Teacher, Settings → Timetable). A teacher's working days, hours and lunch
+// length are NOT set here: they're part of their contract, so only HR sets them,
+// on the staff record. The planner chooses how the lunch is split (FB-126).
+// Typed values are kept as typed and Save waits with the reason (never clamped).
+// Pure, unit-tested.
 
 import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
 import { allowedToSave, type BranchSubject } from './teacherPlanning.js';
-import { lunchProblem } from '../../utils/lunchBreak.js';
+import { lunchSplitsFor } from './lunchParts.js';
 import { timeChoicesWith } from '../../utils/timeChoices.js';
 import { cleanPreferred, samePreferred, type PreferredDays } from './preferredDays.js';
 
@@ -19,9 +20,36 @@ const WEEKDAYS = [0, 1, 2, 3, 4];
 
 // ── Teacher ──────────────────────────────────────────────────────────────
 
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** "Mon to Fri", "Mon to Wed, Fri", "Mon, Wed, Fri", "Mon", "Every day" — runs of three or more joined with "to". */
+export function daysPhrase(days: number[]): string {
+  const list = [...new Set(days)].filter(d => d >= 0 && d < 7).sort((a, b) => a - b);
+  if (list.length === 7) return 'Every day';
+  const parts: string[] = [];
+  for (let i = 0; i < list.length;) {
+    let j = i;
+    while (j + 1 < list.length && list[j + 1] === list[j] + 1) j += 1;
+    if (j - i >= 2) parts.push(`${DAY_NAMES[list[i]]} to ${DAY_NAMES[list[j]]}`);
+    else for (let k = i; k <= j; k += 1) parts.push(DAY_NAMES[list[k]]);
+    i = j + 1;
+  }
+  return parts.join(', ');
+}
+
+/**
+ * "Works Mon to Fri, 8:30 AM to 5:30 PM" — shown in the Planner, never set there (HR's, BR-PLAN-96). Null when they have
+ * no working hours yet. `clock` puts minutes into words (passed in so this file stays free of the timeline).
+ */
+export function workingHoursLine(t: Pick<Teacher, 'workDays' | 'workStartMinute' | 'workEndMinute'>, clock: (m: number) => string): string | null {
+  if (t.workStartMinute == null || t.workEndMinute == null) return null;
+  const days = t.workDays?.length ? daysPhrase(t.workDays) : daysPhrase(WEEKDAYS);
+  return `Works ${days}, ${clock(t.workStartMinute)} to ${clock(t.workEndMinute)}`;
+}
+
 export interface TeacherDetails {
-  /** Their own lunch length, as typed; null = the default for everyone. */
-  lunch: string | null;
+  /** The lunch split the planner picked here (1, 2 or 3 parts); null = not touched, the saved one stands. */
+  lunchParts: number | null;
   /** "Any subject" / "Any class" — or only the ticked ones. */
   anySubject: boolean; anyClass: boolean;
   subjectIds: string[]; classIds: string[];
@@ -29,27 +57,27 @@ export interface TeacherDetails {
 
 /** What's wrong, and which field it's about (shown under that field). */
 export interface Issue<F extends string> { field: F; message: string }
-export type TeacherField = 'lunch' | 'subjects' | 'classes';
+export type TeacherField = 'subjects' | 'classes';
 
 export const teacherDetails = (t: Teacher): TeacherDetails => ({
-  lunch: t.lunchBreakMinutes != null ? String(t.lunchBreakMinutes) : null,
+  lunchParts: null,
   anySubject: !t.allowedSubjectIds?.length, anyClass: !t.allowedClassroomIds?.length,
   subjectIds: [...(t.allowedSubjectIds ?? [])], classIds: [...(t.allowedClassroomIds ?? [])],
 });
 
 export function teacherIssue(d: TeacherDetails): Issue<TeacherField> | null {
-  if (d.lunch != null) { const p = lunchProblem(d.lunch); if (p) return { field: 'lunch', message: `Lunch break: ${p}` }; }
   if (!d.anySubject && !d.subjectIds.length) return { field: 'subjects', message: 'Tick at least one subject.' };
   if (!d.anyClass && !d.classIds.length) return { field: 'classes', message: 'Tick at least one class.' };
   return null;
 }
 export const teacherProblem = (d: TeacherDetails) => teacherIssue(d)?.message ?? null;
 
-/** What to send — only lunch, subjects and classes (never working days or hours), and only what changed. Subjects are picked by name across their branches (as on Edit Teacher). */
+/** What to send — only the lunch split, subjects and classes (never working days, hours or the lunch length), and only what changed. Subjects are picked by name across their branches (as on Edit Teacher). */
 export function teacherPatch(t: Teacher, d: TeacherDetails, allSubjects: BranchSubject[]) {
   const before = teacherDetails(t);
   const p: Record<string, unknown> = {};
-  if (d.lunch !== before.lunch) p.lunchBreakMinutes = d.lunch == null ? null : Number(d.lunch);
+  // A pick saves that pick — "One break" too while a saved split has fallen back (the saved choice is kept only until then).
+  if (d.lunchParts != null && d.lunchParts !== (t.lunchParts ?? 1)) p.lunchParts = d.lunchParts;
   // "Any" saves as none listed (the rule's own meaning of an empty list).
   const subjects = d.anySubject ? [] : d.subjectIds, classes = d.anyClass ? [] : d.classIds;
   // None of the ticked ones at their branches → kept as ticked: an empty list would mean "any subject" (as on the server).
@@ -59,6 +87,30 @@ export function teacherPatch(t: Teacher, d: TeacherDetails, allSubjects: BranchS
   }
   if (!sameSet(classes, before.classIds)) p.allowedClassroomIds = classes.length ? classes : null;
   return p;
+}
+
+// ── Lunch split (FB-126; ADR 0053) ───────────────────────────────────────
+
+/** "One break", "2 × 30 min", "3 × 20 min". */
+export const splitLabel = (minutes: number, parts: number) => (parts <= 1 ? 'One break' : `${parts} × ${minutes / parts} min`);
+
+/** "Lunch break: 60 min", "… (the school’s default)", "No lunch break". */
+export function lunchLengthLine(plan: { minutes: number; usesDefault: boolean }): string {
+  if (plan.minutes <= 0) return 'No lunch break';
+  return `Lunch break: ${plan.minutes} min${plan.usesDefault ? ' (the school’s default)' : ''}`;
+}
+
+/**
+ * What "Plan lunch as" offers for this length: the choices (none at 0 min); one only → no control, with the reason; and
+ * which is shown chosen — the pick, else the saved split while it fits, else one break.
+ */
+export function lunchChoice(minutes: number, saved: number | null | undefined, picked: number | null) {
+  const offered = minutes > 0 ? lunchSplitsFor(minutes) : [];
+  const fits = offered.includes(saved ?? 1);
+  const chosen = picked ?? (fits ? saved ?? 1 : 1);
+  const onlyOne = offered.length === 1
+    ? `Planned as one break — ${minutes} min can’t be split into parts of 15 min or more.` : null;
+  return { offered, chosen, onlyOne, fellBack: minutes > 0 && !fits && picked == null };
 }
 
 // ── Subject ──────────────────────────────────────────────────────────────

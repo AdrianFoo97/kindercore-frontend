@@ -99,7 +99,7 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
     if (isEmpty(c)) return new Map();
     setRestoring(true);
     try {
-      const r = await applyBlockChanges(PLANNER_WEEK, branchId, { deletes: c.deletes, updates: c.updates, creates: c.creates });
+      const r = await applyBlockChanges(PLANNER_WEEK, branchId, { deletes: c.deletes, updates: c.updates, creates: c.creates }, { restore: true });
       return new Map(c.createdFor.map((oldId, i) => [oldId, r.createdIds[i]]));
     } catch (e) { fail(e); return null; }
     finally { setRestoring(false); }

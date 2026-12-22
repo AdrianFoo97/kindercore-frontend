@@ -24,7 +24,10 @@ const career = vi.hoisted(() => ({ data: null as unknown }));
 vi.mock('../../api/career-missions.js', async orig => ({ ...(await orig<typeof import('../../api/career-missions.js')>()), fetchTeacherCareer: async () => career.data }));
 vi.mock('../../api/teacher-appraisals.js', async orig => ({ ...(await orig<typeof import('../../api/teacher-appraisals.js')>()), fetchTeacherAppraisals: async () => ({ items: [] }) }));
 vi.mock('../../api/sop-observations.js', async orig => ({ ...(await orig<typeof import('../../api/sop-observations.js')>()), fetchMyTraining: async () => ({ asTrainer: [], asTrainee: [] }) }));
-vi.mock('../../api/staffOnboarding.js', async orig => ({ ...(await orig<typeof import('../../api/staffOnboarding.js')>()), fetchMyOnboarding: async () => ({ tasks: [{ task: 'Read the handbook', done: false }] }) }));
+vi.mock('../../api/staffOnboarding.js', async orig => ({ ...(await orig<typeof import('../../api/staffOnboarding.js')>()), fetchMyOnboardingPage: async () => ({
+  name: 'Tina', status: 'onboarding', today: DAY, dayOne: '2026-12-07', started: true, stepsKey: 'k1',
+  groups: [{ key: 'week1', state: 'open', start: '2026-12-07', due: '2026-12-13', tasks: [{ task: 'Read the handbook', done: false, list: 'own', index: 0, overdue: false }] }],
+}) }));
 vi.mock('../../api/appraisal-runs.js', async orig => ({
   ...(await orig<typeof import('../../api/appraisal-runs.js')>()),
   fetchMyAppraisalTasks: async () => [{ id: 'a1', teacherId: 't-me', teacherName: 'Tina', formName: 'Monthly appraisal', period: { year: 2026, month: 10 }, status: 'AWAITING_ACKNOWLEDGEMENT', todo: 'ACKNOWLEDGE' }],

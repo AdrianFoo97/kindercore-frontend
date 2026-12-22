@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Teacher } from '../../types/index.js';
 
 // The staff record (pages/settings/EditTeacherPage.tsx) no longer holds a teacher's teaching set-up — what they may teach
-// and their lunch break are set in the Planner, by those who plan (FB-123; ADR 0051; operations-planner.md BR-PLAN-90 to 92,
-// AC-PLAN-114, 117). The page renders for real; only the server's answers, the reader's access and the screen size are faked.
+// and how their lunch is split are set in the Planner, by those who plan (FB-123; ADR 0051; operations-planner.md BR-PLAN-90
+// to 92, AC-PLAN-114, 117). The lunch length is HR's, beside working hours (FB-126; ADR 0053; BR-PLAN-100, AC-PLAN-125). The page renders for real; only the server's answers, the reader's access and the screen size are faked.
 
 const server = vi.hoisted(() => ({
   teachers: [] as unknown[],
@@ -56,7 +56,7 @@ const staff = (id: string, name: string, over: Partial<Teacher> = {}): Teacher =
 const BOSS = staff('t-boss', 'Puan Rosnah', { reportsToTeacherId: null });
 // Aisyah may teach Math and Art in N1 only, with a 45-minute lunch: none of it may show or be sent from here.
 const AISYAH = staff('t-ai', 'Aisyah Rahman', { allowedSubjectIds: ['math-a', 'art-a'], allowedClassroomIds: ['n1'], lunchBreakMinutes: 45, branchIds: ['a'] });
-const SET_UP = ['allowedSubjectIds', 'allowedClassroomIds', 'lunchBreakMinutes'];
+const SET_UP = ['allowedSubjectIds', 'allowedClassroomIds', 'lunchParts'];
 
 /** Opens the page at `path` with the real routes' shapes: /teachers/new is its own route, with no :id. */
 function open(path: string) {
@@ -89,27 +89,27 @@ beforeEach(() => {
 afterEach(() => localStorage.removeItem('user'));
 
 describe('The staff record — no teaching set-up (AC-PLAN-114, 117)', () => {
-  it('shows HR no Subjects or Classes section and no lunch break — working hours still there — and never asks for the subject or class list', async () => {
+  it('shows HR no Subjects or Classes section — working hours and the lunch length are there — and never asks for the subject or class list', async () => {
     open('/teachers/t-ai?tab=operations');
     await screen.findByRole('heading', { name: 'Schedule' });
     expect(screen.getByText('Start')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Subjects' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Classes' })).toBeNull();
-    expect(screen.queryByText(/Lunch break/)).toBeNull(); // nor the Planner pointer: HR doesn't plan
+    await waitFor(() => expect((screen.getByLabelText('Lunch break') as HTMLInputElement).value).toBe('45'));
+    expect(screen.queryByText(/set in the Planner/)).toBeNull(); // no Planner pointer: HR doesn't plan
     expect(screen.queryByText(/Math|Art\b|N1/)).toBeNull();
     await new Promise(r => setTimeout(r, 50));
     expect(server.listsAsked).toEqual([]);
   });
 
-  it('shows a planner, the Principal or an admin no Subjects, Classes or lunch break either — only “set in the Planner”, with a link to it', async () => {
+  it('shows a planner, the Principal or an admin no Subjects or Classes either — only “set in the Planner”, with a link to it', async () => {
     for (const who of ['planner', 'admin'] as const) {
       if (who === 'planner') asPlanner(); else server.isAdmin = true;
       open('/teachers/t-ai?tab=operations');
       await screen.findByRole('heading', { name: 'Schedule' });
       expect(screen.queryByRole('heading', { name: 'Subjects' }), who).toBeNull();
       expect(screen.queryByRole('heading', { name: 'Classes' }), who).toBeNull();
-      expect(screen.queryByRole('textbox', { name: /lunch/i }), who).toBeNull();
-      expect(screen.getByText(/Lunch break, subjects and classes are set in the Planner\./), who).toBeInTheDocument();
+      expect(screen.getByText(/Subjects, classes and how lunch is split are set in the Planner\./), who).toBeInTheDocument();
       expect(screen.getByRole('link', { name: /Open the Planner/ }).getAttribute('href'), who).toBe('/tools/operations-planner');
       document.body.replaceChildren();
     }
@@ -117,7 +117,7 @@ describe('The staff record — no teaching set-up (AC-PLAN-114, 117)', () => {
     expect(server.listsAsked).toEqual([]);
   });
 
-  it('never sends allowed subjects, allowed classes or a lunch break with a save, whoever saves — HR or someone who also plans', async () => {
+  it('never sends allowed subjects, allowed classes or the lunch split with a save, whoever saves — the lunch length goes with working hours', async () => {
     // Adding someone new sends the same fields (one save for both); the server ignores the set-up there anyway.
     for (const who of ['hr', 'planner'] as const) {
       if (who === 'planner') asPlanner();
@@ -127,8 +127,63 @@ describe('The staff record — no teaching set-up (AC-PLAN-114, 117)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
       await waitFor(() => expect(server.updates, who).toHaveLength(1));
       expect(SET_UP.filter(k => k in server.updates[0].data), who).toEqual([]);
-      expect(server.updates[0].data, who).toMatchObject({ workStartMinute: 480, workEndMinute: 1020 });
+      expect(server.updates[0].data, who).toMatchObject({ workStartMinute: 480, workEndMinute: 1020, lunchBreakMinutes: 45 });
       document.body.replaceChildren();
     }
+  });
+});
+
+describe('The staff record — the lunch break’s length is HR’s (FB-126; AC-PLAN-125, 131)', () => {
+  const lunchBox = () => screen.getByLabelText('Lunch break') as HTMLInputElement;
+  const own = () => screen.getByRole('checkbox', { name: 'Use a different lunch break for this person' }) as HTMLInputElement;
+  /** The page draws before the staff list arrives: wait until the record is filled in. */
+  const loadedRecord = async () => { await screen.findByRole('heading', { name: 'Schedule' }); await act(async () => { await new Promise(r => setTimeout(r, 50)); }); };
+  const save = () => screen.getByRole('button', { name: 'Save Changes' }) as HTMLButtonElement;
+
+  it('shows the school’s default for someone without their own, and saves a different length as typed', async () => {
+    server.teachers = [BOSS, AISYAH, staff('t-bea', 'Bea Lim')];
+    open('/teachers/t-bea?tab=operations');
+    await loadedRecord();
+    expect([own().checked, lunchBox().value, lunchBox().disabled]).toEqual([false, '60', true]);
+    expect(screen.getByText('minutes (the school’s default)')).toBeInTheDocument();
+    fireEvent.click(own());
+    expect([lunchBox().value, lunchBox().disabled]).toEqual(['60', false]);
+    fireEvent.change(lunchBox(), { target: { value: '50' } });
+    fireEvent.click(save());
+    await waitFor(() => expect(server.updates).toHaveLength(1));
+    expect(server.updates[0]).toMatchObject({ id: 't-bea', data: { lunchBreakMinutes: 50 } });
+  });
+
+  it('saves “back to the school’s default” as none', async () => {
+    open('/teachers/t-ai?tab=operations');
+    await loadedRecord();
+    expect(own().checked).toBe(true);
+    fireEvent.click(own());
+    fireEvent.click(save());
+    await waitFor(() => expect(server.updates).toHaveLength(1));
+    expect(server.updates[0].data.lunchBreakMinutes).toBeNull();
+  });
+
+  it('keeps a wrong length as typed, says why, and keeps Save off with the reason', async () => {
+    open('/teachers/t-ai?tab=operations');
+    await loadedRecord();
+    for (const [typed, why] of [['9x', 'Use a whole number of minutes.'], ['241', 'At most 240 minutes.'], ['', 'Enter the lunch break in minutes.']]) {
+      fireEvent.change(lunchBox(), { target: { value: typed } });
+      expect(lunchBox().value, typed).toBe(typed);
+      expect(screen.getByRole('alert').textContent, typed).toBe(why);
+      expect([save().disabled, save().title], typed).toEqual([true, `Lunch break: ${why}`]);
+    }
+    fireEvent.change(lunchBox(), { target: { value: '30' } });
+    expect(save().disabled).toBe(false);
+  });
+
+  it('is off for someone who may not change this person’s work terms, and no lunch length is sent', async () => {
+    server.teachers = [BOSS, { ...AISYAH, canEditRecord: false }];
+    open('/teachers/t-ai?tab=operations');
+    await loadedRecord();
+    expect([lunchBox().disabled, own().disabled]).toEqual([true, true]);
+    fireEvent.click(save());
+    await waitFor(() => expect(server.updates).toHaveLength(1));
+    expect('lunchBreakMinutes' in server.updates[0].data).toBe(false);
   });
 });

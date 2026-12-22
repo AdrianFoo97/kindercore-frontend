@@ -2,206 +2,198 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faGear, faListCheck, faTriangleExclamation, faUser, faUserCheck } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faCircleExclamation, faGear, faListCheck, faUser } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
-import { fetchSettings } from '../../api/settings.js';
 import {
-  completeStaffOnboarding, fetchStaffOnboarding, STAFF_ONBOARDING_SETTING, type StaffOnboardingEntry,
+  completeStaffOnboarding, fetchStaffOnboardingRows, staffOnboardingKeys, type StaffOnboardingRow,
 } from '../../api/staffOnboarding.js';
-import ConfirmDialog from '../../components/common/ConfirmDialog.js';
-import { ActionMenu } from '../../components/onboarding/ActionMenu.js';
-import { ProgressBar } from '../../components/onboarding/ProgressBar.js';
-import { UpNextTask } from '../../components/onboarding/UpNextTask.js';
-import { getAvatarColor, getInitials } from '../../components/onboarding/avatar.js';
-import { chipCount, chipStyle, filterLabel, filterRow, toolbarCard } from '../../components/onboarding/filterStyles.js';
-import { useIsMobile } from '../../hooks/useIsMobile.js';
-import { whatsappSendUrl } from '../../utils/whatsapp.js';
-import { StaffChecklistModal, type StaffList } from './StaffChecklistModal.js';
-import { checklistFor, checklistProgress, onboardingStage, type OnboardingStage } from './progress.js';
-import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { ApiError } from '../../api/client.js';
 import { CALM } from '../../api/refresh.js';
+import ConfirmDialog from '../../components/common/ConfirmDialog.js';
+import RowMenu, { type RowMenuEntry } from '../../components/common/RowMenu.js';
+import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { FilterPillStyles, PillSelect } from '../../components/common/FilterPill.js';
+import { useToast } from '../../components/common/Toast.js';
+import { getAvatarColor, getInitials } from '../../components/onboarding/avatar.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
+import { todayInMalaysia } from '../../utils/malaysiaDate.js';
+import { whatsappSendUrl } from '../../utils/whatsapp.js';
+import { firstNameOf } from '../hr/points/pointsHrUi.js';
+import { currentPeriodLabel, leftToComplete, overdueLine, readyToComplete, shortDay } from './periods.js';
 
-// HR → Onboarding — the staff version of Students → Onboarding, same look.
-// Each new joiner has two checklists: HR's (ticked here) and their own
-// (ticked in their app — HR can tick it for them from the ⋯ menu). HR can
-// mark onboarding complete only once BOTH are done. Everyone added through
-// Recruitment → Hire, New Staff → Approve or Add Staff lands here.
+// HR → Staff onboarding (FB-109; ADR 0043; UI-CONVENTIONS §5 "Staff onboarding, HR's list"): everyone still onboarding,
+// one row each — the period they're in, the next due date and what's overdue. The row opens their page, where the
+// tasks are ticked. Overdue people first, then those ready to complete, then by next due date (BR-ONB-36 to 38).
 
-const QUERY_KEY = ['staff-onboarding'];
-const SUCCESS_BANNER_MS = 5000;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const C = { strong: '#0f172a', text: '#334155', muted: '#64748b', border: '#e2e8f0', bg: '#f8fafc', accent: '#4f5bd5', soft: '#eef2ff', red: '#b91c1c' };
 
-const FILTERS: { key: OnboardingStage | null; label: string; color: string; bg: string }[] = [
-  { key: null, label: 'All', color: '#334155', bg: '#f1f5f9' },
-  { key: 'notStarted', label: 'Not Started', color: '#6d28d9', bg: '#f5f3ff' },
-  { key: 'inProgress', label: 'In Progress', color: '#b45309', bg: '#fffbeb' },
-  { key: 'ready', label: 'Ready to Complete', color: '#047857', bg: '#ecfdf5' },
+type Filter = 'all' | 'overdue' | 'notStarted' | 'inProgress' | 'ready';
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' }, { key: 'overdue', label: 'Overdue' }, { key: 'notStarted', label: 'Not started' },
+  { key: 'inProgress', label: 'In progress' }, { key: 'ready', label: 'Ready to complete' },
 ];
 
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const overdueCount = (r: StaffOnboardingRow) => r.summary.overdue.hr + r.summary.overdue.own;
+const doneCount = (r: StaffOnboardingRow) => r.summary.done.hr + r.summary.done.own;
+const leftCount = (r: StaffOnboardingRow) => r.summary.total.hr + r.summary.total.own - doneCount(r);
 
-function joinedAgo(iso: string): string {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / DAY_MS);
-  if (days <= 0) return 'joined today';
-  if (days === 1) return 'joined yesterday';
-  return `joined ${days} days ago`;
+/** Overdue cuts across the other three, so the counts don't add up to All. */
+function inFilter(r: StaffOnboardingRow, f: Filter): boolean {
+  if (f === 'all') return true;
+  if (f === 'overdue') return overdueCount(r) > 0;
+  const ready = readyToComplete(r.summary);
+  if (f === 'ready') return ready;
+  if (f === 'notStarted') return !ready && doneCount(r) === 0;
+  return !ready && doneCount(r) > 0;
+}
+
+/** Overdue first, then ready to complete, then by next due date (none last); the server's order breaks ties. */
+function sortRows(rows: StaffOnboardingRow[]): StaffOnboardingRow[] {
+  const rank = (r: StaffOnboardingRow) => (overdueCount(r) > 0 ? 0 : readyToComplete(r.summary) ? 1 : 2);
+  return rows.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r)
+    || (a.r.summary.nextDue ?? '9999').localeCompare(b.r.summary.nextDue ?? '9999')
+    || a.i - b.i).map(x => x.r);
 }
 
 export default function StaffOnboardingPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const { isMobile } = useIsMobile();
-  const { data: entries = [], isPending, isError } = useQuery({ queryKey: QUERY_KEY, queryFn: fetchStaffOnboarding, ...CALM });
-  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
-  const hrTemplate: string[] = Array.isArray(settings?.[STAFF_ONBOARDING_SETTING]) ? settings[STAFF_ONBOARDING_SETTING] as string[] : [];
+  const today = todayInMalaysia();
+  const q = useQuery({ queryKey: staffOnboardingKeys.list, queryFn: fetchStaffOnboardingRows, ...CALM });
+  const slow = useDelayedFlag(q.isPending);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [completeAllFor, setCompleteAllFor] = useState<StaffOnboardingRow | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
 
-  const [filter, setFilter] = useState<OnboardingStage | null>(null);
-  const [openList, setOpenList] = useState<{ entry: StaffOnboardingEntry; list: StaffList } | null>(null);
-  const [completeAllFor, setCompleteAllFor] = useState<StaffOnboardingEntry | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const rows = q.data ?? [];
+  const countOf = (f: Filter) => rows.filter(r => inFilter(r, f)).length;
+  const shown = sortRows(rows.filter(r => inFilter(r, filter)));
 
-  const stageOf = (e: StaffOnboardingEntry) => onboardingStage(e.onboardingProgress, e.selfOnboardingProgress);
-  const shown = filter ? entries.filter(e => stageOf(e) === filter) : entries;
-  const countOf = (key: OnboardingStage | null) => (key ? entries.filter(e => stageOf(e) === key).length : entries.length);
-
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: QUERY_KEY });
-    qc.invalidateQueries({ queryKey: ['planner-teachers'] });
-  };
-  const announce = (msg: string) => {
-    setSuccessMsg(msg);
-    setTimeout(() => setSuccessMsg(null), SUCCESS_BANNER_MS);
-  };
-  const finish = async (entry: StaffOnboardingEntry, force: boolean) => {
-    setBusy(true);
+  const finish = async (r: StaffOnboardingRow, force: boolean) => {
+    setBusy(r.id);
     try {
-      await completeStaffOnboarding(entry.id, force);
-      announce(`${entry.name} has been marked as fully onboarded.`);
-      refresh();
+      await completeStaffOnboarding(r.id, force);
+      showToast('Onboarding complete');
       setCompleteAllFor(null);
+      void qc.invalidateQueries({ queryKey: staffOnboardingKeys.list });
+      void qc.invalidateQueries({ queryKey: staffOnboardingKeys.person(r.id) });
+      void qc.invalidateQueries({ queryKey: staffOnboardingKeys.mine(r.id) });
+      void qc.invalidateQueries({ queryKey: ['planner-teachers'] });
+    } catch (e) {
+      showToast(e instanceof ApiError ? e.message : 'Couldn’t complete onboarding. Try again.', 'error');
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
-  return (
-    <div style={{ padding: isMobile ? '16px 12px' : '28px 32px', fontFamily: 'system-ui, sans-serif', background: '#f8fafc', minHeight: '100vh' }}>
-      <div style={{ maxWidth: isMobile ? '100%' : 860, margin: '0 auto' }}>
+  const menuFor = (r: StaffOnboardingRow): RowMenuEntry[] => {
+    const who = firstNameOf(r.name);
+    const notReady = leftToComplete(r.summary);
+    return [
+      { icon: faUser, label: 'Open staff record', onClick: () => navigate(`/teachers/${r.id}`) },
+      {
+        icon: faWhatsapp, label: `WhatsApp ${who}`, disabledReason: r.phone ? null : 'No phone number on their record.',
+        onClick: () => { if (r.phone) window.open(whatsappSendUrl(r.phone), '_blank', 'noopener'); },
+      },
+      'separator',
+      { icon: faCheck, label: 'Complete onboarding', disabledReason: notReady, onClick: () => void finish(r, false) },
+      {
+        icon: faListCheck, label: 'Complete all tasks…', disabledReason: notReady ? null : 'All tasks are ticked.',
+        onClick: () => setCompleteAllFor(r),
+      },
+    ];
+  };
 
-        {/* ── Top Bar ── */}
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: isMobile ? 8 : 12, marginBottom: isMobile ? 14 : 20, flexWrap: 'wrap' }}>
-          <h1 style={{ margin: 0, fontSize: isMobile ? 18 : 22, fontWeight: 700, color: '#0f172a' }}>Staff Onboarding</h1>
-          {!isPending && !isError && entries.length > 0 && (
-            <span style={{ fontSize: 13, color: '#64748b', fontWeight: 500, whiteSpace: 'nowrap' }}>
-              {entries.length} {entries.length === 1 ? 'new joiner' : 'new joiners'}
-            </span>
+  const body = () => {
+    if (q.isPending) return <div style={{ minHeight: 120, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{slow && <LoadingSpinner inline />}</div>;
+    if (q.isError) return <Message title="Couldn’t load new staff." action={{ label: 'Retry', onClick: () => void q.refetch() }} mobile={isMobile} />;
+    if (!rows.length) return <Message title="No one is onboarding." mobile={isMobile} />;
+    if (!shown.length) {
+      return <Message title={filter === 'overdue' ? 'No one is overdue.' : 'No one in this group.'} action={{ label: 'Show all', onClick: () => setFilter('all') }} mobile={isMobile} />;
+    }
+    return (
+      <>
+        {!isMobile && (
+          <div role="row" style={{ ...gridRow, minHeight: 36, fontSize: 12, fontWeight: 600, color: C.muted, borderBottom: `1px solid ${C.border}` }}>
+            <span>Name</span><span>Period</span><span>Next due</span><span>Overdue</span><span />
+          </div>
+        )}
+        {shown.map((r, i) => (
+          <PersonRow key={r.id} r={r} first={i === 0} today={today} isMobile={isMobile} busy={busy === r.id}
+            menu={menuFor(r)} onOpen={() => navigate(`/hr/onboarding/${r.id}`)} onComplete={() => void finish(r, false)} />
+        ))}
+      </>
+    );
+  };
+
+  const leftForConfirm = completeAllFor ? leftCount(completeAllFor) : 0;
+  const whoConfirm = completeAllFor ? firstNameOf(completeAllFor.name) : '';
+
+  return (
+    <div style={{ padding: isMobile ? '16px 16px 40px' : '28px 32px 48px', background: C.bg, minHeight: '100vh' }}>
+      <FilterPillStyles />
+      {/* Rows tint on hover where there is a pointer — never a lift. */}
+      <style>{'@media (hover: hover) { .onboarding-row:hover { background: #f8fafc; } }'}</style>
+      <div style={{ maxWidth: 860, margin: '0 auto' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
+          <h1 style={{ margin: 0, fontSize: isMobile ? 20 : 24, fontWeight: 800, color: C.strong }}>Staff onboarding</h1>
+          {!q.isPending && !q.isError && rows.length > 0 && (
+            <span style={{ fontSize: 13, color: C.muted }}>{rows.length} {rows.length === 1 ? 'new joiner' : 'new joiners'}</span>
           )}
           <div style={{ flex: 1 }} />
           <Link to="/settings/staff-onboarding" style={{
-            padding: '6px 12px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 600,
-            color: '#374151', background: '#fff', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6,
+            minHeight: isMobile ? 44 : 32, padding: '0 12px', borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, fontWeight: 600,
+            color: C.text, background: '#fff', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6,
           }}>
             <FontAwesomeIcon icon={faGear} style={{ fontSize: 11 }} /> Edit checklists
           </Link>
         </div>
 
-        {/* ── Toolbar ── */}
-        {!isPending && !isError && entries.length > 0 && (
-          <div style={toolbarCard}>
-            <div style={filterRow}>
-              <span style={filterLabel}>Progress</span>
+        {!q.isPending && !q.isError && rows.length > 0 && (
+          isMobile ? (
+            <div style={{ display: 'flex', marginBottom: 16 }}>
+              <PillSelect label="Show" value={filter} onChange={v => setFilter(v as Filter)} height={44} grow
+                options={FILTERS.map(f => ({ value: f.key, label: `${f.label} (${countOf(f.key)})` }))} />
+            </div>
+          ) : (
+            <div role="group" aria-label="Show" style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
               {FILTERS.map(f => {
+                const n = countOf(f.key);
                 const active = filter === f.key;
-                const count = countOf(f.key);
-                const muted = !active && count === 0;
+                const off = !active && n === 0;
                 return (
-                  <button key={f.label} onClick={() => setFilter(active ? null : f.key)} style={chipStyle(active, f.color, f.bg, muted)}>
-                    <span>{f.label}</span>
-                    <span style={chipCount(active, f.color, muted)}>{count}</span>
+                  <button key={f.key} type="button" aria-pressed={active} aria-disabled={off ? true : undefined}
+                    title={off ? 'No one in this group.' : undefined}
+                    onClick={() => { if (!off) setFilter(f.key); }}
+                    style={{
+                      minHeight: 32, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
+                      border: `1px solid ${active ? C.accent : C.border}`, background: active ? C.soft : '#fff',
+                      color: off ? '#94a3b8' : active ? '#4338ca' : C.text, cursor: off ? 'default' : 'pointer',
+                      display: 'inline-flex', alignItems: 'center', gap: 6,
+                    }}>
+                    {active && <FontAwesomeIcon icon={faCheck} style={{ fontSize: 10 }} />}
+                    {f.label}<span style={{ fontVariantNumeric: 'tabular-nums', color: off ? '#94a3b8' : C.muted }}>{n}</span>
                   </button>
                 );
               })}
             </div>
-          </div>
+          )
         )}
 
-        {/* ── Success Banner ── */}
-        {successMsg && (
-          <div style={{
-            marginBottom: 16, padding: '10px 16px', background: '#f0fdf4', color: '#15803d',
-            border: '1px solid #bbf7d0', borderRadius: 10, fontSize: 13, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 8,
-          }}>
-            <FontAwesomeIcon icon={faCheck} /> {successMsg}
-          </div>
-        )}
-
-        {isPending && <p style={{ color: '#64748b', fontSize: 14, textAlign: 'center', padding: 24 }}><LoadingSpinner /></p>}
-
-        {isError && (
-          <div style={{ padding: '40px 20px', textAlign: 'center', background: '#fff', borderRadius: 12, border: '1px solid #fecaca' }}>
-            <div style={{ fontSize: 32, marginBottom: 8 }}><FontAwesomeIcon icon={faTriangleExclamation} /></div>
-            <div style={{ fontSize: 14, color: '#dc2626', fontWeight: 600 }}>Failed to load new staff</div>
-            <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>Please refresh the page.</div>
-          </div>
-        )}
-
-        {!isPending && !isError && shown.length === 0 && (
-          <div style={{ padding: '60px 20px', textAlign: 'center', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 40, marginBottom: 12 }}><FontAwesomeIcon icon={faCheck} style={{ color: '#16a34a' }} /></div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: '#0f172a', marginBottom: 6 }}>
-              {entries.length === 0 ? 'All caught up!' : 'Nobody in this group'}
-            </div>
-            <div style={{ fontSize: 13, color: '#64748b' }}>
-              {entries.length === 0
-                ? 'Every staff member has finished onboarding. New joiners appear here when they\'re hired, approved, or added on the Staff page.'
-                : 'Try another filter.'}
-            </div>
-          </div>
-        )}
-
-        {shown.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {shown.map(e => (
-              <StaffOnboardingCard
-                key={e.id}
-                entry={e}
-                isMobile={isMobile}
-                busy={busy}
-                onHrTasks={() => setOpenList({ entry: e, list: 'hr' })}
-                onOwnTasks={() => setOpenList({ entry: e, list: 'own' })}
-                onComplete={() => finish(e, false)}
-                onCompleteAll={() => setCompleteAllFor(e)}
-                onOpenRecord={() => navigate(`/teachers/${e.id}`)}
-              />
-            ))}
-          </div>
-        )}
+        <div style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: 12, overflow: 'hidden' }}>{body()}</div>
       </div>
-
-      {openList && (
-        <StaffChecklistModal
-          entry={openList.entry}
-          list={openList.list}
-          initial={openList.list === 'hr'
-            ? checklistFor(openList.entry.onboardingProgress, hrTemplate)
-            : openList.entry.selfOnboardingProgress}
-          onClose={() => setOpenList(null)}
-          onSaved={completed => {
-            if (completed) announce(`${openList.entry.name} has been marked as fully onboarded.`);
-            refresh();
-            setOpenList(null);
-          }}
-        />
-      )}
 
       {completeAllFor && (
         <ConfirmDialog
-          title={`Complete all tasks for ${completeAllFor.name}?`}
-          message="Every task on both checklists — HR's and their own — will be ticked and they'll leave this list. Use this for someone who is already fully set up."
-          confirmLabel="Complete all"
-          loading={busy}
-          onConfirm={() => finish(completeAllFor, true)}
+          title={`Complete all of ${whoConfirm}’s tasks?`}
+          message={completeAllFor.summary.total.hr === 0
+            ? `Their HR tasks aren’t set up yet. This adds them from Settings, ticks every task on both lists, and completes ${whoConfirm}’s onboarding.`
+            : `${leftForConfirm} ${leftForConfirm === 1 ? 'task isn’t' : 'tasks aren’t'} ticked yet. This ticks them all, on both lists, and completes ${whoConfirm}’s onboarding.`}
+          confirmLabel="Complete all" loading={busy === completeAllFor.id} loadingLabel="Completing…"
+          onConfirm={() => void finish(completeAllFor, true)}
           onCancel={() => setCompleteAllFor(null)}
         />
       )}
@@ -209,144 +201,83 @@ export default function StaffOnboardingPage() {
   );
 }
 
-function StaffOnboardingCard({ entry, isMobile, busy, onHrTasks, onOwnTasks, onComplete, onCompleteAll, onOpenRecord }: {
-  entry: StaffOnboardingEntry;
-  isMobile: boolean;
-  busy: boolean;
-  onHrTasks: () => void;
-  onOwnTasks: () => void;
-  onComplete: () => void;
-  onCompleteAll: () => void;
-  onOpenRecord: () => void;
+const gridRow: React.CSSProperties = {
+  display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 130px 90px minmax(0, 200px) 44px', alignItems: 'center', gap: 12, padding: '0 16px',
+};
+
+function PersonRow({ r, first, today, isMobile, busy, menu, onOpen, onComplete }: {
+  r: StaffOnboardingRow; first: boolean; today: string; isMobile: boolean; busy: boolean; menu: RowMenuEntry[];
+  onOpen: () => void; onComplete: () => void;
 }) {
-  const [hovered, setHovered] = useState(false);
-  const hr = checklistProgress(entry.onboardingProgress);
-  const own = checklistProgress(entry.selfOnboardingProgress);
-  const hrDone = hr.stage === 'ready';
-  const ready = onboardingStage(entry.onboardingProgress, entry.selfOnboardingProgress) === 'ready';
-  const avatarColor = getAvatarColor(entry.name);
+  const s = r.summary;
+  const overdue = overdueLine(s);
+  const ready = readyToComplete(s);
+  const avatar = getAvatarColor(r.name);
+  const nextDue = s.nextDue ? shortDay(s.nextDue, today) : null;
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
-  const menu = (
-    <ActionMenu groups={[
-      [
-        { icon: faListCheck, label: 'HR Tasks', onClick: onHrTasks, iconColor: '#3b82f6' },
-        ...(own.total > 0 ? [{ icon: faUserCheck, label: 'Their Own Tasks', onClick: onOwnTasks, iconColor: '#7c3aed' }] : []),
-        { icon: faUser, label: 'Open Staff Record', onClick: onOpenRecord, iconColor: '#5a67d8' },
-      ],
-      entry.phone ? [{ icon: faWhatsapp, label: 'WhatsApp Staff', onClick: () => window.open(whatsappSendUrl(entry.phone!), '_blank'), iconColor: '#25d366' }] : [],
-      !ready ? [{ icon: faCheck, label: 'Complete All Tasks', onClick: onCompleteAll, iconColor: '#10b981' }] : [],
-    ]} />
+  const person = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+      <span aria-hidden style={{
+        width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: avatar.bg, color: avatar.color, fontSize: 13, fontWeight: 700,
+      }}>{getInitials(r.name)}</span>
+      <span style={{ minWidth: 0 }}>
+        <Link to={`/hr/onboarding/${r.id}`} onClick={stop} style={{
+          display: 'block', fontSize: 14, fontWeight: 600, color: C.strong, textDecoration: 'none',
+          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+        }}>{r.name}</Link>
+        <span style={{ display: 'block', fontSize: 12, color: C.muted }}>{r.positionName ?? 'No position'}</span>
+      </span>
+    </div>
   );
-  // Mark as Completed only once BOTH lists are done. Until then both lists
-  // have a button: HR's (solid blue — HR's own work; greyed out once done)
-  // and theirs (soft amber, matching "Waiting on them").
-  const primary = ready ? (
-    <button onClick={onComplete} disabled={busy} style={primaryBtn('#10b981', busy, isMobile)}>
-      <FontAwesomeIcon icon={faCheck} /> Mark as Completed
-    </button>
+  const status = overdue ? (
+    <span style={{ fontSize: 13, fontWeight: 600, color: C.red, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <FontAwesomeIcon icon={faCircleExclamation} />{overdue}
+    </span>
+  ) : ready ? (
+    <button type="button" onClick={e => { stop(e); if (!busy) onComplete(); }} aria-disabled={busy ? true : undefined} style={{
+      width: isMobile ? '100%' : undefined, minHeight: isMobile ? 44 : 32, padding: '0 12px', borderRadius: 8, border: `1px solid ${C.accent}`,
+      background: '#fff', color: C.accent, fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: busy ? 'default' : 'pointer', whiteSpace: 'nowrap',
+    }}>{busy ? 'Completing…' : 'Complete onboarding'}</button>
   ) : (
-    <>
-      <button onClick={onHrTasks} disabled={hrDone} style={hrDone ? doneBtn(isMobile) : primaryBtn('#3b82f6', false, isMobile)}>
-        {hrDone ? <><FontAwesomeIcon icon={faCheck} /> HR Tasks Done</> : hr.total === 0 ? 'Set Up HR Tasks' : 'Continue HR Tasks'}
-      </button>
-      {own.total > 0 && (
-        <button onClick={onOwnTasks} style={theirTasksBtn(isMobile)}>
-          View Their Tasks
-        </button>
-      )}
-    </>
+    <span style={{ fontSize: 13, color: C.muted }}>On track</span>
   );
-  // HR's next step first; once HR is done, what the new joiner still has to do.
-  const upNext = hr.nextTask ?? own.nextTask;
+  const menuCell = <div onClick={stop} style={{ display: 'flex', justifyContent: 'flex-end' }}><RowMenu label={`Actions for ${r.name}`} items={menu} title={r.name} /></div>;
+  const rowStyle: React.CSSProperties = { borderTop: first ? 'none' : `1px solid ${C.border}`, cursor: 'pointer' };
 
+  if (isMobile) {
+    return (
+      <div onClick={onOpen} style={{ ...rowStyle, padding: '12px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{person}{menuCell}</div>
+        <p style={{ margin: '8px 0 0', fontSize: 13, color: C.text }}>
+          {currentPeriodLabel(s.period)}{nextDue ? ` · Next due ${nextDue}` : ''}
+        </p>
+        <div style={{ marginTop: 4 }}>{status}</div>
+      </div>
+    );
+  }
   return (
-    <div
-      style={{
-        background: '#fff',
-        border: `1px solid ${hovered ? '#c7d2fe' : '#e2e8f0'}`,
-        borderRadius: isMobile ? 10 : 14,
-        padding: isMobile ? '14px 12px' : '18px 20px',
-        transition: 'border-color 0.15s',
-      }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-    >
-      {/* Header row */}
-      <div style={{ display: 'flex', alignItems: isMobile ? 'center' : 'flex-start', gap: 12, marginBottom: isMobile ? 10 : 14 }}>
-        <div style={{
-          width: 42, height: 42, borderRadius: 12, flexShrink: 0,
-          background: avatarColor.bg, color: avatarColor.color,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 14, fontWeight: 700, letterSpacing: '0.02em',
-        }}>
-          {getInitials(entry.name)}
-        </div>
-
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: isMobile ? 15 : 16, fontWeight: 700, color: '#0f172a', marginBottom: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {entry.name}
-          </div>
-          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>{entry.positionName ?? 'No position'}</div>
-          <div style={{ fontSize: 12, color: '#64748b' }}>
-            Started {fmtDate(entry.joinDate)} · {joinedAgo(entry.joinDate)}
-          </div>
-        </div>
-
-        {isMobile ? menu : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            {primary}
-            {menu}
-          </div>
-        )}
-      </div>
-
-      {/* Progress — HR's list (drives completion), then their own */}
-      <div style={{ paddingLeft: isMobile ? 0 : 54, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {hr.total === 0 ? (
-          <span style={{ fontSize: 12, color: '#64748b' }}>No HR tasks set up — set up tasks to begin onboarding</span>
-        ) : (
-          <ProgressBar done={hr.done} total={hr.total} label="HR tasks" />
-        )}
-        {own.total > 0 && <ProgressBar done={own.done} total={own.total} label="Their own tasks" />}
-      </div>
-      {upNext && (
-        <div style={{ paddingLeft: isMobile ? 0 : 54 }}>
-          <UpNextTask task={upNext} label={hr.nextTask ? 'Up next' : 'Waiting on them'} />
-        </div>
-      )}
-
-      {isMobile && <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>{primary}</div>}
+    <div onClick={onOpen} className="onboarding-row" style={{ ...gridRow, ...rowStyle, minHeight: 60, paddingTop: 8, paddingBottom: 8 }}>
+      {person}
+      <span style={{ fontSize: 13, color: C.text }}>{currentPeriodLabel(s.period)}</span>
+      <span style={{ fontSize: 13, color: C.text, fontVariantNumeric: 'tabular-nums' }}>{nextDue ?? '—'}</span>
+      <span>{status}</span>
+      {menuCell}
     </div>
   );
 }
 
-/** HR's list once it's all ticked — still visible, but nothing left to do there. */
-function doneBtn(fullWidth: boolean): React.CSSProperties {
-  return {
-    ...(fullWidth ? { flex: 1, padding: '10px 16px' } : { padding: '8px 16px' }),
-    borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#64748b',
-    cursor: 'default', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-  };
-}
-
-/** The new joiner's own list — amber, like the "Waiting on them" note, so it reads as theirs, not HR's. */
-function theirTasksBtn(fullWidth: boolean): React.CSSProperties {
-  return {
-    ...(fullWidth ? { flex: 1, padding: '10px 16px' } : { padding: '8px 16px' }),
-    borderRadius: 8, border: '1px solid #fcd34d', background: '#fffbeb', color: '#b45309',
-    cursor: 'pointer', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-  };
-}
-
-function primaryBtn(bg: string, busy: boolean, fullWidth: boolean): React.CSSProperties {
-  return {
-    ...(fullWidth ? { flex: 1, padding: '10px 16px' } : { padding: '8px 16px' }),
-    borderRadius: 8, border: 'none', background: bg, color: '#fff',
-    cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.7 : 1,
-    fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-    boxShadow: `0 1px 4px ${bg}40`,
-  };
+function Message({ title, action, mobile }: { title: string; action?: { label: string; onClick: () => void }; mobile: boolean }) {
+  return (
+    <div style={{ padding: 24, textAlign: 'center' }}>
+      <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: C.text }}>{title}</p>
+      {action && (
+        <button type="button" onClick={action.onClick} style={{
+          marginTop: 8, minHeight: mobile ? 44 : 32, padding: '0 8px', border: 'none', background: 'none', color: C.accent,
+          fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
+        }}>{action.label}</button>
+      )}
+    </div>
+  );
 }

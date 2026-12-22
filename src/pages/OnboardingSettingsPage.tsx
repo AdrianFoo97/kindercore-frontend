@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchSettings } from '../api/settings.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
-import ChecklistEditor from './ChecklistEditor.js';
+import ChecklistEditor, { type TimedList } from './ChecklistEditor.js';
 import { parseChecklistTemplate } from './checklistItems.js';
 import { useCanEditThisSetting } from './settings/useSettingsAccess.js';
 
@@ -16,6 +16,9 @@ export interface ChecklistSection {
 
 const STUDENT_SECTIONS: ChecklistSection[] = [{ settingKey: 'onboarding_tasks' }];
 
+/** Staff onboarding's two lists carry a When per step (FB-109); students' never do. */
+const TIMED: Record<string, TimedList> = { staff_onboarding_tasks: 'hr', staff_self_onboarding_tasks: 'own' };
+
 /** The same checklist editor serves students (default) and staff (Settings → Staff onboarding). */
 export default function OnboardingSettingsPage({
   sections = STUDENT_SECTIONS,
@@ -25,6 +28,7 @@ export default function OnboardingSettingsPage({
   // Several lists (staff onboarding: HR's + the joiner's own) → one tab each.
   const [tab, setTab] = useState(sections[0]?.settingKey);
   const tabbed = sections.length > 1;
+  const staffLists = sections.some(sec => TIMED[sec.settingKey]);
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
 
   const raw = localStorage.getItem('user');
@@ -46,6 +50,10 @@ export default function OnboardingSettingsPage({
     <div className="m-pad">
       <h1>{title}</h1>
       {!isAdmin && <p style={{ color: '#64748b', fontSize: 13, marginBottom: 16 }}>Only the people this page is for can change these checklists.</p>}
+      {/* Said once for both lists: a change here never reaches someone already onboarding by itself (BR-ONB-27). */}
+      {staffLists && (
+        <p style={{ margin: '0 0 12px', fontSize: 12, color: '#64748b' }}>Anyone already onboarding keeps their steps until you update them on their page.</p>
+      )}
       {tabbed && (
         <div role="tablist" aria-label="Checklists" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, borderBottom: '1px solid #e2e8f0' }}>
           {sections.map(sec => {
@@ -71,6 +79,7 @@ export default function OnboardingSettingsPage({
             settingKey={section.settingKey}
             initialItems={parseChecklistTemplate(data?.[section.settingKey])}
             isAdmin={isAdmin}
+            timed={TIMED[section.settingKey]}
             onSaved={() => queryClient.invalidateQueries({ queryKey: ['settings'] })}
           />
         </section>

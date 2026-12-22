@@ -3,7 +3,10 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faTrash, faUserClock, faXmark } from '@fortawesome/free-solid-svg-icons';
 import type { Placeholder, PlaceholderInput } from '../../api/planner.js';
 import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
-import { lunchProblem } from '../../utils/lunchBreak.js';
+import { DEFAULT_LUNCH_MINUTES, lunchProblem } from '../../utils/lunchBreak.js';
+import Segmented from './Segmented.js';
+import { lunchChoice, splitLabel } from './planningDetails.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { C, inputStyle, selectStyle } from './plannerStyle.js';
 import { freeColor } from './placeholderColor.js';
 import { clock } from './timeline.js';
@@ -19,7 +22,7 @@ const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const TIMES = TIME_CHOICES;
 const label: React.CSSProperties = { fontSize: 11, fontWeight: 600, color: C.muted, marginBottom: 6, display: 'block', textTransform: 'uppercase', letterSpacing: 0.5 };
 
-export default function PlaceholderModal({ placeholder, branchId, subjects, classrooms, realTeachers, takenColors, onClose, onSave, onDelete, onReplace }: {
+export default function PlaceholderModal({ placeholder, branchId, subjects, classrooms, realTeachers, takenColors, onClose, onSave, onDelete, onReplace, lunchDefault = DEFAULT_LUNCH_MINUTES }: {
   /** Null = a new one. */
   placeholder: Placeholder | null;
   branchId: string;
@@ -32,7 +35,10 @@ export default function PlaceholderModal({ placeholder, branchId, subjects, clas
   onSave: (d: PlaceholderInput) => void;
   onDelete?: () => void;
   onReplace?: (teacherId: string) => void;
+  /** The school's default lunch length (Settings → Lunch break) — the split's options when it has none of its own. */
+  lunchDefault?: number;
 }) {
+  const { isMobile } = useIsMobile();
   const [name, setName] = useState(placeholder?.name ?? '');
   // The colour is the system's: one no other teacher has (kept when editing).
   const [color] = useState(() => placeholder?.color ?? freeColor(takenColors));
@@ -43,21 +49,30 @@ export default function PlaceholderModal({ placeholder, branchId, subjects, clas
   const [end, setEnd] = useState(placeholder?.workEndMinute ?? 17 * 60 + 30);
   const [days, setDays] = useState<number[]>(placeholder?.workDays ?? [0, 1, 2, 3, 4]);
   const [ownLunch, setOwnLunch] = useState(placeholder?.lunchBreakMinutes != null);
-  const [lunchText, setLunchText] = useState(placeholder?.lunchBreakMinutes != null ? String(placeholder.lunchBreakMinutes) : '60');
+  const [lunchText, setLunchText] = useState(placeholder?.lunchBreakMinutes != null ? String(placeholder.lunchBreakMinutes) : String(lunchDefault));
   const [replaceWith, setReplaceWith] = useState('');
+  // How its lunch is split (FB-126; BR-PLAN-99): a placeholder isn't HR's, so the planner sets both the length and the split.
+  const [lunchParts, setLunchParts] = useState<number | null>(null);
+  const lunchTextProblem = ownLunch ? lunchProblem(lunchText) : null;
+  const lunchMinutes = ownLunch ? Number(lunchText) : lunchDefault;
+  const choice = lunchTextProblem ? null : lunchChoice(lunchMinutes, placeholder?.lunchParts, lunchParts);
 
   const problem = !name.trim() ? 'Give the placeholder a name (e.g. Teacher A).'
     : end <= start ? 'Working hours must end after they start.'
     : !days.length ? 'Pick at least one working day.'
     : subjects.length && !subjectIds.length ? 'Tick at least one subject they may teach.'
     : classrooms.length && !classIds.length ? 'Tick at least one class they may teach.'
-    : ownLunch ? lunchProblem(lunchText) : null;
+    : lunchTextProblem;
   const save = () => {
     if (problem) return;
+    const lengthChanged = !!placeholder && (ownLunch ? Number(lunchText) : null) !== (placeholder.lunchBreakMinutes ?? null);
     onSave({
       name: name.trim(), color, branchIds: placeholder?.branchIds?.length ? placeholder.branchIds : [branchId],
       allowedSubjectIds: subjectIds, allowedClassroomIds: classIds, workStartMinute: start, workEndMinute: end, workDays: days,
       lunchBreakMinutes: ownLunch ? Number(lunchText) : null,
+      // The split as shown is sent when picked, for a new placeholder, or when the length changes (the planner sets both here).
+      // A save that keeps the length leaves a saved split that has fallen back as it is, never rewritten (BR-PLAN-103).
+      ...(lunchParts !== null || !placeholder || lengthChanged ? { lunchParts: choice && choice.offered.length ? choice.chosen : 1 } : {}),
     });
   };
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
@@ -118,8 +133,25 @@ export default function PlaceholderModal({ placeholder, branchId, subjects, clas
             </label>
             {ownLunch && (
               <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <input aria-label="Lunch break in minutes" inputMode="numeric" value={lunchText} onChange={e => setLunchText(e.target.value)} style={{ ...inputStyle, width: 80, padding: '8px 10px' }} />
+                <input aria-label="Lunch break in minutes" inputMode="numeric" value={lunchText} onChange={e => setLunchText(e.target.value)} style={{ ...inputStyle, width: 80, padding: '8px 10px', fontSize: isMobile ? 16 : undefined }} />
                 <span style={{ fontSize: 13, color: C.muted }}>minutes</span>
+              </div>
+            )}
+            {lunchTextProblem && <p role="alert" style={{ margin: '6px 0 0', fontSize: 12, color: '#b91c1c' }}>{lunchTextProblem}</p>}
+            {/* "Plan lunch as" follows what's typed; a length with a problem turns it off (its reason is above). */}
+            {(lunchTextProblem || lunchMinutes > 0) && (
+              <div style={{ marginTop: 12 }}>
+                <span style={label}>Plan lunch as</span>
+                {choice?.onlyOne
+                  ? <p style={{ margin: 0, fontSize: 13, color: '#475569' }}>{choice.onlyOne}</p>
+                  : (
+                    <>
+                      <Segmented label="Plan lunch as" fit={!isMobile} height={isMobile ? 44 : undefined}
+                        options={(choice?.offered.length ? choice.offered : [1]).map(n => ({ key: n, text: choice ? splitLabel(lunchMinutes, n) : 'One break', disabled: !choice }))}
+                        isOn={n => !!choice && n === choice.chosen} onPick={n => setLunchParts(n)} />
+                      {choice && <p style={{ margin: '6px 0 0', fontSize: 12, color: C.muted }}>Parts are equal and at least 15 min.</p>}
+                    </>
+                  )}
               </div>
             )}
           </div>
@@ -144,7 +176,8 @@ export default function PlaceholderModal({ placeholder, branchId, subjects, clas
             </div>
           )}
 
-          {problem && <p role="alert" style={{ margin: 0, fontSize: 12, color: '#b91c1c' }}>{problem}</p>}
+          {/* The lunch length's own problem shows under its field. */}
+          {problem && problem !== lunchTextProblem && <p role="alert" style={{ margin: 0, fontSize: 12, color: '#b91c1c' }}>{problem}</p>}
         </div>
 
         <div style={{ padding: '14px 24px', borderTop: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 8 }}>

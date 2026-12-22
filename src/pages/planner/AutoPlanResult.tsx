@@ -4,14 +4,17 @@ import FormModal from '../../components/common/FormModal.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import type { AutoPlanResult, MissedPreference } from '../../api/planner.js';
 import { C } from './plannerStyle.js';
-import { bannerText, byClassThenSubject, missedSentence, missedWhy, unplacedCount, missedCount, unplacedSentence } from './autoPlanReport.js';
+import { bannerText, byClassThenSubject, missedSentence, missedWhy, unplacedCount, missedCount, unplacedSentence, lunchPlacedSentence, lunchUnplacedCount } from './autoPlanReport.js';
+import { dayName, type RestRow } from './lunchFlags.js';
 
 // After Auto-plan, when something couldn't be placed or isn't on its preferred day (FB-121 piece 2; UI-CONVENTIONS §5):
 // a banner under the toolbar until closed, and "Show details" opens what it couldn't do, and why.
 
-export function AutoPlanBanner({ result, onDetails, onClose }: { result: AutoPlanResult; onDetails: () => void; onClose: () => void }) {
+/** `restDays`: days over 5 hours without a 30-minute lunch part, in the week as it is now (FB-126; browser-only). */
+export function AutoPlanBanner({ result, restDays = 0, onDetails, onClose }: { result: AutoPlanResult; restDays?: number; onDetails: () => void; onClose: () => void }) {
   const { isMobile } = useIsMobile();
-  const amber = result.unplaced.length > 0;
+  // Amber when something wasn't placed — a lesson or a lunch part. The rest-break count alone stays quiet.
+  const amber = result.unplaced.length > 0 || lunchUnplacedCount(result) > 0;
   return (
     <div role="status" style={{
       display: 'flex', alignItems: 'center', gap: 8, minHeight: 40, padding: '8px 16px', boxSizing: 'border-box', fontSize: 13, color: C.text,
@@ -19,7 +22,7 @@ export function AutoPlanBanner({ result, onDetails, onClose }: { result: AutoPla
     }}>
       <FontAwesomeIcon icon={amber ? faCircleExclamation : faCircleInfo} style={{ color: amber ? '#b45309' : '#475569', flexShrink: 0 }} />
       <span style={{ flex: 1, minWidth: 0 }}>
-        {bannerText(result)}{' '}
+        {bannerText(result, restDays)}{' '}
         <button type="button" onClick={onDetails}
           style={{ border: 'none', background: 'none', padding: isMobile ? '12px 0' : 0, color: C.primary, fontWeight: 600, fontSize: 13, textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>
           Show details
@@ -38,12 +41,27 @@ const rowName: React.CSSProperties = { fontSize: 13, fontWeight: 600, color: C.t
 const sentence: React.CSSProperties = { fontSize: 13, color: '#334155' };
 const why: React.CSSProperties = { fontSize: 12, color: '#475569' };
 
-/** `canShow(row)`: whether any of its lessons are still in the week (Undo or editing may have removed them). */
-export function AutoPlanResultModal({ result, onClose, onShow, canShow }: {
+/**
+ * `canShow(row)`: whether any of its lessons are still in the week (Undo or editing may have removed them).
+ * `restRows`: the week's days over 5 hours without a 30-minute lunch part (FB-126). `onShowTeacherDay` selects that
+ * teacher's day.
+ */
+export function AutoPlanResultModal({ result, onClose, onShow, canShow, restRows = [], onShowTeacherDay }: {
   result: AutoPlanResult; onClose: () => void;
   onShow: (row: MissedPreference) => void; canShow: (row: MissedPreference) => boolean;
+  restRows?: RestRow[]; onShowTeacherDay?: (teacherId: string, day: number) => void;
 }) {
   const { isMobile } = useIsMobile();
+  const lunchRows = [...(result.lunchUnplaced ?? [])].sort((a, b) => a.teacherName.localeCompare(b.teacherName) || a.day - b.day);
+  const showButton = (label: string, onClick: () => void) => (
+    <button type="button" onClick={onClick} aria-label={`Show ${label}`}
+      style={{
+        flexShrink: 0, minHeight: isMobile ? 44 : 28, padding: '0 12px', borderRadius: 8, border: `1px solid ${C.border}`, background: '#fff',
+        color: C.text, fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', alignSelf: isMobile ? 'flex-start' : 'center',
+      }}>
+      Show
+    </button>
+  );
   const unplaced = byClassThenSubject(result.unplaced);
   const missed = byClassThenSubject(result.missedPreferences ?? []);
   const row = (key: string, first: boolean, body: React.ReactNode, action?: React.ReactNode) => (
@@ -63,6 +81,28 @@ export function AutoPlanResultModal({ result, onClose, onShow, canShow }: {
               <span style={sentence}>{unplacedSentence(u.missing)}</span>
               <span style={why}>{u.reason}</span>
             </>))}
+          </section>
+        )}
+        {lunchRows.length > 0 && (
+          <section>
+            <h3 style={sectionTitle}>Lunch not placed · {lunchUnplacedCount(result)}</h3>
+            {lunchRows.map((u, i) => {
+              const title = `${u.teacherName} · ${dayName(u.day)}`;
+              return row(`l:${u.teacherId}:${u.day}`, i === 0, <>
+                <span style={rowName}>{title}</span>
+                <span style={sentence}>{lunchPlacedSentence(u.placed, u.parts)}</span>
+                <span style={why}>{u.reason}</span>
+              </>, onShowTeacherDay && showButton(title, () => onShowTeacherDay(u.teacherId, u.day)));
+            })}
+          </section>
+        )}
+        {restRows.length > 0 && (
+          <section>
+            <h3 style={sectionTitle}>No break for over 5 hours · {restRows.length}</h3>
+            {restRows.map((w, i) => row(`r:${w.teacherId}:${w.day}`, i === 0, <>
+              <span style={rowName}>{w.title}</span>
+              <span style={sentence}>{w.sentence}</span>
+            </>, onShowTeacherDay && showButton(w.title, () => onShowTeacherDay(w.teacherId, w.day))))}
           </section>
         )}
         {missed.length > 0 && (

@@ -31,7 +31,7 @@ const { default: TeacherLeaderboardPage } = await import('../../pages/TeacherLea
 
 /** A row whose real name is its display name unless the test says otherwise. */
 const row = (teacherId: string, displayName: string, pts: number, rank: number, over: Partial<BoardRow> = {}): BoardRow =>
-  ({ teacherId, displayName, realName: displayName, color: '#7c3aed', photo: null, pts, rank, isNew: false, movement: null, isMe: false, ...over });
+  ({ teacherId, displayName, realName: displayName, color: '#7c3aed', photo: null, pts, rank, isNew: false, movement: null, isMe: false, knownFor: null, ...over });
 const DECEMBER = { start: '2026-12-01', end: '2026-12-31', label: 'December 2026', kind: 'current' } as const;
 const ALL_TIME = { start: null, end: '2026-12-16', label: 'All time', kind: 'all' } as const;
 const standings = (over: Partial<Standings> = {}): Standings => ({
@@ -533,5 +533,23 @@ describe('Leaderboard — who is on it is HR’s tick, and the page never names 
     await waitFor(() => expect(api.asked).toContain('all'));
     await waitFor(() => expect(document.querySelector('[aria-busy]')).toBeNull());
     expect(document.body.textContent).not.toMatch(/first three|career|Management|HR chooses|included/);
+  });
+});
+
+describe('Leaderboard — what each person is known for (FB-116; ADR 0052; BR-PTS-196)', () => {
+  it('shows their top core value’s name, read as “Known for …”, on the podium and in the list — and nothing for someone without one', async () => {
+    api.boards.current = standings({
+      rows: [row('t-2', 'Ben', 50, 1, { knownFor: 'Care' }), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 40, 2), row('t-5', 'Eve', 30, 4, { knownFor: 'Teamwork' })],
+    });
+    open();
+    const places = await podium();
+    const ben = places.find(p => p.text.includes('Ben'))!;
+    expect(ben.text).toContain('Known for Care');
+    expect(places.find(p => p.text.includes('Cal'))!.text).not.toContain('Known for');
+    const eve = listedBelow(region('Top 5')).find(li => li.textContent!.includes('Eve'))!;
+    expect(readOut(eve)).toContain('Known for Teamwork');
+    // Only the name — no count or level.
+    expect(eve.textContent).not.toMatch(/×|level|moments/i);
+    expect(screen.getAllByText(/^Known for$/)).toHaveLength(2);
   });
 });

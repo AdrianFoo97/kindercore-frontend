@@ -6,22 +6,42 @@ import type { StaffToPlanPerson } from '../../api/planner.js';
 /** This person's own unsaved ticks: id → planned. */
 export type StaffEdits = Map<string, boolean>;
 
-/** Search matches the name, the position or any branch, ignoring case. An empty search matches everyone. */
-export function matchesStaff(p: Pick<StaffToPlanPerson, 'name' | 'positionName' | 'branches'>, search: string): boolean {
+/** Search matches the name or the position, ignoring case (the list is already one branch's). An empty search matches everyone. */
+export function matchesStaff(p: Pick<StaffToPlanPerson, 'name' | 'positionName'>, search: string): boolean {
   const q = search.trim().toLowerCase();
   if (!q) return true;
-  return [p.name, p.positionName ?? '', ...p.branches].some(x => x.toLowerCase().includes(q));
+  return [p.name, p.positionName ?? ''].some(x => x.toLowerCase().includes(q));
 }
 
 /**
- * The grey line under a name: "Teacher · Bukit Indah, Taman Jaya · Last day 31 Dec". Position, or "No position";
- * then the branches A–Z, or "No branch" — only when the school has more than one branch; then the last-day note.
+ * The grey line under a name (FB-127): the position, or "No position"; for someone at more than one branch, their
+ * branches and that the tick counts at each ("Bukit Indah, Skudai · applies at both"); then the last-day note. The
+ * list is already this branch's, so a one-branch person's branch would only repeat the subtitle.
  */
 export function personLine(p: Pick<StaffToPlanPerson, 'positionName' | 'branches'>, showBranches: boolean, lastDay: string | null): string {
   const parts = [p.positionName || 'No position'];
-  if (showBranches) parts.push(p.branches.length ? p.branches.join(', ') : 'No branch');
+  if (showBranches && p.branches.length > 1) {
+    parts.push(p.branches.join(', '), p.branches.length === 2 ? 'applies at both' : `applies at all ${p.branches.length}`);
+  }
   if (lastDay) parts.push(lastDay);
   return parts.join(' · ');
+}
+
+/**
+ * Staff to plan lists only the branch being planned, matched by id (BR-PLAN-107). Staff with no branch can't be
+ * planned anywhere (the Planner keeps only people at its branch), so they're counted apart — in a one-branch school too
+ * (BR-PLAN-109). No branch chosen yet: everyone, nobody apart.
+ */
+export function staffAtBranch<P extends Pick<StaffToPlanPerson, 'branchIds'>>(people: P[], branchId: string | null): { here: P[]; noBranch: P[] } {
+  if (!branchId) return { here: people, noBranch: [] };
+  return { here: people.filter(p => p.branchIds.includes(branchId)), noBranch: people.filter(p => p.branchIds.length === 0) };
+}
+
+/** "Mei has no branch, …" / "Mei and Ali have no branch, …" / "5 staff have no branch, …" (BR-PLAN-109). */
+export function noBranchLine(names: string[]): string | null {
+  if (!names.length) return null;
+  const subject = names.length > 3 ? `${names.length} staff` : who(names);
+  return `${subject} ${names.length === 1 ? 'has' : 'have'} no branch, so they aren’t listed. HR sets it on their staff record.`;
 }
 
 /** "Kamal", "Kamal and Siti", "Kamal, Siti and Mei" — four or more become "4 staff". */

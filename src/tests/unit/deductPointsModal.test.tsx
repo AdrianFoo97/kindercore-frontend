@@ -8,10 +8,10 @@ import { ApiError, wasRefused } from '../../api/client.js';
 // to check the history first. And the one rule both that and Redeem / Grant points use to tell the two apart (wasRefused).
 // Only the server's answer is faked.
 
-const server = vi.hoisted(() => ({ fails: null as unknown, sent: [] as unknown[][] }));
+const server = vi.hoisted(() => ({ fails: null as unknown, repeated: false, sent: [] as unknown[][] }));
 vi.mock('../../api/points.js', async orig => ({
   ...(await orig<typeof import('../../api/points.js')>()),
-  deductPoints: async (...args: unknown[]) => { server.sent.push(args); if (server.fails) throw server.fails; return {}; },
+  deductPoints: async (...args: unknown[]) => { server.sent.push(args); if (server.fails) throw server.fails; return server.repeated ? { repeated: true } : {}; },
 }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: false, isTablet: false, width: 1280 }) }));
 const { default: DeductPointsModal } = await import('../../pages/hr/points/DeductPointsModal.js');
@@ -39,7 +39,14 @@ function deduct() {
 }
 const button = () => screen.getByRole('button', { name: 'Deduct points' });
 
-beforeEach(() => { server.fails = null; server.sent = []; });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const idsSent = () => server.sent.map(([, body]) => (body as { requestId: string }).requestId);
+
+beforeEach(() => {
+  server.fails = null; server.repeated = false; server.sent = [];
+  sessionStorage.clear();
+  localStorage.setItem('user', JSON.stringify({ id: 'u-hope', email: 'hope@example.test', name: 'Hope Hassan', role: 'USER', teacherId: 't-hope' }));
+});
 
 describe('Deduct points that didn’t go through (AC-PTS-248)', () => {
   it('says “We couldn’t confirm the deduction from Rosli…” when no answer comes or the server fails, keeps what was typed and fetches Rosli’s points again', async () => {
@@ -67,7 +74,52 @@ describe('Deduct points that didn’t go through (AC-PTS-248)', () => {
     deduct();
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Points deducted')).toBeInTheDocument();
-    expect(server.sent).toEqual([['t-r', { amount: 20, reason: 'Granted twice', note: null }]]);
+    expect(server.sent).toEqual([['t-r', { amount: 20, reason: 'Granted twice', note: null, requestId: expect.stringMatching(UUID) }]]);
+  });
+});
+
+describe('Deduct points sent twice counts once (AC-PTS-249; ADR 0047)', () => {
+  it('sends the same request again after a deduction nobody could confirm, so the points can’t come off twice', async () => {
+    server.fails = FAILED;
+    deduct();
+    await screen.findByRole('alert');
+    server.fails = null;
+    server.repeated = true;
+    fireEvent.click(button());
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    const [first, again] = idsSent();
+    expect(again).toBe(first);
+    expect(await screen.findByText('Already deducted')).toBeInTheDocument();
+  });
+
+  it('tells an earlier deduction with other points went through — as news, not an error — and the next press is a new deduction', async () => {
+    server.fails = new ApiError('Already sent', 409, 'ALREADY_SENT', { amount: -30, label: 'Late twice' });
+    deduct();
+    expect(await screen.findByText('Your earlier deduction from Rosli went through — 30 points for “Late twice” — so nothing more was taken. To take this too, press Deduct again.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    server.fails = null;
+    fireEvent.click(button());
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    const [first, again] = idsSent();
+    expect(again).not.toBe(first);
+  });
+
+  it('tells an earlier deduction that was removed since', async () => {
+    server.fails = new ApiError('Already sent', 409, 'ALREADY_SENT', { removed: true });
+    deduct();
+    expect(await screen.findByText('What you sent Rosli earlier went through and was later removed, so nothing was taken now. To deduct this, press Deduct again.')).toBeInTheDocument();
+  });
+
+  it('says nothing was taken when the id was someone else’s, and the next press sends a new one', async () => {
+    server.fails = new ApiError('That request id was already used.', 409, 'REQUEST_ID_USED');
+    deduct();
+    expect((await screen.findByRole('alert')).textContent).toBe('Couldn’t deduct from Rosli. Nothing was taken — deduct again.');
+    server.fails = null;
+    fireEvent.click(button());
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    const [first, again] = idsSent();
+    expect(again).not.toBe(first);
   });
 });
 

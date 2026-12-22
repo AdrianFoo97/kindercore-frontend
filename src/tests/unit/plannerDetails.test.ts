@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  classDetails, classPatch, classProblem, subjectDetails, subjectPatch, subjectProblem, teacherDetails, teacherIssue, teacherPatch, teacherProblem, timeChoices, weeklyTotal,
+  classDetails, classPatch, classProblem, daysPhrase, lunchChoice, lunchLengthLine, splitLabel, subjectDetails, subjectPatch, subjectProblem, teacherDetails, teacherIssue, teacherPatch, teacherProblem,
+  timeChoices, weeklyTotal, workingHoursLine,
 } from '../../pages/planner/planningDetails';
 import type { Classroom, PlannerSubject, Teacher } from '../../types/index';
 
@@ -13,19 +14,18 @@ const subjects = [
 ];
 
 describe('Planner — Details: teacher', () => {
-  it('sends only the lunch, subjects and classes that changed — a subject is allowed at every branch they work at', () => {
+  it('sends only the lunch split, subjects and classes that changed — a subject is allowed at every branch they work at', () => {
     const d = teacherDetails(amy);
-    expect(d).toEqual({ lunch: null, anySubject: true, anyClass: false, subjectIds: [], classIds: ['n1'] }); // no working days or hours here
+    expect(d).toEqual({ lunchParts: null, anySubject: true, anyClass: false, subjectIds: [], classIds: ['n1'] }); // no working days, hours or lunch length here
     expect(teacherPatch(amy, d, subjects)).toEqual({}); // nothing changed
-    expect(teacherPatch(amy, { ...d, anySubject: false, subjectIds: ['math-a'], lunch: '45' }, subjects))
-      .toEqual({ lunchBreakMinutes: 45, allowedSubjectIds: ['math-a', 'math-b'] }); // not math-c: not their branch
+    expect(teacherPatch(amy, { ...d, anySubject: false, subjectIds: ['math-a'], lunchParts: 2 }, subjects))
+      .toEqual({ lunchParts: 2, allowedSubjectIds: ['math-a', 'math-b'] }); // not math-c: not their branch
     expect(teacherPatch(amy, { ...d, anyClass: true }, subjects)).toEqual({ allowedClassroomIds: null }); // “Any class” = none listed
   });
 
-  it('waits with the reason — a bad lunch length, “Only these” with none ticked; a teacher without working hours is no problem here', () => {
+  it('waits with the reason — “Only these” with none ticked; a teacher without working hours is no problem here', () => {
     const d = teacherDetails(amy);
     expect(teacherProblem(d)).toBeNull();
-    expect(teacherProblem({ ...d, lunch: '9x' })).toMatch(/^Lunch break:/);
     // “Only these” with nothing ticked waits — and the problem is shown under its own field
     expect(teacherIssue({ ...d, anySubject: false, subjectIds: [] })).toEqual({ field: 'subjects', message: 'Tick at least one subject.' });
     // Working days and hours are set on Edit Teacher, not here — none set doesn't hold up Save
@@ -33,20 +33,20 @@ describe('Planner — Details: teacher', () => {
     expect(teacherIssue(teacherDetails(noHours))).toBeNull();
   });
 
-  it('saves the classes ticked and “Default” lunch as none — refusing a class list with none ticked or a lunch over 4 hours', () => {
-    const own = { ...amy, lunchBreakMinutes: 30 } as unknown as Teacher;
-    const d = teacherDetails(own);
-    expect(d.lunch).toBe('30');
-    expect(teacherPatch(own, { ...d, classIds: ['n1'] }, subjects)).toEqual({}); // the same class: nothing to save
-    expect(teacherPatch(own, { ...d, lunch: null }, subjects)).toEqual({ lunchBreakMinutes: null }); // back to the default for everyone
-    expect(teacherPatch(own, { ...d, classIds: ['n1', 'n2'] }, subjects)).toEqual({ allowedClassroomIds: ['n1', 'n2'] });
+  it('saves the classes ticked, and a lunch split only when it differs from the saved one — “One break” too while a saved split has fallen back', () => {
+    const split = { ...amy, lunchBreakMinutes: 45, lunchParts: 2 } as unknown as Teacher;
+    const d = teacherDetails(split);
+    expect(teacherPatch(split, { ...d, classIds: ['n1'] }, subjects)).toEqual({}); // the same class: nothing to save
+    expect(teacherPatch(split, { ...d, lunchParts: 2 }, subjects)).toEqual({}); // the saved split picked again
+    // 2 parts don't fit 45 min (it fell back to one break): picking one break saves it.
+    expect(teacherPatch(split, { ...d, lunchParts: 1 }, subjects)).toEqual({ lunchParts: 1 });
+    expect(teacherPatch(amy, { ...teacherDetails(amy), lunchParts: 1 }, subjects)).toEqual({}); // none saved = one break
+    expect(teacherPatch(split, { ...d, classIds: ['n1', 'n2'] }, subjects)).toEqual({ allowedClassroomIds: ['n1', 'n2'] });
     expect(teacherIssue({ ...d, anyClass: false, classIds: [] })).toEqual({ field: 'classes', message: 'Tick at least one class.' });
-    expect(teacherIssue({ ...d, lunch: '241' })).toEqual({ field: 'lunch', message: 'Lunch break: At most 240 minutes.' });
-    expect(teacherIssue({ ...d, lunch: '' })).toEqual({ field: 'lunch', message: 'Lunch break: Enter the lunch break in minutes.' }); // own lunch left blank
   });
 
-  it('never sends working days or hours — whatever the teacher has set, and whatever else is passed in', () => {
-    const allowed = ['allowedClassroomIds', 'allowedSubjectIds', 'lunchBreakMinutes'];
+  it('never sends working days, hours or the lunch length — whatever the teacher has set, and whatever else is passed in', () => {
+    const allowed = ['allowedClassroomIds', 'allowedSubjectIds', 'lunchParts'];
     const teachers = [
       amy,
       { ...amy, workStartMinute: null, workEndMinute: null, workDays: null, allowedSubjectIds: ['math-a'] },
@@ -54,18 +54,48 @@ describe('Planner — Details: teacher', () => {
     ] as unknown as Teacher[];
     for (const t of teachers) {
       const d = teacherDetails(t);
-      expect(Object.keys(d).sort()).toEqual(['anyClass', 'anySubject', 'classIds', 'lunch', 'subjectIds']);
+      expect(Object.keys(d).sort()).toEqual(['anyClass', 'anySubject', 'classIds', 'lunchParts', 'subjectIds']);
       const variants = [
         d,
-        { ...d, lunch: '30', anySubject: !d.anySubject, subjectIds: ['art-a'], anyClass: !d.anyClass, classIds: ['n2'] },
+        { ...d, lunchParts: 3, anySubject: !d.anySubject, subjectIds: ['art-a'], anyClass: !d.anyClass, classIds: ['n2'] },
         // Old-style fields slipped in (e.g. a stale form) are never passed on
-        { ...d, workDays: [1], start: 300, end: 360, workStartMinute: 300, workEndMinute: 360 } as unknown as typeof d,
+        { ...d, lunch: '30', lunchBreakMinutes: 30, workDays: [1], start: 300, end: 360, workStartMinute: 300, workEndMinute: 360 } as unknown as typeof d,
       ];
       for (const v of variants) {
         const keys = Object.keys(teacherPatch(t, v, subjects));
         expect(keys.filter(k => !allowed.includes(k)), JSON.stringify(v)).toEqual([]);
       }
     }
+  });
+
+  it('says a teacher’s working days and hours as the Planner shows them — set by HR, never here (BR-PLAN-96)', () => {
+    expect([daysPhrase([0, 1, 2, 3, 4]), daysPhrase([0, 1, 2, 4]), daysPhrase([0, 2, 4]), daysPhrase([3]), daysPhrase([0, 1, 2, 3, 4, 5, 6]), daysPhrase([4, 0, 0, 1])])
+      .toEqual(['Mon to Fri', 'Mon to Wed, Fri', 'Mon, Wed, Fri', 'Thu', 'Every day', 'Mon, Tue, Fri']);
+    const clock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+    expect(workingHoursLine({ workDays: [0, 1, 2], workStartMinute: 510, workEndMinute: 1050 }, clock)).toBe('Works Mon to Wed, 8:30 to 17:30');
+    // No days listed: the five weekdays
+    expect(workingHoursLine({ workDays: null, workStartMinute: 480, workEndMinute: 1020 }, clock)).toBe('Works Mon to Fri, 8:00 to 17:00');
+    expect(workingHoursLine({ workDays: [0], workStartMinute: null, workEndMinute: 1020 }, clock)).toBeNull();
+  });
+
+  it('says the lunch length — the school’s default named — and each split as “One break” or “2 × 30 min” (AC-PLAN-125, 126)', () => {
+    expect(lunchLengthLine({ minutes: 45, usesDefault: false })).toBe('Lunch break: 45 min');
+    expect(lunchLengthLine({ minutes: 60, usesDefault: true })).toBe('Lunch break: 60 min (the school’s default)');
+    expect(lunchLengthLine({ minutes: 0, usesDefault: false })).toBe('No lunch break');
+    expect([splitLabel(60, 1), splitLabel(60, 2), splitLabel(60, 3), splitLabel(45, 3)]).toEqual(['One break', '2 × 30 min', '3 × 20 min', '3 × 15 min']);
+  });
+
+  it('offers only the splits that fit the length; one choice says why; a saved split that no longer fits falls back to one break until a pick (AC-PLAN-127, 128)', () => {
+    expect(lunchChoice(60, 2, null)).toEqual({ offered: [1, 2, 3], chosen: 2, onlyOne: null, fellBack: false });
+    expect(lunchChoice(45, null, null)).toEqual({ offered: [1, 3], chosen: 1, onlyOne: null, fellBack: false });
+    expect(lunchChoice(20, null, null)).toEqual({ offered: [1], chosen: 1, onlyOne: 'Planned as one break — 20 min can’t be split into parts of 15 min or more.', fellBack: false });
+    // 2 × 30 saved, HR makes it 45: one break, and it says so — until the planner picks
+    expect(lunchChoice(45, 2, null)).toEqual({ offered: [1, 3], chosen: 1, onlyOne: null, fellBack: true });
+    expect(lunchChoice(45, 2, 3)).toMatchObject({ chosen: 3, fellBack: false });
+    // 90 min: the saved 2 now means 2 × 45
+    expect(lunchChoice(90, 2, null)).toMatchObject({ offered: [1, 2, 3], chosen: 2, fellBack: false });
+    // No lunch break: nothing to choose
+    expect(lunchChoice(0, 2, null)).toEqual({ offered: [], chosen: 1, onlyOne: null, fellBack: false });
   });
 
   // FB-123 (ADR 0051): a teacher can be left with subjects ticked that aren't at the branches they work at any more (their

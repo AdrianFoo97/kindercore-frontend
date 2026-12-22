@@ -203,6 +203,8 @@ export interface BoardRow {
   /** Places moved since the month before (+ up). Someone else's row only ever rises; null = nothing to show. */
   movement: number | null;
   isMe: boolean;
+  /** Their top core value's name (My strengths, BR-PTS-196) — none until Starter. Never affects the order. */
+  knownFor: string | null;
 }
 /** This Malaysian month, or every point ever granted (BR-PTS-18, 52). */
 export type BoardPeriod = 'current' | 'all';
@@ -297,15 +299,18 @@ export const fetchBoardPhoto = (url: string) => fetchPrivateFile(`${BASE_URL}${u
 export const fetchTransactions = (teacherId: string) =>
   apiFetch<PointTransaction[]>(`/api/teachers/${teacherId}/points/transactions`);
 
-/** From a rule, `amount` is the points the granter saw, and the server uses the rule's own name, not `label` (BR-PTS-161). */
-export const grantPoints = (teacherId: string, body: { amount: number; label: string; ruleId?: string | null; note?: string | null }) =>
-  apiFetch<Omit<PointTransaction, 'was'>>(`/api/teachers/${teacherId}/points/grant`, {
+/**
+ * From a rule, `amount` is the points the granter saw, and the server uses the rule's own name, not `label` (BR-PTS-161).
+ * `requestId` (utils/requestIds): sent again after a lost answer, the server gives the first one back with `repeated` (ADR 0047).
+ */
+export const grantPoints = (teacherId: string, body: { amount: number; label: string; ruleId?: string | null; note?: string | null; requestId?: string }) =>
+  apiFetch<Omit<PointTransaction, 'was'> & { repeated?: true }>(`/api/teachers/${teacherId}/points/grant`, {
     method: 'POST', body: JSON.stringify(body),
   });
 
 /** Take points away: sent through the grant endpoint as a negative amount, so no screen negates by hand (BR-PTS-35). */
-export const deductPoints = (teacherId: string, body: { amount: number; reason: string; note?: string | null }) =>
-  grantPoints(teacherId, { amount: -body.amount, label: body.reason, note: body.note ?? null });
+export const deductPoints = (teacherId: string, body: { amount: number; reason: string; note?: string | null; requestId?: string }) =>
+  grantPoints(teacherId, { amount: -body.amount, label: body.reason, note: body.note ?? null, requestId: body.requestId });
 
 // ── HR's points screens (FB-102 F1) ──────────────────────────────────────
 /** HR's staff points list: current staff, or (`left`) those who have left. The leaver count comes either way. */
@@ -317,7 +322,7 @@ export const staffPointsKey = (left: boolean) => ['points-hr', 'staff', left ? '
 export function invalidatePoints(qc: QueryClient, teacherIds: string[] = []): void {
   void qc.invalidateQueries({ queryKey: ['points-hr', 'staff'] });
   for (const id of teacherIds) {
-    for (const key of ['points-teacher', 'points-tx', 'points-changes', 'points-standings']) void qc.invalidateQueries({ queryKey: [key, id] });
+    for (const key of ['points-teacher', 'points-tx', 'points-changes', 'points-standings', 'points-strengths']) void qc.invalidateQueries({ queryKey: [key, id] });
   }
 }
 
@@ -366,10 +371,13 @@ export const fetchPointChanges = (teacherId: string) => apiFetch<PointChange[]>(
 export const fetchMyRewards = (teacherId: string) =>
   apiFetch<RewardRedemption[]>(`/api/teachers/${teacherId}/rewards`);
 
-/** `cost` is the price the person agreed to: the server refuses if it has changed (BR-PTS-204). */
-export const redeemReward = (teacherId: string, rewardId: string, cost: number) =>
-  apiFetch<RewardRedemption>(`/api/teachers/${teacherId}/rewards/redeem`, {
-    method: 'POST', body: JSON.stringify({ rewardId, cost }),
+/**
+ * `cost` is the price the person agreed to: the server refuses if it has changed (BR-PTS-204). `requestId`: sent again
+ * after a lost answer, the server gives the first redemption back, as it is now, with `repeated` (ADR 0047).
+ */
+export const redeemReward = (teacherId: string, rewardId: string, cost: number, requestId?: string) =>
+  apiFetch<RewardRedemption & { repeated?: true }>(`/api/teachers/${teacherId}/rewards/redeem`, {
+    method: 'POST', body: JSON.stringify({ rewardId, cost, ...(requestId ? { requestId } : {}) }),
   });
 
 // ── Points requests for a colleague (ADR 0045): the person asking ─────────

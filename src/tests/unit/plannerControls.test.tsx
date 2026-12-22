@@ -302,29 +302,42 @@ describe('Planner — a teacher’s time left', () => {
   });
 });
 
-describe('Planner — a teacher without working hours', () => {
-  const ben = { id: 'ben', name: 'Ben', color: '#0ea5e9', isActive: true, workStartMinute: null, workEndMinute: null, workDays: null } as unknown as Teacher;
+describe('Planner — a teacher without working hours (FB-124; BR-PLAN-96 to 99)', () => {
+  // Ben's record the reader may change; Cal is on the list by name only (canEditRecord false); Stand-in is a placeholder.
+  const ben = { id: 'ben', name: 'Ben', color: '#0ea5e9', isActive: true, workStartMinute: null, workEndMinute: null, workDays: null, canEditRecord: true } as unknown as Teacher;
+  const cal = { id: 'cal', name: 'Cal', color: '#22c55e', isActive: true, workStartMinute: null, workEndMinute: null, workDays: null, canEditRecord: false } as unknown as Teacher;
   const stand = { id: 'ph1', name: 'Stand-in', color: '#94a3b8', isActive: true, isPlaceholder: true, workStartMinute: null, workEndMinute: null } as unknown as Teacher;
-  const bar = (onOpenStaffRecord?: (id: string) => void) => render(<ResourceBar teachers={[ben, stand]} subjects={[]} classrooms={[]} tasks={[]} everyBlock={[]} branchBlocks={[]}
-    onDragStart={() => {}} onDragEnd={() => {}} onNewTask={() => {}} onEditPlaceholder={() => {}} onNewPlaceholder={() => {}} onOpenSettings={() => {}}
+  const editPlaceholder = vi.fn();
+  const bar = (onOpenStaffRecord?: (id: string) => void) => render(<ResourceBar teachers={[ben, cal, stand]} subjects={[]} classrooms={[]} tasks={[]} everyBlock={[]} branchBlocks={[]}
+    onDragStart={() => {}} onDragEnd={() => {}} onNewTask={() => {}} onEditPlaceholder={editPlaceholder} onNewPlaceholder={() => {}} onOpenSettings={() => {}}
     onOpenStaffToPlan={() => {}} onOpenStaffRecord={onOpenStaffRecord} />);
+  const chipOf = (name: string) => screen.getByText(name).closest('[draggable]')!;
 
-  it('“Set working hours” opens that teacher’s staff record for someone who may open it — never on a placeholder', () => {
+  it('“Set working hours” opens the staff record only on someone whose record the reader may change — a placeholder’s opens its own details', () => {
+    editPlaceholder.mockClear();
     const open = vi.fn();
     bar(open);
-    expect(screen.getByRole('button', { name: 'Set Ben\'s working hours' }).title).toBe('No working hours yet — set them on their Edit teacher page');
-    fireEvent.click(screen.getByRole('button', { name: 'Set Ben\'s working hours' }));
+    const benButton = screen.getByRole('button', { name: 'Set Ben\'s working hours' });
+    expect(benButton.title).toBe('No working hours yet — set them on their staff record');
+    fireEvent.click(benButton);
     expect(open).toHaveBeenCalledWith('ben');
     expect(open).toHaveBeenCalledTimes(1);
-    // The placeholder (set up in its own pop-up) says so, but isn't a button
-    expect(screen.queryByRole('button', { name: 'Set Stand-in\'s working hours' })).toBeNull();
-    expect(screen.getAllByText('Set working hours')).toHaveLength(2);
+    // Cal's record is HR's to change: plain words, no way in.
+    expect(screen.queryByRole('button', { name: 'Set Cal\'s working hours' })).toBeNull();
+    expect(chipOf('Cal').textContent).toContain('No working hours — ask HR');
+    // The placeholder's hours are the Planner's own, in its pop-up.
+    const standButton = screen.getByRole('button', { name: 'Set Stand-in\'s working hours' });
+    expect(standButton.title).toBe('No working hours yet — set them in its details');
+    fireEvent.click(standButton);
+    expect(editPlaceholder).toHaveBeenCalledWith('ph1');
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
-  it('without access to staff records, “Set working hours” is plain text that says to ask HR', () => {
+  it('without a way to open staff records, every real teacher’s chip says “No working hours — ask HR” as plain text', () => {
     bar();
-    expect(screen.queryByRole('button', { name: /working hours/ })).toBeNull();
-    expect(screen.getAllByText('Set working hours').map(e => e.title)).toEqual(['No working hours yet — ask HR to set them', 'No working hours yet — ask HR to set them']);
+    expect(screen.queryByRole('button', { name: /Set (Ben|Cal)'s working hours/ })).toBeNull();
+    expect(screen.getAllByText('No working hours — ask HR')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Set Stand-in\'s working hours' })).toBeTruthy();
   });
 });
 
@@ -448,26 +461,21 @@ describe('Planner — staff who aren’t planned, in the header and the side bar
     expect(screen.queryByText(/Couldn’t load/)).toBeNull();
   });
 
-  it('the Teachers tab always has a “Staff to plan” button outside the chips that opens it — gone on the other tabs (AC-PLAN-84)', () => {
-    const staffToPlan = vi.fn();
-    sideBar({ teachers: [amy, ben], onOpenStaffToPlan: staffToPlan });
-    const button = screen.getByRole('button', { name: 'Staff to plan' });
-    expect([button.textContent, button.getAttribute('aria-label'), button.title]).toEqual(['Staff to plan', null, 'Choose who the Planner plans']);
-    expect(screen.getByText('Amy').closest('[draggable]')!.parentElement!.contains(button)).toBe(false); // never scrolled away with the chips
+  it('the side bar has no “Staff to plan” button of its own on any tab — Details → Staff to plan… is the way in', () => {
+    sideBar({ teachers: [amy, ben] });
+    expect(screen.queryByRole('button', { name: /Staff to plan/ })).toBeNull();
+    expect(screen.queryByTitle('Choose who the Planner plans')).toBeNull();
     expect(screen.getByRole('tab', { name: /Teachers/ }).title).toBe('Staff who have left or aren’t planned aren’t listed');
-    fireEvent.click(button);
-    expect(staffToPlan).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('tab', { name: /Subjects/ }));
-    expect(screen.queryByRole('button', { name: 'Staff to plan' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Staff to plan/ })).toBeNull();
   });
 
-  it('on a phone the “Staff to plan” button is a 44-pixel icon with its name read out, and the chips get their own line', () => {
+  it('on a phone the tabs sit on the first line and the chips get their own line, with no Staff to plan button', () => {
     const width = window.innerWidth;
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 390 });
     try {
       sideBar({ teachers: [amy] });
-      const button = screen.getByRole('button', { name: 'Staff to plan' });
-      expect([button.textContent, button.getAttribute('aria-label'), button.style.minHeight, button.style.minWidth]).toEqual(['', 'Staff to plan', '44px', '44px']);
+      expect(screen.queryByRole('button', { name: /Staff to plan/ })).toBeNull();
       const chips = screen.getByText('Amy').closest('[draggable]')!.parentElement!;
       expect([chips.style.flexBasis, chips.style.order]).toEqual(['100%', '3']);
       expect(chips.parentElement!.style.flexWrap).toBe('wrap');

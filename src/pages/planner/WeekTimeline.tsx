@@ -8,6 +8,7 @@ import { busyTimes, clashesIn, laneProblem, missingIn, teachersOn, type Interval
 import type { BranchHours } from '../branches/branchHours.js';
 import { hasBranchHours } from '../branches/branchHours.js';
 import { DAYS, DAY_END, DAY_START, NONE_LANE, branchOpenOn, dayShown, mergeSpans, visibleRange, clock, hourMarks, laneLabelWidth, lanesOfBlock, minuteAt, pctOf, stackRows, type Lane, type ViewMode } from './timeline.js';
+import QuietFlag from './QuietFlag.js';
 import DayFilter from './DayFilter.js';
 import { DRAG_MIME, type DragItem } from './ResourceBar.js';
 import { TEACHER_BLOCK_MINUTES, dropAction } from './dropAction.js';
@@ -117,6 +118,8 @@ interface Props {
   notPlanned?: Map<string, { name: string; reason: NotPlannedReason }>;
   /** Planned staff and placeholders — anyone else has no lane in By teacher. */
   isPlanned?: (id: string) => boolean;
+  /** By teacher only: each teacher's quiet lunch flag by day — the reason (FB-126). An amber icon after the lane's name. */
+  laneFlags?: Map<string, Map<number, string[]>>;
 }
 
 /** The teacher being dragged (a teacher chip, or a block's teacher), for shading where they can't go. */
@@ -368,7 +371,10 @@ function WeekTimeline(p: Props) {
               const laneHint = hint && hint.day === day && hint.laneId === lane.id ? hint : null;
               return (
                 <div key={lane.id} style={{ display: 'flex', borderBottom: `1px solid #f1f5f9` }}>
-                  <div title={`${lane.label} — click to select the whole row`} role="button" tabIndex={0} onClick={e => pickMany(e, blocksInRows([{ day, laneId: lane.id }], byLane))} style={{ cursor: 'pointer', width: laneWidth, boxSizing: 'border-box', flexShrink: 0, position: 'sticky', left: DAY_LABEL, zIndex: 6, background: rowLit(day, lane.id) ? C.primaryLight : C.card, boxShadow: rowLit(day, lane.id) ? `inset 3px 0 0 ${C.primary}` : 'none', display: 'flex', alignItems: 'center', gap: 6, padding: '0 8px', fontSize: 12, fontWeight: rowLit(day, lane.id) ? 700 : 600, color: rowLit(day, lane.id) ? C.primary : lane.kind === 'none' ? C.muted : C.text, borderRight: `1px solid ${C.border}`, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                  {/* The name cell: the row's select button, and beside it (never inside it) the quiet lunch flag. */}
+                  <div style={{ width: laneWidth, boxSizing: 'border-box', flexShrink: 0, position: 'sticky', left: DAY_LABEL, zIndex: 6, background: rowLit(day, lane.id) ? C.primaryLight : C.card, boxShadow: rowLit(day, lane.id) ? `inset 3px 0 0 ${C.primary}` : 'none', display: 'flex', alignItems: 'stretch', borderRight: `1px solid ${C.border}`, overflow: 'hidden' }}>
+                  <div title={`${lane.label} — click to select the whole row`} role="button" tabIndex={0} onClick={e => pickMany(e, blocksInRows([{ day, laneId: lane.id }], byLane))}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} style={{ cursor: 'pointer', flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, padding: '0 8px', fontSize: 12, fontWeight: rowLit(day, lane.id) ? 700 : 600, color: rowLit(day, lane.id) ? C.primary : lane.kind === 'none' ? C.muted : C.text, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
                     {lane.kind === 'task' ? <FontAwesomeIcon icon={taskIcon(lane.icon)} aria-hidden style={{ fontSize: 11, color: lane.color, flexShrink: 0 }} /> : lane.color && <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: lane.color, flexShrink: 0 }} />}
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{lane.label}</span>
                     {showHours && lane.kind === 'teacher' && (() => {
@@ -376,6 +382,10 @@ function WeekTimeline(p: Props) {
                       if (!d) return null;
                       return <span title={`${hoursText(d.leftMinutes)} left of ${hoursText(d.workMinutes)} on ${dayName}`} style={{ marginLeft: 'auto', paddingLeft: 6, flexShrink: 0, fontSize: 11, fontWeight: 600, color: d.leftMinutes < 0 ? '#b91c1c' : C.muted, fontVariantNumeric: 'tabular-nums' }}>{hoursText(d.leftMinutes)}</span>;
                     })()}
+                  </div>
+                  {p.view === 'teacher' && lane.kind === 'teacher' && p.laneFlags?.get(lane.id)?.get(day) && (
+                    <span style={{ display: 'flex', alignItems: 'center', flexShrink: 0, paddingRight: 6 }}><QuietFlag lines={p.laneFlags.get(lane.id)!.get(day)!} /></span>
+                  )}
                   </div>
                   <div
                     style={{ position: 'relative', flex: 1, height: rows * rowH, background: gridLines(range.end - range.start) }}

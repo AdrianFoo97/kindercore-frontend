@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({
   catalog: [] as Item[],
   /** While set, the balance / the catalogue doesn't answer until it's let go. */
   hold: { points: null as Promise<void> | null, catalog: null as Promise<void> | null },
-  redeem: vi.fn(async (_teacherId: string, _rewardId: string, _cost: number): Promise<unknown> => undefined),
+  redeem: vi.fn(async (_teacherId: string, _rewardId: string, _cost: number, _requestId?: string): Promise<unknown> => undefined),
   toast: vi.fn((_message: string, _type?: string) => {}),
 }));
 vi.mock('../../api/points.js', async importOriginal => ({
@@ -42,7 +42,7 @@ const TEA = reward('r-tea', 'Tea', 150);
 const tea = (over: Partial<Item>) => { api.catalog = [PEN, { ...TEA, ...over }]; };
 
 const refuse = (message: string, status = 409) => { throw new ApiError(`${message} Nothing was spent.`, status); };
-async function serverRedeems(_teacherId: string, rewardId: string, cost: number) {
+async function serverRedeems(_teacherId: string, rewardId: string, cost: number, _requestId?: string) {
   const r = api.catalog.find(x => x.id === rewardId);
   if (!r) return refuse('It was taken off the list.', 404);
   if (r.stock === 'out') return refuse('It has just sold out.');
@@ -153,7 +153,9 @@ describe('A redeem refused because the price changed (AC-PTS-223, 245)', () => {
       expect(alerts(), at).toEqual([]);
       confirm();
       await settle();
-      expect(api.redeem.mock.calls, at).toEqual([['t-1', 'r-tea', 150], ['t-1', 'r-tea', cost]]);
+      expect(api.redeem.mock.calls.map(c => c.slice(0, 3)), at).toEqual([['t-1', 'r-tea', 150], ['t-1', 'r-tea', cost]]);
+      // A refusal doesn't use the id up: the next try sends the same one, with the new price (ADR 0047).
+      expect(api.redeem.mock.calls[1][3], at).toBe(api.redeem.mock.calls[0][3]);
       cleanup(); api.toast.mockClear();
     }
   });

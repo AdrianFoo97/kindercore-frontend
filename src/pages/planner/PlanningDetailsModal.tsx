@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCircleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import FormModal from '../../components/common/FormModal.js';
 import { useToast } from '../../components/common/Toast.js';
 import { updateClassroom, updateSubject, updateTeacher } from '../../api/planner.js';
@@ -8,16 +10,16 @@ import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
 import { choiceOn, subjectChoices, toggleChoice } from './teacherPlanning.js';
 import { inBranch, useBranch } from '../branches/useBranch.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
-import { hoursLabel, lunchProblem } from '../../utils/lunchBreak.js';
-import { C, DURATION_OPTIONS, selectStyle, inputStyle } from './plannerStyle.js';
+import { hoursLabel, lunchOf } from '../../utils/lunchBreak.js';
+import { ApiError } from '../../api/client.js';
+import { C, DURATION_OPTIONS, selectStyle } from './plannerStyle.js';
 import { clock } from './timeline.js';
 import Segmented, { DaysPicker } from './Segmented.js';
 import TitlePicker from './TitlePicker.js';
 import ClassLessonsRows from './ClassLessonsRows.js';
 import {
   MAX_LESSONS_A_WEEK, MAX_PER_DAY, classDetails, classIssue, classPatch, subjectDetails, subjectIssue, subjectPatch, teacherDetails, teacherIssue, teacherPatch, timeChoices, weeklyTotal,
-  type ClassDetails, type DetailsKind, type SubjectDetails, type TeacherDetails,
-} from './planningDetails.js';
+  type ClassDetails, type DetailsKind, type SubjectDetails, type TeacherDetails, workingHoursLine, lunchChoice, lunchLengthLine, splitLabel } from './planningDetails.js';
 import { lastDayLine } from './plannerStaff.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 
@@ -35,10 +37,8 @@ const NOUN: Record<DetailsKind, string> = { teacher: 'teacher', subject: 'subjec
 const TITLE: Record<DetailsKind, string> = { teacher: 'Teacher details', subject: 'Subject details', class: 'Class details' };
 const KEY: Record<DetailsKind, string> = { teacher: 'planner-teachers', subject: 'planner-subjects', class: 'planner-classrooms' };
 
-export default function PlanningDetailsModal({ kind, teachers, subjects, classes, allSubjects, allClasses, lunchDefault, canOpenStaffRecord, onClose, onOpenStaffToPlan, lastDays = {} }: {
+export default function PlanningDetailsModal({ kind, teachers, subjects, classes, allSubjects, allClasses, lunchDefault, onClose, onOpenStaffToPlan, lastDays = {}, lunchTaskMarked, onOpenTasks }: {
   kind: DetailsKind;
-  /** May open the staff record (Edit teacher needs the HR module) — for the working-hours note's link. */
-  canOpenStaffRecord: boolean;
   /** This branch's teachers (real people — placeholders have their own pop-up), subjects and classes. */
   teachers: Teacher[]; subjects: PlannerSubject[]; classes: Classroom[];
   /** Every branch's — a teacher's subjects and classes span the branches they work at. */
@@ -49,6 +49,10 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   onOpenStaffToPlan: () => void;
   /** Planned staff leaving soon: id → Last Working Day (Malaysian date), shown at the top of their details (BR-PLAN-71). */
   lastDays?: Record<string, string>;
+  /** Some task is marked as the lunch break (FB-126). False → lunch is kept free but not placed, and the note says so. */
+  lunchTaskMarked?: boolean;
+  /** Close this and open Details → Tasks, to mark the lunch task (one pop-up at a time). */
+  onOpenTasks?: () => void;
 }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
@@ -91,9 +95,14 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   // "N1 · Skudai" only when the list spans more than one branch.
   const manyBranches = new Set(classOptions.map(c => c.branchId ?? null)).size > 1;
   const classLabel = (c: Classroom) => (manyBranches ? labelOf(c.name, c.branchId) : c.name);
-  // Their hours less this lunch, live as it's edited — not while their hours aren't set or the lunch has a problem.
-  const planTime = teacher && td && teacher.workStartMinute != null && teacher.workEndMinute != null && !(td.lunch != null && lunchProblem(td.lunch))
-    ? teacher.workEndMinute - teacher.workStartMinute - (td.lunch != null ? Number(td.lunch) : lunchDefault) : null;
+  // Their lunch, from HR's length (FB-126): the length used, and the split the planner picks.
+  const lunch = teacher ? teacher.lunchPlan ?? { minutes: lunchOf(teacher, lunchDefault), usesDefault: teacher.lunchBreakMinutes == null } : null;
+  const choice = teacher && td && lunch ? lunchChoice(lunch.minutes, teacher.lunchParts, td.lunchParts) : null;
+  // Their hours less HR's lunch — not while their hours aren't set.
+  const planTime = teacher && lunch && teacher.workStartMinute != null && teacher.workEndMinute != null
+    ? teacher.workEndMinute - teacher.workStartMinute - lunch.minutes : null;
+  // The server's refusal (e.g. HR changed the length while this was open) — said above the footer, cleared by the next pick.
+  const [saveProblem, setSaveProblem] = useState<string | null>(null);
 
   const patch = teacher && td ? teacherPatch(teacher, td, allSubjects) : subject && sd ? subjectPatch(subject, sd) : cls && cd ? classPatch(cls, cd) : {};
   // "At least one" counts only what's still listed — an id whose subject or class is gone doesn't count.
@@ -107,7 +116,11 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   const save = useMutation({
     mutationFn: () => (kind === 'teacher' ? updateTeacher(id, patch) : kind === 'subject' ? updateSubject(id, patch) : updateClassroom(id, patch)) as Promise<unknown>,
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: [KEY[kind]] }); showToast('Saved'); onClose(); },
-    onError: e => showToast(e instanceof Error && e.message ? e.message : 'Couldn’t save that. Try again.', 'error'),
+    onError: e => {
+      // A refused split: the server's words above the footer, and the options redraw from the fresh length.
+      if (e instanceof ApiError && e.status === 400 && 'lunchParts' in patch) { setSaveProblem(e.message); void qc.invalidateQueries({ queryKey: [KEY.teacher] }); return; }
+      showToast(e instanceof Error && e.message ? e.message : 'Couldn’t save that. Try again.', 'error');
+    },
   });
 
   const noun = NOUN[kind];
@@ -115,7 +128,7 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   const header = <TitlePicker noun={noun} value={id} options={list} onPick={pick} locked={dirty} />;
 
   return (
-    <FormModal title={TITLE[kind]} header={list.length ? header : undefined} onClose={onClose} width={480}
+    <FormModal title={TITLE[kind]} header={list.length ? header : undefined} onClose={onClose} width={480} problemText={saveProblem ?? undefined}
       primary={{ label: save.isPending ? 'Saving…' : 'Save', busy: save.isPending, onClick: () => (dirty ? save.mutate() : onClose()), disabled: dirty && !!issue, hint: dirty ? issue?.message : undefined }}>
       {!list.length ? (
         <p style={{ margin: 0, fontSize: 14, color: C.muted }}>No {noun === 'class' ? 'classes' : `${noun}s`} at this branch yet — add them in Settings → Timetable.</p>
@@ -148,37 +161,48 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
                 )}
                 {errorFor('classes')}
               </div>
-              <div>
-                <span style={label}>Lunch break</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <select aria-label="Lunch break" value={td.lunch == null ? 'default' : 'own'} onChange={e => setTd({ ...td, lunch: e.target.value === 'default' ? null : String(lunchDefault) })} style={{ ...selectStyle, width: 'auto', height: H }}>
-                    <option value="default">Default ({lunchDefault} min)</option>
-                    <option value="own">Their own</option>
-                  </select>
-                  {td.lunch != null && (
-                    <>
-                      <input aria-label="Lunch minutes" inputMode="numeric" value={td.lunch} onChange={e => setTd({ ...td, lunch: e.target.value })} style={{ ...inputStyle, width: 72, height: H, padding: '0 8px', textAlign: 'center' }} />
-                      <span style={hint}>minutes</span>
-                    </>
+              {/* Working days, hours and the lunch length: shown, never set — they're HR's, on the staff record (BR-PLAN-96, 97, 100). */}
+              <WorkingHours line={workingHoursLine(teacher!, clock)} lunchLine={lunch ? lunchLengthLine(lunch) : null} editTo={teacher!.canEditRecord && !dirty ? `/teachers/${id}?tab=operations` : null} />
+              {/* How the lunch is split — the planner's (FB-126; BR-PLAN-101 to 103). No lunch break → nothing to split. */}
+              {lunch && choice && lunch.minutes > 0 && (
+                <div>
+                  <span style={label}>Plan lunch as</span>
+                  {choice.onlyOne
+                    ? <p style={{ margin: 0, fontSize: 13, color: '#475569' }}>{choice.onlyOne}</p>
+                    : (
+                      <>
+                        <Segmented label="Plan lunch as" fit={!isMobile} height={isMobile ? 44 : undefined}
+                          options={choice.offered.map(n => ({ key: n, text: splitLabel(lunch.minutes, n) }))}
+                          isOn={n => n === choice.chosen} onPick={n => { setSaveProblem(null); setTd({ ...td, lunchParts: n }); }} />
+                        <p style={{ margin: '8px 0 0', fontSize: 12, color: C.muted }}>Parts are equal and at least 15 min.</p>
+                      </>
+                    )}
+                  {choice.fellBack && !choice.onlyOne && (
+                    <p style={{ margin: '8px 0 0', display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, color: '#475569' }}>
+                      <FontAwesomeIcon icon={faCircleInfo} aria-hidden style={{ marginTop: 2 }} />
+                      Planned as one break: HR changed the lunch break to {lunch.minutes} min.
+                    </p>
                   )}
+                  {lunchTaskMarked === false && (
+                    <p style={{ margin: '8px 0 0', display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, color: C.muted }}>
+                      <FontAwesomeIcon icon={faCircleInfo} aria-hidden style={{ marginTop: 2 }} />
+                      <span>
+                        Lunch is kept free but not placed: no task is marked as the lunch break.
+                        {/* Only with nothing unsaved here — opening Tasks closes this pop-up. */}
+                        {onOpenTasks && !dirty && <>{' '}<button type="button" onClick={onOpenTasks} style={{ border: 'none', background: 'none', padding: 0, color: C.primary, fontWeight: 600, fontSize: 12, textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>Mark one in Tasks…</button></>}
+                      </span>
+                    </p>
+                  )}
+                  {planTime != null && <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b' }}>Time to plan each day: {hoursLabel(planTime)}</p>}
                 </div>
-                {errorFor('lunch')}
-                {planTime != null && <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b' }}>Time to plan each day: {hoursLabel(planTime)}</p>}
-              </div>
-              {/* Working days and hours aren't edited in the Planner (HR's, on the staff record) — say where they are, only to
-                  people who can edit the staff record (user, 2026-11-30). */}
+              )}
+              {lunch && lunch.minutes <= 0 && planTime != null && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Time to plan each day: {hoursLabel(planTime)}</p>}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <p style={{ margin: 0, fontSize: 12, color: C.muted }}>
                 Only planned staff who haven’t left are listed.
                 {/* Only with nothing unsaved here — opening Staff to plan closes this pop-up. */}
                 {!dirty && <>{' '}<button type="button" onClick={onOpenStaffToPlan} style={{ border: 'none', background: 'none', padding: 0, color: C.primary, fontWeight: 600, fontSize: 12, textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>Choose who’s planned</button></>}
               </p>
-              {canOpenStaffRecord && (
-                <p style={{ margin: 0, fontSize: 12, color: C.muted }}>
-                  Working days and hours are on their staff record{!dirty
-                    ? <>. <Link to={`/teachers/${id}?tab=operations`} style={{ fontWeight: 600, color: C.primary }}>Edit teacher</Link></> : '.'}
-                </p>
-              )}
               </div>
             </>
           )}
@@ -261,6 +285,26 @@ function CheckList({ empty, options, onToggle, rowHeight = 32 }: { empty: string
           {o.note && <span style={{ fontSize: 12, color: '#64748b' }}>{o.note}</span>}
         </label>
       ))}
+    </div>
+  );
+}
+
+/** A teacher's working days, hours and lunch length, read-only, with where they're set (UI-CONVENTIONS §5 "Working days and hours, shown not set"; FB-126). */
+function WorkingHours({ line, lunchLine, editTo }: { line: string | null; lunchLine: string | null; editTo: string | null }) {
+  return (
+    <div>
+      {line
+        ? <p style={{ margin: 0, fontSize: 13, color: '#1e293b' }}>{line}</p>
+        : (
+          <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#b45309' }}>
+            <FontAwesomeIcon icon={faCircleExclamation} aria-hidden /> No working hours yet
+          </p>
+        )}
+      {lunchLine && <p style={{ margin: '2px 0 0', fontSize: 13, color: '#1e293b' }}>{lunchLine}</p>}
+      <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748b' }}>
+        Set by HR on their staff record.
+        {editTo && <>{' '}<Link to={editTo} style={{ fontWeight: 600, color: C.primary }}>Edit teacher</Link></>}
+      </p>
     </div>
   );
 }

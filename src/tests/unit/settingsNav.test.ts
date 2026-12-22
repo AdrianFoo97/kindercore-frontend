@@ -92,16 +92,28 @@ describe('Settings navigation', () => {
     expect(SETTINGS_ACCESS.rewards).toEqual(SETTINGS_ACCESS['earning-rules']);
   });
 
-  it('finds a branch’s opening hours under Company — Working day is only the lunch break now', () => {
+  it('finds a branch’s opening hours under Company — Lunch break holds only the default lunch length', () => {
     for (const words of ['opening hours', 'branch hours', 'open days', 'operating hours']) {
       const found = searchSettings(words).map(r => r.item.key);
       expect(found, words).toContain('company');
-      expect(found, words).not.toContain('working-day');
+      expect(found, words).not.toContain('lunch-break');
     }
-    const workingDay = SETTINGS_GROUPS.flatMap(g => g.items).find(i => i.key === 'working-day')!;
-    expect(workingDay.description).toMatch(/lunch/i);
-    expect(workingDay.description).not.toMatch(/opening|branch|hours/i);
-    expect(searchSettings('lunch').map(r => r.item.key)).toContain('working-day');
+    const lunch = SETTINGS_GROUPS.flatMap(g => g.items).find(i => i.key === 'lunch-break')!;
+    expect(lunch.description).toMatch(/minutes a day/i);
+    expect(lunch.description).not.toMatch(/opening|branch|hours/i);
+    expect(searchSettings('lunch').map(r => r.item.key)).toContain('lunch-break');
+    expect(SETTINGS_GROUPS.flatMap(g => g.items).some(i => i.key === 'working-day')).toBe(false);
+  });
+
+  it('shows Lunch break to whole-school HR only — never to a planner who isn’t — and the old Working day address still finds it (FB-126; ADR 0053)', () => {
+    const viewer = (modules: string[], views: string[] = []) => ({ isAdmin: false, hasAnyModule: modules.length > 0, hasModule: (m: string) => modules.includes(m), hasView: (v: string) => views.includes(v) });
+    const keys = (modules: string[], views: string[] = []) => visibleGroups(false, SETTINGS_GROUPS, viewer(modules, views)).flatMap(g => g.items.map(i => i.key));
+    expect(SETTINGS_ACCESS['lunch-break']).toEqual([{ module: 'HR', fn: 'HR_SEE_ALL_STAFF' }]);
+    expect(keys(['HR'], ['HR_SEE_ALL_STAFF'])).toContain('lunch-break');
+    expect(keys(['OPERATION'], ['OPERATION_TIMETABLE_PLAN'])).not.toContain('lunch-break');
+    expect(keys(['HR'])).not.toContain('lunch-break'); // HR without whole-school access
+    expect(itemForPath('/settings/lunch-break')?.key).toBe('lunch-break');
+    expect(itemForPath('/settings/working-day')?.key).toBe('lunch-break');
   });
 
   it('shows test-server tools only on the test server, and drops a group left empty', () => {
@@ -160,10 +172,10 @@ describe('Settings navigation', () => {
     expect(keys(['OPERATION', 'HR', 'FINANCE'])).not.toContain('task-categories');
   });
 
-  it('shows Classes, Subjects, Task categories and Working day to whoever may plan the timetable — the Supervisor — and to no Teacher, HR Manager or Tools-only role (AC-PLAN-67, BR-PLAN-48, 58)', () => {
+  it('shows Classes, Subjects and Task categories to whoever may plan the timetable — the Supervisor — and to no Teacher, HR Manager or Tools-only role (AC-PLAN-67, BR-PLAN-48, 58)', () => {
     const viewer = (modules: string[], views: string[] = []) => ({ isAdmin: false, hasAnyModule: modules.length > 0, hasModule: (m: string) => modules.includes(m), hasView: (v: string) => views.includes(v) });
     const keys = (modules: string[], views: string[] = []) => visibleGroups(false, SETTINGS_GROUPS, viewer(modules, views)).flatMap(g => g.items.map(i => i.key));
-    const PLANNING = ['classes', 'subjects', 'task-categories', 'working-day'];
+    const PLANNING = ['classes', 'subjects', 'task-categories'];
     // The built-in Supervisor: Operation with its functions, "Plan the timetable" among them.
     const supervisor = keys(['OPERATION'], ['OPERATION_SOP_APPROVE', 'OPERATION_INCIDENT_MANAGE', 'OPERATION_PURCHASE_MANAGE', 'OPERATION_EVENTS_TRACK', 'OPERATION_TIMETABLE_PLAN']);
     expect(supervisor).toEqual(expect.arrayContaining(PLANNING));
@@ -174,7 +186,6 @@ describe('Settings navigation', () => {
       expect(keys(['TOOLS']), `Tools only: ${k}`).not.toContain(k);
       expect(keys(['HR'], ['OPERATION_TIMETABLE_PLAN']), `function without Operation: ${k}`).not.toContain(k);
     }
-    expect(itemForPath('/settings/working-day')?.key).toBe('working-day');
   });
 
   it('has no Staff to plan page — it lives in the Planner now — and searching “staff to plan” or “planned” finds none (AC-PLAN-84; ADR 0041)', () => {

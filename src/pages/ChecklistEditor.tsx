@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowUpRightFromSquare, faCheck, faGripVertical, faLink, faPen, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUpRightFromSquare, faCheck, faCircleExclamation, faCircleInfo, faGripVertical, faLink, faPen, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { patchSetting } from '../api/settings.js';
 import FormModal from '../components/common/FormModal.js';
+import { useIsMobile } from '../hooks/useIsMobile.js';
 import { type ChecklistItem, MAX_DESCRIPTION_LENGTH, checklistItemProblem, isExternalLink } from './checklistItems.js';
+import { WHEN_CHOICES, dayNumberProblem, whenChoiceOf } from './staffOnboarding/periods.js';
 
 // Settings → a checklist template (student onboarding, HR's list, a new
 // joiner's own list). Each step is text, an optional description (shown on
@@ -17,10 +19,38 @@ const C = {
 /** Index used while adding a step (not a real row). */
 const NEW = -1;
 
-export default function ChecklistEditor({ settingKey, initialItems, isAdmin, onSaved }: {
+/** Which staff list a timed editor is for (FB-109): Before start is HR's only. Students never pass one. */
+export type TimedList = 'hr' | 'own';
+
+/**
+ * A step while it's being edited: `dayText` is what's typed in the day-number field — set only while "A day number…" is
+ * chosen, and kept as typed even when it can't be saved (the row says why and Save stays off).
+ */
+type EditorItem = ChecklistItem & { dayText?: string };
+
+const toEditor = (it: ChecklistItem): EditorItem => (typeof it.when === 'number' ? { ...it, dayText: String(it.when) } : it);
+/** What's saved: the day number from its text; Any time has no When. */
+const toSaved = ({ dayText, ...it }: EditorItem): ChecklistItem => {
+  if (dayText === undefined) return it;
+  const { when: _old, ...rest } = it;
+  return dayNumberProblem(dayText) ? rest : { ...rest, when: Number(dayText.trim()) };
+};
+const dayProblem = (it: EditorItem) => (it.dayText === undefined ? null : dayNumberProblem(it.dayText));
+
+/** A step's When after a choice in the dropdown. */
+function choose(it: EditorItem, value: string): EditorItem {
+  const { when: _w, dayText: _d, ...rest } = it;
+  if (value === 'day') return { ...rest, dayText: typeof it.when === 'number' ? String(it.when) : it.dayText ?? '' };
+  return value === 'any' ? rest : { ...rest, when: value as ChecklistItem['when'] };
+}
+
+export default function ChecklistEditor({ settingKey, initialItems, isAdmin, onSaved, timed }: {
   settingKey: string; initialItems: ChecklistItem[]; isAdmin: boolean; onSaved: () => void;
+  /** Staff onboarding's two lists: each step gets a When (UI-CONVENTIONS §5 "Settings → Staff onboarding"). */
+  timed?: TimedList;
 }) {
-  const [items, setItems] = useState<ChecklistItem[]>(initialItems);
+  const { isMobile } = useIsMobile();
+  const [items, setItems] = useState<EditorItem[]>(() => initialItems.map(toEditor));
   const [editing, setEditing] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -29,8 +59,8 @@ export default function ChecklistEditor({ settingKey, initialItems, isAdmin, onS
   const [dragOver, setDragOver] = useState<number | null>(null);
   const dragIdx = useRef<number | null>(null);
 
-  const change = (next: ChecklistItem[]) => { setItems(next); setDirty(true); setSaved(false); };
-  const commit = (item: ChecklistItem) => {
+  const change = (next: EditorItem[]) => { setItems(next); setDirty(true); setSaved(false); };
+  const commit = (item: EditorItem) => {
     change(editing === NEW ? [...items, item] : items.map((it, i) => (i === editing ? item : it)));
     setEditing(null);
   };
@@ -46,7 +76,7 @@ export default function ChecklistEditor({ settingKey, initialItems, isAdmin, onS
   const save = async () => {
     setSaving(true); setError('');
     try {
-      await patchSetting(settingKey, items as unknown as Record<string, unknown>[]);
+      await patchSetting(settingKey, items.map(toSaved) as unknown as Record<string, unknown>[]);
       setDirty(false); setSaved(true); onSaved();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Couldn’t save.');
@@ -54,6 +84,10 @@ export default function ChecklistEditor({ settingKey, initialItems, isAdmin, onS
       setSaving(false);
     }
   };
+
+  // A day number that can't be saved keeps Save off — the row says why (never a silent change to what was typed).
+  const blocked = !!timed && items.some(it => dayProblem(it));
+  const offSave = saving || blocked;
 
   return (
     <div style={s.card}>
@@ -80,7 +114,9 @@ export default function ChecklistEditor({ settingKey, initialItems, isAdmin, onS
                   {isExternalLink(it.linkUrl) && <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 9 }} />}
                 </div>
               )}
+              {timed && isMobile && <WhenField item={it} timed={timed} mobile disabled={!isAdmin} onChange={next => change(items.map((x, i) => (i === idx ? next : x)))} />}
             </div>
+            {timed && !isMobile && <WhenField item={it} timed={timed} disabled={!isAdmin} onChange={next => change(items.map((x, i) => (i === idx ? next : x)))} />}
             {isAdmin && (
               <>
                 <button type="button" onClick={() => setEditing(idx)} aria-label={`Edit “${it.task}”`} title="Edit" style={s.iconBtn}><FontAwesomeIcon icon={faPen} /></button>
@@ -101,8 +137,8 @@ export default function ChecklistEditor({ settingKey, initialItems, isAdmin, onS
             {!error && <span role="status" style={{ fontSize: 13, color: saved ? C.ok : C.muted, marginRight: 'auto' }}>
               {saved ? <><FontAwesomeIcon icon={faCheck} /> Saved</> : dirty ? 'Unsaved changes' : ''}
             </span>}
-            <button type="button" onClick={save} disabled={!dirty || saving}
-              style={{ ...s.saveBtn, opacity: !dirty || saving ? 0.5 : 1, cursor: !dirty || saving ? 'default' : 'pointer' }}>
+            <button type="button" onClick={save} disabled={offSave} title={blocked ? 'Fix the day numbers first.' : undefined}
+              style={{ ...s.saveBtn, opacity: offSave ? 0.5 : 1, cursor: offSave ? 'default' : 'pointer' }}>
               {saving ? 'Saving…' : 'Save changes'}
             </button>
           </div>
@@ -110,7 +146,7 @@ export default function ChecklistEditor({ settingKey, initialItems, isAdmin, onS
       )}
 
       {editing !== null && (
-        <StepDialog initial={editing === NEW ? { task: '' } : items[editing]} isNew={editing === NEW}
+        <StepDialog initial={editing === NEW ? { task: '' } : items[editing]} isNew={editing === NEW} timed={timed}
           onCancel={() => setEditing(null)} onDone={commit} />
       )}
     </div>
@@ -118,30 +154,42 @@ export default function ChecklistEditor({ settingKey, initialItems, isAdmin, onS
 }
 
 /** Adding or editing one step: its text, an optional description and an optional link button. */
-function StepDialog({ initial, isNew, onCancel, onDone }: {
-  initial: ChecklistItem; isNew: boolean; onCancel: () => void; onDone: (item: ChecklistItem) => void;
+function StepDialog({ initial, isNew, timed, onCancel, onDone }: {
+  initial: EditorItem; isNew: boolean; timed?: TimedList; onCancel: () => void; onDone: (item: EditorItem) => void;
 }) {
-  const [draft, setDraft] = useState<ChecklistItem>(initial);
+  const [draft, setDraft] = useState<EditorItem>(initial);
   const [showLink, setShowLink] = useState(!!(initial.linkLabel || initial.linkUrl));
   const [touched, setTouched] = useState(false);
   const problem = checklistItemProblem(draft);
+  const dayOff = !!timed && !!dayProblem(draft);
   const finish = () => {
     setTouched(true);
-    if (problem) return;
-    const item: ChecklistItem = { task: draft.task.trim() };
+    if (problem || dayOff) return;
+    const item: EditorItem = { task: draft.task.trim() };
     if (draft.description?.trim()) item.description = draft.description.trim();
     if (draft.linkLabel?.trim() || draft.linkUrl?.trim()) { item.linkLabel = draft.linkLabel!.trim(); item.linkUrl = draft.linkUrl!.trim(); }
+    if (timed) {
+      if (draft.dayText !== undefined) item.dayText = draft.dayText;
+      else if (draft.when !== undefined) item.when = draft.when;
+    }
     onDone(item);
   };
   const descLength = (draft.description ?? '').trim().length;
 
   return (
     <FormModal title={isNew ? 'Add step' : 'Edit step'} onClose={onCancel} width={520}
-      primary={{ label: isNew ? 'Add step' : 'Done', onClick: finish, disabled: !!problem }}>
+      primary={{ label: isNew ? 'Add step' : 'Done', onClick: finish, disabled: !!problem || dayOff }}>
       <label style={s.label} htmlFor="step-text">Step</label>
       <input id="step-text" autoFocus value={draft.task} placeholder="e.g. Fill in the EPF form"
         onChange={e => setDraft({ ...draft, task: e.target.value })}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); finish(); } }} style={s.input} />
+
+      {timed && (
+        <>
+          <label style={{ ...s.label, marginTop: 16 }} htmlFor="step-when">When</label>
+          <WhenField item={draft} timed={timed} inDialog id="step-when" onChange={setDraft} />
+        </>
+      )}
 
       <label style={{ ...s.label, marginTop: 16 }} htmlFor="step-desc">Description <span style={s.optional}>(optional)</span></label>
       <textarea id="step-desc" rows={3} value={draft.description ?? ''} placeholder="More detail — shown when someone hovers over the step (taps it on a phone)."
@@ -155,7 +203,7 @@ function StepDialog({ initial, isNew, onCancel, onDone }: {
         <div style={{ marginTop: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={s.label}>Button <span style={s.optional}>(optional)</span></span>
-            <button type="button" onClick={() => { setShowLink(false); setDraft({ task: draft.task, description: draft.description }); }} style={s.linkBtn}>Remove button</button>
+            <button type="button" onClick={() => { setShowLink(false); setDraft(({ linkLabel: _l, linkUrl: _u, ...rest }) => rest); }} style={s.linkBtn}>Remove button</button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
             <input aria-label="Button label" value={draft.linkLabel ?? ''} placeholder="Label, e.g. Open form"
@@ -173,6 +221,57 @@ function StepDialog({ initial, isNew, onCancel, onDone }: {
 
       {touched && problem && draft.task.trim() && <p role="alert" style={{ margin: '12px 0 0', fontSize: 13, color: C.danger }}>{problem}</p>}
     </FormModal>
+  );
+}
+
+/**
+ * A step's When (FB-109; UI-CONVENTIONS §5 "Settings → Staff onboarding"): a native dropdown, and for "A day number…"
+ * "Day" + a number field. Empty: a grey "Enter a day number."; wrong: a red "Use a whole number from 1 to 365." — the
+ * typed text stays. In the step pop-up the choice's hint shows under it.
+ */
+function WhenField({ item, timed, onChange, mobile = false, inDialog = false, disabled = false, id }: {
+  item: EditorItem; timed: TimedList; onChange: (next: EditorItem) => void;
+  mobile?: boolean; inDialog?: boolean; disabled?: boolean; id?: string;
+}) {
+  const { isMobile } = useIsMobile();
+  const value = item.dayText !== undefined ? 'day' : whenChoiceOf(item.when);
+  const choices = WHEN_CHOICES.filter(c => c.value !== 'beforeStart' || timed === 'hr' || value === 'beforeStart');
+  const problem = dayProblem(item);
+  const wide = mobile || inDialog || isMobile;
+  const big = isMobile;
+  const control: React.CSSProperties = {
+    height: big ? 44 : 36, borderRadius: 8, border: `1px solid ${C.border}`, background: '#fff', color: C.text,
+    fontSize: big ? 16 : 13, fontFamily: 'inherit', padding: '0 8px', boxSizing: 'border-box',
+    cursor: disabled ? 'default' : 'pointer',
+  };
+  const hint = WHEN_CHOICES.find(c => c.value === value)?.hint;
+  return (
+    <div style={{ flexShrink: 0, width: wide ? '100%' : undefined, marginTop: mobile ? 8 : 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <select id={id} value={value} disabled={disabled} aria-label={inDialog ? undefined : `When: ${item.task}`}
+          onChange={e => onChange(choose(item, e.target.value))}
+          style={{ ...control, width: wide ? (value === 'day' && !big ? 'auto' : '100%') : 130, flex: wide && value === 'day' && !big ? 1 : undefined }}>
+          {/* Kept on the own list only for a step that already has it — labelled so it reads as one to move off. */}
+          {choices.map(c => <option key={c.value} value={c.value}>{c.value === 'beforeStart' && timed === 'own' ? 'Before start (HR’s list only)' : c.label}</option>)}
+        </select>
+        {value === 'day' && (
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: C.sub }}>
+            Day
+            <input type="text" inputMode="numeric" value={item.dayText ?? ''} disabled={disabled}
+              aria-label={`Day number: ${item.task || 'this step'}`} aria-invalid={problem?.kind === 'wrong' || undefined}
+              onChange={e => onChange({ ...item, dayText: e.target.value })}
+              style={{ ...control, width: 72, cursor: disabled ? 'default' : 'text', borderColor: problem?.kind === 'wrong' ? C.danger : C.border }} />
+          </label>
+        )}
+      </div>
+      {problem ? (
+        <p role={problem.kind === 'wrong' ? 'alert' : undefined} style={{ margin: '4px 0 0', fontSize: 12, color: problem.kind === 'wrong' ? C.danger : C.muted, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <FontAwesomeIcon icon={problem.kind === 'wrong' ? faCircleExclamation : faCircleInfo} /> {problem.message}
+        </p>
+      ) : inDialog && hint ? (
+        <p style={{ margin: '4px 0 0', fontSize: 12, color: C.muted }}>{hint}</p>
+      ) : null}
+    </div>
   );
 }
 

@@ -26,7 +26,7 @@ const MAX_WINDOWS = 5;
 const TABS: { key: TaskTab; label: string }[] = [{ key: 'basics', label: 'Basics' }, { key: 'when', label: 'When' }, { key: 'often', label: 'Planning' }];
 const errorStyle: React.CSSProperties = { marginTop: 6, fontSize: 12, color: '#b91c1c' };
 
-export default function EditTaskModal({ task, categories, canManageCategories, onClose, onSave, onDelete, deleteBusy, picker, tab: initialTab = 'basics', onTabChange }: {
+export default function EditTaskModal({ task, categories, canManageCategories, onClose, onSave, onDelete, deleteBusy, picker, tab: initialTab = 'basics', onTabChange, lunchTaskName }: {
   /** No id → a new task. */
   task: { id?: string } & TaskForm;
   onClose: () => void;
@@ -42,7 +42,9 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
   /** While the delete checks where the task is planned: the button says "Checking…" and waits. */
   deleteBusy?: boolean;
   /** Details → Tasks (editing): the task picker is the title. Switching waits until this one is saved or cancelled. */
-  picker?: { tasks: { id: string; name: string }[]; onPick: (id: string) => void };
+  picker?: { tasks: { id: string; name: string; isLunch?: boolean }[]; onPick: (id: string) => void };
+  /** The task marked as the lunch break now, if any (FB-126) — named when this one takes over. Defaults to the picker's. */
+  lunchTaskName?: string | null;
   /** The tab to open on — the caller keeps it, so switching task stays on the same tab (e.g. to compare two tasks' When). */
   tab?: TaskTab;
   onTabChange?: (tab: TaskTab) => void;
@@ -102,6 +104,10 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
   const category = categories.find(c => c.id === f.categoryId);
   const catColor = category?.color ?? '#6b7280';
   const switchRow: React.CSSProperties = { marginTop: 8 };
+  // Only one task is the lunch break (ADR 0053): another marked one stops being it when this one is saved as it.
+  const otherLunch = lunchTaskName !== undefined ? lunchTaskName : picker?.tasks.find(t => t.isLunch && t.id !== task.id)?.name ?? null;
+  const lunchNotice = f.isLunch && !task.isLunch && otherLunch ? `“${otherLunch}” stops being the lunch break.`
+    : !f.isLunch && task.isLunch ? 'No task will be the lunch break: lunch is kept free but not placed.' : undefined;
 
   const panes: Record<TaskTab, React.ReactNode> = {
     basics: (
@@ -154,15 +160,27 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
             </a>
           )}
         </FormRow>
-        <FormRow label="Length" htmlFor="task-length" isMobile={isMobile}>
-          <select id="task-length" style={{ ...selectStyle, ...field, ...selectW }} value={f.defaultDuration} onChange={e => set({ defaultDuration: Number(e.target.value) })}>
-            {DURATION_OPTIONS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
-          </select>
+        <FormRow label="Length" htmlFor={f.isLunch ? undefined : 'task-length'} isMobile={isMobile}>
+          {/* The lunch break's length is each teacher's (HR's length, the planner's split — FB-126). Its own stays as it is. */}
+          {f.isLunch
+            ? <span style={{ display: 'block', fontSize: 13, color: C.muted, lineHeight: isMobile ? undefined : '36px' }}>Set per teacher</span>
+            : (
+              <select id="task-length" style={{ ...selectStyle, ...field, ...selectW }} value={f.defaultDuration} onChange={e => set({ defaultDuration: Number(e.target.value) })}>
+                {DURATION_OPTIONS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+              </select>
+            )}
         </FormRow>
         <div style={switchRow}>
           <FormRow label="" isMobile={isMobile}>
-            <FormSwitch trailing={isMobile} on={f.usesWorkTime} onChange={v => { setWorkTouched(true); set({ usesWorkTime: v }); }} title="Counts as working time"
-              hint="Off for a lunch break: it doesn’t use up the teacher’s hours." />
+            <FormSwitch trailing={isMobile} on={f.isLunch} onChange={v => set({ isLunch: v })} title="This is the lunch break"
+              hint="Each teacher’s lunch is planned as this task, in their own parts." />
+          </FormRow>
+        </div>
+        <div style={switchRow}>
+          <FormRow label="" isMobile={isMobile}>
+            {/* A lunch break never counts as working time: shown off and fixed (the saved value is the server's, ADR 0053). */}
+            <FormSwitch trailing={isMobile} on={f.isLunch ? false : f.usesWorkTime} disabled={f.isLunch} onChange={v => { setWorkTouched(true); set({ usesWorkTime: v }); }} title="Counts as working time"
+              hint={f.isLunch ? 'A lunch break never counts as working time.' : 'Off for a lunch break: it doesn’t use up the teacher’s hours.'} />
           </FormRow>
         </div>
       </div>
@@ -175,6 +193,7 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
         </FormRow>
         {/* One or more windows (e.g. lunch 11 AM–3 PM). None = any time. */}
         <FormRow label="Allowed times" isMobile={isMobile}>
+          {f.isLunch && <span style={{ display: 'block', fontSize: 12, color: C.muted, marginBottom: 8 }}>Lunch parts are placed inside these times.</span>}
           {f.timeWindows.length === 0 && <span style={{ display: 'block', fontSize: 13, color: C.muted, lineHeight: isMobile ? undefined : '36px' }}>Any time of the working day.</span>}
           {f.timeWindows.map((w, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -208,6 +227,20 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
     ),
     often: (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {f.isLunch ? (
+          <>
+            {/* How often is each teacher's: their parts, on each working day (FB-126). The saved counts are kept, unused. */}
+            <FormRow label="How often" isMobile={isMobile}>
+              <p style={{ margin: 0, fontSize: 13, color: C.muted, lineHeight: isMobile ? undefined : '20px' }}>Set per teacher — each of their lunch parts, on each working day.</p>
+            </FormRow>
+            <div style={switchRow}>
+              <FormRow label="" isMobile={isMobile}>
+                <FormSwitch trailing={isMobile} on={f.autoPlanned} onChange={v => set({ autoPlanned: v })} title="Include in Auto-plan"
+                  hint="Off: you plan it by hand. Its rules still apply." />
+              </FormRow>
+            </div>
+          </>
+        ) : (<>
         <FormRow label="How often" isMobile={isMobile}>
           <Segmented fit={!isMobile} label="How often" options={[{ key: 'any', text: 'Any number' }, { key: 'set', text: 'A set number' }]}
             isOn={k => (k === 'set') === f.counted} onPick={k => set({ counted: k === 'set' })} />
@@ -249,6 +282,7 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
             </div>
           </>
         )}
+        </>)}
       </div>
     ),
   };
@@ -256,9 +290,9 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
   return (
     <FormModal title={isNew ? 'New task' : 'Edit task'} onClose={onClose} width={560} header={header}
       tabs={{ items: TABS.map(t => ({ ...t, content: panes[t.key], problem: problemTab === t.key && t.key !== tab && !nameNotYet })), value: tab, onChange: k => setTab(k as TaskTab) }}
-      problemText={problemText} problemTone={nameNotYet ? 'info' : 'error'}
-      // An existing task with nothing changed can't be "saved" (as in the other Details pop-ups) — so a stray Return can't either.
-      primary={{ label: busy ? 'Saving…' : isNew ? 'Add task' : 'Save', busy, onClick: () => void save(), disabled: !!problem || (!isNew && !dirty), hint: problem ?? (!isNew && !dirty ? 'Nothing changed yet' : undefined) }}
+      problemText={problemText} problemTone={nameNotYet ? 'info' : 'error'} notice={lunchNotice}
+      // Save is on whenever the task is valid; with nothing changed it just closes.
+      primary={{ label: busy ? 'Saving…' : isNew ? 'Add task' : 'Save', busy, onClick: () => { if (!isNew && !dirty) onClose(); else void save(); }, disabled: !!problem, hint: problem ?? undefined }}
       destructive={onDelete ? { label: deleteBusy ? 'Checking…' : 'Delete task', onClick: onDelete, disabled: deleteBusy } : undefined} />
   );
 }

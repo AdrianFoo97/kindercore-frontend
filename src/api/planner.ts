@@ -179,13 +179,23 @@ export interface AutoPlanResult {
   /** How much of each class's week is planned now. */
   load: { classId: string; className: string; plannedMinutes: number; openMinutes: number; noSubjects: boolean }[];
   unplaced: { classId: string; className: string; subjectId: string; subjectName: string; missing: number; code?: 'NO_TEACHER_ALLOWED' | 'NO_FREE_TIME'; reason: string }[];
+  /**
+   * Teachers' days where not every lunch part could be placed (FB-126; ADR 0053): placed of parts, each `partMinutes`
+   * long, and the first rule in the way. Absent from older servers. Rest-break warnings aren't here: the browser works
+   * them out from the week (restBreak.ts).
+   */
+  lunchUnplaced?: LunchUnplaced[];
 }
+export interface LunchUnplaced { teacherId: string; teacherName: string; day: number; placed: number; parts: number; partMinutes: number; reason: string }
 
 export interface BlockChanges { deletes: string[]; updates: { id: string; data: BlockData }[]; creates: BlockData[] }
 
-/** Undo / redo one change — only the blocks it touched, in one checked step. Returns the new blocks' ids, in order. */
-export function applyBlockChanges(weekDate: string, branchId: string, changes: BlockChanges) {
-  return apiFetch<{ createdIds: string[] }>('/api/planner/blocks/apply', { method: 'POST', body: JSON.stringify({ weekDate, branchId, ...changes }) });
+/**
+ * Several block changes in one checked step. `restore`: undo / redo, putting back a week that existed — its blocks count
+ * as saved, so the lunch placement rules don't refuse them (ADR 0053). Returns the new blocks' ids, in order.
+ */
+export function applyBlockChanges(weekDate: string, branchId: string, changes: BlockChanges, opts: { restore?: boolean } = {}) {
+  return apiFetch<{ createdIds: string[] }>('/api/planner/blocks/apply', { method: 'POST', body: JSON.stringify({ weekDate, branchId, ...changes, ...(opts.restore ? { restore: true } : {}) }) });
 }
 
 /** Two blocks change places — one step; the server refuses a swap that would double-book anyone. */
@@ -324,6 +334,8 @@ export interface Placeholder {
   workStartMinute: number; workEndMinute: number; workDays: number[];
   /** null = the default lunch break. */
   lunchBreakMinutes: number | null;
+  /** Its lunch in 1, 2 or 3 equal parts (FB-126); null = one break. */
+  lunchParts?: number | null;
 }
 export type PlaceholderInput = Omit<Placeholder, 'id'>;
 
@@ -358,6 +370,8 @@ export interface StaffToPlanPerson {
   id: string; name: string; positionName: string | null;
   /** Branch names, A–Z. */
   branches: string[];
+  /** The same branches' ids — the list is kept to the editor's branch by id (FB-127). */
+  branchIds: string[];
   planned: boolean;
   /** Their Last Working Day (Malaysian YYYY-MM-DD) while it's still ahead, else null. */
   lastDay: string | null;

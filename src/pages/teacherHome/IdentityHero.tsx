@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { Link } from 'react-router-dom';
 import { faChevronRight, faStar } from '@fortawesome/free-solid-svg-icons';
@@ -9,7 +10,8 @@ import { GOLD } from '../teacherPay/benefits/benefitsTheme.js';
 // close they are to the next rank, like an activity ring), their rank badge
 // worn on its bottom-right corner like a medal, then three short lines: name,
 // rank (+ level stars), and where they're heading. With `to` the whole card is one link (to My Career) with a
-// chevron — nothing inside it is tappable on its own (UI-CONVENTIONS §5 "A Home card that opens a page").
+// chevron — nothing inside it is tappable on its own (UI-CONVENTIONS §5 "A Home card that opens a page"). With `footer`
+// (Home's My strengths row) the card holds two sibling links instead: the top part, then the footer under a hairline.
 
 const RING = 64;
 const STROKE = 4;
@@ -45,6 +47,8 @@ interface Props {
   topPerformer?: boolean;
   /** Where tapping the card goes (Home: My Career). Without it, the card is just them. */
   to?: string;
+  /** A second link under a hairline (Home: My strengths). Never inside the first link. */
+  footer?: ReactNode;
 }
 
 /** Pressed: a slight darkening (no lift or scale); keyboard focus: the violet ring. */
@@ -54,7 +58,7 @@ const LINK_CSS = `
   .identity-hero-link:focus-visible { outline: 2px solid #7c3aed !important; outline-offset: 2px !important; }
 `;
 
-export default function IdentityHero({ name, ownPhoto, avatarColor, role, stars, badgeUrl, progress, topPerformer = false, to }: Props) {
+export default function IdentityHero({ name, ownPhoto, avatarColor, role, stars, badgeUrl, progress, topPerformer = false, to, footer }: Props) {
   const look: React.CSSProperties = { background: avatarColor, color: '#fff', fontWeight: 800, fontSize: 22, letterSpacing: '-0.01em' };
   const pct = Math.max(0, Math.min(100, progress?.pct ?? 0));
   const who = [name || 'You', topPerformer ? 'High Performer' : null, role, progress?.label].filter(Boolean).join(', ');
@@ -124,6 +128,18 @@ export default function IdentityHero({ name, ownPhoto, avatarColor, role, stars,
     </>
   );
   if (!to) return <section aria-label={who} style={style}>{body}</section>;
+  if (footer) {
+    // The card's look on the outside; the two links share it, the top one keeps the padding and layout.
+    const { display: _d, alignItems: _a, gap: _g, padding, ...look } = style;
+    const top: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 16, padding, color: 'inherit', textDecoration: 'none', borderRadius: '17px 17px 0 0' };
+    return (
+      <div style={{ ...look, padding: 0 }}>
+        <style>{LINK_CSS}</style>
+        <Link to={to} className="identity-hero-link" aria-label={`My career: ${who}`} style={top}>{body}</Link>
+        <div style={{ borderTop: `1px solid ${topPerformer ? GOLD.border : '#eef0f3'}` }}>{footer}</div>
+      </div>
+    );
+  }
   return (
     <>
       <style>{LINK_CSS}</style>

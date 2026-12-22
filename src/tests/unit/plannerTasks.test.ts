@@ -85,7 +85,7 @@ describe('Planner — task rules', () => {
   it('sends only the task’s own named fields when saved — never its id, a colour or a category code (the server refuses them)', () => {
     const form = { id: 't1', color: '#000000', category: 'BREAK', ...taskForm(null, DUTY), name: '  Gate duty  ', days: [0, 2], timeWindows: [{ start: 420, end: 480 }], maxAtOnce: 2, icon: 'door' };
     const body = taskBody(form, 1);
-    expect(Object.keys(body).sort()).toEqual(['autoPlanned', 'categoryId', 'daysOfWeek', 'defaultDuration', 'icon', 'maxAtOnce', 'name', 'requiredForAll', 'timeWindows', 'timesPerDay', 'timesPerWeek', 'usesWorkTime']);
+    expect(Object.keys(body).sort()).toEqual(['autoPlanned', 'categoryId', 'daysOfWeek', 'defaultDuration', 'icon', 'isLunch', 'maxAtOnce', 'name', 'requiredForAll', 'timeWindows', 'timesPerDay', 'timesPerWeek', 'usesWorkTime']);
     expect(body).toMatchObject({ name: 'Gate duty', categoryId: 'duty', daysOfWeek: [0, 2], timeWindows: [{ start: 420, end: 480 }], maxAtOnce: 2, icon: 'door', timesPerDay: null, timesPerWeek: null });
     // A set number: times a day, and days a week when picked; all five days = any day; no windows = any time
     expect(taskBody({ ...form, counted: true, daysAWeek: 3, days: [0, 1, 2, 3, 4], timeWindows: [] }, 2)).toMatchObject({ timesPerDay: 2, timesPerWeek: 3, daysOfWeek: null, timeWindows: null });

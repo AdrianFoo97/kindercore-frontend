@@ -14,7 +14,7 @@ const api = vi.hoisted(() => ({
   balance: 200,
   catalog: [] as { id: string; cost: number; label: string; stock: string; active: boolean }[],
   mine: [] as unknown[],
-  redeem: vi.fn(async (_teacherId: string, _rewardId: string, _cost: number): Promise<unknown> => undefined),
+  redeem: vi.fn(async (_teacherId: string, _rewardId: string, _cost: number, _requestId?: string): Promise<unknown> => undefined),
   toast: vi.fn((_message: string, _type?: string, _link?: string, _action?: { label: string; onClick: () => void }) => {}),
 }));
 vi.mock('../../api/points.js', async importOriginal => ({
@@ -118,6 +118,7 @@ beforeEach(() => {
   api.balance = 200; api.catalog = [PEN, TEA]; api.mine = [];
   api.redeem.mockReset(); api.redeem.mockImplementation(serverRedeems);
   api.toast.mockClear();
+  sessionStorage.clear();
   signedInAs('t-1');
 });
 
@@ -253,7 +254,7 @@ describe('The question before redeeming (BR-PTS-203)', () => {
       // Both land before the page has drawn anything again.
       await act(async () => { confirm.click(); confirm.click(); });
       await settle();
-      expect(api.redeem.mock.calls).toEqual([['t-1', 'r-tea', 150]]);
+      expect(api.redeem.mock.calls).toEqual([['t-1', 'r-tea', 150, expect.stringMatching(/^[0-9a-f-]{36}$/)]]);
       expect([api.balance, api.mine.length]).toEqual([250, 1]);
       cleanup();
     }
@@ -418,5 +419,69 @@ describe('After redeeming (BR-PTS-203)', () => {
     expect(screen.getByText('You have 120 pts.')).toBeTruthy();
     expect(isOn(screen.getByRole('button', { name: 'Redeem' }))).toBe(false);
     expect(here()).toBe(`${TEA_PAGE} by POP`);
+  });
+});
+
+describe('Redeem sent twice counts once (AC-PTS-249; ADR 0047)', () => {
+  /** The redeem is saved, but its answer is lost. */
+  const savedButLost = () => api.redeem.mockImplementationOnce(async (teacherId, rewardId) => {
+    await serverRedeems(teacherId, rewardId);
+    throw new ApiError('Something went wrong', 500);
+  });
+  /** The server finds the earlier redemption by its id and gives it back, as it is now. */
+  const givesTheEarlierBack = (status = 'redeemed') => api.redeem.mockImplementationOnce(async () => ({ ...(api.mine[0] as object), status, repeated: true }));
+  const ids = () => api.redeem.mock.calls.map(c => c[3]);
+
+  it('sends the same request again after a redeem nobody could confirm, so the points come off once — and says the earlier one went through, with View to open it', async () => {
+    api.balance = 400;
+    savedButLost();
+    press(await openCatalogue());
+    await settle();
+    fireEvent.click(confirmButton());
+    expect((await screen.findByRole('alert')).textContent).toBe('We couldn’t confirm this. Check Waiting to receive on Rewards before you try again.');
+    givesTheEarlierBack();
+    press(await cardRedeem('Tea'));
+    await settle();
+    fireEvent.click(confirmButton());
+    const line = await screen.findByText('Your earlier redeem went through. Nothing more was spent.');
+    expect(line.getAttribute('role')).toBe('status');
+    expect(screen.queryByRole('alert')).toBeNull();
+    const [first, again] = ids();
+    expect(again).toBe(first);
+    expect([api.balance, api.mine.length]).toEqual([250, 1]);
+    // No "Reward redeemed" for a send that redeemed nothing.
+    expect(api.toast).not.toHaveBeenCalled();
+    fireEvent.click(within(line).getByRole('button', { name: 'View' }));
+    await waitFor(() => expect(here()).toMatch(/^\/teachers\/t-1\/rewards\/my\/m-1 by PUSH/));
+  });
+
+  it('says the earlier redeem went through and was later cancelled, and redeems nothing again', async () => {
+    api.balance = 400;
+    savedButLost();
+    press(await openCatalogue());
+    await settle();
+    fireEvent.click(confirmButton());
+    await screen.findByRole('alert');
+    givesTheEarlierBack('cancelled');
+    press(await cardRedeem('Tea'));
+    await settle();
+    fireEvent.click(confirmButton());
+    expect(await screen.findByText('Your earlier redeem went through and was later cancelled. Nothing more was spent.')).toBeTruthy();
+    expect(api.mine.length).toBe(1);
+  });
+
+  it('says nothing was spent when the id was someone else’s, and the next confirm sends a new one', async () => {
+    api.redeem.mockImplementationOnce(async () => { throw new ApiError('That request id was already used.', 409, 'REQUEST_ID_USED'); });
+    press(await openTeaPage());
+    await settle();
+    fireEvent.click(confirmButton());
+    expect((await screen.findByRole('alert')).textContent).toBe('That didn’t go through, and nothing was spent.');
+    press(screen.getByRole('button', { name: 'Redeem' }));
+    await settle();
+    fireEvent.click(confirmButton());
+    await settle();
+    const [used, fresh] = ids();
+    expect(fresh).not.toBe(used);
+    expect(api.mine.length).toBe(1);
   });
 });

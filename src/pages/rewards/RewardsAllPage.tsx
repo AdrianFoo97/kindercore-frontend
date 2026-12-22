@@ -17,7 +17,7 @@ export default function RewardsAllPage() {
   const navigate = useNavigate();
   const name = points.data?.name;
   const balance = points.data?.balance.current;
-  const { ask, problem, dialog } = useRedeem({
+  const { ask, problem, view, dialog } = useRedeem({
     teacherId: id, balance: balance ?? 0, rewards: catalog.data, stay: true,
     open: created => navigate(link(`/teachers/${id}/rewards/my/${created.id}`)),
   });
@@ -27,7 +27,7 @@ export default function RewardsAllPage() {
       {!catalog.data || balance === undefined
         ? <LoadState loading={catalog.isLoading || points.isLoading} error={catalog.isError || points.isError}
             onRetry={() => { void catalog.refetch(); void points.refetch(); }} what="the catalogue" />
-        : <RewardCatalogList rewards={catalog.data} balance={balance} isOwner={isOwner} onRedeem={ask} problem={problem}
+        : <RewardCatalogList rewards={catalog.data} balance={balance} isOwner={isOwner} onRedeem={ask} problem={problem} onView={view}
             to={rewardId => link(`/teachers/${id}/rewards/catalog/${rewardId}`)}
             aside={
               <span style={{ fontSize: 13, fontWeight: 600, color: RC.sub, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useLocation, useParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowDown, faArrowUp, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
+import { faArrowDown, faArrowUp, faCircleInfo, faHeart } from '@fortawesome/free-solid-svg-icons';
 import { fetchStandings, fetchTeacherPoints, type BoardPeriod, type BoardRow, type Standings } from '../api/points.js';
 import { CALM } from '../api/refresh.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
@@ -188,6 +188,7 @@ function Podium({ rows, isOwner, shared, current, isMobile }: {
               )}
             </span>
             <Names display={r.displayName} real={r.realName} tinted={you} podium />
+            <KnownFor value={r.knownFor} podium />
             {you && <span style={{ marginTop: 2, fontSize: 13, fontWeight: 700, color: RC.accent }}>You</span>}
             <span style={{ marginTop: 4, fontSize: 15, fontWeight: 800, color: RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
               {fmtPts(r.pts)} pts
@@ -267,7 +268,13 @@ function Row({ r, you, tinted = you, shared, current, divider = false }: {
       <StaffAvatar teacherId={r.teacherId} name={r.displayName} color={r.color} photo={r.photo} size={32} />
       <span style={{ flex: 1, minWidth: 0 }}>
         <Names display={r.displayName} real={r.realName} tinted={tinted} you={you} />
-        {current && <Movement r={r} tinted={tinted} />}
+        {/* The movement, and beside it what they're known for. */}
+        {((current && (r.isNew || r.movement !== null)) || r.knownFor) && (
+          <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, minWidth: 0 }}>
+            {current && <Movement r={r} tinted={tinted} />}
+            <KnownFor value={r.knownFor} />
+          </span>
+        )}
       </span>
       <span style={{ fontSize: 15, fontWeight: 800, color: RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
         {fmtPts(r.pts)} pts
@@ -329,6 +336,21 @@ function Movement({ r, tinted = false, centred = false }: { r: BoardRow; tinted?
     <span style={{ ...line, color: up ? RC.green : muted }}>
       <FontAwesomeIcon icon={up ? faArrowUp : faArrowDown} style={{ fontSize: 11 }} /> {up ? 'Up' : 'Down'} {n}
       <span style={srOnly}>{n === 1 ? ' place' : ' places'} since the month before</span>
+    </span>
+  );
+}
+
+/** "♥ Love": their top core value's name only — no count or level; none → nothing (BR-PTS-196). */
+function KnownFor({ value, podium = false }: { value: string | null; podium?: boolean }) {
+  if (!value) return null;
+  const name: CSSProperties = podium
+    ? { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }
+    : { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 };
+  return (
+    <span style={{ display: 'flex', alignItems: podium ? 'flex-start' : 'center', justifyContent: podium ? 'center' : undefined, gap: 5, marginTop: 2, minWidth: 0, maxWidth: '100%', fontSize: 13, color: RC.sub }}>
+      <FontAwesomeIcon icon={faHeart} aria-hidden style={{ fontSize: 11, color: RC.muted, flexShrink: 0, marginTop: podium ? 4 : 0 }} />
+      <span style={srOnly}>Known for </span>
+      <span style={name}>{value}</span>
     </span>
   );
 }

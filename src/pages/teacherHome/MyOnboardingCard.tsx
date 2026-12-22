@@ -1,100 +1,136 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faListCheck } from '@fortawesome/free-solid-svg-icons';
-import type { OnboardingTask } from '../../types/index.js';
-import { fetchMyOnboarding, tickMyOnboarding } from '../../api/staffOnboarding.js';
-import { checklistProgress } from '../staffOnboarding/progress.js';
+import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { fetchMyOnboardingPage, staffOnboardingKeys, tickOwnTask, type DatedTask } from '../../api/staffOnboarding.js';
+import { needsReload } from '../../components/onboarding/PeriodList.js';
 import ChecklistLinkButton from '../../components/onboarding/ChecklistLinkButton.js';
 import ChecklistStepInfo from '../../components/onboarding/ChecklistStepInfo.js';
-import { CALM } from '../../api/refresh.js';
+import { useToast } from '../../components/common/Toast.js';
+import { homeCardTasks } from '../staffOnboarding/periods.js';
 
-// Teacher Home → "My onboarding": a new joiner's own checklist (handbook,
-// guides, routine…). Each tap saves straight away — no Save button to forget
-// on a phone. Hidden once everything is ticked, and for staff who never had
-// one (everyone who joined before onboarding existed).
+// Teacher Home → "My onboarding" (FB-109; UI-CONVENTIONS §5 "Home card"): only what's due now and unticked when Home
+// opened, earliest due first, Any time last; the rest is "N more later" on My onboarding. A tick saves that one task; a
+// ticked row stays, ticked, until Home is opened again. Not loaded, no tasks, or complete: no card (most staff have none).
 
 const C = {
-  card: '#ffffff', border: '#ddd6fe', text: '#334155', muted: '#64748b', soft: '#94a3b8',
-  accent: '#7c3aed', accentSoft: '#f5f3ff', track: '#ede9fe', done: '#16a34a', doneSoft: '#f0fdf4',
+  border: '#eceef2', hairline: '#eef0f3', text: '#334155', muted: '#64748b', red: '#b91c1c', accent: '#7c3aed',
 };
 
 export function MyOnboardingCard({ teacherId, sectionLabelStyle }: { teacherId: string; sectionLabelStyle: React.CSSProperties }) {
   const qc = useQueryClient();
-  const queryKey = ['my-onboarding', teacherId];
-  const { data } = useQuery({ queryKey, queryFn: () => fetchMyOnboarding(teacherId), retry: false, ...CALM });
-  const tasks = data?.tasks ?? [];
-  const { done, total, stage } = checklistProgress(tasks);
-  if (total === 0 || stage === 'ready') return null;
+  const { showToast } = useToast();
+  const { data } = useQuery({
+    queryKey: staffOnboardingKeys.mine(teacherId), queryFn: () => fetchMyOnboardingPage(teacherId), retry: false,
+    // What the card lists is settled when Home opens — a refetch on focus would move rows under the finger.
+    refetchOnWindowFocus: false,
+  });
+  const [ticked, setTicked] = useState<Map<number, boolean>>(new Map());
+  const [gone, setGone] = useState(false);
+  const pending = useRef(new Set<number>());
+  const [failed, setFailed] = useState<Set<number>>(new Set());
+  useEffect(() => { setTicked(new Map()); }, [data]);
 
-  const toggle = async (idx: number) => {
-    const next: OnboardingTask[] = tasks.map((t, i) => (i === idx ? { ...t, done: !t.done } : t));
-    qc.setQueryData(queryKey, { tasks: next }); // tick shows instantly
+  // Which rows show, and the "more later" count, as of this load.
+  const view = useMemo(() => (data ? homeCardTasks(data) : null), [data]);
+
+  if (!data || !view || gone || data.status !== 'onboarding') return null;
+  const all = data.groups.flatMap(g => g.tasks);
+  if (all.length === 0) return null;
+  const doneOf = (t: DatedTask) => ticked.get(t.index) ?? t.done;
+  if (all.every(t => t.done)) return null;
+
+  const tick = async (t: DatedTask, done: boolean) => {
+    if (pending.current.has(t.index)) return; // a second press waits for the answer
+    pending.current.add(t.index);
+    const next = new Map(ticked).set(t.index, done);
+    setTicked(next);
+    setFailed(s => { const n = new Set(s); n.delete(t.index); return n; });
     try {
-      const saved = await tickMyOnboarding(teacherId, next);
-      qc.setQueryData(queryKey, saved);
-    } catch {
-      qc.invalidateQueries({ queryKey }); // put back what's really saved
+      await tickOwnTask(teacherId, { index: t.index, done, stepsKey: data.stepsKey });
+      qc.invalidateQueries({ queryKey: staffOnboardingKeys.list, exact: true });
+      qc.invalidateQueries({ queryKey: staffOnboardingKeys.person(teacherId) });
+      // Stale for My onboarding, without refetching (and re-sorting) this card.
+      qc.invalidateQueries({ queryKey: staffOnboardingKeys.mine(teacherId), refetchType: 'none' });
+      // The last task of all: the card goes.
+      if (all.every(x => next.get(x.index) ?? x.done)) { setGone(true); showToast('All tasks done'); }
+    } catch (e) {
+      setTicked(m => { const n = new Map(m); n.delete(t.index); return n; });
+      // The steps changed (or onboarding finished): load the latest, quietly. Anything else: the tick just goes back.
+      if (needsReload(e)) qc.invalidateQueries({ queryKey: staffOnboardingKeys.mine(teacherId) });
+      else setFailed(s => new Set(s).add(t.index));
+    } finally {
+      pending.current.delete(t.index);
     }
   };
-  const pct = Math.round((done / total) * 100);
+
+  const moreLater = view.laterCount > 0 ? `${view.laterCount} more later` : null;
 
   return (
-    <>
-      <h2 style={sectionLabelStyle}>My onboarding</h2>
-      <div style={{
-        background: C.card, border: `1px solid ${C.border}`, borderRadius: 18, padding: 16, marginBottom: 24,
-        boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-          <div style={{
-            width: 42, height: 42, borderRadius: 13, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: C.accentSoft, color: C.accent, fontSize: 17, border: `1px solid ${C.border}`,
-          }}>
-            <FontAwesomeIcon icon={faListCheck} />
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 15, fontWeight: 800, color: C.text }}>Welcome to the team!</div>
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: C.muted, marginTop: 2 }}>
-              {done} of {total} done — tick each one as you go.
-            </div>
-          </div>
-        </div>
-
-        <div style={{ height: 6, background: C.track, borderRadius: 3, overflow: 'hidden', marginBottom: 12 }}>
-          <div style={{ height: '100%', width: `${pct}%`, background: C.accent, borderRadius: 3, transition: 'width 0.3s ease' }} />
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {tasks.map((t, i) => (
-            <div key={`${i}-${t.task}`} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button
-              type="button"
-              onClick={() => toggle(i)}
-              aria-pressed={t.done}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, textAlign: 'left',
-                padding: '11px 12px', borderRadius: 12, cursor: 'pointer', font: 'inherit',
-                border: `1px solid ${t.done ? '#bbf7d0' : '#eceef2'}`, background: t.done ? C.doneSoft : '#f8fafc',
-                WebkitTapHighlightColor: 'transparent',
-              }}
-            >
-              <span style={{
-                width: 22, height: 22, borderRadius: 7, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                border: `2px solid ${t.done ? C.done : '#cbd5e1'}`, background: t.done ? C.done : '#fff', color: '#fff', fontSize: 11,
-              }}>
-                {t.done && <FontAwesomeIcon icon={faCheck} />}
-              </span>
-              <span style={{ fontSize: 14, fontWeight: 600, color: t.done ? C.soft : C.text, textDecoration: t.done ? 'line-through' : 'none', lineHeight: 1.4 }}>
-                {t.task}
-              </span>
-            </button>
-            {t.description && <ChecklistStepInfo text={t.description} size="lg" />}
-            {/* The item's link (if any) sits beside it — tapping it opens the link, never ticks. */}
-            {t.linkLabel && t.linkUrl && <ChecklistLinkButton label={t.linkLabel} url={t.linkUrl} accent={C.accent} size="lg" />}
-            </div>
-          ))}
-        </div>
+    <section aria-labelledby="home-onboarding" style={{ marginBottom: 24 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <h2 id="home-onboarding" style={{ ...sectionLabelStyle, margin: '0 2px' }}>My onboarding</h2>
+        <Link to={`/teachers/${teacherId}/my-onboarding`} style={{
+          minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 8px', marginRight: -8,
+          fontSize: 13, fontWeight: 700, color: C.accent, textDecoration: 'none',
+        }}>
+          See all
+        </Link>
       </div>
-    </>
+      <div style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: 18, padding: '4px 16px' }}>
+        {view.rows.length === 0 ? (
+          <div style={{ padding: '12px 0' }}>
+            <p style={{ margin: 0, fontSize: 15, color: C.text }}>
+              {data.started ? 'Nothing due now.' : `Nothing due yet. You start on ${view.startsOn}.`}
+            </p>
+            {moreLater && data.started && <p style={{ margin: '4px 0 0', fontSize: 13, color: C.muted }}>{moreLater}</p>}
+          </div>
+        ) : (
+          <>
+            {view.rows.map((r, i) => {
+              const done = doneOf(r.task);
+              return (
+                <div key={`${r.task.index}-${r.task.task}`} style={{ padding: '4px 0', borderTop: i ? `1px solid ${C.hairline}` : 'none' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flex: 1, minWidth: 0, minHeight: 48, padding: '12px 0', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={done} onChange={e => tick(r.task, e.target.checked)}
+                        aria-label={r.overdue ? `${r.task.task}, overdue, ${r.dueLong}` : undefined}
+                        style={{ width: 24, height: 24, margin: 0, flexShrink: 0, accentColor: C.accent, cursor: 'pointer' }} />
+                      <span style={{ minWidth: 0 }}>
+                        <span style={{ display: 'block', fontSize: 15, color: done ? C.muted : C.text, lineHeight: 1.4 }}>{r.task.task}</span>
+                        {r.dueLine && (
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, fontSize: 12, color: r.overdue ? C.red : C.muted }}>
+                            {r.overdue && <FontAwesomeIcon icon={faCircleExclamation} />}
+                            {r.dueLine}
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                    {r.task.description && <ChecklistStepInfo text={r.task.description} size="lg" />}
+                  </div>
+                  {failed.has(r.task.index) && (
+                    <div role="alert" style={{ paddingLeft: 36, paddingBottom: 4, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12, color: C.red }}>
+                      <FontAwesomeIcon icon={faCircleExclamation} /> Couldn’t save that tick.
+                      <button type="button" onClick={() => void tick(r.task, !done)}
+                        style={{ border: 'none', background: 'none', padding: 0, minHeight: 44, font: 'inherit', fontWeight: 700, color: C.accent, cursor: 'pointer' }}>
+                        Try again
+                      </button>
+                    </div>
+                  )}
+                  {r.task.linkLabel && r.task.linkUrl && (
+                    <div style={{ paddingLeft: 36, paddingBottom: 8 }}>
+                      <ChecklistLinkButton label={r.task.linkLabel} url={r.task.linkUrl} accent={C.accent} size="lg" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {moreLater && <p style={{ margin: 0, padding: '8px 0 12px', borderTop: `1px solid ${C.hairline}`, fontSize: 13, color: C.muted }}>{moreLater}</p>}
+          </>
+        )}
+      </div>
+    </section>
   );
 }
+

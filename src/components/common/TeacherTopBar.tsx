@@ -62,6 +62,8 @@ const TITLES: Record<string, string> = {
   'my-career': 'My Career',
   'my-career/journey': 'Career Journey',
   'my-career/skill-badges': 'Skill Badges',
+  'my-strengths': 'My Strengths',
+  'my-onboarding': 'My Onboarding',
   'career/missions': 'Mission Board',
   'my-compensation': 'My Pay',
   'my-compensation/breakdown': 'Pay Breakdown',
@@ -254,7 +256,7 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
   }
   // Which section this tail belongs to (picks the default title; every spoke goes back through history).
   const section: 'my-career' | 'my-compensation' | 'rewards' | 'home' | 'leaderboard' | null =
-    tail === 'home' ? 'home'
+    tail === 'home' || tail === 'my-strengths' || tail === 'my-onboarding' ? 'home'
     : tail === 'leaderboard' ? 'leaderboard'
     : tail.startsWith('my-compensation') ? 'my-compensation'
     : tail.startsWith('rewards') ? 'rewards'

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronLeft, faCircleInfo, faEye, faLock, faMinus, faPen, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faChevronLeft, faCircleInfo, faEye, faHeart, faLock, faMinus, faPen, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import LoadMoreSentinel from '../../../components/common/LoadMoreSentinel.js';
 import CoreValuesLine from '../../../components/common/CoreValuesLine.js';
@@ -153,7 +153,11 @@ export default function StaffPointsPage() {
     );
   };
   const more = (
-    <RowMenu label="More" items={[{ icon: faEye, label: `See ${who}’s Rewards page`, onClick: () => navigate(`/teachers/${teacherId}/rewards`) }]} />
+    <RowMenu label="More" items={[
+      { icon: faEye, label: `See ${who}’s Rewards page`, onClick: () => navigate(`/teachers/${teacherId}/rewards`) },
+      // This page is HR's, so the staff record's Strengths section. A Team Lead without HR's way in is for later.
+      { icon: faHeart, label: `See ${who}’s strengths`, onClick: () => navigate(`/teachers/${teacherId}?tab=strengths`) },
+    ]} />
   );
   const offLine = blocker && (
     <p id="points-off" style={{ margin: '8px 0 0', fontSize: 12, color: HR.muted }}>

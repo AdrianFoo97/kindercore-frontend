@@ -8,7 +8,7 @@ import { useIsMobile } from '../hooks/useIsMobile.js';
 import { fetchTeacherPoints, fetchRewardCatalog } from '../api/points.js';
 import { resolveRewardIcon } from '../constants/pointsMeta.js';
 import { ON_RETURN } from '../api/refresh.js';
-import { useRedeem } from './rewards/useRedeem.js';
+import { RedeemProblemLine, useRedeem } from './rewards/useRedeem.js';
 import {
   RC, RewardsFrame, LoadState, ViewOnlyBand, VIEW_ONLY_BAND_ID, card, primaryButton, offStyle, cantRedeem, fmtPts, useRewardsViewer,
   onlyOwnerCan,
@@ -30,7 +30,7 @@ export default function TeacherRewardDetailsPage() {
 
   const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id, ...ON_RETURN });
   const catalog = useQuery({ queryKey: ['points-rewards'], queryFn: fetchRewardCatalog, ...ON_RETURN });
-  const { ask, busy, problem, dialog } = useRedeem({
+  const { ask, busy, problem, view, dialog } = useRedeem({
     teacherId: id, balance: points.data?.balance.current ?? 0, rewards: catalog.data,
     open: (created, here) => navigate(`/teachers/${id}/rewards/my/${created.id}`, { replace: here }),
   });
@@ -121,7 +121,7 @@ export default function TeacherRewardDetailsPage() {
               {redeemReason}
             </p>
           )}
-          {problem && <p role="alert" style={{ margin: 0, fontSize: 13, color: RC.red, ...(isMobile ? { textAlign: 'center' } : {}) }}>{problem.text}</p>}
+          {problem && <RedeemProblemLine problem={problem} onView={view} center={isMobile} />}
         </div>
       </div>
 

@@ -15,7 +15,8 @@ import { useToast } from '../../components/common/Toast.js';
 import { useBranch } from '../branches/useBranch.js';
 import { PLANNER_WEEK, usePlannerData } from './usePlannerData.js';
 import { dayShown, lanesFor, lanesOfBlock, toggleFilter, type ViewMode } from './timeline.js';
-import { missingIn } from './plannerRules.js';
+import { missingIn, teachersOn } from './plannerRules.js';
+import { laneFlagsOf, lunchFlagsFor, restRows as restRowsOf } from './lunchFlags.js';
 import BlockMenu from './BlockMenu.js';
 import { bulkChanges, durationChanges, type BulkAction } from './bulkActions.js';
 import { dropAction } from './dropAction.js';
@@ -77,6 +78,9 @@ export default function PlannerPage() {
   const [timetable, setTimetable] = useState<{ id: string; name: string } | null>(null);
   /** The last Auto-plan's report, while its banner is up (FB-121): gone on close, the next run, Undo, another branch or timetable. */
   const [report, setReport] = useState<AutoPlanResult | null>(null);
+  // A run with nothing else to report waits one render for the new week, then says whether any day now runs over
+  // 5 hours without a break (worked out in the browser — FB-126; ADR 0053) before falling back to the toast.
+  const [afterRun, setAfterRun] = useState<AutoPlanResult | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const closeReport = () => { setReport(null); setReportOpen(false); };
   const [params, setParams] = useSearchParams();
@@ -139,10 +143,15 @@ export default function PlannerPage() {
   };
 
   const hasMarked = data.notPlanned.byBlock.size > 0;
+  // The quiet lunch flags (FB-126), once per week view: every branch's blocks, this branch's teachers.
+  const lunchFlags = useMemo(() => lunchFlagsFor(data.teachers, data.everyBlock, data.tasks), [data.teachers, data.everyBlock, data.tasks]);
+  const laneFlags = useMemo(() => laneFlagsOf(data.teachers, lunchFlags), [data.teachers, lunchFlags]);
+  const restRows = useMemo(() => restRowsOf(data.teachers, lunchFlags), [data.teachers, lunchFlags]);
   const lanes = useMemo(() => lanesFor(view, shown, data.classrooms, data.teachers, data.tasks, showUnassigned, hasMarked), [view, shown, data.classrooms, data.teachers, data.tasks, showUnassigned, hasMarked]);
-  // Edit teacher (the staff record, where working hours are set) is behind the HR module.
+  // The staff list (Open staff records) is behind the HR module. One person's record — where their working hours are set —
+  // is offered per person, by each row's canEditRecord (BR-PLAN-98).
   const { hasModule } = usePermissions();
-  const canOpenStaffRecord = hasModule(MODULES.HR);
+  const canOpenStaffRecords = hasModule(MODULES.HR);
   // The empty week, shown once: "nothing yet" (with the action that adds it) vs "nothing matches these filters".
   const actionLink = (to: string, text: string) => <Link to={to} style={{ fontSize: 13, fontWeight: 600, color: C.primary }}>{text}</Link>;
   const actionBtn = (text: string, onClick: () => void) => (
@@ -154,7 +163,7 @@ export default function PlannerPage() {
       ? { title: 'No classes at this branch yet.', body: 'Add them in Settings, then plan their week.', action: actionLink('/settings/timetable/classes', 'Add classes') }
       : view === 'teacher' && !data.teachers.length
         ? { title: 'No teachers at this branch yet.', body: 'Tick this branch on a staff record, or plan with a placeholder.',
-            action: <>{actionBtn('Add a placeholder', () => setEditPlaceholder('new'))}{canOpenStaffRecord && actionLink('/teachers', 'Open staff records')}</> }
+            action: <>{actionBtn('Add a placeholder', () => setEditPlaceholder('new'))}{canOpenStaffRecords && actionLink('/teachers', 'Open staff records')}</> }
         : view === 'task' && !data.tasks.length
           ? { title: 'No tasks yet.', action: actionBtn('Add a task', () => openTask('new')) }
           : { title: 'Nothing to show yet.' };
@@ -289,6 +298,15 @@ export default function PlannerPage() {
     goToNextOf(list, true);
     setSelectedIds(list.map(b => b.id));
   };
+  /** "Show" on a lunch row of the Auto-plan result: By teacher, that teacher, their blocks that day selected. */
+  const showTeacherDay = (teacherId: string, day: number) => {
+    setReportOpen(false);
+    setView('teacher'); setShown([teacherId]);
+    if (!dayShown(shownDays, day)) setShownDays([]);
+    const theirs = data.blocks.filter(b => b.dayOfWeek === day && teachersOn(b).includes(teacherId)).sort(walkOrder);
+    setSelectedIds(theirs.map(b => b.id));
+    if (theirs[0]) requestAnimationFrame(() => document.querySelector(`[data-block-id="${theirs[0].id}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }));
+  };
   const goToNextIncomplete = () => goToNextOf(incomplete);
   // A dialog's action runs later — through a ref, so it sees the list as it is then (not when the dialog opened).
   const goToFirstBrokenRef = useRef(() => goToNextOf(broken, true));
@@ -340,10 +358,17 @@ export default function PlannerPage() {
     const r = await data.autoPlan();
     if (!r) return;
     if (hasReport(r)) { setReport(r); return; }
+    setAfterRun(r);
+  };
+  useEffect(() => {
+    if (!afterRun || data.blocksFetching) return;
+    const r = afterRun;
+    setAfterRun(null);
+    if (restRows.length) { setReport(r); return; }
     const n = lessonsPlaced(r);
     const parts = [n && `${n} lesson${n === 1 ? '' : 's'} planned`, r.completed && `${r.completed} locked filled in`].filter(Boolean);
     showToast(parts.length ? parts.join(', ') : 'Nothing more to plan');
-  };
+  }, [afterRun, data.blocksFetching, restRows.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: C.bg, fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif' }}
@@ -384,17 +409,19 @@ export default function PlannerPage() {
         onDeleteSaved={() => timetable && setConfirm({ title: `Delete “${timetable.name}”?`, message: 'The saved copy is deleted. The week on screen stays.', label: 'Delete', destructive: true, onConfirm: () => { data.deleteSaved(timetable.id); setTimetable(null); } })}
         onExport={() => exportTimetable(data.blocks, data.classrooms, data.allTeachers, timetable?.name ?? null, data.isPlanned)}
       />
-      {report && <AutoPlanBanner result={report} onDetails={() => setReportOpen(true)} onClose={closeReport} />}
-      {report && reportOpen && <AutoPlanResultModal result={report} onClose={() => setReportOpen(false)} onShow={showLessons} canShow={m => lessonsOf(m).length > 0} />}
+      {report && <AutoPlanBanner result={report} restDays={restRows.length} onDetails={() => setReportOpen(true)} onClose={closeReport} />}
+      {report && reportOpen && <AutoPlanResultModal result={report} onClose={() => setReportOpen(false)} onShow={showLessons} canShow={m => lessonsOf(m).length > 0}
+        restRows={restRows} onShowTeacherDay={showTeacherDay} />}
       <ResourceBar
         teachers={data.teachers} subjects={data.subjects} classrooms={data.classrooms} tasks={data.tasks} everyBlock={data.everyBlock} branchBlocks={data.blocks}
         onDragStart={setDragging} onDragEnd={() => setDragging(null)}
         onNewTask={() => openTask('new')}
         onEditPlaceholder={id => setEditPlaceholder(id)} onNewPlaceholder={() => setEditPlaceholder('new')}
         onOpenSettings={type => navigate(`/settings/timetable/${type}`)}
-        onOpenStaffRecord={canOpenStaffRecord ? id => navigate(`/teachers/${id}`) : undefined}
+        onOpenStaffRecord={id => navigate(`/teachers/${id}?tab=operations`)}
         onOpenStaffToPlan={() => setStaffToPlan(true)}
         lastDays={data.lastDays} staffLoading={data.staffLoading} staffError={data.staffError} onRetryStaff={data.retryStaff}
+        lunchFlags={lunchFlags}
       />
       {data.loading ? (
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LoadingSpinner /></div>
@@ -410,6 +437,7 @@ export default function PlannerPage() {
           onSelectMany={(ids, add) => setSelectedIds(cur => (add ? [...new Set([...cur, ...ids])] : ids))}
           onBlockMenu={openMenu}
           notPlanned={data.notPlanned.byBlock} isPlanned={data.isPlanned}
+          laneFlags={laneFlags}
         />
       )}
 
@@ -465,12 +493,13 @@ export default function PlannerPage() {
       {details && (
         <PlanningDetailsModal kind={details}
           teachers={plannedTeachers(data.rawTeachers, data.isPlanned, branchId)} subjects={data.subjects} classes={data.classrooms}
-          allSubjects={data.allSubjects} allClasses={data.allClassrooms} lunchDefault={data.lunchDefault} canOpenStaffRecord={canOpenStaffRecord} onClose={() => setDetails(null)} lastDays={data.lastDays}
-          onOpenStaffToPlan={() => { setDetails(null); setStaffToPlan(true); }} />
+          allSubjects={data.allSubjects} allClasses={data.allClassrooms} lunchDefault={data.lunchDefault} onClose={() => setDetails(null)} lastDays={data.lastDays}
+          onOpenStaffToPlan={() => { setDetails(null); setStaffToPlan(true); }}
+          lunchTaskMarked={data.tasks.some(t => t.isLunch)} onOpenTasks={() => { setDetails(null); openTasks(); }} />
       )}
       {staffToPlan && (
-        <StaffToPlanModal blocks={data.blocks} showBranches={branches.length > 1} onClose={() => setStaffToPlan(false)}
-          onOpenStaffRecords={canOpenStaffRecord ? () => navigate('/teachers') : undefined}
+        <StaffToPlanModal blocks={data.blocks} showBranches={branches.length > 1} branchId={branchId ?? null} branchName={branchName ?? null} onClose={() => setStaffToPlan(false)}
+          onOpenStaffRecords={canOpenStaffRecords ? () => navigate('/teachers') : undefined}
           onSaved={() => setPruneShown(true)} />
       )}
       {lengthOf && (
@@ -488,7 +517,7 @@ export default function PlannerPage() {
           onCancel={() => setLengthOf(null)} />
       )}
       {editPlaceholder && branchId && (
-        <PlaceholderModal
+        <PlaceholderModal lunchDefault={data.lunchDefault}
           placeholder={editPlaceholder === 'new' ? null : data.placeholders.find(x => x.id === editPlaceholder) ?? null}
           branchId={branchId} subjects={data.subjects} classrooms={data.classrooms}
           realTeachers={data.teachers.filter(t => !t.isPlaceholder)}

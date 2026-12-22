@@ -1,4 +1,5 @@
-import type { Classroom, ScheduleBlock, Teacher } from '../../types/index.js';
+import type { Classroom, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
+import { lunchPartsOf, lunchShape } from './lunchParts.js';
 import type { BranchHours } from '../branches/branchHours.js';
 
 // Operations Planner — the same rules the server checks (kindercore-backend
@@ -114,4 +115,74 @@ export function clashesIn(blocks: ScheduleBlock[], every: ScheduleBlock[], teach
     }
   }
   return out;
+}
+
+// ── Lunch in parts (FB-126; ADR 0053) — the server's lunchPartProblems + lunchFitProblems, same words ─────────────────
+// Only where a block is placed or moved (the drop check); a block already in the week is never refused for it — a
+// saved lunch block that no longer fits is only flagged (lunchMismatches).
+
+/** How many parts of `partMinutes` still fit in this teacher's free time inside the lunch times that day. */
+function lunchRoom(t: Teacher, day: number, blocks: ScheduleBlock[], task: PlannerTask, partMinutes: number): number {
+  if (t.workStartMinute == null || t.workEndMinute == null || partMinutes <= 0) return 0;
+  const windows = task.timeWindows?.length ? task.timeWindows : [{ start: t.workStartMinute, end: t.workEndMinute }];
+  const busy = blocks.filter(o => o.dayOfWeek === day && teachersOn(o).includes(t.id))
+    .map(o => ({ from: o.startMinute, to: o.startMinute + o.durationMinutes })).sort((a, b) => a.from - b.from);
+  let room = 0;
+  for (const w of windows) {
+    let from = Math.max(w.start, t.workStartMinute);
+    const to = Math.min(w.end, t.workEndMinute);
+    for (const x of busy) {
+      if (x.to <= from || x.from >= to) continue;
+      room += Math.floor(Math.max(0, x.from - from) / partMinutes);
+      from = Math.max(from, x.to);
+    }
+    room += Math.floor(Math.max(0, to - from) / partMinutes);
+  }
+  return room;
+}
+
+/**
+ * Why this block can't be placed or moved here by the lunch rules, or null. `lunchTask`: the task marked as the lunch
+ * break (none → no lunch rule). `others`: the rest of the week, every branch, without this block.
+ */
+export function lunchPlacementProblem(
+  b: Pick<ScheduleBlock, 'dayOfWeek' | 'startMinute' | 'durationMinutes' | 'taskId' | 'teacherId' | 'assignedTeacherIds'> & { task?: { usesWorkTime?: boolean } | null },
+  others: ScheduleBlock[], teachers: Teacher[], lunchTask: PlannerTask | null | undefined, tasks: PlannerTask[] = [],
+): string | null {
+  if (!lunchTask) return null;
+  const day = DAY[b.dayOfWeek] ?? 'that day';
+  const ids = teachersOn(b);
+  // A block of the lunch task: one teacher, their part's length, no more than their parts that day.
+  if (b.taskId === lunchTask.id) {
+    if (ids.length !== 1) return `Each ${lunchTask.name} is one teacher’s.`;
+    const t = teachers.find(x => x.id === ids[0]);
+    const plan = t ? lunchPartsOf(t) : null;
+    if (!t || !plan) return null;
+    if (plan.parts <= 0) return `${t.name} has no lunch break.`;
+    if (b.durationMinutes !== plan.partMinutes) return `${t.name}’s lunch is planned as ${lunchShape(plan.parts, plan.partMinutes)}.`;
+    const sameDay = others.filter(o => o.taskId === lunchTask.id && o.dayOfWeek === b.dayOfWeek && teachersOn(o).includes(t.id)).length;
+    if (sameDay >= plan.parts) return plan.parts === 1 ? `${t.name} already has lunch on ${day}.` : `${t.name} already has all ${plan.parts} lunch parts on ${day}.`;
+    return null;
+  }
+  // A working block may not take the last room for their unplaced parts.
+  const counts = b.task ? b.task.usesWorkTime !== false : b.taskId ? tasks.find(k => k.id === b.taskId)?.usesWorkTime !== false : true;
+  if (!counts) return null;
+  const taskDays = lunchTask.daysOfWeek ?? [];
+  if (taskDays.length && !taskDays.includes(b.dayOfWeek)) return null;
+  for (const id of ids) {
+    const t = teachers.find(x => x.id === id);
+    const plan = t ? lunchPartsOf(t) : null;
+    if (!t || !plan || plan.parts <= 0 || t.workStartMinute == null || t.workEndMinute == null) continue;
+    if (t.workDays?.length && !t.workDays.includes(b.dayOfWeek)) continue;
+    const need = plan.parts - others.filter(o => o.taskId === lunchTask.id && o.dayOfWeek === b.dayOfWeek && teachersOn(o).includes(id)).length;
+    if (need <= 0) continue;
+    const before = lunchRoom(t, b.dayOfWeek, others, lunchTask, plan.partMinutes);
+    const after = lunchRoom(t, b.dayOfWeek, [...others, b as ScheduleBlock], lunchTask, plan.partMinutes);
+    if (before >= need && after < need) {
+      const windows = lunchTask.timeWindows ?? [];
+      const where = windows.length ? `between ${windows.map(w => `${hhmm(w.start)}–${hhmm(w.end)}`).join(' or ')}` : 'in their hours';
+      return `That leaves ${t.name} no room for lunch on ${day} (${need === plan.parts ? lunchShape(plan.parts, plan.partMinutes) : `${need} more ${need === 1 ? 'part' : 'parts'} of ${plan.partMinutes} min`} ${where}).`;
+    }
+  }
+  return null;
 }

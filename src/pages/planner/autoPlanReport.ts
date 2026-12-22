@@ -7,8 +7,15 @@ import { dayList } from './preferredDays.js';
 const DAY_PLURAL = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
 const lessons = (n: number) => `${n} lesson${n === 1 ? '' : 's'}`;
 
-/** Something to report — anything unplaced, or a preference missed. Nothing → the toast as before. */
-export const hasReport = (r: AutoPlanResult) => r.unplaced.length > 0 || (r.missedPreferences?.length ?? 0) > 0;
+/** Something to report — anything unplaced, a preference missed or a lunch part not placed. Nothing → the toast as before. */
+export const hasReport = (r: AutoPlanResult) => r.unplaced.length > 0 || (r.missedPreferences?.length ?? 0) > 0 || (r.lunchUnplaced?.length ?? 0) > 0;
+
+/** Lunch parts Auto-plan couldn't place (FB-126; ADR 0053). */
+export const lunchUnplacedCount = (r: AutoPlanResult) => (r.lunchUnplaced ?? []).reduce((n, u) => n + Math.max(0, u.parts - u.placed), 0);
+
+/** "1 of 2 lunch parts placed." — or "Lunch not placed." when none was (as the chip and lane say). */
+export const lunchPlacedSentence = (placed: number, parts: number) =>
+  placed === 0 ? 'Lunch not placed.' : `${placed} of ${parts} lunch part${parts === 1 ? '' : 's'} placed.`;
 
 export const unplacedCount = (r: AutoPlanResult) => r.unplaced.reduce((n, u) => n + u.missing, 0);
 export const missedCount = (r: AutoPlanResult) => (r.missedPreferences ?? []).reduce((n, m) => n + m.lessons, 0);
@@ -23,11 +30,20 @@ function plannedText(r: AutoPlanResult) {
   return r.completed ? `${planned} and filled in ${r.completed} locked` : planned;
 }
 
-/** The banner: "Planned 42 lessons. 2 couldn’t be placed, and 3 aren’t on their preferred day." */
-export function bannerText(r: AutoPlanResult): string {
-  const u = unplacedCount(r), m = missedCount(r);
-  const parts = [u && `${u} couldn’t be placed`, m && `${m} ${m === 1 ? 'isn’t on its' : 'aren’t on their'} preferred day`].filter(Boolean) as string[];
-  const tail = parts.length === 2 ? `${parts[0]}, and ${parts[1]}` : parts[0];
+/**
+ * The banner: "Planned 42 lessons. 2 couldn’t be placed, and 3 aren’t on their preferred day." Then the lunch counts
+ * (FB-126): "… 3 lunch parts couldn’t be placed, and 1 day has more than 5 hours without a break." `restDays` is worked
+ * out in the browser from the week as it is now (ADR 0053).
+ */
+export function bannerText(r: AutoPlanResult, restDays = 0): string {
+  const u = unplacedCount(r), m = missedCount(r), l = lunchUnplacedCount(r);
+  const parts = [
+    u && `${u} couldn’t be placed`,
+    m && `${m} ${m === 1 ? 'isn’t on its' : 'aren’t on their'} preferred day`,
+    l && `${l} lunch part${l === 1 ? '' : 's'} couldn’t be placed`,
+    restDays && `${restDays} ${restDays === 1 ? 'day has' : 'days have'} more than 5 hours without a break`,
+  ].filter(Boolean) as string[];
+  const tail = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}` : parts[0];
   return tail ? `${plannedText(r)}. ${tail}.` : `${plannedText(r)}.`;
 }
 

@@ -6,9 +6,9 @@ import APP from '../../App.tsx?raw';
 import type { Teacher } from '../../types/index.js';
 
 // Where the Planner's Staff to plan opens from (operations-planner.md BR-PLAN-64, 68, 76; AC-PLAN-84; ADR 0041): Details →
-// Staff to plan…, the Teachers tab's button, "Choose who’s planned" in Details → Teachers (which closes that pop-up first —
+// Staff to plan… and "Choose who’s planned" in Details → Teachers (which closes that pop-up first —
 // one at a time), and the old Settings address, which now redirects to the editor with ?open=staff-to-plan — opened once,
-// then dropped from the address. The planner's data, auto-save and the server are faked; the page, header, tray and the
+// then dropped from the address. The tray has no button of its own any more (user, 2026-12-22). The planner's data, auto-save and the server are faked; the page, header, tray and the
 // pop-ups run for real.
 
 // jsdom has no ResizeObserver and no canvas (the week measures itself and its name column).
@@ -68,7 +68,7 @@ const popUp = () => screen.queryByRole('dialog', { name: 'Staff to plan' });
 const address = () => screen.getByTestId('address').textContent;
 
 beforeEach(() => {
-  fake.fetchStaffToPlan.mockReset().mockResolvedValue({ people: [{ id: 'amy', name: 'Amy', positionName: null, branches: ['Bukit Indah'], planned: true, lastDay: null }] });
+  fake.fetchStaffToPlan.mockReset().mockResolvedValue({ people: [{ id: 'amy', name: 'Amy', positionName: null, branches: ['Bukit Indah'], branchIds: [A], planned: true, lastDay: null }] });
 });
 
 describe('Planner — opening Staff to plan (AC-PLAN-84)', () => {
@@ -83,10 +83,10 @@ describe('Planner — opening Staff to plan (AC-PLAN-84)', () => {
     expect(popUp()).toBeNull();
   });
 
-  it('opens from the Staff to plan button on the Teachers tab', () => {
+  it('has no Staff to plan button beside the Teachers tab — the tray’s button is gone', () => {
     page();
-    fireEvent.click(screen.getByRole('button', { name: 'Staff to plan' }));
-    expect(popUp()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Staff to plan' })).toBeNull();
+    expect(popUp()).toBeNull();
   });
 
   it('“Choose who’s planned” in Details → Teachers closes that pop-up and opens Staff to plan — one pop-up at a time', () => {

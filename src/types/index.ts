@@ -391,8 +391,12 @@ export interface Teacher {
   workStartMinute: number | null;
   workEndMinute: number | null;
   workDays: number[] | null;
-  /** Their own lunch break (minutes); null = the default (Settings → Operations → Working day). Planners and admins only. */
+  /** Their own lunch break (minutes) — HR's, on the staff record; null = the school's default (Settings → Lunch break). */
   lunchBreakMinutes?: number | null;
+  /** How a planner splits their lunch: 1, 2 or 3 equal parts (FB-126; ADR 0053). Planners only. */
+  lunchParts?: number | null;
+  /** How their lunch is planned — planners only (ADR 0053; BR-PLAN-103). */
+  lunchPlan?: TeacherLunchPlan;
   positionId: string | null;
   level: number | null;
   isFixedSalary: boolean;
@@ -405,6 +409,8 @@ export interface Teacher {
   onLeaderboard?: boolean;
   /** Why the reader may not change that tick (their own record, or not whole-school HR), or null — the server's answer. */
   onLeaderboardRefusal?: 'own' | 'notWholeSchool' | null;
+  /** The reader may change this person's staff record, working hours included (Planner: "Set working hours", BR-PLAN-98). */
+  canEditRecord?: boolean;
   overrideProfitShareWeight: boolean;
   customProfitShareWeight: number | null;
   hasEpf: boolean;
@@ -462,6 +468,19 @@ export interface TaskCategory {
   taskCount: number;
 }
 
+/** A teacher's lunch as the Planner plans it (FB-126): the length used, the parts, and whether a saved split no longer fits. */
+export interface TeacherLunchPlan {
+  /** Their own length, else the school's default (minutes). */
+  minutes: number;
+  /** The length is the school's default (they have none of their own). */
+  usesDefault: boolean;
+  /** Parts planned each working day (0 = no lunch break). */
+  parts: number;
+  partMinutes: number;
+  /** The saved split no longer fits HR's length, so it's planned as one break (the saved choice is kept). */
+  fellBack: boolean;
+}
+
 export interface PlannerTask {
   id: string;
   name: string;
@@ -487,6 +506,8 @@ export interface PlannerTask {
   timeWindows?: { start: number; end: number }[] | null;
   /** At most this many doing it at the same time; null = no limit. */
   maxAtOnce?: number | null;
+  /** The one task each teacher's lunch is planned as, in their own parts (FB-126; ADR 0053). */
+  isLunch?: boolean;
   createdAt: string;
 }
 

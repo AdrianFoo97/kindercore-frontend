@@ -105,6 +105,7 @@ import IncidentFormPage from './pages/IncidentFormPage.js';
 import IncidentDetailPage from './pages/IncidentDetailPage.js';
 import ChildIncidentsPage from './pages/ChildIncidentsPage.js';
 import TeacherLeaderboardPage from './pages/TeacherLeaderboardPage.js';
+import MyStrengthsPage from './pages/strengths/MyStrengthsPage.js';
 import TeacherMyCompensationPoolsPage from './pages/TeacherMyCompensationPoolsPage.js';
 import TeacherMyAnnualBonusPage from './pages/TeacherMyAnnualBonusPage.js';
 import TeacherMyCareerPage from './pages/TeacherMyCareerPage.js';
@@ -153,6 +154,8 @@ import StaffJoinPage from './pages/StaffJoinPage.js';
 import NewStaffPage from './pages/NewStaffPage.js';
 import GuideShareRedirect from './pages/operations/GuideShareRedirect.js';
 import StaffOnboardingPage from './pages/staffOnboarding/StaffOnboardingPage.js';
+import StaffOnboardingPersonPage from './pages/staffOnboarding/StaffOnboardingPersonPage.js';
+import TeacherMyOnboardingPage from './pages/staffOnboarding/TeacherMyOnboardingPage.js';
 import AppraisalsPage from './pages/appraisals/AppraisalsPage.js';
 import AppraisalSchedulePage from './pages/appraisals/AppraisalSchedulePage.js';
 import AppraisalAnalysisPage from './pages/appraisals/analysis/AppraisalAnalysisPage.js';
@@ -228,7 +231,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 // they read as a focused phone-first app, not a back-office screen.
 // Single source of truth so navbar + footer suppression never drift
 // apart from what TeacherMobileNav itself treats as a teacher route.
-const TEACHER_SURFACE = /\/teachers\/[^/]+\/(home|my-career|my-compensation|my-training|rewards|leaderboard|career\/missions|settings|incidents|facilities|purchases|timetable|notices)/;
+const TEACHER_SURFACE = /\/teachers\/[^/]+\/(home|my-career|my-strengths|my-onboarding|my-compensation|my-training|rewards|leaderboard|career\/missions|settings|incidents|facilities|purchases|timetable|notices)/;
 // Mission Board is shared: the gamified teacher app links here with the
 // phone chrome, but the HR Career Path page (TeacherCareerPage.tsx) also
 // links into this exact same route to let a supervisor browse a teacher's
@@ -247,8 +250,8 @@ const TEACHER_SOP = /^\/operations\/sops(?:\/|$)/;
 
 // Settings → HR & Payroll → Staff Onboarding: HR's list, then the joiner's own.
 const STAFF_ONBOARDING_SECTIONS: ChecklistSection[] = [
-  { settingKey: 'staff_onboarding_tasks', label: 'HR’s checklist', help: 'What HR does for a new joiner — ticked on HR → Onboarding. Finishing this list completes their onboarding.' },
-  { settingKey: 'staff_self_onboarding_tasks', label: 'New staff\'s own checklist', help: 'What the new joiner does themselves — they tick it in their app under "My onboarding".' },
+  { settingKey: 'staff_onboarding_tasks', label: 'HR’s checklist' },
+  { settingKey: 'staff_self_onboarding_tasks', label: 'New staff\'s own checklist' },
 ];
 // One appraisal (scoring / signing off / confirming): opened from the admin
 // site as is, and from the teacher app tagged ?app=teacher — same idea as Guides.
@@ -397,12 +400,14 @@ export default function App() {
             <Route path="/settings/packages" element={<Navigate to="/packages" replace />} />
             <Route path="/settings/onboarding" element={<ErrorBoundary><OnboardingSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/school-news" element={<ErrorBoundary><SchoolNewsSettingsPage /></ErrorBoundary>} />
-            <Route path="/settings/working-day" element={<ErrorBoundary><WorkingDaySettingsPage /></ErrorBoundary>} />
+            {/* The default lunch break is HR's now (FB-126) — the old Operations address goes there. */}
+            <Route path="/settings/lunch-break" element={<ErrorBoundary><WorkingDaySettingsPage /></ErrorBoundary>} />
+            <Route path="/settings/working-day" element={<Navigate to="/settings/lunch-break" replace />} />
             {/* Staff to plan moved into the Planner (ADR 0041) — the old address opens it there. */}
             <Route path="/settings/staff-to-plan" element={<Navigate to="/tools/operations-planner/edit?open=staff-to-plan" replace />} />
             <Route path="/settings/staff-notices" element={<ErrorBoundary><StaffNoticesSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/notice-categories" element={<ErrorBoundary><NoticeCategoriesPage /></ErrorBoundary>} />
-            <Route path="/settings/staff-onboarding" element={<ErrorBoundary><OnboardingSettingsPage title="Staff Onboarding" sections={STAFF_ONBOARDING_SECTIONS} /></ErrorBoundary>} />
+            <Route path="/settings/staff-onboarding" element={<ErrorBoundary><OnboardingSettingsPage title="Staff onboarding" sections={STAFF_ONBOARDING_SECTIONS} /></ErrorBoundary>} />
             <Route path="/settings/calendar" element={<ErrorBoundary><GoogleCalendarSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/attendance-reader" element={<ErrorBoundary><AttendanceReaderSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/data" element={<ErrorBoundary><SettingsDataPage /></ErrorBoundary>} />
@@ -489,6 +494,7 @@ export default function App() {
           <Route path="/hr/candidates" element={<RequireModule module={MODULES.HR}><RequireView view="HR_SEE_ALL_STAFF"><ErrorBoundary><CandidatesPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/new-staff" element={<RequireModule module={MODULES.HR}><RequireView view="HR_SEE_ALL_STAFF"><ErrorBoundary><NewStaffPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/onboarding" element={<RequireModule module={MODULES.HR}><RequireView view="HR_SEE_ALL_STAFF"><ErrorBoundary><StaffOnboardingPage /></ErrorBoundary></RequireView></RequireModule>} />
+          <Route path="/hr/onboarding/:teacherId" element={<RequireModule module={MODULES.HR}><RequireView view="HR_SEE_ALL_STAFF"><ErrorBoundary><StaffOnboardingPersonPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/appraisals" element={<RequireModule module={MODULES.HR}><ErrorBoundary><AppraisalsPage /></ErrorBoundary></RequireModule>} />
         <Route path="/hr/appraisal-analysis" element={<RequireModule module={MODULES.HR}><ErrorBoundary><AppraisalAnalysisPage /></ErrorBoundary></RequireModule>} />
         <Route path="/hr/appraisal-schedule" element={<RequireModule module={MODULES.HR}><ErrorBoundary><AppraisalSchedulePage /></ErrorBoundary></RequireModule>} />
@@ -569,6 +575,8 @@ export default function App() {
           <Route path="/teachers/:id/purchases/new" element={<ErrorBoundary><TeacherRequestItemPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/purchases/:requestId/edit" element={<ErrorBoundary><TeacherRequestItemPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/leaderboard" element={<ErrorBoundary><TeacherLeaderboardPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/my-strengths" element={<ErrorBoundary><MyStrengthsPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/my-onboarding" element={<ErrorBoundary><TeacherMyOnboardingPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-career" element={<ErrorBoundary><TeacherMyCareerPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-career/journey" element={<ErrorBoundary><TeacherMyJourneyPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-career/skill-badges" element={<ErrorBoundary><TeacherSkillBadgesPage /></ErrorBoundary>} />

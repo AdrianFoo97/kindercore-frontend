@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-// Settings → Working day: only the default lunch break. A branch's opening hours moved to Settings → Company →
+// Settings → Lunch break (was Working day; FB-126, ADR 0053): only the school's default lunch length, whole-school HR's. A
+// branch's opening hours moved to Settings → Company →
 // Branches (requirement docs/requirements/branches.md, AC-BRANCH-1) — so a planner who isn't an admin is never shown
 // an opening-hours form they can't save. Only the settings API is faked; the page runs for real.
 
@@ -21,11 +22,14 @@ const { default: WorkingDaySettingsPage } = await import('../../pages/settings/W
 
 beforeEach(() => { api.fetchSettings.mockClear(); api.patchSetting.mockClear(); toasts.length = 0; });
 
-describe('Settings → Working day', () => {
-  it('shows only the default lunch break — no opening hours, even when branches have them', async () => {
+describe('Settings → Lunch break', () => {
+  it('is titled Lunch break and shows only the default lunch length, for anyone without their own — no opening hours, even when branches have them', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><WorkingDaySettingsPage /></QueryClientProvider>);
     expect(await screen.findByLabelText('Default lunch break')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Lunch break');
+    expect(screen.getByText('Used for anyone whose staff record doesn’t set their own.')).toBeTruthy();
+    expect(screen.queryByText(/Planner: Details → Teachers/)).toBeNull();
     expect(screen.queryByText(/opening hours/i)).toBeNull();
     expect(screen.queryByText('Skudai')).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
@@ -34,7 +38,7 @@ describe('Settings → Working day', () => {
     expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Save']);
   });
 
-  // Settings → Working day is open to whoever may plan the timetable (BR-PLAN-48, AC-PLAN-67), so it follows the house rules:
+  // Settings → Lunch break follows the house rules:
   // Save on whenever the value is valid, an unchanged Save sends nothing, and what they typed is never overwritten.
   const open = async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

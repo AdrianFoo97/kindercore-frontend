@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCircleCheck } from '@fortawesome/free-solid-svg-icons';
 import { wasRefused } from '../../api/client.js';
+import { forgetRequestId, idWasUsed, purposeOf, requestIdFor, usedUp } from '../../utils/requestIds.js';
 import { redeemReward, type PointsRewardItem, type RewardRedemption } from '../../api/points.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import { useToast } from '../../components/common/Toast.js';
@@ -10,6 +13,26 @@ import { RC, cantRedeem, fmtPts } from './rewardsUi.js';
 // for the catalogue's cards, which stay where they are, and the reward's own page, which opens the redeemed reward.
 
 const CHECK_FIRST = 'Check Waiting to receive on Rewards before you try again.';
+
+/**
+ * What the last try says, on its reward: a red refusal, or — the server answering that an earlier redeem with the same id
+ * went through (ADR 0047) — news, with that redemption to view.
+ */
+export interface RedeemProblem { rewardId: string; text: string; tone: 'error' | 'info'; redemption?: RewardRedemption }
+
+/** The line under a reward's Redeem: red for a refusal; a quiet tick and "View" for one that already went through. */
+export function RedeemProblemLine({ problem, onView, center = false }: { problem: RedeemProblem; onView: (r: RewardRedemption) => void; center?: boolean }) {
+  const align = center ? { textAlign: 'center' as const } : {};
+  if (problem.tone === 'error') return <p role="alert" style={{ margin: 0, fontSize: 13, lineHeight: 1.4, color: RC.red, ...align }}>{problem.text}</p>;
+  const r = problem.redemption;
+  return (
+    <p role="status" style={{ margin: 0, fontSize: 13, lineHeight: 1.4, color: RC.sub, ...align }}>
+      <FontAwesomeIcon icon={faCircleCheck} aria-hidden style={{ color: RC.green, marginRight: 6 }} />
+      {problem.text}
+      {r && <>{' '}<button type="button" onClick={() => onView(r)} style={{ position: 'relative', zIndex: 1, border: 'none', background: 'none', padding: 0, font: 'inherit', fontWeight: 600, color: RC.accent, cursor: 'pointer' }}>View</button></>}
+    </p>
+  );
+}
 /** The longest the question waits for the page behind it: on a lost connection the refresh may never finish. */
 const REFRESH_WAIT_MS = 5000;
 
@@ -25,8 +48,10 @@ export function useRedeem({ teacherId, balance, rewards, open, stay = false }: {
   /** Ask before spending the points. The caller only asks for a reward that can be redeemed. */
   ask: (item: PointsRewardItem) => void;
   busy: boolean;
-  /** Why the last try failed, and for which reward. */
-  problem: { rewardId: string; text: string } | null;
+  /** Why the last try failed, or that an earlier one went through — and for which reward. */
+  problem: RedeemProblem | null;
+  /** Open a redemption the line names, from this page. */
+  view: (r: RewardRedemption) => void;
   dialog: ReactNode;
 } {
   const { showToast } = useToast();
@@ -35,7 +60,7 @@ export function useRedeem({ teacherId, balance, rewards, open, stay = false }: {
   /** The sentence they agreed to, held while it's sent and the page behind is brought up to date. */
   const [sent, setSent] = useState<string | null>(null);
   const busy = sent !== null;
-  const [problem, setProblem] = useState<{ rewardId: string; text: string } | null>(null);
+  const [problem, setProblem] = useState<RedeemProblem | null>(null);
   /** A request is on its way: a second confirm in the same moment must not spend twice. */
   const sending = useRef(false);
 
@@ -71,16 +96,23 @@ export function useRedeem({ teacherId, balance, rewards, open, stay = false }: {
   /** Says why, on the reward — or in a toast when there's nothing left here to say it on. */
   const explain = async (item: PointsRewardItem, e: unknown) => {
     const fresh = refresh();
+    // The id was someone else's (ADR 0047): nothing happened. Redeem may be off now, so no "try again".
+    if (idWasUsed(e)) {
+      refreshHistory();
+      if (here.current) setProblem({ rewardId: item.id, tone: 'error', text: 'That didn’t go through, and nothing was spent.' });
+      else showToast(`Couldn’t redeem ${item.label}. Nothing was spent.`, 'error');
+      return;
+    }
     if (!wasRefused(e)) {
       // It may have gone through, and the refresh may fail too: don't wait for it.
       refreshHistory();
-      if (here.current) setProblem({ rewardId: item.id, text: `We couldn’t confirm this. ${CHECK_FIRST}` });
+      if (here.current) setProblem({ rewardId: item.id, tone: 'error', text: `We couldn’t confirm this. ${CHECK_FIRST}` });
       else showToast(`We couldn’t confirm ${item.label}. ${CHECK_FIRST}`, 'error');
       return;
     }
     // The question stays up until the page behind it is right: a new price moves the card, and a reward that's gone takes it away.
     if (here.current) await Promise.race([fresh, new Promise(done => setTimeout(done, REFRESH_WAIT_MS))]);
-    if (here.current && e.status !== 404) setProblem({ rewardId: item.id, text: e.message });
+    if (here.current && e.status !== 404) setProblem({ rewardId: item.id, tone: 'error', text: e.message });
     else showToast(`Couldn’t redeem ${item.label}. ${e.message}`, 'error');
   };
 
@@ -88,10 +120,26 @@ export function useRedeem({ teacherId, balance, rewards, open, stay = false }: {
     if (sending.current) return;
     sending.current = true;
     setSent(sentence(item));
+    // The same id until the server says it was used, so a confirm after a lost answer can't spend twice (ADR 0047).
+    const purpose = purposeOf.redeem(teacherId, item.id);
     try {
-      const created = await redeemReward(teacherId, item.id, item.cost);
+      const created = await redeemReward(teacherId, item.id, item.cost, requestIdFor(purpose));
+      forgetRequestId(purpose);
       void refresh();
       refreshHistory();
+      if (created.repeated) {
+        // An earlier redeem went through: say so here — no success toast, and the redemption isn't opened.
+        const cancelled = created.status === 'cancelled';
+        if (here.current) {
+          setProblem({ rewardId: item.id, tone: 'info', redemption: created, text: cancelled
+            ? 'Your earlier redeem went through and was later cancelled. Nothing more was spent.'
+            : 'Your earlier redeem went through. Nothing more was spent.' });
+        } else {
+          showToast(cancelled ? `${item.label} was already redeemed, then cancelled. Nothing more was spent.` : `${item.label} was already redeemed. Nothing more was spent.`,
+            'success', undefined, { label: 'View', onClick: () => open(created, false) });
+        }
+        return;
+      }
       if (stay || !here.current) {
         showToast('Reward redeemed', 'success', undefined, { label: 'View', onClick: () => open(created, false) });
       } else {
@@ -99,6 +147,7 @@ export function useRedeem({ teacherId, balance, rewards, open, stay = false }: {
         open(created, true);
       }
     } catch (e) {
+      if (usedUp(e)) forgetRequestId(purpose);
       await explain(item, e);
     } finally {
       sending.current = false;
@@ -119,6 +168,8 @@ export function useRedeem({ teacherId, balance, rewards, open, stay = false }: {
     },
     busy,
     problem,
+    // A step they chose: Back comes back here.
+    view: r => open(r, false),
     dialog: asked && (
       <ConfirmDialog
         title={`Redeem ${asked.label}?`}

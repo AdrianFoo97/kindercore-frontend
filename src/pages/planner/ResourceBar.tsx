@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBookOpen, faChalkboardTeacher, faCheck, faListCheck, faPen, faPlus, faTriangleExclamation, faUserCheck, faUserClock } from '@fortawesome/free-solid-svg-icons';
+import { faBookOpen, faChalkboardTeacher, faCheck, faCircleExclamation, faListCheck, faPen, faPlus, faTriangleExclamation, faUserClock } from '@fortawesome/free-solid-svg-icons';
 import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
 import { DAYS } from './timeline.js';
 import { hoursText, timeLeftByDay } from './teacherTime.js';
@@ -11,6 +11,10 @@ import { C } from './plannerStyle.js';
 import { lastDayLine, lastDayText } from './plannerStaff.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { chipLines, type LunchFlags } from './lunchFlags.js';
+import QuietFlag, { QUIET_FLAG } from './QuietFlag.js';
+
+/** The quiet lunch flag's amber (FB-126) — never refused, never stops Publish. */
 
 // Operations Planner → the resources, as a row above the timetable: who and
 // what can be planned at this branch. Drag one onto the week. Each chip shows
@@ -45,7 +49,7 @@ interface Progress {
 
 /** How long the pointer rests on a chip before its breakdown shows. */
 const TIP_DELAY_MS = 1000;
-export default function ResourceBar({ teachers, subjects, classrooms, tasks, everyBlock, branchBlocks, onDragStart, onDragEnd, onNewTask, onEditPlaceholder, onNewPlaceholder, onOpenSettings, onOpenStaffRecord, onOpenStaffToPlan, lastDays = {}, staffLoading, staffError, onRetryStaff }: {
+export default function ResourceBar({ teachers, subjects, classrooms, tasks, everyBlock, branchBlocks, onDragStart, onDragEnd, onNewTask, onEditPlaceholder, onNewPlaceholder, onOpenSettings, onOpenStaffRecord, onOpenStaffToPlan, lastDays = {}, staffLoading, staffError, onRetryStaff, lunchFlags }: {
   teachers: Teacher[]; subjects: PlannerSubject[]; classrooms: Classroom[]; tasks: PlannerTask[]; everyBlock: ScheduleBlock[];
   /** This branch's blocks (a task's times a week for the branch counts these). */
   branchBlocks: ScheduleBlock[];
@@ -55,14 +59,16 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
   /** Placeholder teachers (planning ahead): edit one, or add one on the spot. */
   onEditPlaceholder: (id: string) => void; onNewPlaceholder: () => void;
   onOpenSettings: (type: 'teachers' | 'subjects') => void;
-  /** Open a teacher's staff record (only for people with HR access — Edit teacher is HR's). */
+  /** Open a teacher's staff record at Operations — offered only on someone whose record the reader may change (BR-PLAN-98). */
   onOpenStaffRecord?: (teacherId: string) => void;
-  /** Details → Staff to plan (who is planned, person by person) — from the Teachers tab. */
+  /** Details → Staff to plan (who is planned, person by person) — from the empty Teachers tab. */
   onOpenStaffToPlan: () => void;
   /** Planned staff leaving soon: id → Last Working Day (Malaysian date) — a quiet "Last day 31 Dec" on their chip (BR-PLAN-71). */
   lastDays?: Record<string, string>;
   /** Who is planned couldn't be loaded — show the error with Retry, never everyone. */
   staffLoading?: boolean; staffError?: boolean; onRetryStaff?: () => void;
+  /** This week's quiet lunch flags by teacher (FB-126): an amber icon after the name, one line each in the breakdown. */
+  lunchFlags?: Map<string, LunchFlags>;
 }) {
   const today = todayInMalaysia();
   const { isMobile } = useIsMobile();
@@ -116,9 +122,8 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
   ];
 
   return (
-    // Phone: the tabs and the Staff to plan button share the first line; the chips get their own full-width line.
+    // Phone: the tabs alone on the first line; the chips get their own full-width line.
     <div style={{ display: 'flex', flexWrap: isMobile ? 'wrap' : 'nowrap', rowGap: 8, alignItems: 'center', gap: 12, padding: '8px 16px', background: C.card, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
-      <style>{'@media (hover: hover) { .rb-stp:hover { background: #eef1f6; } }'}</style>
       <div role="tablist" aria-label="Resources" style={{ display: 'flex', gap: 2, padding: 2, background: '#f1f5f9', borderRadius: 8, flexShrink: 0 }}>
         {tabs.map(t => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
@@ -133,12 +138,13 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
         {tab === 'teachers' && [...order(teachers.filter(t => !t.isPlaceholder), isDone(teacherProgress)), ...order(teachers.filter(t => t.isPlaceholder), isDone(teacherProgress))].map(t => (
           <Chip key={t.id} item={{ type: 'teacher', id: t.id }} label={t.name} color={t.color} placeholder={!!t.isPlaceholder} {...drag}
             progress={teacherProgress.get(t.id) ?? null}
-            missing={teacherProgress.get(t.id) ? undefined : 'Set working hours'}
-            missingHint={onOpenStaffRecord ? 'No working hours yet — set them on their Edit teacher page' : 'No working hours yet — ask HR to set them'}
-            onMissing={!t.isPlaceholder && onOpenStaffRecord ? () => onOpenStaffRecord(t.id) : undefined}
+            // Working hours are HR's (BR-PLAN-96 to 99): a way to set them only for someone who may change this person's
+            // record; a placeholder's are the Planner's own, in its pop-up.
+            {...missingHoursOf(t, teacherProgress.get(t.id), onOpenStaffRecord, onEditPlaceholder)}
             onEdit={t.isPlaceholder ? () => onEditPlaceholder(t.id) : undefined}
             note={lastDays[t.id] ? lastDayText(lastDays[t.id], today) : undefined}
-            noteLine={lastDays[t.id] ? lastDayLine(lastDays[t.id], today) : undefined} />
+            noteLine={lastDays[t.id] ? lastDayLine(lastDays[t.id], today) : undefined}
+            flagLines={lunchFlags?.get(t.id) ? chipLines(t.name, lunchFlags.get(t.id)!) : undefined} />
         ))}
         {tab === 'teachers' && (
           <AddButton label="Placeholder" title="A stand-in teacher for planning ahead — replace with a real teacher later" onClick={onNewPlaceholder} />
@@ -166,13 +172,7 @@ export default function ResourceBar({ teachers, subjects, classrooms, tasks, eve
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 0, fontSize: 13, color: C.muted }}>No tasks yet.<TextLink onClick={onNewTask}>Add a task</TextLink></span>
         )}
       </div>
-      {/* Outside the scrolling chips, so it's always in view — the chips are where people look for who is planned. */}
-      {tab === 'teachers' && (
-        <button type="button" className="rb-stp" onClick={onOpenStaffToPlan} title="Choose who the Planner plans" aria-label={isMobile ? 'Staff to plan' : undefined}
-          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: isMobile ? 44 : 28, minWidth: isMobile ? 44 : undefined, padding: isMobile ? 0 : '0 8px', marginLeft: isMobile ? 'auto' : undefined, border: 'none', borderRadius: 6, background: 'transparent', color: '#475569', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0 }}>
-          <FontAwesomeIcon icon={faUserCheck} style={{ fontSize: isMobile ? 14 : 11 }} />{!isMobile && 'Staff to plan'}
-        </button>
-      )}
+      {/* No Staff to plan button here (user, 2026-12-22): Details → Staff to plan… is the way in. */}
     </div>
   );
 }
@@ -198,8 +198,18 @@ function AddButton({ label, title, onClick }: { label: string; title?: string; o
   );
 }
 
+/** What a chip says when a teacher has no working hours, and where it goes (UI-CONVENTIONS §5 "A setup flag"). */
+function missingHoursOf(t: Teacher, progress: Progress | null | undefined, openRecord: ((id: string) => void) | undefined, editPlaceholder: (id: string) => void) {
+  if (progress) return {};
+  if (t.isPlaceholder) return { missing: 'Set working hours', missingHint: 'No working hours yet — set them in its details', onMissing: () => editPlaceholder(t.id) };
+  if (t.canEditRecord && openRecord) {
+    return { missing: 'Set working hours', missingHint: 'No working hours yet — set them on their staff record', onMissing: () => openRecord(t.id) };
+  }
+  return { missing: 'No working hours — ask HR' };
+}
+
 /** One resource: drag it onto the week — unless it's done (nothing left to plan). */
-function Chip({ item, label, color, icon, placeholder, progress, missing, missingHint, onMissing, onEdit, onDragStart, onDragEnd, note, noteLine }: {
+function Chip({ item, label, color, icon, placeholder, progress, missing, missingHint, onMissing, onEdit, onDragStart, onDragEnd, note, noteLine, flagLines }: {
   item: DragItem; label: string; color: string; icon?: typeof faPen; placeholder?: boolean;
   progress: Progress | null; missing?: string; missingHint?: string;
   /** Where `missing` gets fixed (e.g. the staff record) — the text becomes a button. */
@@ -209,7 +219,10 @@ function Chip({ item, label, color, icon, placeholder, progress, missing, missin
   note?: string;
   /** The same fact in full, as the breakdown's first line ("Last day: Wed 31 Dec"). */
   noteLine?: string;
+  /** Quiet amber flags (FB-126 lunch): an icon after the name, and one line each in the breakdown. */
+  flagLines?: string[];
 }) {
+  const flagged = !!flagLines?.length;
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
   // The breakdown shows after resting on the chip for a second — not while the pointer just passes over (or drags).
   const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -226,7 +239,7 @@ function Chip({ item, label, color, icon, placeholder, progress, missing, missin
       onDragStart={e => { hideTip(); if (blocked) { e.preventDefault(); return; } e.dataTransfer.setData(DRAG_MIME, JSON.stringify(item)); e.dataTransfer.effectAllowed = 'copyMove'; onDragStart(item); }}
       onDragEnd={onDragEnd}
       onMouseEnter={e => {
-        if (!progress?.rows.length) return;
+        if (!progress?.rows.length && !flagged) return;
         const el = e.currentTarget;
         tipTimer.current = setTimeout(() => { const r = el.getBoundingClientRect(); setTip({ x: r.left, y: r.bottom + 6 }); }, TIP_DELAY_MS);
       }}
@@ -241,6 +254,8 @@ function Chip({ item, label, color, icon, placeholder, progress, missing, missin
         : icon ? <FontAwesomeIcon icon={icon} aria-hidden style={{ fontSize: 11, color, opacity: done ? 0.5 : 1 }} />
         : <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: color, opacity: done ? 0.5 : 1 }} />}
       {label}
+      {/* Desktop: the chip's breakdown on hover lists the lines; phone: the icon is its own tap target with a card. */}
+      {flagged && <QuietFlag lines={flagLines!} tooltip={false} />}
       {progress && (done
         // No tooltip of its own — the chip's breakdown (on hover) says what the ✓ means, as its first line: one tooltip, not two.
         ? <span role="img" aria-label={progress.doneHint} style={{ display: 'inline-flex', alignItems: 'center', fontSize: 11, color: DONE }}>
@@ -272,16 +287,22 @@ function Chip({ item, label, color, icon, placeholder, progress, missing, missin
           <span style={{ display: 'block', width: `${Math.round(Math.min(1, Math.max(0, progress.share)) * 100)}%`, height: '100%', borderRadius: 1, background: color }} />
         </span>
       )}
-      {tip && progress && (
+      {tip && (progress || flagged) && (
         // Fixed, so the scrolling chip row doesn't clip it.
         <span role="tooltip" style={{ position: 'fixed', left: tip.x, top: tip.y, zIndex: 50, display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 12, rowGap: 2, padding: '8px 10px', background: '#fff', border: `1px solid ${C.border}`, borderRadius: 8, boxShadow: '0 4px 14px rgba(15,23,42,0.12)', fontSize: 12, color: C.text, pointerEvents: 'none' }}>
           {noteLine && <span style={{ gridColumn: '1 / -1', color: '#475569', paddingBottom: 4, marginBottom: 2, borderBottom: `1px solid ${C.border}` }}>{noteLine}</span>}
-          {blocked && <span style={{ gridColumn: '1 / -1', fontWeight: 700, color: over ? OVER_BOOKED : DONE, marginBottom: 2 }}>{progress.doneHint}</span>}
-          {progress.rows.map(r => [
+          {flagged && flagLines!.map(line => (
+            <span key={`f:${line}`} style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'baseline', gap: 6, color: C.text, maxWidth: 280, whiteSpace: 'normal', paddingBottom: 2 }}>
+              <FontAwesomeIcon icon={faCircleExclamation} aria-hidden style={{ fontSize: 11, color: QUIET_FLAG, flexShrink: 0 }} />{line}
+            </span>
+          ))}
+          {flagged && progress && <span style={{ gridColumn: '1 / -1', height: 1, background: C.border, margin: '2px 0 4px' }} />}
+          {progress && blocked && <span style={{ gridColumn: '1 / -1', fontWeight: 700, color: over ? OVER_BOOKED : DONE, marginBottom: 2 }}>{progress.doneHint}</span>}
+          {progress && progress.rows.map(r => [
             <span key={`n${r.key}`} style={{ color: C.muted }}>{r.label}</span>,
             <span key={`v${r.key}`} style={{ textAlign: 'right', color: r.over ? OVER_BOOKED : C.text }}>{r.value}</span>,
           ])}
-          {progress.total && [
+          {progress?.total && [
             <span key="tl" style={{ gridColumn: '1 / -1', height: 1, background: C.border, margin: '4px 0' }} />,
             <span key="tn" style={{ color: C.text, fontWeight: 700 }}>{progress.total.label}</span>,
             <span key="tv" style={{ textAlign: 'right', color: progress.total.over ? OVER_BOOKED : C.text }}>{progress.total.value}</span>,

@@ -119,16 +119,64 @@ describe('Planner — New task', () => {
   });
 });
 
+describe('Planner — the lunch break task (FB-126; ADR 0053; BR-PLAN-104)', () => {
+  const marked = { ...lunch, isLunch: true } as PlannerTask;
+  const lunchSwitch = () => screen.getByRole('switch', { name: /This is the lunch break/ }) as HTMLInputElement;
+
+  it('marking a task as the lunch break says its length and how often are set per teacher, fixes working time off, and names the task that stops being it', async () => {
+    const { props } = editor({ task: { id: gate.id, ...taskForm(gate) }, picker: { tasks: [gate, marked], onPick: vi.fn() }, onDelete: vi.fn() });
+    expect(lunchSwitch().checked).toBe(false);
+    expect(screen.getByRole('combobox', { name: 'Length' })).toBeTruthy();
+    fireEvent.click(lunchSwitch());
+    expect(screen.queryByRole('combobox', { name: 'Length' })).toBeNull();
+    expect(screen.getByText('Set per teacher')).toBeTruthy();
+    expect([workTime().checked, workTime().getAttribute('aria-disabled')]).toEqual([false, 'true']);
+    expect(screen.getByText('A lunch break never counts as working time.')).toBeTruthy();
+    // The notice has its own line while Delete task holds the footer's leading spot.
+    expect(screen.getByRole('status').textContent).toBe('“Lunch” stops being the lunch break.');
+    expect(button('Delete task')).toBeTruthy();
+    fireEvent.click(tab('When'));
+    expect(screen.getByText('Lunch parts are placed inside these times.')).toBeTruthy();
+    fireEvent.click(tab('Planning'));
+    expect(screen.getByText('Set per teacher — each of their lunch parts, on each working day.')).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: 'How often' })).toBeNull();
+    expect(screen.getByRole('switch', { name: /Include in Auto-plan/ })).toBeTruthy();
+    await act(async () => { fireEvent.click(button('Save')); });
+    expect(sent(props)).toMatchObject({ isLunch: true, usesWorkTime: false });
+  });
+
+  it('turning the lunch break off says no task will be the lunch break — lunch kept free, not placed', () => {
+    editor({ task: { id: marked.id, ...taskForm(marked) }, picker: { tasks: [gate, marked], onPick: vi.fn() } });
+    expect(lunchSwitch().checked).toBe(true);
+    expect(screen.queryByRole('status')).toBeNull();
+    fireEvent.click(lunchSwitch());
+    expect(screen.getByRole('status').textContent).toBe('No task will be the lunch break: lunch is kept free but not placed.');
+  });
+
+  it('saves the lunch break with a length or counts that would refuse another task — they’re each teacher’s, not the task’s', async () => {
+    // A 60-min task in a 30-min window: refused for a normal task, fine for the lunch break.
+    const narrow = { ...marked, timeWindows: [{ start: 720, end: 750 }] } as PlannerTask;
+    const { props } = editor({ task: { id: narrow.id, ...taskForm(narrow) }, picker: { tasks: [gate, narrow], onPick: vi.fn() } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Lunch break' } });
+    expect(button('Save').disabled).toBe(false);
+    await act(async () => { fireEvent.click(button('Save')); });
+    expect(sent(props)).toMatchObject({ name: 'Lunch break', isLunch: true, usesWorkTime: false });
+  });
+});
+
 describe('Planner — Tasks… (editing a task)', () => {
-  it('opens on Basics with the task picker as the title and Delete task; Save is off with “Nothing changed yet”', () => {
-    editExisting(gate);
+  it('opens on Basics with the task picker as the title and Delete task; Save is on, and with nothing changed it just closes', () => {
+    const { props } = editExisting(gate);
     expect(screen.getByRole('dialog', { name: 'Edit task' })).toBeTruthy();
     expect(tab('Basics').getAttribute('aria-selected')).toBe('true');
     const picker = screen.getByRole('combobox', { name: 'Task' }) as HTMLSelectElement;
     expect([picker.value, [...picker.options].map(o => o.textContent)]).toEqual(['gate', ['Gate duty', 'Lunch']]);
     expect(button('Delete task')).toBeTruthy();
-    expect(button('Save').disabled).toBe(true);
-    expect(button('Save').title).toBe('Nothing changed yet');
+    expect(button('Save').disabled).toBe(false);
+    expect(button('Save').title).toBe('');
+    fireEvent.click(button('Save'));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    expect(props.onSave).not.toHaveBeenCalled();
   });
 
   it('once something changes, Save turns on and the picker waits — “Save or cancel to switch task”', () => {

@@ -2,7 +2,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBan, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
-import type { PointsRewardItem } from '../../api/points.js';
+import type { PointsRewardItem, RewardRedemption } from '../../api/points.js';
+import { RedeemProblemLine, type RedeemProblem } from './useRedeem.js';
 import { resolveRewardIcon } from '../../constants/pointsMeta.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { RC, SectionLabel, EmptyCard, VIEW_ONLY_BAND_ID, cantRedeem, card, sectionGap, fmtPts, morePts } from './rewardsUi.js';
@@ -12,11 +13,13 @@ import { byLowestCost } from '../../utils/pointsOrder.js';
 // has its own Redeem — always there, off with the reason above it when it can't be used. Anywhere else on a card opens
 // the reward. No groups, chips or filters.
 
-export default function RewardCatalogList({ rewards, balance, isOwner, to, onRedeem, problem, aside }: {
+export default function RewardCatalogList({ rewards, balance, isOwner, to, onRedeem, problem, onView, aside }: {
   rewards: PointsRewardItem[]; balance: number; isOwner: boolean; to: (rewardId: string) => string;
   onRedeem: (item: PointsRewardItem) => void;
   /** Why the last redeem was refused, shown on that reward's card. */
-  problem: { rewardId: string; text: string } | null;
+  problem: RedeemProblem | null;
+  /** Opens the redemption an "already went through" line names. */
+  onView: (r: RewardRedemption) => void;
   /** The right of the heading row ("You have 1,070 pts"). */
   aside?: ReactNode;
 }) {
@@ -50,7 +53,7 @@ export default function RewardCatalogList({ rewards, balance, isOwner, to, onRed
       <ul className={`rc-wrap${active.length % 2 ? ' rc-odd' : ''}`} style={{ listStyle: 'none', margin: 0, padding: 0, gap: 12 }}>
         {active.map(r => (
           <RewardCard key={r.id} item={r} balance={balance} isOwner={isOwner} to={to(r.id)} isMobile={isMobile}
-            onRedeem={() => onRedeem(r)} problem={problem?.rewardId === r.id ? problem.text : null} />
+            onRedeem={() => onRedeem(r)} problem={problem?.rewardId === r.id ? problem : null} onView={onView} />
         ))}
       </ul>
     </section>
@@ -64,8 +67,9 @@ const GIFT_BAND = 'radial-gradient(circle at calc(100% - 20px) 8px, rgba(255,255
 
 const clamp = (lines: number): CSSProperties => ({ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines, overflow: 'hidden', overflowWrap: 'break-word' });
 
-function RewardCard({ item, balance, isOwner, to, isMobile, onRedeem, problem }: {
-  item: PointsRewardItem; balance: number; isOwner: boolean; to: string; isMobile: boolean; onRedeem: () => void; problem: string | null;
+function RewardCard({ item, balance, isOwner, to, isMobile, onRedeem, problem, onView }: {
+  item: PointsRewardItem; balance: number; isOwner: boolean; to: string; isMobile: boolean; onRedeem: () => void;
+  problem: RedeemProblem | null; onView: (r: RewardRedemption) => void;
 }) {
   const soldOut = item.stock === 'out';
   const short = item.cost - balance;
@@ -92,7 +96,7 @@ function RewardCard({ item, balance, isOwner, to, isMobile, onRedeem, problem }:
       {/* Pushed down, so the buttons of cards side by side line up. */}
       <div style={{ marginTop: 'auto', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: isMobile ? 4 : 8 }}>
         <Standing id={reasonId} soldOut={soldOut} short={short} fewLeft={item.stock === 'limited'} />
-        {problem && <p role="alert" style={{ margin: 0, fontSize: 13, lineHeight: 1.4, color: RC.red }}>{problem}</p>}
+        {problem && <RedeemProblemLine problem={problem} onView={onView} />}
         <button type="button" className="rc-redeem" aria-label={`Redeem ${item.label}`}
           aria-disabled={!canRedeem || undefined} aria-describedby={describedBy}
           onClick={() => { if (canRedeem) onRedeem(); }}

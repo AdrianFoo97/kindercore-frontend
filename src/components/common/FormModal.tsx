@@ -216,6 +216,8 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
         ) : (
           <div style={{ padding: 24, overflowY: 'auto' }}>{children}</div>
         )}
+        {/* With a destructive button holding the footer's leading spot, a notice gets its own line just above it. */}
+        {notice && destructive && <div role="status" style={{ padding: '8px 24px', borderTop: '1px solid #e2e8f0', fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>}
         {/* macOS: Cancel leading, main action trailing (the Return-key default). */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, padding: '16px 24px', borderTop: '1px solid #e2e8f0', background: '#fafbfc' }}>
           {notice && !destructive && <div role="status" style={{ marginRight: 'auto', flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>}

@@ -10,6 +10,8 @@ import { wasRefused } from '../../../api/client.js';
 import { POINTS_LIMITS, deductPoints, invalidatePoints, pointsProblem } from '../../../api/points.js';
 import { FieldHint, HR, LimitHint, fieldStyle, firstNameOf, limitBorder } from './pointsHrUi.js';
 import { tooLongText } from '../../../utils/tooLongText.js';
+import { forgetRequestId, purposeOf, requestIdFor, usedUp } from '../../../utils/requestIds.js';
+import { earlierDeductLine, earlierOf, idWasUsed } from './sentTwice.js';
 
 // Deduct points (FB-102 F1 §5.2): one person, up to their balance, with the reason they'll see. A grant made by mistake
 // is corrected or removed instead, so the Leaderboard stays right.
@@ -30,6 +32,8 @@ export default function DeductPointsModal({ teacherId, name, balance, onClose }:
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  /** An earlier deduction that went through is news, not a failure (ADR 0047). */
+  const [failureTone, setFailureTone] = useState<'error' | 'info'>('error');
 
   const max = Math.min(balance, POINTS_LIMITS.grantMax);
   const t = pointsText.trim();
@@ -47,15 +51,23 @@ export default function DeductPointsModal({ teacherId, name, balance, onClose }:
   const deduct = async () => {
     if (problem || busy) return;
     setBusy(true); setFailure(null);
+    // The same id until the server says it was used, so a press after a lost answer can't take twice (ADR 0047).
+    const purpose = purposeOf.deduct(teacherId);
     try {
-      await deductPoints(teacherId, { amount: n, reason: reason.trim(), note: note.trim() || null });
+      const done = await deductPoints(teacherId, { amount: n, reason: reason.trim(), note: note.trim() || null, requestId: requestIdFor(purpose) });
+      forgetRequestId(purpose);
       invalidatePoints(qc, [teacherId]);
-      showToast('Points deducted');
+      showToast(done.repeated ? 'Already deducted' : 'Points deducted');
       onClose();
     } catch (e) {
+      if (usedUp(e)) forgetRequestId(purpose);
       // Most refusals mean the balance on screen was out of date: fetch it again.
       invalidatePoints(qc, [teacherId]);
-      setFailure(wasRefused(e) ? e.message : `We couldn’t confirm the deduction from ${who}. Check ${who}’s history before deducting again.`);
+      const earlier = earlierOf(e);
+      setFailureTone(earlier ? 'info' : 'error');
+      setFailure(earlier ? earlierDeductLine(who, earlier)
+        : idWasUsed(e) ? `Couldn’t deduct from ${who}. Nothing was taken — deduct again.`
+        : wasRefused(e) ? e.message : `We couldn’t confirm the deduction from ${who}. Check ${who}’s history before deducting again.`);
       setBusy(false);
     }
   };
@@ -66,7 +78,7 @@ export default function DeductPointsModal({ teacherId, name, balance, onClose }:
   return (
     <FormModal title="Deduct points" subtitle={name} onClose={onClose} width={440}
       primary={{ label: busy ? 'Deducting…' : isMobile ? 'Deduct' : 'Deduct points', onClick: () => void deduct(), busy, disabled: !!problem, hint: problem ?? undefined, tone: HR.red }}
-      problemText={failure ?? ((!typedWrong && (pointsWrong ?? missing)) || undefined)} problemTone={failure ? 'error' : 'info'}
+      problemText={failure ?? ((!typedWrong && (pointsWrong ?? missing)) || undefined)} problemTone={failure ? failureTone : 'info'}
       notice={!problem ? <span><FontAwesomeIcon icon={faBell} style={{ color: HR.muted, marginRight: 6 }} /><strong>{who} loses {n.toLocaleString('en-MY')} points</strong> and is told why.</span> : undefined}>
       <div style={{ display: 'grid', gap: 16 }}>
         <p style={{ margin: 0, fontSize: 12, color: HR.muted }}>

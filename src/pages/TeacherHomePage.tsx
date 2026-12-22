@@ -26,6 +26,7 @@ import { focusMissions } from '../utils/focusMissions.js';
 import MissionDetailPopup from './career/MissionDetailPopup.js';
 import { useMissionTargets } from '../hooks/useMissionTargets.js';
 import IdentityHero from './teacherHome/IdentityHero.js';
+import StrengthsRow from './teacherHome/StrengthsRow.js';
 import { fetchTeacherAppraisals } from '../api/teacher-appraisals.js';
 import { latestScore } from './appraisals/scoreBands.js';
 import { useIsHighPerformer } from './teacherHome/useHighPerformer.js';
@@ -252,7 +253,8 @@ export default function TeacherHomePage() {
             label: isFinalStage ? 'Top role reached' : mDone >= mTotal ? 'Ready for what’s next' : `${pct}% to ${nextRole ?? 'your next role'}`,
           } : null}
           topPerformer={latestAppraisal != null && isHighPerformer(latestAppraisal)}
-          to={id ? `/teachers/${id}/my-career` : undefined} />
+          to={id ? `/teachers/${id}/my-career` : undefined}
+          footer={id ? <StrengthsRow teacherId={id} /> : undefined} />
 
         {/* Order (user, 2026-12-15): the shortcut tiles first, Next up straight under them so both are on a phone's first
             screen, then to-dos, news and events — every card hides when it has nothing. */}

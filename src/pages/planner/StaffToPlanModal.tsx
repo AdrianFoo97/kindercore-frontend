@@ -15,19 +15,23 @@ import { SR_ONLY } from '../../utils/srOnly.js';
 import { ListLoading } from '../settings/orderedList/ReorderControls.js';
 import { lastDayText } from './plannerStaff.js';
 import { C } from './plannerStyle.js';
-import { matchesStaff, personLine, saveNotice, type StaffEdits } from './staffToPlan.js';
+import { matchesStaff, noBranchLine, personLine, saveNotice, staffAtBranch, type StaffEdits } from './staffToPlan.js';
 
 // Details → Staff to plan (BR-PLAN-64–69, 75; ADR 0041): who the Planner plans, person by person — one tick each, the
 // same at every branch. Unticked people don't show in the Planner, can't be given blocks and Auto-plan skips them;
-// their sign-in doesn't change. Every current staff member, A–Z; ticking never re-sorts or hides a row.
+// their sign-in doesn't change. The current staff at the branch being planned, A–Z (FB-127, BR-PLAN-107 to 110); ticking
+// never re-sorts or hides a row.
 
 export const STAFF_TO_PLAN_QUERY = ['planner-staff-to-plan'] as const;
 
-export default function StaffToPlanModal({ blocks, showBranches, onClose, onSaved, onOpenStaffRecords }: {
+export default function StaffToPlanModal({ blocks, showBranches, branchId, branchName, onClose, onSaved, onOpenStaffRecords }: {
   /** The open timetable's blocks — what the line beside Save counts. */
   blocks: Pick<ScheduleBlock, 'teacherId' | 'assignedTeacherIds'>[];
   /** The school has 2+ branches — each person's branches show on their line. */
   showBranches: boolean;
+  /** The branch being planned — the list holds its staff only. Null with one branch: everyone. */
+  branchId: string | null;
+  branchName: string | null;
   onClose: () => void;
   /** After a save that changed something, once the Planner's own list has caught up. */
   onSaved?: () => void;
@@ -39,7 +43,9 @@ export default function StaffToPlanModal({ blocks, showBranches, onClose, onSave
   const { isMobile } = useIsMobile();
   const today = todayInMalaysia();
   const q = useQuery({ queryKey: STAFF_TO_PLAN_QUERY, queryFn: fetchStaffToPlan, ...ON_RETURN });
-  const people = q.data?.people ?? [];
+  const everyone = q.data?.people ?? [];
+  const { here: people, noBranch } = useMemo(() => staffAtBranch(everyone, branchId), [everyone, branchId]);
+  const noBranchText = noBranchLine(noBranch.map(p => p.name));
 
   // Only this person's own changes (id → planned), over the latest saved copy — a refetch still shows a colleague's
   // save for every row not touched here. A change back to the saved value is dropped.
@@ -52,7 +58,7 @@ export default function StaffToPlanModal({ blocks, showBranches, onClose, onSave
   const [skippedLine, setSkippedLine] = useState<string | null>(null);
 
   const isPlanned = (p: StaffToPlanPerson) => edits.get(p.id) ?? p.planned;
-  const changes = people.filter(p => edits.has(p.id) && edits.get(p.id) !== p.planned).map(p => ({ teacherId: p.id, planned: edits.get(p.id)! }));
+  const changes = everyone.filter(p => edits.has(p.id) && edits.get(p.id) !== p.planned).map(p => ({ teacherId: p.id, planned: edits.get(p.id)! }));
   const offNow = () => new Set(people.filter(p => !isPlanned(p)).map(p => p.id));
   const offCount = people.filter(p => !isPlanned(p)).length;
 
@@ -91,7 +97,7 @@ export default function StaffToPlanModal({ blocks, showBranches, onClose, onSave
   const onSearch = (v: string) => { setSearch(v); if (offOnly) setOffOnly(offNow()); };
   const onSave = () => { if (save.isPending) return; if (changes.length) save.mutate(); else onClose(); };
 
-  const notice = q.data ? saveNotice(changes, people, blocks) : null;
+  const notice = q.data ? saveNotice(changes, everyone, blocks) : null;
   const failed = save.error ? (save.error instanceof ApiError && save.error.message ? save.error.message : 'Couldn’t save who’s planned. Try again.') : null;
   const loadedOk = !!q.data;
   const plannedCount = people.length - offCount;
@@ -122,7 +128,7 @@ export default function StaffToPlanModal({ blocks, showBranches, onClose, onSave
     : null;
 
   return (
-    <FormModal title="Staff to plan" onClose={onClose} width={560}
+    <FormModal title="Staff to plan" subtitle={showBranches && branchName ? branchName : undefined} onClose={onClose} width={560}
       primary={{ label: save.isPending ? 'Saving…' : 'Save', busy: save.isPending, disabled: !loadedOk, hint: !loadedOk ? 'Wait for the list to load' : undefined, onClick: onSave }}
       problemText={failed ?? undefined} notice={skippedLine ?? notice ?? undefined}>
       <style>{`@media (hover: hover) { .stp-list:not(:disabled) .stp-row:hover { background: #f8fafc; } }`}</style>
@@ -133,7 +139,7 @@ export default function StaffToPlanModal({ blocks, showBranches, onClose, onSave
         <div ref={top} style={{ position: 'sticky', top: isMobile ? -16 : -24, marginTop: isMobile ? -16 : -24, paddingTop: isMobile ? 16 : 24, zIndex: 1, background: '#fff', paddingBottom: 12 }}>
           <div style={{ display: 'flex', flexWrap: isMobile ? 'wrap' : 'nowrap', alignItems: 'stretch', gap: 8 }}>
             <div style={{ flex: isMobile ? '1 1 100%' : '1 1 auto', minWidth: 0 }} onKeyDown={searchKeys}>
-              <SearchBar ref={searchRef} value={search} onChange={onSearch} placeholder="Search name, position or branch" width="100%" size={isMobile ? 'phone' : 'default'} />
+              <SearchBar ref={searchRef} value={search} onChange={onSearch} placeholder="Search name or position" width="100%" size={isMobile ? 'phone' : 'default'} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flex: isMobile ? '1 1 100%' : '0 0 auto' }}>
               <button type="button" aria-pressed={!!offOnly} disabled={pillOff}
@@ -155,7 +161,7 @@ export default function StaffToPlanModal({ blocks, showBranches, onClose, onSave
                 <button type="button" onClick={() => void q.refetch()} style={link}>Retry</button>
               </p>
             ) : people.length === 0 ? (
-              <p style={{ margin: 0, fontSize: 13, color: C.muted }}>No staff yet.{onOpenStaffRecords && <>{' '}
+              <p style={{ margin: 0, fontSize: 13, color: C.muted }}>{showBranches && branchName ? `No staff at ${branchName} yet.` : 'No staff yet.'}{onOpenStaffRecords && <>{' '}
                 <button type="button" onClick={onOpenStaffRecords} style={link}>Open staff records</button></>}
               </p>
             ) : shown.length === 0 ? (
@@ -178,6 +184,13 @@ export default function StaffToPlanModal({ blocks, showBranches, onClose, onSave
                 </label>
               ))
             )}
+          {/* Staff with no branch can't be planned anywhere: counted here, by name, with who fixes it (BR-PLAN-109). */}
+          {loadedOk && noBranchText && (
+            <p style={{ margin: '12px 0 0', fontSize: 12, color: C.muted }}>
+              {noBranchText}
+              {onOpenStaffRecords && <>{' '}<button type="button" onClick={onOpenStaffRecords} style={{ ...link, fontSize: 12, padding: 0, minHeight: 0, verticalAlign: 'baseline' }}>Open staff records</button></>}
+            </p>
+          )}
         </div>
       </fieldset>
     </FormModal>

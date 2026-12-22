@@ -413,6 +413,31 @@ with a class, never your own override:
     `api/points.ts` `deductPoints`, never negated on a screen. No answer or a 5xx (`wasRefused` is false; *1.259.0, on test, not in production*): it may have been
     saved, so red "We couldn’t confirm the deduction from Aisyah. Check Aisyah’s history before deducting again.", as Grant points says. At 0 points the buttons are off: "Aisyah has no points to
     deduct."
+  - *Sent twice* (ADR 0047; *built 2026-12-22, not released; reviewed*; strings in `hr/points/sentTwice.ts`, ids in
+    `utils/requestIds.ts`): Grant and Deduct each keep one `requestId` per person (`purposeOf.grant` / `.deduct`); after a lost
+    answer the next press re-sends it. The words come from the screen, never the server's message. Separate ids mean an earlier
+    send is always the same kind as the pop-up's. Points always shown positive, `en-MY`.
+    - *Grant, per person*: a new grant, `repeated` (granted once — counts as granted), `ALREADY_SENT` and `removed` all leave the
+      field and the run goes on; a refusal, no answer / 5xx, or `REQUEST_ID_USED` stops it, as today. **No answer now keeps that
+      person in the field** (their id is kept, so the next press can't give twice); the words stay "We couldn’t confirm the grant to
+      Mei. Check Mei’s history before granting again." in this release.
+    - *Grant, all done, nothing to explain* → closes, toast: all new "Points granted"; one person, `repeated` "Already granted";
+      several with any `repeated` "Granted once each".
+    - *Grant, otherwise* → stays open; `problemText` in this order, one sentence each (tone `error` if a failure is among them,
+      else `info`): "Granted to Aisyah and Siti." (new ones only — never a name twice) · "Mei’s earlier grant went through, so nothing more was
+      given." (`repeated`, when the pop-up stays for another reason; several in one sentence: "Mei’s and Ken’s earlier grants
+      went through, …") · `ALREADY_SENT` "Your earlier grant to Mei went through —
+      30 points for “Helping” — so nothing more was given. To grant this too, choose Mei again." · `removed` "What you
+      sent Mei earlier went through and was later removed, so nothing was given now. To grant this, choose Mei again." · then the
+      failure as today, or `REQUEST_ID_USED` "Couldn’t grant to Mei. Nothing was given — grant again." Once anyone was granted
+      in this pop-up, Cancel reads **"Close"**.
+    - *Deduct*: `repeated` → closes, toast "Already deducted". `ALREADY_SENT` → stays open, the form as it was, `info`: "Your
+      earlier deduction from Mei went through — 10 points for “Late” — so nothing more was taken. To take this too, press
+      Deduct again."; `removed` "What you sent Mei earlier went through and was later removed, so nothing was
+      taken now. To deduct this, press Deduct again."; `REQUEST_ID_USED` red "Couldn’t deduct from Mei. Nothing was taken —
+      deduct again." The next press is the new confirm (new id). No answer: unchanged.
+    - *Next release* (ADR 0047 piece 3, not before — a new page may meet an old server): no answer may say "We couldn’t
+      confirm the grant to Mei. Grant again — it won’t be given twice." (Deduct: "… Deduct again — it won’t be taken twice.").
   - *A person*: "‹ Staff points" (13 `#64748b`; phone one 44 px button, `useGoBack('/hr/points')`) → the real name
     24/800 + the neutral pill → meta "Junior EI · Branch" → actions top-right **⋯** (See Aisyah’s Rewards page) ·
     **Deduct points** (outline) · **Grant points** (filled); phone their own row, Grant `flex: 1`, 44 → one card of three
@@ -525,7 +550,7 @@ with a class, never your own override:
   Save covers only its own fields, never the items'. Items that need action are named in an amber `SettingsNote` at the
   top whose link opens the item (one) or jumps to the list (several). Leaving a page with unsaved changes through its
   own links asks first (`ConfirmDialog` "Leave without saving?" · "Leave"); the tab, `beforeunload`.
-- **Staff onboarding** (*agreed 2026-12-20, not built*; rules: `staff-onboarding.md` BR-ONB-1 to 47). The user chose pages
+- **Staff onboarding** (*agreed 2026-12-20; built 2026-12-22, not released; reviewed* — FB-109; rules: `staff-onboarding.md` BR-ONB-1 to 47). The user chose pages
   for HR and for staff, and kept the pop-up for students: `ChecklistModal`, `ChecklistEditor` without its new prop and
   `OnboardingPage` look and work as before. The layout, words and details here are the designer's unless a rule is named.
   - *Shared list of periods* — one component for both pages (`components/onboarding/PeriodList.tsx`; `accent`, `touch`),
@@ -574,8 +599,8 @@ with a class, never your own override:
       (nothing early: first sentence only) · **"Mark all done"** ("Saving…"); toast "Tasks ticked".
     - A list differs from Settings (BR-ONB-27): a `#f1f5f9` `faCircleInfo` band above the card — "The steps in Settings have
       changed since Aisyah’s list was made." + outline **"Update to latest steps"**. One `ConfirmDialog` for both lists, "Update
-      to the latest steps?": one line per list that differs ("HR tasks: 2 added, 1 removed, 3 with a new time."; parts at 0 left out; all
-      three at 0: "HR tasks: only the order, descriptions or links changed."), then "Ticks
+      to the latest steps?": one line per list that differs ("HR tasks: 2 added, 1 removed."; parts at 0 left out; both at 0: "HR tasks: only
+      the order, descriptions, links or times changed." — the server doesn't count changed times), then "Ticks
       stay on steps that still match.", then, above 0, amber `#b45309` `faTriangleExclamation` "4 tasks will be overdue straight
       away." · **"Update steps"** ("Updating…"); toast "Steps updated".
     - No HR tasks: above the card, "No HR tasks yet." + **"Add steps from Settings"**; Settings empty too: the button is off, "There
@@ -627,6 +652,19 @@ with a class, never your own override:
   - *Reminder words* (part 2, BR-ONB-39 to 46). Joiner: "3 onboarding tasks to do" / "Week 2 · by 17 January"; "2 onboarding tasks
     overdue" / "They were due 10 January."; both at once: "2 onboarding tasks overdue" / "3 more to do by 17 January." HR: "Aisyah
     has overdue onboarding tasks" / "1 HR task and 2 of their own."
+  - *As built — decisions where this spec was silent* (review 2026-12-22): desktop filters are buttons with ✓ and the count,
+    a 0 shown but off; the phone `PillSelect` can't turn an option off, so a 0 group can be picked and says "No one in this
+    group." · "Complete all tasks…" is off once both lists are done, "All tasks are ticked."; with an empty HR list its
+    dialog reads "Their HR tasks aren’t set up yet. This adds them from Settings, ticks every task on both lists, and completes
+    Aisyah’s onboarding." · the top bar reads "My Onboarding" (Title Case, like the other top bars) · someone else's page
+    names them: "Aisyah’s onboarding is complete." / "Aisyah is no longer onboarding." ("They’re …" only without a name);
+    their own: "Your onboarding is complete." / "You’re no longer onboarding." · **"Add steps from Settings" fills every
+    list that's empty** (HR's, and their own when that's empty too), toast "Steps added" · a **Home-card tick that isn't
+    saved** behaves as on the pages — the tick goes back and the row gets the red "Couldn’t save that tick." + "Try again"
+    under its text; never a toast (it needs an action) · the editor's Save is off only while a day number can't be saved
+    (its reason in words at the field, the button's `title` "Fix the day numbers first.") · Before start shows on the
+    staff's own list only for a step that already has it, labelled "Before start (HR’s list only)" so it reads as one to
+    move off · the settings page's title is sentence case, "Staff onboarding", as its menu item and breadcrumb.
 - **Settings → Earning rules and Settings → Rewards** (*built 2026-12-20, not yet released* — user: "separate into different
   pages"; `settings/points/`: `EarningRulesPage` and `RewardsSettingsPage` on one `PointsItemList`). Two items side by side in Compensation & Benefits,
   after Payroll; no tabs, no hub page:
@@ -1108,7 +1146,7 @@ with a class, never your own override:
   **Who's listed** (FB-106, built 2026-12-17): planned staff only (not left, and planned) plus placeholders — one list for
   the tray, the filters and Details → Teachers (`plannerStaff.ts` `plannedTeachers`). Anyone else is simply not listed: no
   counter, no banner. "Where did Mei go?" is answered in the Teachers tab's tooltip, a 12 px `#64748b` line in Details →
-  Teachers (8 above the "Working days and hours…" line, as one group), and the empty tab — all leading to Staff to plan.
+  Teachers (the last line of the pop-up), and the empty tab — all leading to Staff to plan.
   **Error** (who's planned didn't load): the tab reads "Teachers" with no count, the placeholders and "+ Placeholder" stay,
   then "Couldn’t load who’s planned. Retry" — never everyone instead; Details → Teachers… is disabled with that reason.
   Text after the chips is `inline-flex`, `minHeight: 28`, so it sits on the chips' line.
@@ -1116,26 +1154,39 @@ with a class, never your own override:
   staff to plan, not the position"; built 2026-12-18 — `planner/StaffToPlanModal.tsx`, `staffToPlan.ts`; *as built,
   pending the user: no leavers are listed at all — the server sends none — and the empty state's button also turns
   "Not planned" off*). A pop-up of the editor, one at a time like the Details ones:
-  - *Ways in:* **Details → Staff to plan…** (`faUserCheck`, after Subjects…, before Teachers…, never disabled); a quiet
-    button pinned at the tray's right end, outside the scrolling chips, only on the Teachers tab (`faUserCheck` + "Staff
-    to plan", 28 px, 12 px 600 `#475569`, no border, hover `#eef1f6`; phone 44 × 44 icon only, `aria-label` "Staff to plan",
-    and on a phone the tray wraps — tabs + this button on the first line, the chips on their own full-width line under
-    them, so nothing ever widens the page) — the one setup control on a non-empty tab, because the chips are where
-    people look for it; the empty tab, "No staff to plan here." + "Choose who’s planned"; Details → Teachers, "Only
-    planned staff who haven’t left are listed." + "Choose who’s planned" (styled like the "Edit teacher" link under it —
-    underlined, no tap-height padding inside the sentence; closes Details, opens this; while Details has changes the
-    sentence stands alone, like "Edit teacher"); the tab's tooltip "Staff who have left or aren’t planned aren’t listed". Never a new tab.
+  - *Ways in:* **Details → Staff to plan…** (`faUserCheck`, after Subjects…, before Teachers…, never disabled) — the one
+    way in from a non-empty tray. **No button in the tray** (user, 2026-12-22: "remove the staff to plan button"; it was
+    pinned at the tray's right end); on a phone the tray still wraps — the tabs on the first line, the chips on their own
+    full-width line — so nothing widens the page. Also: the empty tab, "No staff to plan here." + "Choose who’s planned";
+    Details → Teachers, "Only planned staff who haven’t left are listed." + "Choose who’s planned" (underlined, no
+    tap-height padding inside the sentence; closes Details, opens this; while Details has changes the sentence stands
+    alone); the tab's tooltip "Staff who have left or aren’t planned aren’t listed". Never a new tab.
     `/settings/staff-to-plan` redirects to `/tools/operations-planner/edit?open=staff-to-plan`, which opens it once.
   - *Pop-up:* `FormModal` 560, plain title "Staff to plan". Top of the body, sticky: `SearchBar` "Search name, position
     or branch" (flex 1) + toggle pill "Not planned · 3" (the "Show cancelled" look, `aria-pressed`; 0 → disabled, `title`
     "Everyone is planned."). Under it the count line, "12 of 15 planned". Then the list: **every current staff member, at
-    every branch** — one tick per person, applying wherever they work (user, 2026-12-18); placeholders aren't listed
+    every branch** — one tick per person, applying wherever they work (user, 2026-12-18) *(now only the editor's branch — FB-127, below)*; placeholders aren't listed
     (always planned). The on / off pattern (§5 "An on / off per item"), flat A–Z: **no position filter or grouping** — the
     search covers "cook" or "Taman Jaya" (user: keep it minimal). Hint = position ("No position") + " · " + their branches
     ("Bukit Indah, Taman Jaya"; "No branch"; left out when the school has one branch) + " · Last day 31 Dec"
     (`lastDayText`). Position is display only — never pay or other HR fields. Leavers show only while a search matches,
     after the others, as unpickable rows (blank tick slot, "Left 30 Nov", §4 "A person who can't be picked"). The "Not
     planned" set is taken when the pill or the search changes — ticking a row never makes it vanish.
+  - *Per branch* (FB-127; BR-PLAN-107 to 110; user, 2026-12-22: "we are planning for bukit indah, should only show bukit
+    indah staff"; *built 2026-12-22, not released; reviewed* — `staffToPlan.ts` `staffAtBranch` / `noBranchLine`): the list, the count, the pill and the search hold **only current staff
+    at the editor's branch**. With 2+ branches the pop-up names it: `FormModal` `subtitle` **"Bukit Indah"** (title stays
+    "Staff to plan"; one branch: no subtitle). Search placeholder "Search name or position". Row hint: position, then —
+    **only for someone at more than one branch** — their branches and what the tick does: "Assistant EI · Bukit Indah,
+    Skudai · applies at both" (3+: "· applies at all 3"); someone only here shows just "Assistant EI" (the branch is
+    the subtitle). **Staff with no branch** are counted, never listed: one 12 px `#64748b` line at the end of the list
+    area, 12 below the last row — also under "No staff match …" and the empty state, not while loading or failed —
+    "Mei and Ali have no branch, so they aren’t listed. HR sets it on their staff record." (one: "Mei has no branch, …";
+    4+: "5 staff have no branch, …") + " Open staff records" (HR module, as "No staff yet." has; inside the sentence, so
+    no tap-height padding). Someone HR moved to
+    another branch just isn't listed (their blocks here turn red, as today). None at this branch: "No staff at Bukit
+    Indah yet." + "Open staff records" (HR). The Save notice is unchanged. **One branch too:** staff with no branch are
+    listed apart (the same line), never with a tick — they can't be planned anywhere (BR-PLAN-109; built 2026-12-22, the
+    server sends `branchIds` and the list filters by id).
     The sticky top covers the body's top padding (`top` = minus the padding, with matching negative margin / padding),
     so no row shows above the search. Phone: the search takes the whole line; under it the pill (left) and the count
     (right) share one line. **The pop-up keeps the height it opened at** while filtering (the list's area holds its
@@ -1425,11 +1476,11 @@ with a class, never your own override:
   `faChevronRight` (13 px, `#94a3b8`, `aria-hidden`) centred at the right; nothing tappable inside it. Pressed:
   `filter: brightness(0.97)` (no lift, no scale); keyboard focus: `2px solid #7c3aed`, offset 2. Its `aria-label` names the
   destination first ("My career: Leonie, Supervisor, 0% to Shadow Principal").
-  **Exception: the identity card holds two links** (My strengths, below; *agreed 2026-12-20, not built*) — the top part
+  **Exception: the identity card holds two links** (My strengths, below; *built 2026-12-22, not released* — `IdentityHero` `footer` + `teacherHome/StrengthsRow.tsx`) — the top part
   opens My Career, the row under the hairline opens My strengths. Two sibling links, never one inside the other; each has
   its own pressed and focus look, chevron and `aria-label`. Any other Home card stays one link.
-- **My strengths** (user, 2026-12-20: "motivate the staff by showing their most core value demonstrated"; *agreed, not
-  built*; BR-PTS-183 to 199; needs Core values on earning rules). Counts times recognised per core value — never points, never a ranking of
+- **My strengths** (user, 2026-12-20: "motivate the staff by showing their most core value demonstrated"; *built
+  2026-12-22, not released; reviewed* — `strengths/MyStrengthsPage.tsx`, `strengths/StaffStrengthsSection.tsx`; BR-PTS-183 to 199; needs Core values on earning rules). Counts times recognised per core value — never points, never a ranking of
   staff, never a value they haven't been recognised for. Levels: Starter 3 · Role Model 8 · Champion 15, the same for
   every value.
   - **Not a third progress system.** Rank = my role (shield, violet ring, stars, %). Skill badge = what I can do (round
@@ -1458,9 +1509,13 @@ with a class, never your own override:
     changes; none → nothing. Screen reader "Known for Love".
   - *Staff record*: its own **Strengths** section (⋯ menu, `faHeart`, `?tab=strengths`, after Career History), view-only, admin
     look: `faCircleInfo` "From points given. Not an appraisal." always · table Core value · Level · Recognised · then Moments
-    (Date · For · Core values · Suggested by). No bar or "more to". Someone
-    above the person who can't open staff records (a Team Lead without HRMS) opens their My strengths page instead, under
-    the band "Viewing Amelia’s strengths. From points given. Not an appraisal." (BR-PTS-195). Colleagues can't open either.
+    (Date · For · Core values · Suggested by). No bar or "more to". On a phone the Moments are stacked rows, not a sideways
+    table: For 13/600 `#1e293b` · core values 13 `#475569` · "4 Dec · Suggested by Mei" 12 `#64748b`, hairlines between.
+    Someone above the person who can't open staff records (a Team Lead without HRMS) opens their My strengths page instead,
+    under the band "Viewing Amelia’s strengths. From points given. Not an appraisal." (BR-PTS-195). **Way in:** Staff points →
+    the person → ⋯ "See Amelia’s strengths" (`faHeart`, after "See Amelia’s Rewards page") — the record's Strengths section
+    for those who may open staff records, the My strengths page for anyone else. Colleagues can't open either. Someone else's
+    empty page: "When Amelia is recognised for a core value, it shows here."
 - **Home's shortcut tiles come in two groups** (user, 2026-12-08: HR and operation kept apart; *built, not yet released* —
   `teacherHome/QuickActions.tsx`; My guide ideas only with the Operation module): **Around school** (Incident Log · Facilities · Request an item · My guide ideas), then **Pay & growth**
   (My pay · My appraisal · My training) — the staff's words, not the admin areas' (user, 2026-12-15: were "Operations" /
@@ -1588,6 +1643,17 @@ with a class, never your own override:
         Waiting to receive on Rewards before you try again." Point history and the redeemed rewards are fetched again too.
       - *Left the page while it was sending*: the toast, without waiting: "Couldn’t redeem Coffee voucher. " + the server's words, or "We couldn’t confirm Coffee
         voucher. Check Waiting to receive on Rewards before you try again."
+      - *Sent twice* (ADR 0047; *built 2026-12-22, not released; reviewed*; `RedeemProblemLine` in `useRedeem.tsx`): `useRedeem` sends a `requestId` per reward, re-sent after a lost
+        answer. 200 `repeated: true` is a success without the success words: the question closes, everything is fetched again, **no
+        "Reward redeemed" toast and the reward's page doesn't open the redemption** — in the red line's place, `role="status"`, 13 px
+        `RC.sub`, `faCircleCheck` `RC.green` (aria-hidden): "Your earlier redeem went through. Nothing more was spent." + **"View"**
+        (`RC.accent` 600, opens that redemption as a new step — Back returns; on a catalogue card it sits above the card's
+        link, `position: relative; z-index: 1`, like Redeem); cancelled since: "Your earlier redeem went through and was later cancelled.
+        Nothing more was spent." + "View". Left the page: toast "Coffee voucher was already redeemed. Nothing more was spent." /
+        "… already redeemed, then cancelled. Nothing more was spent." with "View". `REQUEST_ID_USED`: red "That didn’t go through,
+        and nothing was spent." (toast "Couldn’t redeem Coffee voucher. Nothing was spent."). Both stay like the red line, focus
+        as above. A second one is Redeem again (a new id). No answer: unchanged in this release; the next one may say "We couldn’t
+        confirm this. Redeem again — it won’t be spent twice."
       - *Focus* goes back to that Redeem, also when it's now off; `scroll-margin: 120px 0` keeps it clear of the top and bottom bars. The red line isn't in its
         `aria-describedby`, so it's heard once.
     - *A viewer*: the same cards, every Redeem off; the band on top says why ("Only Amelia can redeem."), not each card. The
@@ -1748,17 +1814,107 @@ with a class, never your own override:
     an amber `faCircleExclamation` after the name — on the resource chip and the lane name — with the reason as its tooltip;
     clicking it opens where it's fixed — the Details pop-up for a class's hours or lessons; the teacher's staff record
     (Edit teacher) for working days and hours, which the Planner never edits (user's choice). It never stops other planning.
+    **A teacher's missing hours, per person** (FB-124; BR-PLAN-98; *built 2026-12-22, not released; reviewed* — `ResourceBar.tsx` `missingHoursOf`, the row's `canEditRecord`): the link goes only to
+    someone who may change *that* person's record (HR with them in scope, or an admin — not "has the HR module"). Chip:
+    they get **"Set working hours"** (the amber 11/600 text button, tooltip "No working hours yet — set them on their staff
+    record", opens `/teachers/:id?tab=operations`); everyone else plain amber text **"No working hours — ask HR"**, no
+    tooltip, not focusable. *As built, a teacher's missing hours show on the chip only — the lane name carries no flag.* A placeholder's "Set
+    working hours" opens its own pop-up — the Planner keeps setting a placeholder's hours (BR-PLAN-99).
   - *Teacher details — the one place for what a teacher may teach and their lunch break* (FB-123; BR-PLAN-90 to 94; user,
     2026-12-22: HR "only responsible for HR related stuff", lunch "Operation only"; *built 2026-12-22, not released; reviewed*;
     `planner/PlanningDetailsModal.tsx`). Body as today: "Subjects they can teach" and "Classes they can teach" (`AnyOrSome`
-    + `CheckList`), "Lunch break", then the two 12 px `#64748b` lines ("Only planned staff …", "Working days and hours
-    are on their staff record. Edit teacher"). Added: under the lunch row, 8 below, 12 px `#64748b` "Time to plan each day:
-    7 h 30 min" (their hours − this lunch, live as it's edited; one shared `hoursLabel`; not shown while their hours
-    aren't set or the lunch has a problem). Classes read `labelOf` ("N1 · Skudai") when the list spans more than one
+    + `CheckList`), **their working days and hours, read-only** (FB-124, below), "Lunch break" (*FB-126, below: the length
+    read-only, a split choice*), then the 12 px `#64748b`
+    line "Only planned staff …". Added: under the lunch row, 8 below, 12 px `#64748b` "Time to plan each day:
+    7 h 30 min" (their hours − HR's lunch length; one shared `hoursLabel`; not shown while their hours
+    aren't set). Classes read `labelOf` ("N1 · Skudai") when the list spans more than one
     branch. A class still allowed but no longer offered is listed last, ticked, with its reason after the name in 12 px
     `#64748b` — "(not at their branches)" — so it can be unticked; never kept out of sight. "Edit teacher" opens
-    `/teachers/:id?tab=operations`. Phone: `Segmented` `height={44}`, `CheckList` rows `minHeight` 44, the lunch select and minutes box 44 — desktop
+    `/teachers/:id?tab=operations`. Phone: `Segmented` `height={44}`, `CheckList` rows `minHeight` 44, "Plan lunch as" full width 44 — desktop
     unchanged (32 rows, 36 controls). No setup flag for a teacher still on "Any": it's a valid answer.
+    **Working days and hours, shown not set** (FB-124; BR-PLAN-96 to 98; user, 2026-12-22: "working hour should only be set
+    by HR, so in the planner cannot set, only show"; *built 2026-12-22, not released; reviewed* — `WorkingHours`, `planningDetails.ts` `daysPhrase` / `workingHoursLine`): between Classes and Lunch break (24
+    apart like the others), no label, no box, nothing focusable but the link: 13 `#1e293b` **"Works Mon to Fri, 8:30 AM to
+    5:30 PM"**, 4 below 12 `#64748b` "Set by HR on their staff record." + " Edit teacher" (`#5a67d8` 600, `?tab=operations`)
+    only for someone who may change that person's record, and only while nothing here is unsaved. Days: runs of three or more joined
+    with "to" ("Mon to Fri", "Mon to Wed, Fri", "Mon, Tue", "Mon, Wed, Fri", all seven "Every day"); times `clock()`. None: 13/600 `#b45309`
+    `faCircleExclamation` "No working hours yet", the same caption under it. This replaces the old footer line "Working
+    days and hours are on their staff record. Edit teacher". Placeholders keep editing theirs in their own pop-up.
+  - *Lunch break: HR's length, the planner's split* (FB-126; ADR 0053; BR-PLAN-100 to 106, 111; user, 2026-12-22: "HR set
+    the duration, planner set how to plan the duration …", per teacher, a quiet rest-break warning; *designed 2026-12-22; the editors (L4) built 2026-12-22, not released, reviewed;
+    the flags (L5) built 2026-12-22, not released, reviewed — `QuietFlag.tsx`*).
+    - *Details → Teachers.* The read-only HR block (FB-124) gains a line: "Works Mon to Fri, 8:30 AM to 5:30 PM" then 13
+      `#1e293b` **"Lunch break: 60 min"** (the school's default: "Lunch break: 60 min (the school’s default)"; 0: "No lunch
+      break"), then the one caption "Set by HR on their staff record." + "Edit teacher" (per person, as FB-124). The old
+      "Lunch break" select and minutes box go. Then, 24 below, label **"Plan lunch as"** + `Segmented` of the offered splits
+      only (`lunchParts.ts` `lunchSplitsFor`): "One break" · "2 × 30 min" · "3 × 20 min" (45 min: "One break" · "3 × 15
+      min"); `fit` on desktop, full width 44 on a phone; under it 12 `#64748b` "Parts are equal and at least 15 min." Only
+      one offered (e.g. 20 min): no control, 13 `#475569` "Planned as one break — 20 min can’t be split into parts of 15 min
+      or more." 0 min: no "Plan lunch as". **Saved split no longer fits** (`fellBack`): "One break" shows chosen, and under
+      it `faCircleInfo` 12 `#475569` "Planned as one break: HR changed the lunch break to 45 min." — the saved choice is
+      kept (nothing sent unless the planner picks); picking another option saves that. "Time to plan each day" stays under
+      it, from HR's length. **No lunch task marked:** the choice still saves; under it 12 `#64748b` `faCircleInfo` "Lunch is
+      kept free but not placed: no task is marked as the lunch break." + "Mark one in Tasks…" (closes this, opens
+      Details → Tasks; only while nothing here is unsaved, like "Choose who’s planned"). The server's 400 (HR changed the
+      length meanwhile) → `problemText` with its words; the options redraw from the fresh length.
+    - *Placeholder pop-up* (`PlaceholderModal.tsx`): its own length stays editable as today (BR-PLAN-99), and "Plan lunch
+      as" sits under it, the options following what's typed (a length with a problem → the control off, its reason under
+      the field).
+    - *Staff record* (Operations → Schedule, `EditTeacherPage.tsx`): the lunch field comes back after Days, 16 below, as
+      before FB-123 — label "Lunch break", a 96-wide box showing the default (off, `#f1f5f9`, "minutes (the school’s
+      default)") until "Use a different lunch break for this person" is ticked; red reason under it, Save off with the
+      reason. Off for anyone who may not change their work terms (shown, `cursor: default`). No split here — HR never sees
+      it. The planners' pointer line becomes "Subjects, classes and how lunch is split are set in the Planner. Open the
+      Planner ↗".
+    - *School default* moves to HR: Settings → Operations → **Working day** becomes Settings → HR Planning → **Lunch break**
+      (`/settings/lunch-break`, `faMugHot`, last in the group; `/settings/working-day` redirects; `HR` + `HR_SEE_ALL_STAFF`,
+      admins). Title "Lunch break"; field "Default lunch break" · "minutes a day"; the note "Used for anyone whose staff
+      record doesn’t set their own." Planners see the default only in Details → Teachers.
+    - *Task editor, the marked lunch task* (`EditTaskModal.tsx`): Basics gets a `FormSwitch` **"This is the lunch break"**,
+      hint "Each teacher’s lunch is planned as this task, in their own parts." (only one: turning it on where another task
+      is marked → `notice` "“Tea Break” stops being the lunch break."). Once on: **Length** reads 13 `#64748b` "Set per
+      teacher" in place of the select; "Counts as working time" stays shown, off and disabled, hint "A lunch break never
+      counts as working time."; Planning's "How often" reads "Set per teacher — each of their lunch parts, on each working
+      day." in place of the counts (the Auto-plan switch stays). When stays as is: Days, **Allowed times** (hint "Lunch
+      parts are placed inside these times.") and At once.
+    - *As built — decisions where this spec was silent* (review 2026-12-22): **Details** sends a split only when the
+      pick differs from the saved one; picking "One break" while a saved split has fallen back saves 1. The fell-back
+      line shows only while more than one split is offered (with one, the "can’t be split" line already says it).
+      **Task editor:** the "stops being the lunch break" notice shows on a new task and an existing one alike, at both
+      widths (`FormModal` must show `notice` beside "Delete task" too — it used to drop it). Turning the switch **off**
+      on the marked task → `notice` "No task will be the lunch break: lunch is kept free but not placed."
+      **Placeholder:** ticking "Different lunch break from the default" starts the box at the school's default; while
+      the length can't be read "Plan lunch as" stays shown, off, never hidden; a new one starts on "One break".
+      **Staff record:** "minutes (the school’s default)" is `#64748b` (never `#94a3b8` for text). **Settings home:** HR
+      Planning's card "Lunch break" — "Minutes a day, unless a staff record sets its own."
+    - *Missing part and the rest-break warning* (quiet, amber, never refused, never a header chip, never stops Publish;
+      `lunchParts.ts` `missingLunchParts`, `restBreak.ts`): **teacher chip** — `faCircleExclamation` 11 `#b45309` after the
+      name when either applies this week; the chip's breakdown card lists them, one line each: "Lunch not placed on Tue,
+      Wed (1 of 2 parts)" · "Mei works 5 h 30 min in a row on Thursday without a 30-minute break." (BR-PLAN-111's words).
+      **By teacher lanes** — the same icon after the lane's name for that day, `aria-label` and hover the reason; on a phone a
+      tap on the name shows it (as the block hover card). By class and By task: nothing (lunch is a teacher's).
+      **Auto-plan** — the banner counts them after the lessons (amber if any part couldn't be placed): "Planned 42 lessons.
+      3 lunch parts couldn’t be placed, and 1 day has more than 5 hours without a break." The result pop-up adds sections
+      after "Couldn’t place": **"Lunch not placed · 3"** — rows "Mei · Tuesday" 13/600 → "1 of 2 lunch parts placed." →
+      the server's reason 12 `#475569` → "Show" (selects that teacher's day) — and **"No break for over 5 hours · 1"** —
+      "Mei · Thursday" → "5 h 30 min in a row, 8:30 AM to 2 PM, without a 30-minute break." → "Show". Only lunch parts of
+      30 min or more end a stretch (a 3 × 15 split can trigger it — that's the point).
+    - *Flags as built — rulings* (review 2026-12-22). **Only where it helps:** no lunch flag for a teacher without
+      working hours (the "Set working hours" chip already says it), nor on a day with nothing planned for them; one
+      cause, one line per day — lunch that doesn’t fit wins (no "Only 1 of 2" and no rest line that day), then a
+      missing part (no rest line that day), then the rest break. **Chip lines,
+      grouped** (`daysPhrase`, "Mon to Fri"): "Lunch not placed on Mon to Fri." (nothing placed: no count) · "Only 1 of 2
+      lunch parts placed on Tue, Wed." (every line a sentence, full stop) · rest days with the same length together, "Mei works 5 h 30 min in a row without
+      a 30-minute break on Tue, Thu." · a lunch that no longer fits names its days: "Lunch on Tue, Wed doesn’t fit:
+      Mei’s lunch is now planned as one 45-min break." **Lane** (one day): "Lunch not placed." · "Only 1 of 2 lunch
+      parts placed." · the rest line · "Lunch doesn’t fit: Mei’s lunch is now planned as one 45-min break." Lengths
+      read "5 h 30 min". **Phone:** the icon itself is the button (the lane name keeps selecting the row), beside the
+      row's select button, never inside it; the row's full height (31 lane, 32 chip — taller would overlap the next
+      row) and **44 wide**; a tap opens the small card, drawn at page level — the chip's icon too, one shared
+      `QuietFlag`; never hover-only. Desktop: the icon with its tooltip (none on the chip — its breakdown lists them). **Auto-plan result:** the
+      two lunch sections sit after "Couldn’t place" and before "Not on the preferred day"; "Show" switches to By
+      teacher and filters to that teacher, and selects their blocks that day only if any are left (after Undo:
+      nothing selected).
   - *Preferred days for a subject* (FB-121; BR-PLAN-78 to 89, ADR 0048; user, 2026-12-21: "for the subject, allow user to
     choose a preffered day …", per class, a quiet marker; *designed, not built*; piece 1 reviewed as a draft 2026-12-21, the rulings below). A wish, never a rule: no red, no amber, no
     chip, never stops Publish, **planners only** (never in Mine, By class, My team, Next up, the export).
@@ -2143,11 +2299,11 @@ Order: **loading → error → empty → content.**
   follow the same function (`settingsNav.ts` `SETTINGS_ACCESS`). **Who is planned is not a Settings page** (user,
   2026-12-18): it's the editor's Staff to plan pop-up (§5 "Planner resource tray"); `/settings/staff-to-plan` only
   redirects there.
-  **What a teacher may teach and their lunch break are not on the staff record** (FB-123, 2026-12-22): set only in
-  Planner → Details → Teachers (§5 "Teacher details"); the staff record keeps working days and hours, branches and the HR
-  fields. Each side names where the other is, only to people who may open it: Details → Teachers "Working days and hours
-  are on their staff record. Edit teacher" (HR module); the staff record's Schedule card "Lunch break, subjects and
-  classes are set in the Planner. Open the Planner" (`OPERATION_TIMETABLE_PLAN`; new tab). Someone without it sees no
+  **What a teacher may teach is not on the staff record** (FB-123, 2026-12-22): set only in
+  Planner → Details → Teachers (§5 "Teacher details"); the staff record keeps working days and hours, **the lunch break's
+  length** (back with HR, FB-126 / ADR 0053), branches and the HR fields; the Planner keeps how lunch is split. Each side names where the other is, only to people who may open it: Details → Teachers shows their working days and hours
+  read-only, "Set by HR on their staff record." + "Edit teacher" only for whoever may change that record (FB-124); the staff record's Schedule card "Subjects, classes and
+  how lunch is split are set in the Planner. Open the Planner" (FB-126; was "Lunch break, subjects and classes …") (`OPERATION_TIMETABLE_PLAN`; new tab). Someone without it sees no
   trace of them (built 2026-12-22, not released).
 - **Analysis** (Navbar "Analysis" menu) — the `/analysis/*` pages (Analysis module), then **Talent Matrix** last (user,
   2026-12-08, moved from HRMS; *built, not yet released*). It keeps its older address `/hr/appraisal-analysis` and still

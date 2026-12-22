@@ -43,7 +43,7 @@ export const TEACHER_NAV_SPACE = `calc(${TEACHER_NAV_HEIGHT}px + 24px + env(safe
 
 // Any teacher gamified surface: /teachers/:id/<section>[/...spoke].
 // `my-career` also covers its nested `journey`/`skill-badges` spokes; `notices` its read list, history, form…
-const TEACHER_PATH = /^\/teachers\/([^/]+)\/(home|my-career|my-compensation|my-training|rewards|leaderboard|career\/missions|incidents|facilities|purchases|timetable|notices)(?:\/|$)/;
+const TEACHER_PATH = /^\/teachers\/([^/]+)\/(home|my-career|my-strengths|my-onboarding|my-compensation|my-training|rewards|leaderboard|career\/missions|incidents|facilities|purchases|timetable|notices)(?:\/|$)/;
 
 // Guides (How-To Guide library) — a shared admin/HR page outside
 // /teachers/:id, so it carries no teacherId in its URL. Only counts as

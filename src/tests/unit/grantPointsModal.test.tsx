@@ -5,16 +5,19 @@ import { ApiError } from '../../api/client.js';
 import type { PointsEarningRule, StaffPointsRow, StaffPointsViewer } from '../../api/points.js';
 
 // HR's Grant points pop-up (pages/hr/points/GrantPointsModal.tsx; FB-102 F1 §5.1; points-rewards.md BR-PTS-99, 100;
-// AC-PTS-116, 117): one grant per person, in turn. A refusal (a 4xx) stops the run: those granted leave the field, the
-// refused one and the rest stay picked, and nobody after them is granted. No answer, or a server failure (status 0 /
-// 5xx), means the grant may have been saved — that person leaves the field too, with "We couldn’t confirm…", so nobody
-// is granted twice. The pop-up runs for real; only the server's answers are faked.
+// AC-PTS-116, 117, 249; ADR 0047): one grant per person, in turn, each with its own request id. A refusal (a 4xx) stops
+// the run: those granted leave the field, the refused one and the rest stay picked, and nobody after them is granted. No
+// answer, or a server failure (status 0 / 5xx), means the grant may have been saved — that person stays picked with
+// "We couldn’t confirm…" and keeps their id, so pressing again can't grant them twice (the server answers "repeated").
+// The pop-up runs for real; only the server's answers are faked.
 
 const server = vi.hoisted(() => ({
   rules: [] as unknown[],
   leavers: [] as unknown[],
   /** What the grant to each person answers: nothing (ok), or the error it throws. */
   fails: {} as Record<string, unknown>,
+  /** People whose grant answers "repeated" — an earlier send with that id went through. */
+  repeats: [] as string[],
   granted: [] as { teacherId: string; body: Record<string, unknown> }[],
 }));
 vi.mock('../../api/points.js', async orig => ({
@@ -24,7 +27,7 @@ vi.mock('../../api/points.js', async orig => ({
   grantPoints: async (teacherId: string, body: Record<string, unknown>) => {
     server.granted.push({ teacherId, body });
     if (server.fails[teacherId]) throw server.fails[teacherId];
-    return {};
+    return server.repeats.includes(teacherId) ? { repeated: true } : {};
   },
 }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: false, isTablet: false, width: 1280 }) }));
@@ -60,13 +63,17 @@ const grantButton = () => screen.getByRole('button', { name: 'Grant points' });
 const picked = () => (screen.getByLabelText('Staff') as HTMLInputElement).value;
 const grantedTo = () => server.granted.map(g => g.teacherId);
 /** Which people's points screens were marked out of date. */
+const idsSent = () => server.granted.map(g => g.body.requestId as string);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const refreshedPeople = () => ['t-a', 't-b', 't-c'].filter(id => client.getQueryState(['points-teacher', id])?.isInvalidated);
 
 beforeEach(() => {
   server.rules = [RULE];
   server.leavers = [];
   server.fails = {};
+  server.repeats = [];
   server.granted = [];
+  sessionStorage.clear();
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   for (const id of ['t-a', 't-b', 't-c']) client.setQueryData(['points-teacher', id], { loaded: true });
   localStorage.setItem('user', JSON.stringify({ id: 'u-hope', email: 'hope@example.test', name: 'Hope Hassan', role: 'USER', teacherId: 't-hope' }));
@@ -84,8 +91,10 @@ describe('Grant points — several people at once (AC-PTS-116)', () => {
     fireEvent.click(grantButton());
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(server.granted).toEqual(['t-a', 't-b', 't-c'].map(teacherId => ({
-      teacherId, body: { amount: 30, label: 'Perfect monthly attendance', ruleId: 'rule-att', note: null },
+      teacherId, body: { amount: 30, label: 'Perfect monthly attendance', ruleId: 'rule-att', note: null, requestId: expect.stringMatching(UUID) },
     })));
+    // One id per person.
+    expect(new Set(idsSent()).size).toBe(3);
     expect(await screen.findByText('Points granted')).toBeInTheDocument();
     expect(refreshedPeople()).toEqual(['t-a', 't-b', 't-c']);
   });
@@ -119,24 +128,29 @@ describe('Grant points — when one of several fails (AC-PTS-117)', () => {
     expect(refreshedPeople()).toEqual(['t-a']);
   });
 
-  it('drops a person whose grant got a server failure (500) — “We couldn’t confirm…” — so pressing again never grants them twice', async () => {
+  it('keeps a person whose grant got a server failure (500) picked — “We couldn’t confirm…” — and pressing again resends their same request, so they’re granted once', async () => {
     server.fails['t-b'] = new ApiError('Something went wrong', 500);
     open();
     fillOther();
     fireEvent.click(grantButton());
     expect(await screen.findByText('Granted to Aisyah. We couldn’t confirm the grant to Bea. Check Bea’s history before granting again.')).toBeInTheDocument();
     expect(grantedTo()).toEqual(['t-a', 't-b']);
-    expect(picked()).toBe('Chen Wei');
+    expect(picked()).toBe('Bea Lim and Chen Wei');
     // Bea's screens refresh too, in case the grant was saved.
     expect(refreshedPeople()).toEqual(['t-a', 't-b']);
-    // Pressing again grants only the one still picked.
+    // Pressing again: Bea's first grant had in fact been saved, and her same id says so; Chen is granted.
     server.fails = {};
+    server.repeats = ['t-b'];
     fireEvent.click(grantButton());
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(grantedTo()).toEqual(['t-a', 't-b', 't-c']);
+    expect(grantedTo()).toEqual(['t-a', 't-b', 't-b', 't-c']);
+    const [aisyah, bea, beaAgain, chen] = idsSent();
+    expect(beaAgain).toBe(bea);
+    expect(new Set([aisyah, bea, chen]).size).toBe(3);
+    expect(await screen.findByText('Granted once each')).toBeInTheDocument();
   });
 
-  it('treats no answer at all (status 0) and a failure that isn’t the server’s the same way, with no “Granted to” when nobody was', async () => {
+  it('treats no answer at all (status 0) and a failure that isn’t the server’s the same way — they stay picked — with no “Granted to” when nobody was', async () => {
     for (const failure of [new ApiError('Network error', 0), new TypeError('Failed to fetch')]) {
       server.granted = [];
       server.fails = { 't-a': failure };
@@ -149,9 +163,62 @@ describe('Grant points — when one of several fails (AC-PTS-117)', () => {
       fireEvent.click(grantButton());
       expect(await screen.findByText('We couldn’t confirm the grant to Aisyah. Check Aisyah’s history before granting again.'), failure.message).toBeInTheDocument();
       expect(grantedTo()).toEqual(['t-a']);
-      expect(picked()).toBe('Bea Lim');
+      expect(picked()).toBe('Aisyah Rahman and Bea Lim');
       unmount();
     }
+  });
+});
+
+describe('Grant points — sent twice counts once (AC-PTS-249; ADR 0047)', () => {
+  it('says “Already granted” when the one person’s grant had gone through before, and closes', async () => {
+    server.repeats = ['t-a'];
+    open(['t-a']);
+    fillOther();
+    fireEvent.click(grantButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Already granted')).toBeInTheDocument();
+  });
+
+  it('says whose earlier grants went through, in one sentence, beside those granted now — never a name twice', async () => {
+    server.repeats = ['t-a', 't-b'];
+    server.fails['t-c'] = new ApiError('Chen Wei has left.', 409);
+    open();
+    fillOther();
+    fireEvent.click(grantButton());
+    expect(await screen.findByText('Aisyah’s and Bea’s earlier grants went through, so nothing more was given. Couldn’t grant to Chen: Chen Wei has left.')).toBeInTheDocument();
+    expect(picked()).toBe('Chen Wei');
+    // Someone was granted from here: Cancel reads Close.
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+  });
+
+  it('tells the earlier grant with other points went through — as news, not an error — takes that person out, and grants the rest', async () => {
+    server.fails['t-a'] = new ApiError('Already sent', 409, 'ALREADY_SENT', { amount: 1500, label: 'Sports day' });
+    open(['t-a', 't-b']);
+    fillOther();
+    fireEvent.click(grantButton());
+    const line = 'Granted to Bea. Your earlier grant to Aisyah went through — 1,500 points for “Sports day” — so nothing more was given. To grant this too, choose Aisyah again.';
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(grantedTo()).toEqual(['t-a', 't-b']);
+    expect(picked()).toBe('');
+    expect(onClose).not.toHaveBeenCalled();
+    // Her id was used: choosing her again makes a new grant with a new id; Bea's was used too.
+    expect(sessionStorage.getItem('kc-request:u-hope:grant:t-a')).toBeNull();
+    expect(sessionStorage.getItem('kc-request:u-hope:grant:t-b')).toBeNull();
+  });
+
+  it('says nothing was given when the id was someone else’s, and the next press sends a new one', async () => {
+    server.fails['t-a'] = new ApiError('That request id was already used.', 409, 'REQUEST_ID_USED');
+    open(['t-a']);
+    fillOther();
+    fireEvent.click(grantButton());
+    expect((await screen.findByRole('alert')).textContent).toBe('Couldn’t grant to Aisyah. Nothing was given — grant again.');
+    expect(picked()).toBe('Aisyah Rahman');
+    server.fails = {};
+    fireEvent.click(grantButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    const [used, fresh] = idsSent();
+    expect(fresh).not.toBe(used);
   });
 });
 

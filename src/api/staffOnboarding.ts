@@ -1,10 +1,8 @@
 import { apiFetch } from './client.js';
 import type { OnboardingTask } from '../types/index.js';
 
-// Staff onboarding — two checklists per new joiner:
-//  - HR's (onboardingProgress), ticked on HR → Onboarding.
-//  - Their own (selfOnboardingProgress), ticked by them in the app's "My onboarding" card.
-// Onboarding can be marked complete only when both are done.
+// Staff onboarding — two checklists per new joiner: HR's, ticked on HR's page for that person, and their own, ticked by
+// them in the app's "My onboarding" (or by HR / their manager for them). Onboarding is completed only when both are done.
 
 export interface StaffOnboardingEntry {
   id: string;
@@ -13,17 +11,10 @@ export interface StaffOnboardingEntry {
   phone: string | null;
   joinDate: string;
   positionName: string | null;
-  onboardingProgress: OnboardingTask[];
-  selfOnboardingProgress: OnboardingTask[];
 }
 
 export const STAFF_ONBOARDING_SETTING = 'staff_onboarding_tasks';
 export const STAFF_SELF_ONBOARDING_SETTING = 'staff_self_onboarding_tasks';
-
-export const fetchStaffOnboarding = () => apiFetch<StaffOnboardingEntry[]>('/api/staff-onboarding');
-
-export const saveStaffOnboarding = (teacherId: string, progress: OnboardingTask[]) =>
-  apiFetch<{ ok: true }>(`/api/teachers/${teacherId}/onboarding`, { method: 'PATCH', body: JSON.stringify({ progress }) });
 
 export const completeStaffOnboarding = (teacherId: string, force = false) =>
   apiFetch<{ ok: true }>(`/api/teachers/${teacherId}/onboarding/complete${force ? '?force=true' : ''}`, { method: 'POST' });
@@ -32,17 +23,87 @@ export const completeStaffOnboarding = (teacherId: string, force = false) =>
 export const startStaffOnboarding = (teacherId: string) =>
   apiFetch<{ hrTasks: number; ownTasks: number }>(`/api/teachers/${teacherId}/onboarding/start`, { method: 'POST' });
 
-/** Their own checklist. Saving sends ticks only — one true/false per task. */
-export const fetchMyOnboarding = (teacherId: string) =>
-  apiFetch<{ tasks: OnboardingTask[] }>(`/api/teachers/${teacherId}/my-onboarding`);
+// ── Due times (FB-109; ADR 0043) ─────────────────────────────────────────────
+// The server groups tasks by period with this person's dates; the screens only show them. A tick saves one task and
+// is refused (409) when the steps changed since the page loaded (STEPS_CHANGED), once complete (COMPLETED) or once
+// they've left (LEFT).
 
-/** HR: replace a new joiner's own checklist with the latest steps (they can only tick it themselves). */
-export const saveOwnOnboardingSteps = (teacherId: string, tasks: OnboardingTask[]) =>
-  apiFetch<{ tasks: OnboardingTask[] }>(`/api/teachers/${teacherId}/onboarding/own-steps`, {
-    method: 'PUT', body: JSON.stringify({ progress: tasks }),
-  });
+export type WhenPeriod = 'beforeStart' | 'firstDay' | 'week1' | 'week2' | 'month1' | 'month2' | 'month3';
+/** A period, or a day number from the start date (day 1). */
+export type When = WhenPeriod | number;
+export type OnboardingList = 'hr' | 'own';
+export type GroupKey = When | 'any';
+export type GroupState = 'overdue' | 'open' | 'any' | 'later' | 'done';
+export type OnboardingStatus = 'onboarding' | 'completed' | 'left';
 
-export const tickMyOnboarding = (teacherId: string, tasks: OnboardingTask[]) =>
-  apiFetch<{ tasks: OnboardingTask[] }>(`/api/teachers/${teacherId}/my-onboarding`, {
-    method: 'PUT', body: JSON.stringify({ done: tasks.map(t => t.done) }),
-  });
+export interface DatedTask extends OnboardingTask {
+  when?: When;
+  list: OnboardingList;
+  /** Its place in its own list — what a tick sends. */
+  index: number;
+  overdue: boolean;
+}
+export interface OnboardingGroup {
+  key: GroupKey;
+  state: GroupState;
+  /** First day of the period (Malaysian YYYY-MM-DD); null for Before start and Any time. */
+  start: string | null;
+  /** Due by the end of this day; null for Any time. */
+  due: string | null;
+  tasks: DatedTask[];
+}
+export type CurrentPeriod = { kind: 'startsOn'; day: string } | { kind: 'in'; key: WhenPeriod } | { kind: 'afterMonth3' };
+export interface OnboardingSummary {
+  period: CurrentPeriod;
+  nextDue: string | null;
+  overdue: Record<OnboardingList, number>;
+  done: Record<OnboardingList, number>;
+  total: Record<OnboardingList, number>;
+}
+export interface StepsUpdate { added: number; removed: number; overdue: number }
+
+export interface StaffOnboardingPageData {
+  teacher: { id: string; name: string; positionName: string | null; phone: string | null };
+  status: OnboardingStatus;
+  today: string;
+  dayOne: string;
+  started: boolean;
+  summary: OnboardingSummary;
+  groups: OnboardingGroup[];
+  stepsKey: Record<OnboardingList, string>;
+  /** What "Update to latest steps" would change on each list; null when it already matches Settings. */
+  update: Record<OnboardingList, StepsUpdate | null>;
+}
+export interface MyOnboardingPageData {
+  name: string;
+  status: OnboardingStatus;
+  today: string;
+  dayOne: string;
+  started: boolean;
+  groups: OnboardingGroup[];
+  stepsKey: string;
+}
+/** HR's list row, with the period and overdue summary (BR-ONB-36 to 38). */
+export interface StaffOnboardingRow extends StaffOnboardingEntry { dayOne: string; summary: OnboardingSummary }
+
+export const staffOnboardingKeys = {
+  list: ['staff-onboarding'] as const,
+  person: (teacherId: string) => ['staff-onboarding', teacherId] as const,
+  mine: (teacherId: string) => ['my-onboarding', teacherId] as const,
+};
+
+export const fetchStaffOnboardingRows = () => apiFetch<StaffOnboardingRow[]>('/api/staff-onboarding');
+export const fetchStaffOnboardingPage = (teacherId: string) => apiFetch<StaffOnboardingPageData>(`/api/staff-onboarding/${teacherId}`);
+export const fetchMyOnboardingPage = (teacherId: string) => apiFetch<MyOnboardingPageData>(`/api/teachers/${teacherId}/my-onboarding`);
+
+export interface TickBody { index: number; done: boolean; stepsKey: string }
+/** HR ticks one of HR's tasks. */
+export const tickHrTask = (teacherId: string, body: TickBody) =>
+  apiFetch<{ ok: true }>(`/api/teachers/${teacherId}/onboarding/tick`, { method: 'PUT', body: JSON.stringify(body) });
+/** The joiner (or their manager / HR) ticks one of their own tasks. */
+export const tickOwnTask = (teacherId: string, body: TickBody) =>
+  apiFetch<{ ok: true }>(`/api/teachers/${teacherId}/my-onboarding/tick`, { method: 'PUT', body: JSON.stringify(body) });
+export const markAllOnboardingDone = (teacherId: string, list: OnboardingList) =>
+  apiFetch<{ ok: true }>(`/api/teachers/${teacherId}/onboarding/mark-all`, { method: 'POST', body: JSON.stringify({ list }) });
+export const updateOnboardingSteps = (teacherId: string, lists: OnboardingList[]) =>
+  apiFetch<{ ok: true }>(`/api/teachers/${teacherId}/onboarding/update-steps`, { method: 'POST', body: JSON.stringify({ lists }) });
