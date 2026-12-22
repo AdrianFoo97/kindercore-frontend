@@ -57,7 +57,8 @@ function ActivityRow({ t, first }: { t: PointTransaction; first: boolean }) {
       <div style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: RC.text }}>{word ? `${word}: ${t.label}` : t.label}</span>
         <CoreValuesLine names={(t.coreValues ?? []).map(v => v.name)} />
-        <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{fmtDay(t.date)}</span>
+        {/* From a colleague's request: who suggested it (ADR 0045); never who approved it or what was written. */}
+        <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{fmtDay(t.date)}{t.suggestedByName ? ` · Suggested by ${t.suggestedByName}` : ''}</span>
       </div>
       <span style={{ fontSize: 15, fontWeight: 800, color: t.kind === 'earned' ? RC.green : RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
         {plus ? '+' : '−'}{fmtPts(Math.abs(t.delta))}

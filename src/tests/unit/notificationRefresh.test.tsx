@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider, type QueryKey } from '@tanstack/react
 import type { AppNotification } from '../../api/notifications.js';
 import { NOTIFICATION_REFRESHES, arrivedKinds } from '../../api/refresh.js';
 import { noticeBoardKey } from '../../api/staffNotices.js';
+import { waitingRequestsKey } from '../../api/points.js';
 
 // How fresh a screen keeps itself (ARCHITECTURE §8): when the bell's poll brings a new notification, the screens it's about
 // are refreshed (api/refresh.ts NOTIFICATION_REFRESHES) — never on the first load, never when a notification is only marked
@@ -126,5 +127,13 @@ describe('Notifications — a reward redeemed, for HR to deliver (FB-102 F2)', (
   it('refreshes every Rewards to deliver view and its “To deliver” card — not HR’s staff points lists', () => {
     // Exactly these two: a shorter ['points-hr'] would also refetch the staff points lists.
     expect(NOTIFICATION_REFRESHES.REWARD_REDEEMED).toEqual([['points-hr', 'redemptions'], ['points-hr', 'redemption-summary']]);
+  });
+});
+
+describe('Notifications — a colleague’s points request (ADR 0045)', () => {
+  it('refreshes To approve and its count when a request to decide arrives, and the asker’s My requests and form when theirs is decided', () => {
+    // The To approve list's own key, so the list a decider is looking at reloads — and not HR's staff points lists.
+    expect(NOTIFICATION_REFRESHES.POINTS_REQUESTED).toEqual([[...waitingRequestsKey]]);
+    expect(NOTIFICATION_REFRESHES.MY_POINTS_REQUEST).toEqual([['points-requests'], ['points-request-options']]);
   });
 });

@@ -35,6 +35,9 @@ export const NOTIFICATION_REFRESHES: Record<string, QueryKey[]> = {
   APPRAISAL_SIGN_OFF: [['appraisal-tasks'], ['teacher-appraisals']],
   MY_APPRAISAL_READY: [['appraisal-tasks'], ['teacher-appraisals']],
   MY_POINTS: [['points-teacher'], ['points-tx'], ['points-standings']],
+  // A colleague's points request (ADR 0045): the To approve list and its count; the asker's My requests and its count.
+  POINTS_REQUESTED: [['points-hr', 'requests']],
+  MY_POINTS_REQUEST: [['points-requests'], ['points-request-options']],
   // A cancel also gives the points back (BR-PTS-25).
   MY_REWARD_DELIVERED: [['points-redemptions'], ['points-teacher'], ['points-tx']],
   // Someone redeemed a reward for whole-school HR to deliver (FB-102 F2).

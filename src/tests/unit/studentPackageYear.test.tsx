@@ -256,6 +256,50 @@ describe('Student page — Edit current follows the year (the 3Y/4Y bug)', () =>
   });
 });
 
+describe('Student page — the page’s Save writes the package, its year and its fee together, or none of them', () => {
+  // The reviewer's case (2026-12-21): on RM 500, Year 2027 followed to a RM 550 package, then Year 2028 held none. A
+  // Save from Personal then wrote year 2028 and RM 550 beside the RM 500 package kept.
+  async function followThenEmpty() {
+    api.students = [student('stu-ali', 'Ali', '2023-03-01', HD3_26), SITI()];
+    api.enrollments = { 'stu-ali': [period('en-now', 'stu-ali', HD3_26, '2026-01-05T00:00:00.000Z', null)] };
+    open();
+    await screen.findByDisplayValue('Ali', {}, WAIT);
+    click('Enrolments');
+    click('Edit current');
+    await waitFor(() => expect(shown(selectUnder('Package'))).toBe(HD3_26.name));
+    choose(selectUnder('Year'), 2027);
+    await waitFor(() => expect(selectUnder('Package').value).toBe(HD4_27.id));
+    expect(feeBox().value).toBe('550');
+    choose(selectUnder('Year'), 2028);
+    await screen.findByText('No packages for 2028 yet.', {}, WAIT);
+  }
+
+  it('leaves the package, its year and its fee as they are when Save on Personal is pressed with no package held (the year left on one with none)', async () => {
+    await followThenEmpty();
+    click('Personal');
+    click('Save');
+    await waitFor(() => expect(api.updateStudent).toHaveBeenCalledTimes(1));
+    const [id, sent] = api.updateStudent.mock.calls[0];
+    expect(id).toBe('stu-ali');
+    for (const field of ['packageId', 'enrolmentYear', 'enrolmentMonth', 'monthlyFee', 'feeOverridden']) expect(sent).not.toHaveProperty(field);
+    expect(sent).toMatchObject({ childName: 'Ali', childDob: '2023-03-01' });
+    // Nor is the current period touched from here.
+    expect(api.updateEnrollment).not.toHaveBeenCalled();
+  });
+
+  it('sends the package with its own year, month and fee when one is held — the 2027 package at RM 550 after a year change', async () => {
+    await followThenEmpty();
+    choose(selectUnder('Year'), 2027);
+    await waitFor(() => expect(selectUnder('Package').value).toBe(HD4_27.id));
+    click('Personal');
+    click('Save');
+    await waitFor(() => expect(api.updateStudent).toHaveBeenCalledTimes(1));
+    expect(api.updateStudent.mock.calls[0][1]).toMatchObject({
+      packageId: HD4_27.id, enrolmentYear: 2027, enrolmentMonth: 1, monthlyFee: 550, feeOverridden: false,
+    });
+  });
+});
+
 describe('Student page — Change package and Edit enrolment period follow the year', () => {
   it('Change package starts on the same programme at the child’s age, and a Year change sends the new year’s package and its fee', async () => {
     open();

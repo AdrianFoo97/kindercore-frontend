@@ -41,6 +41,9 @@ const NOUN: Record<string, [string, string]> = {
   MY_REPORT_UPDATE: ['update on your reports', 'updates on your reports'],
   MY_APPRAISAL_READY: ['appraisal to confirm', 'appraisals to confirm'],
   MY_POINTS: ['points update', 'points updates'],
+  POINTS_REQUESTED: ['points request to decide', 'points requests to decide'],
+  // Not "…your requests": purchase requests use that.
+  MY_POINTS_REQUEST: ['update on your points requests', 'updates on your points requests'],
   MY_REWARD_DELIVERED: ['update on your rewards', 'updates on your rewards'],
   REWARD_REDEEMED: ['reward redeemed', 'rewards redeemed'],
 };

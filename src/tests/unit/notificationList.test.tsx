@@ -26,6 +26,13 @@ describe('Notification bell — how each kind looks', () => {
     expect(lookOf('Reward delivered: Coffee treat').icon).toBe('gift');
   });
 
+  it('shows a colleague’s points request, to decide and its outcome, as a hand holding a heart in amber (ADR 0045)', () => {
+    render(<NotificationList items={[note('n1', 'POINTS_REQUESTED', 'Points request: Nurul Aisyah'), note('n2', 'MY_POINTS_REQUEST', 'Request approved: Nurul Aisyah')]} large={false} onOpen={vi.fn()} onOpenGroup={vi.fn()} />);
+    const look = { icon: 'hand-holding-heart', color: 'rgb(161, 98, 7)', bg: 'rgb(254, 252, 232)' };
+    expect(lookOf('Points request: Nurul Aisyah')).toEqual(look);
+    expect(lookOf('Request approved: Nurul Aisyah')).toEqual(look);
+  });
+
   it('falls back to a grey bell for a kind without its own look', () => {
     render(<NotificationList items={[note('n1', 'SOMETHING_NEW', 'Something new')]} large={false} onOpen={vi.fn()} onOpenGroup={vi.fn()} />);
     expect(lookOf('Something new')).toEqual({ icon: 'bell', color: 'rgb(71, 85, 105)', bg: 'rgb(241, 245, 249)' });

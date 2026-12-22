@@ -514,6 +514,8 @@ export default function App() {
           {/* HRMS → Employee Relations → Staff notices — whoever may post notices (an HR function, ADR 0019). */}
           {/* HR's staff points (FB-102 F1): "Grant points" or Whole-school HR; whose points is the server's scope. */}
           <Route path="/hr/points" element={<RequireModule module={MODULES.HR}><RequireView anyOf={['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF']}><ErrorBoundary><StaffPointsListPage /></ErrorBoundary></RequireView></RequireModule>} />
+          {/* To approve (ADR 0045): a literal path, never read as a person's id. */}
+          <Route path="/hr/points/requests" element={<RequireModule module={MODULES.HR}><RequireView anyOf={['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF']}><ErrorBoundary><StaffPointsListPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/points/:teacherId" element={<RequireModule module={MODULES.HR}><RequireView anyOf={['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF']}><ErrorBoundary><StaffPointsPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/rewards" element={<RequireModule module={MODULES.HR}><RequireView view="HR_SEE_ALL_STAFF"><ErrorBoundary><RewardsToDeliverPage /></ErrorBoundary></RequireView></RequireModule>} />
           <Route path="/hr/staff-notices" element={<RequireModule module={MODULES.HR}><RequireView view="HR_NOTICES_POST"><ErrorBoundary><StaffNoticesAdminPage /></ErrorBoundary></RequireView></RequireModule>} />

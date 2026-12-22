@@ -236,3 +236,14 @@ describe('A person’s points page — why changing them is off (BR-PTS-121; AC-
     expect(await rowItems('Redeemed: Coffee voucher')).toEqual([['Correct…', 'true', left], ['Remove…', 'true', left]]);
   });
 });
+
+describe('A person’s points page — points a colleague suggested (ADR 0045; BR-PTS-171)', () => {
+  it('shows “Suggested by Mei Ling” under who granted points that came from a colleague’s request, and nothing on an ordinary grant', async () => {
+    server.history = [{ ...tx('tx-3', 'earned', 'Love children', 20, 50), createdByName: 'Siti', suggestedByName: 'Mei Ling' }, GRANT];
+    open();
+    const row = (await screen.findByText('Love children')).closest('tr')!;
+    expect(within(row).getByText('Siti')).toBeTruthy();
+    expect(within(row).getByText('Suggested by Mei Ling')).toBeTruthy();
+    expect(screen.getByText('Helped at sports day').closest('tr')!.textContent).not.toMatch(/Suggested/);
+  });
+});

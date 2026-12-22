@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faArrowDown, faArrowUp, faCheck, faChevronRight, faCircleInfo, faDoorOpen, faMinus, faPlus,
 } from '@fortawesome/free-solid-svg-icons';
 import { SearchBar } from '../../../components/common/SearchBar.js';
+import SegmentedControl from '../../../components/common/SegmentedControl.js';
 import { FilterPillStyles, PillSelect } from '../../../components/common/FilterPill.js';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import RowMenu from '../../../components/common/RowMenu.js';
@@ -17,11 +18,13 @@ import { shortDay } from '../../../utils/lastDay.js';
 import GrantPointsModal from './GrantPointsModal.js';
 import DeductPointsModal from './DeductPointsModal.js';
 import { HR, LastDayPill, NO_GRANT_ACCESS, NO_ONE_IN_LINE, firstNameOf, refusalText } from './pointsHrUi.js';
+import ToApproveView, { VIEWS_LABEL, decidableCount, useWaitingRequests } from './ToApproveView.js';
 import { isDescending, matchesStaff, nextSort, parseSort, sortParam, sortStaff, type Sort, type SortKey } from './staffPointsList.js';
 
 // HRMS → Compensation & Benefits → Staff points (FB-102 F1 §3): the staff the reader may see, never themselves, with
 // their balance, this month's points and their last grant. Grant from the header or a row's ⋯; deduct from the ⋯.
 // Staff who have left join the table under a "Left" band with the toggle. Search, sort and the toggle live in the address.
+// Two views (ADR 0045 piece 6): Staff, and To approve (`/hr/points/requests`) — colleagues' points requests to decide.
 
 const COLUMNS: { key: SortKey; label: string; width?: number; numeric?: boolean }[] = [
   { key: 'name', label: 'Staff' },
@@ -40,6 +43,9 @@ export default function StaffPointsListPage() {
   const navigate = useNavigate();
   const today = todayInMalaysia();
   const [params, setParams] = useSearchParams();
+  const view: 'staff' | 'requests' = useLocation().pathname.replace(/\/$/, '').endsWith('/requests') ? 'requests' : 'staff';
+  const waiting = useWaitingRequests();
+  const toApprove = decidableCount(waiting.data);
   const query = params.get('q') ?? '';
   const showLeft = params.get('left') === '1';
   const sort = parseSort(params.get('sort'));
@@ -116,6 +122,16 @@ export default function StaffPointsListPage() {
             <FontAwesomeIcon icon={faPlus} style={{ fontSize: 11 }} />{isMobile ? 'Grant' : 'Grant points'}
           </button>
         </div>
+        <div style={{ maxWidth: isMobile ? undefined : 280, marginTop: 16 }}>
+          <SegmentedControl ariaLabel={VIEWS_LABEL} accent={HR.accentText} value={view}
+            onChange={v => navigate(v === 'requests' ? '/hr/points/requests' : '/hr/points', { replace: true })}
+            segments={[{ key: 'staff', label: 'Staff' }, { key: 'requests', label: 'To approve', ...(toApprove ? { count: toApprove } : {}) }]} />
+        </div>
+        {view === 'requests' ? (
+          <div style={{ marginTop: 16, background: '#fff', border: `1px solid ${HR.border}`, borderRadius: HR.radius, overflow: 'hidden' }}>
+            <ToApproveView mobile={isMobile} />
+          </div>
+        ) : <>
         {readOnly && (
           <p id="points-readonly" style={{ margin: '6px 0 0', fontSize: 12, color: HR.muted }}>
             <FontAwesomeIcon icon={faCircleInfo} style={{ marginRight: 6 }} />{readOnlyText}
@@ -133,6 +149,7 @@ export default function StaffPointsListPage() {
           {body()}
         </div>
         {viewer && <ScopeLine viewer={viewer} rows={current.data?.staff ?? []} />}
+        </>}
       </div>
       {dialog?.kind === 'grant' && viewer && (
         <GrantPointsModal staff={current.data?.staff ?? []} viewer={viewer} initial={dialog.ids} onClose={() => setDialog(null)} />

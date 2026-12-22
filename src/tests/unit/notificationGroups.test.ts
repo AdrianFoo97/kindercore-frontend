@@ -91,3 +91,25 @@ describe('Notification bell — rewards redeemed, for HR to deliver (FB-102 F2; 
     expect(groupSummary(one.groups[0]).title).toBe('1 reward redeemed');
   });
 });
+
+describe('Notification bell — a colleague’s points requests (ADR 0045)', () => {
+  it('calls a group “2 points requests to decide”, names the colleagues they are for, and opens To approve', () => {
+    const [two] = notificationSections([
+      n('POINTS_REQUESTED', 'Points request: Nurul Aisyah', '/hr/points/requests?r=rq-2'),
+      n('POINTS_REQUESTED', 'Points request: Lee Chong', '/hr/points/requests?r=rq-1'),
+    ]);
+    expect(groupSummary(two.groups[0])).toEqual({ title: '2 points requests to decide', detail: 'Nurul Aisyah and Lee Chong' });
+    expect(two.groups[0].link).toBe('/hr/points/requests');
+    const [one] = notificationSections([n('POINTS_REQUESTED', 'Points request: Nurul Aisyah', '/hr/points/requests?r=rq-2')]);
+    expect(groupSummary(one.groups[0]).title).toBe('1 points request to decide');
+  });
+
+  it('calls the asker’s group “updates on your points requests” — not “your requests”, which purchase requests use', () => {
+    const [two] = notificationSections([
+      n('MY_POINTS_REQUEST', 'Request approved: Nurul Aisyah', '/teachers/t1/rewards/requests'),
+      n('MY_POINTS_REQUEST', 'Request declined: Lee Chong', '/teachers/t1/rewards/requests'),
+    ]);
+    expect(groupSummary(two.groups[0])).toEqual({ title: '2 updates on your points requests', detail: 'Nurul Aisyah and Lee Chong' });
+    expect(two.groups[0].link).toBe('/teachers/t1/rewards/requests');
+  });
+});

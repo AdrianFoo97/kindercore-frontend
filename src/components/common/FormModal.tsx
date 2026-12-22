@@ -41,7 +41,7 @@ interface Props {
    * A step back in a multi-step pop-up (e.g. "Back"). Desktop: beside the main
    * action. Phone: takes the top-leading spot (swipe down still dismisses).
    */
-  secondary?: { label: string; onClick: () => void };
+  secondary?: { label: string; onClick: () => void; /** Shown but off (e.g. view only); the reason is the problemText. */ disabled?: boolean; /** For moving focus to it (e.g. when the main action turns off). */ id?: string };
   /** A destructive action (e.g. "Delete") — desktop: red text at the far left of the footer; phone: at the end of the sheet. Confirm it with DeleteDialog. */
   destructive?: { label: string; onClick: () => void; /** e.g. while "Checking…" where it's used. */ disabled?: boolean };
   /** Desktop: replaces the visible title (e.g. a picker that IS the title). `title` still names the dialog for screen readers and the phone sheet. Phone: a row under the title bar. */
@@ -164,7 +164,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 8, padding: '2px 8px 8px', borderBottom: '1px solid #f1f5f9' }}>
               <div>{secondary
-                ? <button type="button" onClick={secondary.onClick} style={sheetTextBtn}>{secondary.label}</button>
+                ? <button type="button" id={secondary.id} onClick={secondary.onClick} disabled={secondary.disabled} style={{ ...sheetTextBtn, ...(secondary.disabled ? { color: '#64748b', cursor: 'default' } : {}) }}>{secondary.label}</button>
                 : <button type="button" onClick={requestClose} style={sheetTextBtn}>{cancelText}</button>}</div>
               <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '55vw' }}>{title}</h2>
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{primaryButton}</div>
@@ -221,7 +221,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
           {notice && !destructive && <div role="status" style={{ marginRight: 'auto', flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>}
           {destructive && <button type="button" onClick={destructive.onClick} disabled={destructive.disabled} style={{ ...modalBtn.cancel, border: 'none', background: 'none', color: DANGER, padding: '8px 8px', marginRight: 'auto', ...(destructive.disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}>{destructive.label}</button>}
           <button type="button" onClick={requestClose} style={modalBtn.cancel}>{cancelText}</button>
-          {secondary && <button type="button" onClick={secondary.onClick} style={{ ...modalBtn.cancel, ...(destructive ? {} : { marginLeft: 'auto' }) }}>{secondary.label}</button>}
+          {secondary && <button type="button" id={secondary.id} onClick={secondary.onClick} disabled={secondary.disabled} style={{ ...modalBtn.cancel, ...(destructive ? {} : { marginLeft: 'auto' }), ...(secondary.disabled ? { color: '#64748b', cursor: 'default' } : {}) }}>{secondary.label}</button>}
           {primaryButton}
         </div>
       </div>

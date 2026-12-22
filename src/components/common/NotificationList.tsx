@@ -3,7 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faBell, faBookOpen, faBug, faBullhorn, faCartShopping, faChevronDown, faChevronUp, faClipboardCheck, faFileLines, faListCheck, faScrewdriverWrench,
-  faTriangleExclamation, faUserPlus, faChild, faUserMinus, faReceipt, faChartLine, faBagShopping, faFlag, faStar, faGift, faFileSignature, faBoxOpen,
+  faTriangleExclamation, faUserPlus, faChild, faUserMinus, faReceipt, faChartLine, faBagShopping, faFlag, faStar, faGift, faFileSignature, faBoxOpen, faHandHoldingHeart,
 } from '@fortawesome/free-solid-svg-icons';
 import type { AppNotification } from '../../api/notifications.js';
 import { timeAgo } from './notificationDisplay.js';
@@ -33,6 +33,9 @@ const KIND_LOOK: Record<string, { icon: IconDefinition; color: string; bg: strin
   MY_REPORT_UPDATE: { icon: faFlag, color: '#b45309', bg: '#fffbeb' },
   MY_APPRAISAL_READY: { icon: faFileSignature, color: '#7c3aed', bg: '#f5f3ff' },
   MY_POINTS: { icon: faStar, color: '#a16207', bg: '#fefce8' },
+  // A colleague's points request (ADR 0045): to decide, and its outcome for the one who asked.
+  POINTS_REQUESTED: { icon: faHandHoldingHeart, color: '#a16207', bg: '#fefce8' },
+  MY_POINTS_REQUEST: { icon: faHandHoldingHeart, color: '#a16207', bg: '#fefce8' },
   MY_REWARD_DELIVERED: { icon: faGift, color: '#7c3aed', bg: '#f5f3ff' },
   REWARD_REDEEMED: { icon: faBoxOpen, color: '#4f5bd5', bg: '#eef2ff' },
 };

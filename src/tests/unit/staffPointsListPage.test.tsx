@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { StaffPointsRow, StaffPointsViewer } from '../../api/points.js';
 
@@ -10,11 +10,12 @@ import type { StaffPointsRow, StaffPointsViewer } from '../../api/points.js';
 // nobody, the line under the list when whole-school HR may grant to only some — and each row's ⋯ words its reason. The
 // page renders for real; only the server's answers and the screen size are faked. Today is 18 December 2026.
 
-const server = vi.hoisted(() => ({ list: null as unknown }));
+const server = vi.hoisted(() => ({ list: null as unknown, waiting: [] as unknown[] }));
 vi.mock('../../api/points.js', async orig => ({
   ...(await orig<typeof import('../../api/points.js')>()),
   fetchStaffPoints: async (left: boolean) => (left ? { staff: [], leftCount: 0, viewer: (server.list as { viewer: unknown }).viewer } : server.list),
   fetchEarningRules: async () => [],
+  fetchWaitingRequests: async () => server.waiting,
 }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: false, isTablet: false, width: 1280 }) }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: () => {} }) }));
@@ -52,7 +53,7 @@ function rowItems(name: string) {
   return items;
 }
 
-beforeEach(() => { server.list = null; });
+beforeEach(() => { server.list = null; server.waiting = []; });
 
 describe('Staff points list — whole-school HR with nobody in their team (AC-PTS-138)', () => {
   it('lists everyone, says “View only. Nobody is in your team…” under the title, and keeps “+ Grant points” on screen but off, with the same hover text', async () => {
@@ -133,5 +134,42 @@ describe('Staff points list — other readers', () => {
     expect(grantButton()).not.toHaveAttribute('aria-disabled');
     expect(rowItems('Aisyah Rahman')).toEqual([['Grant points…', null, null], ['Deduct points…', null, null]]);
     expect(rowItems('Bea Lim')).toEqual([['Grant points…', null, null], ['Deduct points…', 'true', 'Bea has no points to deduct.']]);
+  });
+});
+
+describe('Staff points list — two views: Staff and To approve (ADR 0045 piece 6)', () => {
+  const waiting = (id: string, canDecide: boolean) => ({
+    id, colleague: { teacherId: `t-${id}`, name: `Colleague ${id}`, position: null }, requesterName: 'Mei Ling', ruleId: 'rule-love',
+    ruleLabel: 'Love children', note: 'Kind.', createdAt: '2026-12-17T02:00:00.000Z', rule: { amount: 20, active: true, coreValues: [] },
+    othersWaiting: 0, approvedThisYear: { toThem: 0, fromThem: 0 }, ordinal: 1, sentMonth: '2026-12', canDecide, why: canDecide ? null : 'Not yours.',
+  });
+  let at = '';
+  function Where() { at = useLocation().pathname; return null; }
+
+  it('counts on “To approve” only the requests the reader may decide, and opens that list at /hr/points/requests, back to Staff at /hr/points', async () => {
+    server.list = { staff: [row('t-ai', 'Aisyah Rahman')], leftCount: 0, viewer: HR_GRANTER };
+    server.waiting = [waiting('r1', true), waiting('r2', true), waiting('r3', false)];
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/hr/points']}>
+          <Routes>
+            <Route path="/hr/points" element={<><StaffPointsListPage /><Where /></>} />
+            <Route path="/hr/points/requests" element={<><StaffPointsListPage /><Where /></>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Aisyah Rahman')).toBeInTheDocument();
+    const tabs = screen.getByRole('tablist');
+    expect(within(tabs).getByRole('tab', { name: 'Staff' })).toHaveAttribute('aria-selected', 'true');
+    const toApprove = await within(tabs).findByRole('tab', { name: /To approve\s*2/ });
+    fireEvent.click(toApprove);
+    expect(at).toBe('/hr/points/requests');
+    expect(await screen.findByText('Colleague r1')).toBeInTheDocument();
+    expect(screen.queryByText('Aisyah Rahman')).toBeNull();
+    expect(within(screen.getByRole('tablist')).getByRole('tab', { name: /To approve/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(within(screen.getByRole('tablist')).getByRole('tab', { name: 'Staff' }));
+    expect(at).toBe('/hr/points');
+    expect(await screen.findByText('Aisyah Rahman')).toBeInTheDocument();
   });
 });

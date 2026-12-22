@@ -19,6 +19,8 @@ const DESTINATIONS: { notification: string; path: string; module: string | null;
   { notification: 'Finished onboarding checklist', path: '/hr/onboarding', module: 'HR' },
   // Sent to whole-school HR (and admins) to deliver (BR-PTS-24); opens Rewards to deliver at that reward.
   { notification: 'Reward redeemed', path: '/hr/rewards', module: 'HR', view: 'HR_SEE_ALL_STAFF' },
+  // Sent to whoever may decide a colleague’s points request (ADR 0045): To approve, at that request.
+  { notification: 'Points request to decide', path: '/hr/points/requests', module: 'HR' },
   // Sent only to the people who can sign off that appraisal; the server decides who may open it.
   { notification: 'Appraisal ready for sign-off', path: '/appraisals/:id', module: null },
   { notification: 'Incident reported', path: '/operations/incidents/:id', module: 'OPERATION' },
@@ -34,6 +36,7 @@ const DESTINATIONS: { notification: string; path: string; module: string | null;
   { notification: 'Your appraisal', path: '/appraisals/:id', module: null },
   { notification: 'Points given, taken off or corrected', path: '/teachers/:id/rewards/history', module: null },
   { notification: 'Points, sent before the Point history screen (?view=history)', path: '/teachers/:id/rewards', module: null },
+  { notification: 'Points you suggested: approved, declined or closed', path: '/teachers/:id/rewards/requests', module: null },
   { notification: 'Reward delivered or cancelled', path: '/teachers/:id/rewards/my/:redemptionId', module: null },
   { notification: 'School news (opens Home, where the news card is)', path: '/teachers/:id/home', module: null },
   { notification: 'Notification settings in the teacher app', path: '/teachers/:id/settings/notifications', module: null },
@@ -58,5 +61,14 @@ describe('Notifications — where they open', () => {
       expect(module, `${d.notification} → ${d.path} module`).toBe(d.module);
       if (d.view) expect(view, `${d.notification} → ${d.path} function`).toBe(d.view);
     }
+  });
+});
+
+describe('Notifications — a colleague’s points request (ADR 0045)', () => {
+  it('opens To approve for anyone who may grant points or reads every staff member’s points — the two the server lets see the list', () => {
+    const route = routeFor('/hr/points/requests');
+    expect(route).not.toBeNull();
+    const anyOf = route!.match(/RequireView anyOf=\{\[([^\]]*)\]\}/)?.[1].split(',').map(s => s.trim().replace(/'/g, '')).sort();
+    expect(anyOf).toEqual(['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF']);
   });
 });

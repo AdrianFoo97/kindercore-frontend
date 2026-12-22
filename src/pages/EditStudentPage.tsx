@@ -415,15 +415,12 @@ function EditStudentForm() {
           childName,
           parentPhone,
           childDob: dob,
-          enrolmentYear: year,
-          enrolmentMonth: month,
-          // None held (their package isn't in the year's list): leave it as it is.
-          ...(packageId ? { packageId } : {}),
+          // None held (their package isn't in the year's list): leave the package, its year and its fee as they are, so
+          // what's saved never disagrees with the package kept.
+          ...(packageId ? { packageId, enrolmentYear: year, enrolmentMonth: month, monthlyFee, feeOverridden } : {}),
           enrolledAt: new Date(paymentDate).toISOString(),
           startDate: startDate || null,
           notes: notes || null,
-          monthlyFee,
-          feeOverridden,
           ageOffset: classAgeOverridden ? classAge - calculatedAge : 0,
           rfid: rfid.trim() || null,
         });

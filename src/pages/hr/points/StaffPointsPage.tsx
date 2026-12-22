@@ -373,7 +373,10 @@ function HistoryTable({ rows, menuFor }: { rows: PointTransaction[]; menuFor: (t
                 {rowWhat(t)}{t.was && <CorrectedBadge />}
                 <RowDetails t={t} />
               </td>
-              <td style={{ padding: '12px 16px', fontSize: 13, color: HR.text }}><ByName t={t} /></td>
+              <td style={{ padding: '12px 16px', fontSize: 13, color: HR.text }}>
+                <ByName t={t} />
+                {t.suggestedByName && <span style={{ display: 'block', fontSize: 12, color: HR.muted }}>Suggested by {t.suggestedByName}</span>}
+              </td>
               <td style={{ padding: '12px 16px', textAlign: 'right', fontSize: 13 }}><Delta t={t} /></td>
               <td style={{ padding: '12px 16px', textAlign: 'right', fontSize: 13, color: HR.muted, fontVariantNumeric: 'tabular-nums' }}>{t.balanceAfter.toLocaleString('en-MY')}</td>
               <td style={{ padding: '6px 8px', textAlign: 'right' }}><RowMenu label={`Actions for ${rowWhat(t)}`} items={menuFor(t)} /></td>
@@ -394,7 +397,7 @@ function PhoneRow({ t, first, menu }: { t: PointTransaction; first: boolean; men
           <Delta t={t} size={15} />
         </div>
         <div style={{ marginTop: 2, fontSize: 13, color: HR.muted }}>
-          {t.was && <CorrectedBadge leading />}{fmtDay(t.date)} · <ByName t={t} /> · Balance {t.balanceAfter.toLocaleString('en-MY')}
+          {t.was && <CorrectedBadge leading />}{fmtDay(t.date)} · <ByName t={t} />{t.suggestedByName && ` · Suggested by ${t.suggestedByName}`} · Balance {t.balanceAfter.toLocaleString('en-MY')}
         </div>
         <RowDetails t={t} />
       </div>

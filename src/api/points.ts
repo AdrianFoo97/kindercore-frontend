@@ -65,6 +65,8 @@ export interface PointTransaction {
   createdByName: string | null;
   /** The rule's core values as they were when it was granted (BR-PTS-159); null or missing: none. */
   coreValues?: CoreValue[] | null;
+  /** Who suggested it, when it came from a colleague's request (ADR 0045); everyone reading the history sees it. */
+  suggestedByName?: string | null;
   // What a corrected grant or deduction said before its first correction — on the history list, to whole-school HR and
   // admins only (BR-PTS-73). The grant and correct replies leave it out.
   was: { delta: number; label: string } | null;
@@ -387,7 +389,6 @@ export interface RequestableRule {
 export interface RequestOptions {
   rules: RequestableRule[];
   colleagues: RequestColleague[];
-  /** Already asked this Malaysian month (waiting, approved or declined): once a month (BR-PTS-174). */
   /** How many this person has asked this month for each colleague and rule (counted ones only); pairs above 0. */
   askedThisMonth: { teacherId: string; ruleId: string; count: number }[];
   /** The server's Malaysian month, 'YYYY-MM'. */
@@ -415,6 +416,37 @@ export const sendPointsRequest = (teacherId: string, body: { teacherId: string; 
   apiFetch<{ id: string }>(`/api/teachers/${teacherId}/points/requests`, { method: 'POST', body: JSON.stringify(body) });
 export const withdrawPointsRequest = (teacherId: string, id: string) =>
   apiFetch<{ ok: true }>(`/api/teachers/${teacherId}/points/requests/${id}/withdraw`, { method: 'POST' });
+
+// ── Deciding colleagues' requests (ADR 0045 piece 6) ──────────────────────
+/** A waiting request as a decider sees it: never one about the reader, nor one they sent. */
+export interface WaitingPointsRequest {
+  id: string;
+  /** position: null when they have none (or an older server). */
+  colleague: { teacherId: string; name: string; position?: string | null };
+  requesterName: string;
+  ruleId: string; ruleLabel: string; note: string; createdAt: string;
+  /** The rule as it is now; null once deleted (BR-PTS-171, 177). */
+  rule: { amount: number; active: boolean; coreValues: CoreValue[] } | null;
+  /** Others waiting for the same colleague and rule. */
+  othersWaiting: number;
+  /** Approved between the two this Malaysian year: from the requester to the colleague, and back. */
+  approvedThisYear: { toThem: number; fromThem: number };
+  /** Which of the requester's requests for this colleague and rule it is, in the month it was sent (BR-PTS-226). */
+  ordinal: number;
+  /** 'YYYY-MM', the Malaysian month it was sent. */
+  sentMonth: string;
+  /** This reader may decide it; else `why`, the server's words. */
+  canDecide: boolean;
+  why: string | null;
+}
+export const waitingRequestsKey = ['points-hr', 'requests'] as const;
+export const fetchWaitingRequests = () => apiFetch<WaitingPointsRequest[]>('/api/points/requests');
+/** Approve: `amount` is the points shown, so a rule changed meanwhile is refused (RULE_CHANGED), never granted unseen. */
+export const approvePointsRequest = (id: string, amount: number) =>
+  apiFetch<{ ok: true; transactionId: string }>(`/api/points/requests/${id}/approve`, { method: 'POST', body: JSON.stringify({ amount }) });
+export const declinePointsRequest = (id: string, reason: string) =>
+  apiFetch<{ ok: true }>(`/api/points/requests/${id}/decline`, { method: 'POST', body: JSON.stringify({ reason }) });
+export type DecideRefusal = 'RULE_CHANGED' | 'RULE_OFF' | 'ALREADY_DECIDED';
 
 // ── Global catalog / rules (read: everyone; write: admin CRUD) ──────────
 export const fetchRewardCatalog = () => apiFetch<PointsRewardItem[]>('/api/points/rewards');
