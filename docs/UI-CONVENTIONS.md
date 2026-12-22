@@ -1748,6 +1748,15 @@ with a class, never your own override:
     an amber `faCircleExclamation` after the name — on the resource chip and the lane name — with the reason as its tooltip;
     clicking it opens where it's fixed — the Details pop-up for a class's hours or lessons; the teacher's staff record
     (Edit teacher) for working days and hours, which the Planner never edits (user's choice). It never stops other planning.
+  - *Teacher details — the one place for what a teacher may teach and their lunch break* (FB-123; BR-PLAN-90 to 94; user,
+    2026-12-22: HR "only responsible for HR related stuff", lunch "Operation only"; *designed 2026-12-22, not built*;
+    `planner/PlanningDetailsModal.tsx`). Body as today: "Subjects they can teach" and "Classes they can teach" (`AnyOrSome`
+    + `CheckList`), "Lunch break", then the two 12 px `#64748b` lines ("Only planned staff …", "Working days and hours
+    are on their staff record. Edit teacher"). Added: under the lunch row, 8 below, 12 px `#64748b` "Time to plan each day:
+    7 h 30 min" (their hours − this lunch, live as it's edited; one shared `hoursLabel`; not shown while their hours
+    aren't set or the lunch has a problem). Classes read `labelOf` ("N1 · Skudai") when the list spans more than one
+    branch. Phone: `Segmented` `height={44}`, `CheckList` rows `minHeight` 44, the lunch select and minutes box 44 — desktop
+    unchanged (32 rows, 36 controls). No setup flag for a teacher still on "Any": it's a valid answer.
   - *Preferred days for a subject* (FB-121; BR-PLAN-78 to 89, ADR 0048; user, 2026-12-21: "for the subject, allow user to
     choose a preffered day …", per class, a quiet marker; *designed, not built*; piece 1 reviewed as a draft 2026-12-21, the rulings below). A wish, never a rule: no red, no amber, no
     chip, never stops Publish, **planners only** (never in Mine, By class, My team, Next up, the export).
@@ -2132,6 +2141,12 @@ Order: **loading → error → empty → content.**
   follow the same function (`settingsNav.ts` `SETTINGS_ACCESS`). **Who is planned is not a Settings page** (user,
   2026-12-18): it's the editor's Staff to plan pop-up (§5 "Planner resource tray"); `/settings/staff-to-plan` only
   redirects there.
+  **What a teacher may teach and their lunch break are not on the staff record** (FB-123, 2026-12-22): set only in
+  Planner → Details → Teachers (§5 "Teacher details"); the staff record keeps working days and hours, branches and the HR
+  fields. Each side names where the other is, only to people who may open it: Details → Teachers "Working days and hours
+  are on their staff record. Edit teacher" (HR module); the staff record's Schedule card "Lunch break, subjects and
+  classes are set in the Planner. Open the Planner" (`OPERATION_TIMETABLE_PLAN`; new tab). Someone without it sees no
+  trace of them.
 - **Analysis** (Navbar "Analysis" menu) — the `/analysis/*` pages (Analysis module), then **Talent Matrix** last (user,
   2026-12-08, moved from HRMS; *built, not yet released*). It keeps its older address `/hr/appraisal-analysis` and still
   needs the **HR** module, so the menu shows with either module: HR only → just Talent Matrix; Analysis only → all but it.

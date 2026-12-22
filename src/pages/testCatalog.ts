@@ -4450,11 +4450,12 @@ export const TEST_SUITES: TestSuite[] = [
     category: 'Security',
     file: 'src/tests/unit/mariadbLocks.test.ts',
     area: 'Database locks — only what MariaDB understands',
-    summary: 'Test and production run MariaDB; dev and the test suite run MySQL 8. A shared lock (Drizzle’s .for(\'share\'), which writes FOR SHARE) passes on MySQL but is a syntax error (1064) on MariaDB, so a save that uses one works here and fails on the test site. This reads the backend’s source for any.',
-    caveat: 'Reads the source code rather than running a query on MariaDB: no test database here is MariaDB, so this is the only automated guard. It catches Drizzle’s .for(\'share\'), not a hand-written FOR SHARE in raw SQL.',
+    summary: 'Test and production run MariaDB; dev and the test suite run MySQL 8. A shared lock (Drizzle’s .for(\'share\'), which writes FOR SHARE) passes on MySQL but is a syntax error (1064) on MariaDB, so a save that uses one works here and fails on the test site. This reads the backend’s source for any. It also checks that every “lock, check, then insert” transaction goes through lockedTransaction, the only one that asks for REPEATABLE READ where MariaDB defaults to READ COMMITTED (ADR 0050).',
+    caveat: 'Reads the source code rather than running a query on MariaDB: no test database here is MariaDB, so this is the only automated guard. It catches Drizzle’s .for(\'share\'), not a hand-written FOR SHARE in raw SQL; and a locked transaction written with neither the deadlock retry nor lockedTransaction (a plain db.transaction with FOR UPDATE) isn’t caught.',
     fix: 'Run the backend suite against a MariaDB 10.11 test database in CI (as on test and production), so every locked query is really executed on MariaDB.',
     cases: [
       { name: 'never takes a shared lock (`.for(\'share\')`), which MariaDB refuses', explains: 'Every locked read in the backend uses .for(\'update\'); one .for(\'share\') anywhere outside the tests fails this with its file and line — the bug that broke notice confirmations, event and planner saves on MariaDB.' },
+      { name: 'runs every "lock, check, then insert" transaction through lockedTransaction — the deadlock retry is called nowhere else', explains: 'The hosting’s MariaDB defaults to READ COMMITTED, where “lock the list, then insert” takes no gap locks; only lockedTransaction asks for REPEATABLE READ. A transaction that calls the deadlock retry by hand would pass every test here (MySQL defaults to REPEATABLE READ) and let two adds at once through on the test site, so any call outside src/db/lockedTransaction.ts and src/db/deadlockRetry.ts fails this with its file and line (ADR 0050).' },
     ],
   },
   {
@@ -4961,6 +4962,19 @@ export const TEST_SUITES: TestSuite[] = [
       { name: 'never runs again after any other error — it goes straight through', explains: 'Only a deadlock is retried; any other database error is reported at once, so a real problem is never run twice.' },
       { name: 'runs again when MariaDB refuses a locking read of a row changed since the transaction began (ER_CHECKREAD), straight or wrapped (ADR 0049)', explains: 'Production runs MariaDB, which may refuse the request limit’s locking read with “record has changed” instead of a deadlock when two sends meet; running it again counts the other send, so the second person is told the limit was reached rather than seeing a server error.' },
       { name: 'tells a deadlock from anything else — nothing thrown, a plain error or another MySQL code isn’t one', explains: 'Only MySQL’s deadlock code counts; nothing, a plain error, a lock-wait timeout or the bare text never trigger a retry.' },
+    ],
+  },
+  {
+    id: 'be-locked-transaction',
+    project: 'Backend',
+    kind: 'Integration',
+    category: 'Settings',
+    file: 'src/tests/integration/lockedTransaction.test.ts',
+    area: 'Locked transactions — REPEATABLE READ whatever the database’s default',
+    summary: 'The test site’s MariaDB (and probably production’s) runs READ COMMITTED, which takes no gap locks, so “lock the list, then insert” and a request limit counted under a lock could let two at once through. The app’s lockedTransaction (src/db/lockedTransaction.ts) asks for REPEATABLE READ for its own transaction. Dev and the test database run MySQL 8 at REPEATABLE READ, so this switches every connection in the app’s pool to READ COMMITTED first — as on the hosting — and back afterwards (ADR 0050).',
+    cases: [
+      { name: 'runs at REPEATABLE READ and takes the gap lock on an empty range, on a connection whose default is READ COMMITTED — and leaves that connection at READ COMMITTED afterwards', explains: 'On a connection that defaults to READ COMMITTED, the locked transaction really runs at REPEATABLE READ (read from the database’s own record of the running transaction) and locks the empty range against inserts; afterwards that connection is back at READ COMMITTED, so no other transaction’s level changes.' },
+      { name: 'lets only one of two sends at the same moment through a limit of 1 when the database defaults to READ COMMITTED — the other is refused, never one too many', explains: 'Two “count, then insert” transactions both read the empty range before either inserts. Under READ COMMITTED both would see 0 and both insert; through lockedTransaction their locks clash, the database rolls one back, it runs again, sees the other’s request and is refused — exactly one saved.' },
     ],
   },
   {
