@@ -5,8 +5,10 @@ import FormModal from '../../components/common/FormModal.js';
 import { useToast } from '../../components/common/Toast.js';
 import { updateClassroom, updateSubject, updateTeacher } from '../../api/planner.js';
 import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
-import { choiceOn, subjectChoices, toggleChoice } from '../settings/teacherPlanning.js';
-import { inBranch } from '../branches/useBranch.js';
+import { choiceOn, subjectChoices, toggleChoice } from './teacherPlanning.js';
+import { inBranch, useBranch } from '../branches/useBranch.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { hoursLabel, lunchProblem } from '../../utils/lunchBreak.js';
 import { C, DURATION_OPTIONS, selectStyle, inputStyle } from './plannerStyle.js';
 import { clock } from './timeline.js';
 import Segmented, { DaysPicker } from './Segmented.js';
@@ -26,7 +28,9 @@ import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 
 const label: React.CSSProperties = { display: 'block', marginBottom: 8, fontSize: 13, fontWeight: 600, color: '#334155' };
 const hint: React.CSSProperties = { fontSize: 12, color: C.muted };
-const H = 36; // control height (desktop)
+const DESKTOP_H = 36; // control height (desktop); 44 on a phone
+/** A subject row that isn't one of their branch's choices (ticked by id, not by name). */
+const STRAY = 'stray:';
 const NOUN: Record<DetailsKind, string> = { teacher: 'teacher', subject: 'subject', class: 'class' };
 const TITLE: Record<DetailsKind, string> = { teacher: 'Teacher details', subject: 'Subject details', class: 'Class details' };
 const KEY: Record<DetailsKind, string> = { teacher: 'planner-teachers', subject: 'planner-subjects', class: 'planner-classrooms' };
@@ -48,6 +52,9 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
 }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
+  const { isMobile } = useIsMobile();
+  const H = isMobile ? 44 : DESKTOP_H;
+  const { labelOf } = useBranch();
   const list = useMemo(() => {
     const items: { id: string; name: string }[] = kind === 'teacher' ? teachers.filter(t => !t.isPlaceholder) : kind === 'subject' ? subjects : classes;
     return [...items].sort((a, b) => a.name.localeCompare(b.name));
@@ -71,9 +78,26 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   const theirBranches = useMemo(() => teacher?.branchIds ?? [], [teacher]);
   const subjectOptions = useMemo(() => subjectChoices(allSubjects, theirBranches), [allSubjects, theirBranches]);
   const classOptions = useMemo(() => allClasses.filter(c => c.isActive && (!theirBranches.length || theirBranches.some(b => inBranch(c, b)))).sort((a, b) => a.name.localeCompare(b.name)), [allClasses, theirBranches]);
+  // Still allowed but no longer offered to them: listed last, ticked, with the real reason, so a planner can untick them.
+  const strayClasses = useMemo(() => {
+    const here = new Set(classOptions.map(c => c.id));
+    return (teacher?.allowedClassroomIds ?? []).filter(cid => !here.has(cid)).map(cid => allClasses.find(c => c.id === cid)).filter((c): c is Classroom => !!c)
+      .map(c => ({ c, note: c.isActive ? '(not at their branches)' : '(no longer used)' }));
+  }, [teacher, classOptions, allClasses]);
+  const straySubjects = useMemo(() => {
+    const here = new Set(subjectOptions.flatMap(o => o.ids));
+    return allSubjects.filter(s => (teacher?.allowedSubjectIds ?? []).includes(s.id) && !here.has(s.id));
+  }, [teacher, subjectOptions, allSubjects]);
+  // "N1 · Skudai" only when the list spans more than one branch.
+  const manyBranches = new Set(classOptions.map(c => c.branchId ?? null)).size > 1;
+  const classLabel = (c: Classroom) => (manyBranches ? labelOf(c.name, c.branchId) : c.name);
+  // Their hours less this lunch, live as it's edited — not while their hours aren't set or the lunch has a problem.
+  const planTime = teacher && td && teacher.workStartMinute != null && teacher.workEndMinute != null && !(td.lunch != null && lunchProblem(td.lunch))
+    ? teacher.workEndMinute - teacher.workStartMinute - (td.lunch != null ? Number(td.lunch) : lunchDefault) : null;
 
   const patch = teacher && td ? teacherPatch(teacher, td, allSubjects) : subject && sd ? subjectPatch(subject, sd) : cls && cd ? classPatch(cls, cd) : {};
-  const issue = kind === 'teacher' && td ? teacherIssue(td) : kind === 'subject' && sd ? subjectIssue(sd, classes) : kind === 'class' && cd ? classIssue(cd) : null;
+  // "At least one" counts only what's still listed — an id whose subject or class is gone doesn't count.
+  const issue = kind === 'teacher' && td ? teacherIssue({ ...td, subjectIds: td.subjectIds.filter(x => allSubjects.some(s => s.id === x)), classIds: td.classIds.filter(x => allClasses.some(c => c.id === x)) }) : kind === 'subject' && sd ? subjectIssue(sd, classes) : kind === 'class' && cd ? classIssue(cd) : null;
   // Switching Any ↔ Only these counts as a change even before anything is ticked (so its problem shows, and the picker waits).
   const scopeChanged = !!(teacher && td) && (td!.anySubject !== teacherDetails(teacher!).anySubject || td!.anyClass !== teacherDetails(teacher!).anyClass);
   const dirty = Object.keys(patch).length > 0 || scopeChanged;
@@ -102,18 +126,24 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
               {lastDays[id] && <p style={{ margin: 0, fontSize: 12, color: C.muted }}>{lastDayLine(lastDays[id], todayInMalaysia())}.</p>}
               <div>
                 <span style={label}>Subjects they can teach</span>
-                <AnyOrSome noun="subject" any={td.anySubject} onChange={any => setTd({ ...td, anySubject: any })} />
+                <AnyOrSome noun="subject" height={isMobile ? 44 : undefined} any={td.anySubject} onChange={any => setTd({ ...td, anySubject: any })} />
                 {!td.anySubject && (
-                  <CheckList empty="No subjects at their branches yet." options={subjectOptions.map(o => ({ id: o.name, name: o.name, color: o.color, on: choiceOn(o, td.subjectIds) }))}
-                    onToggle={name => { const o = subjectOptions.find(x => x.name === name); if (o) setTd({ ...td, subjectIds: toggleChoice(o, td.subjectIds) }); }} />
+                  <CheckList rowHeight={isMobile ? 44 : 32} empty="No subjects at their branches yet." options={[...subjectOptions.map(o => ({ id: o.name, name: o.name, color: o.color, on: choiceOn(o, td.subjectIds) })),
+                      ...straySubjects.map(s => ({ id: STRAY + s.id, name: labelOf(s.name, s.branchId), color: s.color, on: td.subjectIds.includes(s.id), note: '(not at their branches)' }))]}
+                    onToggle={key => {
+                      if (key.startsWith(STRAY)) { const sid = key.slice(STRAY.length); setTd({ ...td, subjectIds: td.subjectIds.includes(sid) ? td.subjectIds.filter(x => x !== sid) : [...td.subjectIds, sid] }); return; }
+                      const o = subjectOptions.find(x => x.name === key); if (o) setTd({ ...td, subjectIds: toggleChoice(o, td.subjectIds) });
+                    }} />
                 )}
                 {errorFor('subjects')}
               </div>
               <div>
                 <span style={label}>Classes they can teach</span>
-                <AnyOrSome noun="class" any={td.anyClass} onChange={any => setTd({ ...td, anyClass: any })} />
+                <AnyOrSome noun="class" height={isMobile ? 44 : undefined} any={td.anyClass} onChange={any => setTd({ ...td, anyClass: any })} />
                 {!td.anyClass && (
-                  <CheckList empty="No classes at their branches yet." options={classOptions.map(c => ({ id: c.id, name: c.name, on: td.classIds.includes(c.id) }))}
+                  <CheckList rowHeight={isMobile ? 44 : 32} empty="No classes at their branches yet."
+                    options={[...classOptions.map(c => ({ id: c.id, name: classLabel(c), on: td.classIds.includes(c.id) })),
+                      ...strayClasses.map(({ c, note }) => ({ id: c.id, name: labelOf(c.name, c.branchId), on: td.classIds.includes(c.id), note }))]}
                     onToggle={cid => setTd({ ...td, classIds: td.classIds.includes(cid) ? td.classIds.filter(x => x !== cid) : [...td.classIds, cid] })} />
                 )}
                 {errorFor('classes')}
@@ -133,6 +163,7 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
                   )}
                 </div>
                 {errorFor('lunch')}
+                {planTime != null && <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b' }}>Time to plan each day: {hoursLabel(planTime)}</p>}
               </div>
               {/* Working days and hours aren't edited in the Planner (HR's, on the staff record) — say where they are, only to
                   people who can edit the staff record (user, 2026-11-30). */}
@@ -145,7 +176,7 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
               {canOpenStaffRecord && (
                 <p style={{ margin: 0, fontSize: 12, color: C.muted }}>
                   Working days and hours are on their staff record{!dirty
-                    ? <>. <Link to={`/teachers/${id}`} style={{ fontWeight: 600, color: C.primary }}>Edit teacher</Link></> : '.'}
+                    ? <>. <Link to={`/teachers/${id}?tab=operations`} style={{ fontWeight: 600, color: C.primary }}>Edit teacher</Link></> : '.'}
                 </p>
               )}
               </div>
@@ -188,6 +219,7 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
 }
 
 function Hours({ start, end, onChange, label: text }: { start: number | null; end: number | null; onChange: (start: number | null, end: number | null) => void; label: string }) {
+  const H = useIsMobile().isMobile ? 44 : DESKTOP_H;
   return (
     <div>
       <span style={label}>{text}</span>
@@ -207,25 +239,26 @@ function Hours({ start, end, onChange, label: text }: { start: number | null; en
 }
 
 /** "Any subject | Only these" — an empty list means any, so it's said outright, not implied. */
-function AnyOrSome({ noun, any, onChange }: { noun: string; any: boolean; onChange: (any: boolean) => void }) {
+function AnyOrSome({ noun, any, onChange, height }: { noun: string; any: boolean; onChange: (any: boolean) => void; height?: number }) {
   return (
     <div style={{ marginBottom: any ? 0 : 8 }}>
       <Segmented label={`Which ${noun === 'class' ? 'classes' : `${noun}s`}`} options={[{ key: 'any', text: `Any ${noun}` }, { key: 'some', text: 'Only these' }]}
-        isOn={k => (k === 'any') === any} onPick={k => onChange(k === 'any')} />
+        isOn={k => (k === 'any') === any} onPick={k => onChange(k === 'any')} height={height} />
     </div>
   );
 }
 
 /** The ticked list under "Only these": hairline rows, no inner scroll. */
-function CheckList({ empty, options, onToggle }: { empty: string; options: { id: string; name: string; color?: string; on: boolean }[]; onToggle: (id: string) => void }) {
+function CheckList({ empty, options, onToggle, rowHeight = 32 }: { empty: string; options: { id: string; name: string; color?: string; on: boolean; note?: string }[]; onToggle: (id: string) => void; rowHeight?: number }) {
   if (!options.length) return <span style={hint}>{empty}</span>;
   return (
     <div>
       {options.map((o, i) => (
-        <label key={o.id} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 32, borderTop: i ? `1px solid ${C.border}` : 'none', cursor: 'pointer', fontSize: 13, color: C.text }}>
+        <label key={o.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, rowGap: 2, minHeight: rowHeight, borderTop: i ? `1px solid ${C.border}` : 'none', cursor: 'pointer', fontSize: 13, color: C.text }}>
           <input type="checkbox" checked={o.on} onChange={() => onToggle(o.id)} style={{ width: 16, height: 16, accentColor: C.primary }} />
           {o.color && <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: o.color }} />}
           {o.name}
+          {o.note && <span style={{ fontSize: 12, color: '#64748b' }}>{o.note}</span>}
         </label>
       ))}
     </div>

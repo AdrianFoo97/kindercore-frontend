@@ -14,6 +14,12 @@ export function defaultLunch(settings: Record<string, unknown> | undefined): num
   return Number.isFinite(n) && n >= 0 ? n : DEFAULT_LUNCH_MINUTES;
 }
 
+/** Minutes as "7 h 30 min" — a teacher's time to plan each day. */
+export const hoursLabel = (m: number) => {
+  const h = Math.floor(Math.max(0, m) / 60), r = Math.max(0, m) % 60;
+  return [h ? `${h} h` : '', r ? `${r} min` : '', !h && !r ? '0 h' : ''].filter(Boolean).join(' ');
+};
+
 /** A teacher's lunch: their own when set, else the default. */
 export const lunchOf = (t: { lunchBreakMinutes?: number | null }, fallback: number) => t.lunchBreakMinutes ?? fallback;
 

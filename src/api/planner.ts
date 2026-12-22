@@ -9,8 +9,8 @@ export function fetchTeachers() {
 
 export function createTeacher(data: {
   name: string; color: string;
-  allowedSubjectIds?: string[]; allowedClassroomIds?: string[];
-  workStartMinute?: number; workEndMinute?: number; workDays?: number[]; lunchBreakMinutes?: number | null;
+  // No teaching set-up: a new teacher starts with any subject and class; planners set it in the Planner (ADR 0051).
+  workStartMinute?: number; workEndMinute?: number; workDays?: number[];
   positionId?: string | null; level?: number | null;
   attendanceAllowance?: number | null; kpiAllowance?: number | null;
   isFixedSalary?: boolean; fixedSalaryAmount?: number | null;

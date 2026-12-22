@@ -42,7 +42,7 @@ describe('Planner — Details: the teacher pop-up', () => {
 
   it('links to Edit teacher only for someone who may open the staff record, and only while nothing is unsaved', () => {
     show(true);
-    expect(screen.getByRole('link', { name: 'Edit teacher' }).getAttribute('href')).toBe('/teachers/amy');
+    expect(screen.getByRole('link', { name: 'Edit teacher' }).getAttribute('href')).toBe('/teachers/amy?tab=operations'); // the tab with working days and hours
     fireEvent.change(screen.getByRole('combobox', { name: 'Lunch break' }), { target: { value: 'own' } }); // an unsaved change
     expect(screen.queryByRole('link', { name: 'Edit teacher' })).toBeNull(); // leaving now would lose it
   });
@@ -62,6 +62,17 @@ describe('Planner — Details: the teacher pop-up', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Lunch minutes' }), { target: { value: '45' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.updateTeacher).toHaveBeenCalledWith('amy', { lunchBreakMinutes: 45 }));
+  });
+
+  it('shows the time to plan each day — their hours less the lunch break, live as the lunch is changed, and nothing while the lunch is wrong', () => {
+    show(true);
+    // 8:00 AM to 5:00 PM less the default 60 minutes.
+    expect(screen.getByText('Time to plan each day: 8 h')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Lunch break' }), { target: { value: 'own' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Lunch minutes' }), { target: { value: '45' } });
+    expect(screen.getByText('Time to plan each day: 8 h 15 min')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Lunch minutes' }), { target: { value: '9x' } });
+    expect(screen.queryByText(/Time to plan each day/)).toBeNull();
   });
 });
 
@@ -90,5 +101,51 @@ describe('Planner — Details: who is listed (BR-PLAN-62, 71; ADR 0041)', () => 
     unmount();
     show(true, {});
     expect(screen.queryByText(/Last day/)).toBeNull();
+  });
+});
+
+// FB-123 (ADR 0051; AC-PLAN-119, 120): after HR changes a teacher's branches, the subjects and classes they were allowed
+// stay allowed until a planner changes them — listed last, ticked, with the reason, so a planner can untick them.
+describe('Planner — Details: subjects and classes no longer at their branches (AC-PLAN-119, 120)', () => {
+  // Bea works at branch b now; she was allowed Math and N1 at branch a, and N2, which is no longer used.
+  const bea = { ...amy, id: 'bea', name: 'Bea', branchIds: ['b'], allowedSubjectIds: ['math-a'], allowedClassroomIds: ['n1', 'n2'] } as unknown as Teacher;
+  const art = { id: 'art-b', name: 'Art', color: '#22c55e', branchId: 'b' } as unknown as PlannerSubject;
+  const k1 = { id: 'k1', name: 'K1', isActive: true, branchId: 'b' } as unknown as Classroom;
+  const n2 = { id: 'n2', name: 'N2', isActive: false, branchId: 'b' } as unknown as Classroom;
+  const showBea = (teacher: Teacher = bea) => render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <PlanningDetailsModal kind="teacher" teachers={[teacher]} subjects={[math, art]} classes={[n1, k1, n2]} allSubjects={[math, art]} allClasses={[n1, k1, n2]}
+          lunchDefault={60} canOpenStaffRecord onClose={() => {}} onOpenStaffToPlan={() => {}} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const boxes = () => screen.getAllByRole('checkbox').map(b => [(b.closest('label')!.textContent ?? '').trim(), (b as HTMLInputElement).checked]);
+
+  it('lists a subject and a class she may still teach but that aren’t at her branches last, ticked, “(not at their branches)” — and a class no longer used “(no longer used)”', () => {
+    showBea();
+    expect(boxes()).toEqual([
+      ['Art', false], ['Math(not at their branches)', true],
+      ['K1', false], ['N1(not at their branches)', true], ['N2(no longer used)', true],
+    ]);
+  });
+
+  it('saves what a planner leaves ticked: unticking the class at her old branch and ticking one at hers', async () => {
+    showBea();
+    fireEvent.click(screen.getByRole('checkbox', { name: /^N1/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^N2/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^K1/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.updateTeacher).toHaveBeenCalledWith('bea', { allowedClassroomIds: ['k1'] }));
+  });
+
+  it('counts only subjects and classes still in the lists towards “at least one”: allowed only ones that are gone, a change waits with the reason until one is ticked', () => {
+    showBea({ ...bea, allowedSubjectIds: ['gone-subject'], allowedClassroomIds: ['gone-class'] } as unknown as Teacher);
+    // Nothing of theirs to show: Only these, with none ticked.
+    expect(boxes().filter(([, on]) => on)).toEqual([]);
+    // Any change (here the lunch break) is held until a subject is ticked — the gone one doesn't count.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Lunch break' }), { target: { value: 'own' } });
+    expect(screen.getAllByText('Tick at least one subject.').length).toBeGreaterThan(0);
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

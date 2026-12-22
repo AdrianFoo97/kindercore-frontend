@@ -67,6 +67,38 @@ describe('Planner — Details: teacher', () => {
       }
     }
   });
+
+  // FB-123 (ADR 0051): a teacher can be left with subjects ticked that aren't at the branches they work at any more (their
+  // branches changed). The Planner lists them, ticked, as "not at their branches". Music is taught only at branch c, where Amy doesn't work.
+  const withMusic = [...subjects, { id: 'music-c', name: 'Music', color: '#00f', branchId: 'c' }];
+  it('saves the ticked subjects at their branches by name; with only subjects not at their branches ticked, saves those as ticked — never as “any subject”', () => {
+    const d = teacherDetails(amy);
+    // Ticked at their branches: every same-name record at the branches they work at (a and b), never c's.
+    expect(teacherPatch(amy, { ...d, anySubject: false, subjectIds: ['math-a', 'art-a'] }, withMusic)).toEqual({ allowedSubjectIds: ['math-a', 'math-b', 'art-a'] });
+    // Only a stray one ticked (Music, at c only): kept as ticked, not emptied to "any subject".
+    expect(teacherPatch(amy, { ...d, anySubject: false, subjectIds: ['music-c'] }, withMusic)).toEqual({ allowedSubjectIds: ['music-c'] });
+    // An id whose subject is gone, alone: kept too.
+    expect(teacherPatch(amy, { ...d, anySubject: false, subjectIds: ['gone-1'] }, withMusic)).toEqual({ allowedSubjectIds: ['gone-1'] });
+    // A teacher left with only stray subjects who unticks one: the rest is saved as ticked.
+    const stray = { ...amy, allowedSubjectIds: ['music-c', 'gone-1'] } as unknown as Teacher;
+    expect(teacherPatch(stray, { ...teacherDetails(stray), subjectIds: ['music-c'] }, withMusic)).toEqual({ allowedSubjectIds: ['music-c'] });
+  });
+
+  it('saves “Any subject” — or no subjects at all — as none listed, whatever was ticked before', () => {
+    const only = { ...amy, allowedSubjectIds: ['math-a', 'math-b'] } as unknown as Teacher;
+    const d = teacherDetails(only);
+    expect(d.anySubject).toBe(false);
+    expect(teacherPatch(only, { ...d, anySubject: true }, withMusic)).toEqual({ allowedSubjectIds: null });
+    expect(teacherPatch(only, { ...d, subjectIds: [] }, withMusic)).toEqual({ allowedSubjectIds: null });
+    const stray = { ...amy, allowedSubjectIds: ['music-c'] } as unknown as Teacher;
+    expect(teacherPatch(stray, { ...teacherDetails(stray), anySubject: true }, withMusic)).toEqual({ allowedSubjectIds: null });
+  });
+
+  it('drops a ticked subject not at their branches once a subject at their branches is ticked too — Music at another branch and Art save as Art only (as intended)', () => {
+    const stray = { ...amy, allowedSubjectIds: ['music-c'] } as unknown as Teacher;
+    const d = teacherDetails(stray);
+    expect(teacherPatch(stray, { ...d, subjectIds: ['music-c', 'art-a'] }, withMusic)).toEqual({ allowedSubjectIds: ['art-a'] });
+  });
 });
 
 describe('Planner — Details: subject and class', () => {

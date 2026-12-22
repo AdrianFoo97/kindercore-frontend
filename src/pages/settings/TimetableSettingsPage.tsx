@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPlus, faPen, faTrash, faChevronLeft, faXmark, faEllipsisVertical, faChalkboard, faBookOpen } from '@fortawesome/free-solid-svg-icons';
 import {
-  fetchTeachers, createTeacher, updateTeacher, deleteTeacher,
+  fetchTeachers, deleteTeacher,
   fetchClassrooms, createClassroom, updateClassroom, deleteClassroom,
   fetchSubjects, createSubject, updateSubject, deleteSubject,
 } from '../../api/planner.js';
@@ -30,10 +30,6 @@ function minutesToTime(m: number): string {
 
 const inp: React.CSSProperties = { width: '100%', padding: '8px 10px', fontSize: 13, border: `1px solid ${C.border}`, borderRadius: 6, outline: 'none', boxSizing: 'border-box' };
 const lbl: React.CSSProperties = { fontSize: 11, fontWeight: 600, color: C.muted, marginBottom: 3, display: 'block' };
-const tag = (active: boolean, activeColor = C.primary): React.CSSProperties => ({
-  padding: '4px 10px', fontSize: 11, fontWeight: 600, borderRadius: 12, border: 'none', cursor: 'pointer',
-  background: active ? activeColor : '#f1f5f9', color: active ? '#fff' : C.muted, transition: 'all 0.1s',
-});
 const dayBtn = (active: boolean): React.CSSProperties => ({
   width: 36, height: 30, fontSize: 11, fontWeight: 700, borderRadius: 6, border: 'none', cursor: 'pointer',
   background: active ? C.primary : '#f1f5f9', color: active ? '#fff' : C.muted,
@@ -55,7 +51,7 @@ export default function TimetableSettingsPage() {
   const { data: classrooms = [] } = useQuery({ queryKey: ['planner-classrooms'], queryFn: fetchClassrooms });
   const { data: subjects = [] } = useQuery({ queryKey: ['planner-subjects'], queryFn: fetchSubjects });
   // Classes and subjects belong to a branch (teachers are shared).
-  const { branches, branchId, branchName, pick, labelOf } = useBranch();
+  const { branches, branchId, branchName, pick } = useBranch();
   const perBranch = resourceType === 'classes' || resourceType === 'subjects';
   /** "Copy to branch…" — picking what to copy happens in the dialog, so the list stays clean. */
   const [copyOpen, setCopyOpen] = useState(false);
@@ -73,11 +69,6 @@ export default function TimetableSettingsPage() {
   const [classLessonsMap, setClassLessonsMap] = useState<Record<string, string>>({});
   /** Preferred days for each class (FB-121). */
   const [classPreferred, setClassPreferred] = useState<PreferredDays>({});
-  const [allowedSubjectIds, setAllowedSubjectIds] = useState<string[]>([]);
-  const [allowedClassroomIds, setAllowedClassroomIds] = useState<string[]>([]);
-  const [workStartMinute, setWorkStartMinute] = useState<number | ''>('');
-  const [workEndMinute, setWorkEndMinute] = useState<number | ''>('');
-  const [workDays, setWorkDays] = useState<number[]>([0, 1, 2, 3, 4]);
   const [classStartMinute, setClassStartMinute] = useState<number | ''>('');
   const [classEndMinute, setClassEndMinute] = useState<number | ''>('');
   const [classDays, setClassDays] = useState<number[]>([0, 1, 2, 3, 4]);
@@ -85,9 +76,8 @@ export default function TimetableSettingsPage() {
   const reset = () => {
     setName(''); setColor(PRESET_COLORS[0]); setCapacity('');
     setDefaultDuration('60'); setClassLessonsMap({}); setClassPreferred({}); setMaxPerDay('1');
-    setEditingId(null); setAllowedSubjectIds([]); setAllowedClassroomIds([]);
+    setEditingId(null);
     setClassStartMinute(''); setClassEndMinute(''); setClassDays([0, 1, 2, 3, 4]);
-    setWorkStartMinute(''); setWorkEndMinute(''); setWorkDays([0, 1, 2, 3, 4]);
     setFormOpen(false);
   };
 
@@ -107,10 +97,6 @@ export default function TimetableSettingsPage() {
       setClassLessonsMap(m);
     } else setClassLessonsMap({});
     setClassPreferred({ ...((item as PlannerSubject).classPreferredDays ?? {}) });
-    setAllowedSubjectIds(item.allowedSubjectIds || []);
-    setAllowedClassroomIds(item.allowedClassroomIds || []);
-    setWorkStartMinute(item.workStartMinute ?? ''); setWorkEndMinute(item.workEndMinute ?? '');
-    setWorkDays(item.workDays || [0, 1, 2, 3, 4]);
     setClassStartMinute(item.startMinute ?? ''); setClassEndMinute(item.endMinute ?? '');
     setClassDays(item.daysOfWeek || [0, 1, 2, 3, 4]);
     setFormOpen(true);
@@ -118,8 +104,6 @@ export default function TimetableSettingsPage() {
 
   // Mutations
   const inv = (k: string) => () => { qc.invalidateQueries({ queryKey: [k] }); reset(); };
-  const createTeacherMut = useMutation({ mutationFn: createTeacher, onSuccess: inv('planner-teachers') });
-  const updateTeacherMut = useMutation({ mutationFn: ({ id, data }: { id: string; data: any }) => updateTeacher(id, data), onSuccess: inv('planner-teachers') });
   const deleteTeacherMut = useMutation({ mutationFn: deleteTeacher, onSuccess: () => qc.invalidateQueries({ queryKey: ['planner-teachers'] }) });
   const createClassroomMut = useMutation({ mutationFn: createClassroom, onSuccess: inv('planner-classrooms') });
   const updateClassroomMut = useMutation({ mutationFn: ({ id, data }: { id: string; data: any }) => updateClassroom(id, data), onSuccess: inv('planner-classrooms') });
@@ -148,10 +132,8 @@ export default function TimetableSettingsPage() {
 
   const handleSave = () => {
     if (saveOff) return;
-    if (resourceType === 'teachers') {
-      const d = { name: name.trim(), color, allowedSubjectIds: allowedSubjectIds.length > 0 ? allowedSubjectIds : undefined, allowedClassroomIds: allowedClassroomIds.length > 0 ? allowedClassroomIds : undefined, workStartMinute: workStartMinute !== '' ? workStartMinute : undefined, workEndMinute: workEndMinute !== '' ? workEndMinute : undefined, workDays: workDays.length > 0 ? workDays : undefined };
-      editingId ? updateTeacherMut.mutate({ id: editingId, data: d }) : createTeacherMut.mutate(d as any);
-    } else if (resourceType === 'classes') {
+    // Teachers are added and edited on their staff record (openNew / the row's edit go there), never here.
+    if (resourceType === 'classes') {
       const d = { name: name.trim(), capacity: capacity ? Number(capacity) : undefined, startMinute: classStartMinute !== '' ? classStartMinute : undefined, endMinute: classEndMinute !== '' ? classEndMinute : undefined, daysOfWeek: classDays.length > 0 ? classDays : undefined };
       editingId ? updateClassroomMut.mutate({ id: editingId, data: d }) : createClassroomMut.mutate({ ...d, branchId });
     } else {
@@ -264,55 +246,6 @@ export default function TimetableSettingsPage() {
             )}
           </div>
 
-          {/* Teacher fields */}
-          {resourceType === 'teachers' && (
-            <>
-              {/* Schedule section */}
-              <div style={{ background: '#f8fafc', borderRadius: 10, padding: 14, marginBottom: 16 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>Schedule</div>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                  <div style={{ width: 120 }}>
-                    <label style={{ ...lbl, fontSize: 10 }}>Start</label>
-                    <select style={{ ...inp, padding: '7px 8px', fontSize: 12 }} value={workStartMinute} onChange={e => setWorkStartMinute(e.target.value ? Number(e.target.value) : '')}>
-                      <option value="">--</option>
-                      {timeSlots.map(m => <option key={m} value={m}>{minutesToTime(m)}</option>)}
-                    </select>
-                  </div>
-                  <div style={{ width: 120 }}>
-                    <label style={{ ...lbl, fontSize: 10 }}>End</label>
-                    <select style={{ ...inp, padding: '7px 8px', fontSize: 12 }} value={workEndMinute} onChange={e => setWorkEndMinute(e.target.value ? Number(e.target.value) : '')}>
-                      <option value="">--</option>
-                      {timeSlots.map(m => <option key={m} value={m}>{minutesToTime(m)}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label style={{ ...lbl, fontSize: 10 }}>Days</label>
-                    <div style={{ display: 'flex', gap: 3 }}>
-                      {DAYS.map((d, i) => <button key={i} onClick={() => setWorkDays(p => p.includes(i) ? p.filter(x => x !== i) : [...p, i])} style={{ ...dayBtn(workDays.includes(i)), width: 34, height: 28, fontSize: 10 }}>{d}</button>)}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              {/* Permissions section */}
-              <div style={{ background: '#f8fafc', borderRadius: 10, padding: 14 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>Permissions</div>
-                <div style={{ marginBottom: 12 }}>
-                  <label style={{ ...lbl, fontSize: 10 }}>Can teach subjects</label>
-                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                    {subjects.map(s => <button key={s.id} onClick={() => setAllowedSubjectIds(p => p.includes(s.id) ? p.filter(x => x !== s.id) : [...p, s.id])} style={tag(allowedSubjectIds.includes(s.id), s.color)}>{labelOf(s.name, s.branchId)}</button>)}
-                    {subjects.length === 0 && <span style={{ fontSize: 11, color: C.muted, fontStyle: 'italic' }}>No subjects configured</span>}
-                  </div>
-                </div>
-                <div>
-                  <label style={{ ...lbl, fontSize: 10 }}>Can teach classes</label>
-                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                    {activeClasses.map((c: any) => <button key={c.id} onClick={() => setAllowedClassroomIds(p => p.includes(c.id) ? p.filter(x => x !== c.id) : [...p, c.id])} style={tag(allowedClassroomIds.includes(c.id))}>{labelOf(c.name, c.branchId)}</button>)}
-                    {activeClasses.length === 0 && <span style={{ fontSize: 11, color: C.muted, fontStyle: 'italic' }}>No classes configured</span>}
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
 
           {/* Class fields */}
           {resourceType === 'classes' && (

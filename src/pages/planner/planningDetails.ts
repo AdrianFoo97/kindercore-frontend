@@ -7,7 +7,7 @@
 // Save waits with the reason (never clamped). Pure, unit-tested.
 
 import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
-import { allowedToSave, type BranchSubject } from '../settings/teacherPlanning.js';
+import { allowedToSave, type BranchSubject } from './teacherPlanning.js';
 import { lunchProblem } from '../../utils/lunchBreak.js';
 import { timeChoicesWith } from '../../utils/timeChoices.js';
 import { cleanPreferred, samePreferred, type PreferredDays } from './preferredDays.js';
@@ -52,7 +52,11 @@ export function teacherPatch(t: Teacher, d: TeacherDetails, allSubjects: BranchS
   if (d.lunch !== before.lunch) p.lunchBreakMinutes = d.lunch == null ? null : Number(d.lunch);
   // "Any" saves as none listed (the rule's own meaning of an empty list).
   const subjects = d.anySubject ? [] : d.subjectIds, classes = d.anyClass ? [] : d.classIds;
-  if (!sameSet(subjects, before.subjectIds)) p.allowedSubjectIds = subjects.length ? allowedToSave(subjects, allSubjects, t.branchIds ?? []) : null;
+  // None of the ticked ones at their branches → kept as ticked: an empty list would mean "any subject" (as on the server).
+  if (!sameSet(subjects, before.subjectIds)) {
+    const matched = subjects.length ? allowedToSave(subjects, allSubjects, t.branchIds ?? []) : [];
+    p.allowedSubjectIds = !subjects.length ? null : matched.length ? matched : subjects;
+  }
   if (!sameSet(classes, before.classIds)) p.allowedClassroomIds = classes.length ? classes : null;
   return p;
 }

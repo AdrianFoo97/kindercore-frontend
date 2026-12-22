@@ -383,14 +383,15 @@ export interface Teacher {
   isActive: boolean;
   /** Who they report to (another staff member) — HR / admin views only. */
   reportsToTeacherId?: string | null;
-  allowedSubjectIds: string[] | null;
-  allowedClassroomIds: string[] | null;
+  /** What they may teach — planners and admins only; left out for anyone else (FB-123; ADR 0051). */
+  allowedSubjectIds?: string[] | null;
+  allowedClassroomIds?: string[] | null;
   /** Branches they work at — the Planner offers them only there. */
   branchIds?: string[] | null;
   workStartMinute: number | null;
   workEndMinute: number | null;
   workDays: number[] | null;
-  /** Their own lunch break (minutes); null = the default (Settings → Operations → Working day). */
+  /** Their own lunch break (minutes); null = the default (Settings → Operations → Working day). Planners and admins only. */
   lunchBreakMinutes?: number | null;
   positionId: string | null;
   level: number | null;

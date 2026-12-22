@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { allowedToSave, choiceOn, subjectChoices, toggleChoice } from '../../pages/settings/teacherPlanning';
+import { allowedToSave, choiceOn, subjectChoices, toggleChoice } from '../../pages/planner/teacherPlanning';
 
 // Edit teacher → subjects by name across the branches they work at.
 
