@@ -1456,6 +1456,19 @@ export const TEST_SUITES: TestSuite[] = [
     ],
   },
   {
+    id: 'be-startup-listen-first',
+    project: 'Backend',
+    kind: 'Integration',
+    category: 'Admin',
+    file: 'src/tests/integration/startup.listenFirst.test.ts',
+    area: 'Start-up — listening at once, requests held until ready',
+    summary: 'Runs the real server start-up (src/server.ts) against a scratch database. Hostinger logs an error when an app hasn’t called listen() within 3 seconds, and the migrations take longer, so the server listens at once and holds each request until start-up has finished. The test holds a lock the migrations wait on, or points the server at a stand-in database that never answers, so start-up is held up for as long as the test needs.',
+    cases: [
+      { name: 'logs “Listening…” while the migrations still wait, holds a request sent then, and answers it normally once start-up has finished', explains: 'While the migrations are held up, the server already says it is listening; a request to /api/health sent then gets no answer, and once start-up finishes it gets its normal 200, after “Server running”.' },
+      { name: 'answers a request held during a start-up that fails with 503, and exits with 1 as before', explains: 'When start-up fails (its database hangs up), a request that was waiting gets 503 instead of hanging, and the process still exits with 1 so the host restarts it.' },
+    ],
+  },
+  {
     id: 'be-points-settings-logic',
     project: 'Backend',
     kind: 'Unit',
