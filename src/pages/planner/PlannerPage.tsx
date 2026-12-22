@@ -39,6 +39,9 @@ import { snapshotKey, snapshotOf } from './undoHistory.js';
 import { useAutoSave } from './useAutoSave.js';
 import PublishDialog from './PublishDialog.js';
 import { draftLimitProblem, publishesOn } from './publishing.js';
+import { AutoPlanBanner, AutoPlanResultModal } from './AutoPlanResult.js';
+import { hasReport, lessonsPlaced } from './autoPlanReport.js';
+import type { AutoPlanResult, MissedPreference } from '../../api/planner.js';
 
 // Operations Planner — full screen (its own tab, no nav bar). One branch at a
 // time: the resources in a row on top, the week below as day rows with time
@@ -72,6 +75,10 @@ export default function PlannerPage() {
   const [saveName, setSaveName] = useState<string | null>(null);
   /** The saved timetable the editor has open (null = a new, unsaved one). */
   const [timetable, setTimetable] = useState<{ id: string; name: string } | null>(null);
+  /** The last Auto-plan's report, while its banner is up (FB-121): gone on close, the next run, Undo, another branch or timetable. */
+  const [report, setReport] = useState<AutoPlanResult | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const closeReport = () => { setReport(null); setReportOpen(false); };
   const [params, setParams] = useSearchParams();
   /** The task pop-up: an existing task to edit, or 'new'. */
   const [editTask, setEditTask] = useState<PlannerTask | 'new' | null>(null);
@@ -85,7 +92,7 @@ export default function PlannerPage() {
   // Which timetable is open: ?t= (opened from the Planner home), else the one last open here — once its list has loaded.
   const resolvedFor = useRef<string | null>(null);
   const [resolvedBranch, setResolvedBranch] = useState<string | null>(null);
-  useEffect(() => { setShown([]); setTimetable(null); setSelectedIds([]); resolvedFor.current = null; setResolvedBranch(null); }, [branchId]);
+  useEffect(() => { setShown([]); setTimetable(null); setSelectedIds([]); resolvedFor.current = null; setResolvedBranch(null); setReport(null); setReportOpen(false); }, [branchId]);
   useEffect(() => {
     // Both answers (the week and which saved timetable it matches) must be fresh — a cached one may be another browser's past.
     if (!branchId || resolvedFor.current === branchId || !data.savedLoaded || data.savedFetching || data.loading || data.blocksFetching) return;
@@ -273,6 +280,15 @@ export default function PlannerPage() {
     requestAnimationFrame(() => document.querySelector(`[data-block-id="${next.id}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }));
   };
   const goToNextBroken = () => goToNextOf(broken);
+  /** "Show" in the Auto-plan result: those lessons selected, the first brought into view. */
+  const lessonsOf = (m: MissedPreference) => data.blocks.filter(b => m.blockIds.includes(b.id)).sort(walkOrder);
+  const showLessons = (m: MissedPreference) => {
+    const list = lessonsOf(m);
+    if (!list.length) return;
+    setReportOpen(false);
+    goToNextOf(list, true);
+    setSelectedIds(list.map(b => b.id));
+  };
   const goToNextIncomplete = () => goToNextOf(incomplete);
   // A dialog's action runs later — through a ref, so it sees the list as it is then (not when the dialog opened).
   const goToFirstBrokenRef = useRef(() => goToNextOf(broken, true));
@@ -290,6 +306,7 @@ export default function PlannerPage() {
   // New / open: finish saving what's here first (it's a draft), then switch — nothing is lost.
   const startNew = async () => {
     if (!(await autoSave.saveNow())) return;
+    closeReport();
     if (!(await data.clearAll())) return; // the old week is still there — don't take an empty week as the starting point
     autoSave.startFrom([]); writeSynced(branchId, null); setTimetable(null);
   };
@@ -297,6 +314,7 @@ export default function PlannerPage() {
     if (!(await autoSave.saveNow())) return;
     const loaded = await data.load(t.id);
     if (!loaded) return;
+    closeReport();
     // One heads-up: who on it isn't planned (their blocks are kept and marked), then any deleted tasks left out.
     const notice = [notPlannedToast(loaded.notPlanned), leftOutNotice(loaded.leftOut)].filter(Boolean).join(' ');
     if (notice) showToast(notice, 'info');
@@ -316,10 +334,14 @@ export default function PlannerPage() {
   latestOpen.current = timetable;
 
   // Auto-plan: just a short note — the timetable itself shows what was planned (Undo takes it back).
+  // Anything it couldn't place, or put off a preferred day: a banner instead, until closed.
   const runAutoPlan = async () => {
+    closeReport();
     const r = await data.autoPlan();
     if (!r) return;
-    const parts = [r.added && `${r.added} lesson${r.added === 1 ? '' : 's'} planned`, r.completed && `${r.completed} locked filled in`].filter(Boolean);
+    if (hasReport(r)) { setReport(r); return; }
+    const n = lessonsPlaced(r);
+    const parts = [n && `${n} lesson${n === 1 ? '' : 's'} planned`, r.completed && `${r.completed} locked filled in`].filter(Boolean);
     showToast(parts.length ? parts.join(', ') : 'Nothing more to plan');
   };
 
@@ -336,7 +358,7 @@ export default function PlannerPage() {
         filters={filters} shown={shown} onFilter={id => setShown(s => toggleFilter(s, id))}
         showUnassigned={showUnassigned} onShowUnassigned={on => { setShowUnassigned(on); try { localStorage.setItem(UNASSIGNED_KEY, on ? 'on' : 'off'); } catch { /* fine */ } }}
         unassignedLabel="Show blocks without a teacher"
-        canUndo={data.canUndo} canRedo={data.canRedo} onUndo={data.undo} onRedo={data.redo}
+        canUndo={data.canUndo} canRedo={data.canRedo} onUndo={() => { closeReport(); data.undo(); }} onRedo={data.redo}
         autoPlanning={data.autoPlanning} onAutoPlan={runAutoPlan}
         onNew={() => void startNew()} onClear={clearAll} onSave={() => void autoSave.saveNow()} onSaveAs={() => setSaveName(timetable ? `${timetable.name} copy` : '')} saving={data.saving}
         onRename={() => timetable && setRenaming(timetable.name)}
@@ -362,6 +384,8 @@ export default function PlannerPage() {
         onDeleteSaved={() => timetable && setConfirm({ title: `Delete “${timetable.name}”?`, message: 'The saved copy is deleted. The week on screen stays.', label: 'Delete', destructive: true, onConfirm: () => { data.deleteSaved(timetable.id); setTimetable(null); } })}
         onExport={() => exportTimetable(data.blocks, data.classrooms, data.allTeachers, timetable?.name ?? null, data.isPlanned)}
       />
+      {report && <AutoPlanBanner result={report} onDetails={() => setReportOpen(true)} onClose={closeReport} />}
+      {report && reportOpen && <AutoPlanResultModal result={report} onClose={() => setReportOpen(false)} onShow={showLessons} canShow={m => lessonsOf(m).length > 0} />}
       <ResourceBar
         teachers={data.teachers} subjects={data.subjects} classrooms={data.classrooms} tasks={data.tasks} everyBlock={data.everyBlock} branchBlocks={data.blocks}
         onDragStart={setDragging} onDragEnd={() => setDragging(null)}

@@ -84,6 +84,23 @@ describe('Planner — Details: subject and class', () => {
     expect(weeklyTotal({ ...d, length: null, perClass: { n1: '1' } }, [n1, n2])).toBe('1 lesson a week');
   });
 
+  it('a subject’s preferred days per class: saved only when they changed, tidied, kept for a class set to 0 lessons, and none at all saved as none (FB-121, BR-PLAN-78, 79)', () => {
+    const music = { ...math, classPreferredDays: { n1: [0, 3] } } as unknown as PlannerSubject;
+    const d = subjectDetails(music);
+    expect(d.preferred).toEqual({ n1: [0, 3] });
+    // Unchanged — in another order or with an empty class beside it — sends nothing.
+    expect(subjectPatch(music, d)).toEqual({});
+    expect(subjectPatch(music, { ...d, preferred: { n1: [3, 0], n2: [] } })).toEqual({});
+    expect(subjectPatch(music, { ...d, preferred: { n1: [3, 0], n2: [1] } })).toEqual({ classPreferredDays: { n1: [0, 3], n2: [1] } });
+    expect(subjectPatch(music, { ...d, preferred: { n1: [] } })).toEqual({ classPreferredDays: null });
+    // A class set to 0 lessons keeps its days.
+    expect(subjectPatch(music, { ...d, perClass: { n1: '0' } })).toEqual({ classLessons: null });
+    // A subject that never had any: picking one sends it.
+    const plain = subjectDetails(math);
+    expect(plain.preferred).toEqual({});
+    expect(subjectPatch(math, { ...plain, preferred: { n1: [4] } })).toEqual({ classPreferredDays: { n1: [4] } });
+  });
+
   it('a class: its days and hours', () => {
     const c = { id: 'n1', name: 'N1', startMinute: 480, endMinute: 720, daysOfWeek: null } as unknown as Classroom;
     const d = classDetails(c);

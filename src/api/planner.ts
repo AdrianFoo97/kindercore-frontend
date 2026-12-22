@@ -76,11 +76,11 @@ export function fetchSubjects() {
   return apiFetch<PlannerSubject[]>('/api/planner/subjects');
 }
 
-export function createSubject(data: { name: string; branchId?: string | null; color: string; lessonsPerWeek?: number; defaultDuration?: number; classLessons?: Record<string, number>; maxPerDay?: number | null }) {
+export function createSubject(data: { name: string; branchId?: string | null; color: string; lessonsPerWeek?: number; defaultDuration?: number; classLessons?: Record<string, number>; maxPerDay?: number | null; classPreferredDays?: Record<string, number[]> | null }) {
   return apiFetch<PlannerSubject>('/api/planner/subjects', { method: 'POST', body: JSON.stringify(data) });
 }
 
-export function updateSubject(id: string, data: Partial<{ name: string; color: string; lessonsPerWeek: number | null; defaultDuration: number | null; classLessons: Record<string, number> | null; maxPerDay: number | null }>) {
+export function updateSubject(id: string, data: Partial<{ name: string; color: string; lessonsPerWeek: number | null; defaultDuration: number | null; classLessons: Record<string, number> | null; maxPerDay: number | null; classPreferredDays: Record<string, number[]> | null }>) {
   return apiFetch<PlannerSubject>(`/api/planner/subjects/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 }
 
@@ -155,13 +155,30 @@ export function replaceBlocks(weekDate: string, branchId: string, blocks: BlockD
   return apiFetch<{ blockCount: number }>('/api/planner/blocks/replace', { method: 'PUT', body: JSON.stringify({ weekDate, branchId, blocks }) });
 }
 
+/** Why a preferred day wasn't used (ADR 0048). */
+export type MissCode = 'CLASS_DAY_OFF' | 'BRANCH_CLOSED' | 'TIME_TAKEN' | 'NO_TEACHER_WORKS' | 'NO_TEACHER_FREE' | 'FOR_OTHER_LESSONS';
+/** A class and subject Auto-plan put off the class's preferred days (FB-121). */
+export interface MissedPreference {
+  classId: string; className: string; subjectId: string; subjectName: string;
+  lessons: number; preferred: number[]; used: number[];
+  reasons: { day: number; code: MissCode }[];
+  /** Those lessons — "Show" selects them (an id may be gone after Undo or another run). */
+  blockIds: string[];
+}
+
 export interface AutoPlanResult {
+  /** Lessons and tasks together (older servers send only this). */
   added: number;
+  /** Lessons only, and task blocks (e.g. lunch) — newer servers. */
+  lessons?: number;
+  tasks?: number;
+  /** What didn't go on a class's preferred days. */
+  missedPreferences?: MissedPreference[];
   /** Locked lessons that were missing a subject / teacher and got it. */
   completed?: number;
   /** How much of each class's week is planned now. */
   load: { classId: string; className: string; plannedMinutes: number; openMinutes: number; noSubjects: boolean }[];
-  unplaced: { classId: string; className: string; subjectId: string; subjectName: string; missing: number; reason: string }[];
+  unplaced: { classId: string; className: string; subjectId: string; subjectName: string; missing: number; code?: 'NO_TEACHER_ALLOWED' | 'NO_FREE_TIME'; reason: string }[];
 }
 
 export interface BlockChanges { deletes: string[]; updates: { id: string; data: BlockData }[]; creates: BlockData[] }

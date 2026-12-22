@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleExclamation, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faCalendarDay, faCircleExclamation, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 
 // Operations Planner → rest on a block (1 s) to see everything about it — the week
 // view's blocks are too narrow to show it all. The card lives outside the grid
@@ -21,6 +21,8 @@ export interface BlockDetails {
   /** Task view: each teacher's time on this task — per day and the week. */
   taskTime?: { teacher: string; days: { label: string; hours: string; current?: boolean }[]; week: string }[];
   color: string;
+  /** Off its class's preferred days, e.g. "N1’s preferred day for Music: Friday" — a wish, never a problem (FB-121). */
+  preferred?: string | null;
 }
 
 type State = { details: BlockDetails; x: number; y: number } | null;
@@ -82,6 +84,12 @@ export default function BlockHoverCard() {
       {d.className && <Row label="Class">{d.className}</Row>}
       <Row label="When">{d.when}</Row>
       {d.notes && <Row label="Notes">{d.notes}</Row>}
+      {d.preferred && (
+        <div style={{ display: 'flex', gap: 6, marginTop: 8, fontSize: 12, lineHeight: 1.4, color: '#475569' }}>
+          <FontAwesomeIcon icon={faCalendarDay} style={{ marginTop: 2, flexShrink: 0, fontSize: 11, color: '#64748b' }} />
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{d.preferred}</span>
+        </div>
+      )}
       {d.taskTime?.map(t => (
         <div key={t.teacher} style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #e2e8f0' }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', marginBottom: 2 }}>{d.taskTime!.length > 1 ? `${t.teacher} on this task` : 'On this task'}</div>

@@ -1,8 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faMinus, faPlus } from '@fortawesome/free-solid-svg-icons';
 import FormModal from '../../components/common/FormModal.js';
 import { useToast } from '../../components/common/Toast.js';
 import { updateClassroom, updateSubject, updateTeacher } from '../../api/planner.js';
@@ -13,6 +11,7 @@ import { C, DURATION_OPTIONS, selectStyle, inputStyle } from './plannerStyle.js'
 import { clock } from './timeline.js';
 import Segmented, { DaysPicker } from './Segmented.js';
 import TitlePicker from './TitlePicker.js';
+import ClassLessonsRows from './ClassLessonsRows.js';
 import {
   MAX_LESSONS_A_WEEK, MAX_PER_DAY, classDetails, classIssue, classPatch, subjectDetails, subjectIssue, subjectPatch, teacherDetails, teacherIssue, teacherPatch, timeChoices, weeklyTotal,
   type ClassDetails, type DetailsKind, type SubjectDetails, type TeacherDetails,
@@ -170,26 +169,9 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
                   </select>
                 </label>
               </div>
-              <div>
-                <span style={label}>Lessons a week</span>
-                {classes.length === 0 ? <span style={hint}>No classes at this branch yet.</span> : (
-                  <>
-                    {classes.map((c, i) => (
-                      <div key={c.id} style={{ padding: '8px 0', borderTop: i ? `1px solid ${C.border}` : 'none' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                          <span style={{ flex: 1, fontSize: 13, color: C.text }}>{c.name}</span>
-                          <Stepper label={`${c.name}: lessons a week`} value={sd.perClass[c.id] ?? '0'} max={MAX_LESSONS_A_WEEK}
-                            onChange={v => setSd({ ...sd, perClass: { ...sd.perClass, [c.id]: v } })} />
-                        </div>
-                        {errorFor(c.id)}
-                      </div>
-                    ))}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 8, borderTop: `1px solid ${C.border}`, fontSize: 13, fontWeight: 600, color: C.text, fontVariantNumeric: 'tabular-nums' }}>
-                      <span>Total</span><span>{weeklyTotal(sd, classes)}</span>
-                    </div>
-                  </>
-                )}
-              </div>
+              <ClassLessonsRows classes={classes} perClass={sd.perClass} max={MAX_LESSONS_A_WEEK} total={weeklyTotal(sd, classes)} errorFor={errorFor}
+                onLessons={(cid, v) => setSd({ ...sd, perClass: { ...sd.perClass, [cid]: v } })}
+                preferred={sd.preferred} onPreferred={preferred => setSd({ ...sd, preferred })} />
             </>
           )}
 
@@ -246,22 +228,6 @@ function CheckList({ empty, options, onToggle }: { empty: string; options: { id:
           {o.name}
         </label>
       ))}
-    </div>
-  );
-}
-
-/** [−] n [+] — the number can still be typed; − stops at 0 and + at `max`. Kept as typed (a bad value is refused, never changed). */
-function Stepper({ label: name, value, max, onChange }: { label: string; value: string; max: number; onChange: (v: string) => void }) {
-  const n = Number(value);
-  const valid = value.trim() !== '' && Number.isInteger(n);
-  const step = (by: number) => onChange(String(Math.min(max, Math.max(0, (valid ? n : 0) + by))));
-  const btn = (disabled: boolean): React.CSSProperties => ({ width: 28, height: 28, border: 'none', background: 'none', color: C.text, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.4 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center' });
-  return (
-    <div role="group" aria-label={name} style={{ display: 'inline-flex', alignItems: 'center', border: `1px solid ${C.border}`, borderRadius: 8 }}>
-      <button type="button" aria-label="One fewer" disabled={valid && n <= 0} onClick={() => step(-1)} style={btn(valid && n <= 0)}><FontAwesomeIcon icon={faMinus} style={{ fontSize: 10 }} /></button>
-      <input aria-label={name} inputMode="numeric" value={value} onChange={e => onChange(e.target.value)}
-        style={{ width: 40, height: 28, border: 'none', borderLeft: `1px solid ${C.border}`, borderRight: `1px solid ${C.border}`, textAlign: 'center', fontSize: 13, fontVariantNumeric: 'tabular-nums', fontFamily: 'inherit', color: C.text }} />
-      <button type="button" aria-label="One more" disabled={valid && n >= max} onClick={() => step(1)} style={btn(valid && n >= max)}><FontAwesomeIcon icon={faPlus} style={{ fontSize: 10 }} /></button>
     </div>
   );
 }

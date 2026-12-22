@@ -442,6 +442,8 @@ export interface PlannerSubject {
   classLessons: Record<string, number> | null;
   /** Most lessons of it a class has in one day; null = 1 (no repeats in a day). */
   maxPerDay?: number | null;
+  /** Preferred days per class (class id → 0 = Monday … 4 = Friday): Auto-plan tries them first; never a rule (FB-121). */
+  classPreferredDays?: Record<string, number[]> | null;
   /** The branch it's taught at. */
   branchId?: string | null;
   createdAt: string;

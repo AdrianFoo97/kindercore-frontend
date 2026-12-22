@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import WeekTimeline from '../../pages/planner/WeekTimeline.js';
+import BlockHoverCard, { HOVER_DELAY_MS, hideBlockHover } from '../../pages/planner/BlockHoverCard.js';
 import type { Lane, ViewMode } from '../../pages/planner/timeline.js';
 import type { PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
 
@@ -80,5 +81,40 @@ describe('Planner — the week: moving a task block while the task list is loadi
     const live = dropLunch([lunch], true);
     expect(live.onRefused).not.toHaveBeenCalled();
     expect(live.onDrop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Planner — the week: a lesson off its class’s preferred days (FB-121; BR-PLAN-86)', () => {
+  // Malay prefers Friday for N1 and has nothing for N2; the lessons are on Monday.
+  const prefers = { ...malay, classPreferredDays: { n1: [4] } } as unknown as PlannerSubject;
+  const n2Lesson = { ...lesson, id: 'b-malay-n2', startMinute: 660, classroomId: 'n2', classroom: { id: 'n2', name: 'N2' } } as unknown as ScheduleBlock;
+  const draw = (view: ViewMode, lanes: Lane[], subjects = [prefers]) => render(
+    <><WeekTimeline view={view} lanes={lanes} blocks={[lesson, n2Lesson, lunchBlock]} everyBlock={[lesson, n2Lesson, lunchBlock]} branchId="a" teachers={[amy]} subjects={subjects} tasks={[lunch]} classrooms={[]}
+      dragging={null} selectedIds={[]} onDrop={() => {}} onRefused={() => {}} onBlockDragStart={() => {}} onDragEnd={() => {}}
+      onSelectBlock={() => {}} onSelectMany={() => {}} onBlockMenu={() => {}} /><BlockHoverCard /></>,
+  );
+  const marker = (el: HTMLElement) => el.querySelector('svg[aria-label="Not on a preferred day"]');
+  afterEach(() => { act(() => hideBlockHover()); vi.useRealTimers(); });
+
+  it('marks N1’s Monday Malay quietly and says on hover that N1’s preferred day for Malay is Friday — never N2’s, which has none (AC-PLAN-108)', () => {
+    vi.useFakeTimers();
+    const { container } = draw('classroom', [{ id: 'n1', label: 'N1', kind: 'class' }, { id: 'n2', label: 'N2', kind: 'class' }]);
+    const n1 = blockEl(container, 'b-malay');
+    expect(marker(n1)).not.toBeNull();
+    expect(marker(blockEl(container, 'b-malay-n2'))).toBeNull();
+    // A quiet marker, not a problem: no red or amber warning icon on the block.
+    expect(n1.querySelector('svg[data-icon="triangle-exclamation"], svg[data-icon="circle-exclamation"]')).toBeNull();
+    fireEvent.mouseEnter(n1, { clientX: 10, clientY: 10 });
+    act(() => { vi.advanceTimersByTime(HOVER_DELAY_MS); });
+    expect(screen.getByRole('tooltip')).toHaveTextContent('N1’s preferred day for Malay: Friday');
+  });
+
+  it('draws no marker on a lesson on its preferred day, and none in the Task view', () => {
+    const prefersMonday = { ...malay, classPreferredDays: { n1: [0] } } as unknown as PlannerSubject;
+    const { container, unmount } = draw('classroom', [{ id: 'n1', label: 'N1', kind: 'class' }], [prefersMonday]);
+    expect(marker(blockEl(container, 'b-malay'))).toBeNull();
+    unmount();
+    const task = draw('task', [{ id: 'lunch', label: 'Lunch', kind: 'task', color: GREEN, icon: 'utensils' }]);
+    expect(task.container.querySelectorAll('svg[aria-label="Not on a preferred day"]')).toHaveLength(0);
   });
 });

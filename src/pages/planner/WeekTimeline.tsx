@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleExclamation, faLock, faMagnifyingGlassMinus, faMagnifyingGlassPlus, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faCalendarDay, faCircleExclamation, faLock, faMagnifyingGlassMinus, faMagnifyingGlassPlus, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
 import { NOT_PLANNED_FIX, notPlannedMessage, shortReason } from './plannerStaff.js';
 import type { NotPlannedReason } from '../../api/planner.js';
@@ -17,6 +17,7 @@ import { blocksInColumn, blocksInRange, blocksInRows, blocksLike, type ShownRow 
 import { taskIcon } from './taskIcons.js';
 import { dropProblem } from './dropCheck.js';
 import { hideBlockHover, moveBlockHover, showBlockHover } from './BlockHoverCard.js';
+import { missedPreferredDays, preferredLine } from './preferredDays.js';
 import { C, hexToRgba } from './plannerStyle.js';
 import { blockFill } from '../../utils/blockFill.js';
 
@@ -211,6 +212,8 @@ function WeekTimeline(p: Props) {
   useEffect(() => { if (!p.dragging) setHint(null); }, [p.dragging]);
   useEffect(() => { const clear = () => setHint(null); window.addEventListener('dragend', clear); window.addEventListener('drop', clear); return () => { window.removeEventListener('dragend', clear); window.removeEventListener('drop', clear); }; }, []);
   const hours = useMemo(() => hourMarks(range), [range]);
+  // For the preferred-day marker: no lookups while a drag redraws the week.
+  const subjectById = useMemo(() => new Map(p.subjects.map(s => [s.id, s])), [p.subjects]);
   const dragTeacher = useMemo(() => draggedTeacher(p.dragging, p.blocks, p.teachers), [p.dragging, p.blocks, p.teachers]);
   const classById = useMemo(() => new Map(p.classrooms.map(c => [c.id, c])), [p.classrooms]);
   // Blocks that are double-booked (e.g. saved before the rules) — marked so they can be moved.
@@ -424,6 +427,10 @@ function WeekTimeline(p: Props) {
                       const off = p.notPlanned?.get(b.id);
                       const offText = off ? `${notPlannedMessage(off.name, off.reason)} ${NOT_PLANNED_FIX}` : null;
                       const missing = missingIn(b);
+                      // Off its class's preferred days for the subject: a quiet marker, never a problem (BR-PLAN-86). Never in the Task view.
+                      const subject = b.subjectId && p.view !== 'task' ? subjectById.get(b.subjectId) : undefined;
+                      const missedDays = missedPreferredDays(subject, b.classroomId, b.dayOfWeek);
+                      const preferred = missedDays && subject ? preferredLine(b.classroom?.name ?? (b.classroomId ? classById.get(b.classroomId)?.name : undefined) ?? 'This class', subject.name, missedDays) : null;
                       return (
                         <div key={b.id} draggable data-block-id={b.id}
                           onDragStart={e => {
@@ -473,7 +480,7 @@ function WeekTimeline(p: Props) {
                               ...(p.view === 'task' && b.taskId ? { title: people.join(', ') || 'Needs a teacher', taskName: b.task?.name ?? title } : { title }),
                               teachers: people, className: b.classroom?.name ?? null,
                               when: `${DAYS[b.dayOfWeek]} · ${clock(b.startMinute)}–${clock(b.startMinute + b.durationMinutes)}`,
-                              notes: [b.isLocked && 'Locked — Auto-plan keeps it', b.notes].filter(Boolean).join(' — ') || null, color,
+                              notes: [b.isLocked && 'Locked — Auto-plan keeps it', b.notes].filter(Boolean).join(' — ') || null, color, preferred,
                               problems: [offText && { tone: 'red' as const, text: offText }, clash && { tone: 'red' as const, text: clash }, missing && { tone: 'amber' as const, text: missing }].filter(x => !!x) as { tone: 'red' | 'amber'; text: string }[],
                               // Task view: how much time each teacher on it spends on this task — each day and the week.
                               taskTime: p.view === 'task' && b.taskId ? teachersOn(b).map(id => {
@@ -498,6 +505,7 @@ function WeekTimeline(p: Props) {
                           {(offText || clash) && <FontAwesomeIcon icon={faTriangleExclamation} aria-label={offText ?? clash} style={{ color: '#b91c1c', fontSize: 11, flexShrink: 0 }} />}
                           {b.taskId && p.view !== 'task' && <FontAwesomeIcon icon={taskIcon(p.tasks.find(k => k.id === b.taskId)?.icon ?? b.task?.icon)} aria-label="Task" style={{ color: C.text, fontSize: 10, flexShrink: 0 }} />}
                           {b.isLocked && <FontAwesomeIcon icon={faLock} aria-label="Locked — Auto-plan keeps it" style={{ color: C.muted, fontSize: 9, flexShrink: 0 }} />}
+                          {preferred && <FontAwesomeIcon icon={faCalendarDay} aria-label="Not on a preferred day" style={{ color: C.muted, fontSize: 9, flexShrink: 0 }} />}
                           {!clash && !off && missing && <FontAwesomeIcon icon={faCircleExclamation} aria-label={missing} style={{ color: MISSING, fontSize: 11, flexShrink: 0 }} />}
                           {/* Task view: the row is the task — so the block shows WHO (the teacher), not the task name again. */}
                           {p.view === 'task' && b.taskId ? (

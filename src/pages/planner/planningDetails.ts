@@ -10,6 +10,7 @@ import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
 import { allowedToSave, type BranchSubject } from '../settings/teacherPlanning.js';
 import { lunchProblem } from '../../utils/lunchBreak.js';
 import { timeChoicesWith } from '../../utils/timeChoices.js';
+import { cleanPreferred, samePreferred, type PreferredDays } from './preferredDays.js';
 
 export type DetailsKind = 'teacher' | 'subject' | 'class';
 
@@ -63,12 +64,15 @@ export interface SubjectDetails {
   maxPerDay: number;
   /** Lessons a week for each class, as typed ('' = none). */
   perClass: Record<string, string>;
+  /** Preferred days for each class (FB-121). */
+  preferred: PreferredDays;
 }
 
 export const subjectDetails = (s: PlannerSubject): SubjectDetails => ({
   length: s.defaultDuration ?? null,
   maxPerDay: s.maxPerDay ?? 1,
   perClass: Object.fromEntries(Object.entries(s.classLessons ?? {}).map(([id, n]) => [id, String(n)])),
+  preferred: { ...(s.classPreferredDays ?? {}) },
 });
 
 /** A subject's daily limit per class: 1 to this many. */
@@ -111,6 +115,9 @@ export function subjectPatch(s: PlannerSubject, d: SubjectDetails) {
   if (d.maxPerDay !== (s.maxPerDay ?? 1)) p.maxPerDay = d.maxPerDay;
   const lessons = classLessonsOf(d);
   if (JSON.stringify(lessons ?? {}) !== JSON.stringify(Object.fromEntries(Object.entries(s.classLessons ?? {}).filter(([, n]) => n > 0)))) p.classLessons = lessons;
+  // A class set to 0 lessons keeps its days; they just do nothing (BR-PLAN-78).
+  const preferred = cleanPreferred(d.preferred);
+  if (!samePreferred(preferred, s.classPreferredDays)) p.classPreferredDays = preferred;
   return p;
 }
 

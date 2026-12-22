@@ -13,6 +13,9 @@ import { inBranch, useBranch } from '../branches/useBranch.js';
 import BranchPicker from '../branches/BranchPicker.js';
 import CopyBranchDialog from '../branches/CopyBranchDialog.js';
 import { TIME_CHOICES } from '../../utils/timeChoices.js';
+import ClassLessonsRows from '../planner/ClassLessonsRows.js';
+import { MAX_LESSONS_A_WEEK, subjectIssue, weeklyTotal } from '../planner/planningDetails.js';
+import { cleanPreferred, daysShort, samePreferred, type PreferredDays } from '../planner/preferredDays.js';
 
 const C = {
   primary: '#5a67d8', primaryLight: '#eef0fa', card: '#fff', text: '#1e293b',
@@ -68,6 +71,8 @@ export default function TimetableSettingsPage() {
   /** Most lessons of the subject a class has in one day (1 = no repeats in a day). */
   const [maxPerDay, setMaxPerDay] = useState('1');
   const [classLessonsMap, setClassLessonsMap] = useState<Record<string, string>>({});
+  /** Preferred days for each class (FB-121). */
+  const [classPreferred, setClassPreferred] = useState<PreferredDays>({});
   const [allowedSubjectIds, setAllowedSubjectIds] = useState<string[]>([]);
   const [allowedClassroomIds, setAllowedClassroomIds] = useState<string[]>([]);
   const [workStartMinute, setWorkStartMinute] = useState<number | ''>('');
@@ -79,7 +84,7 @@ export default function TimetableSettingsPage() {
 
   const reset = () => {
     setName(''); setColor(PRESET_COLORS[0]); setCapacity('');
-    setDefaultDuration('60'); setClassLessonsMap({}); setMaxPerDay('1');
+    setDefaultDuration('60'); setClassLessonsMap({}); setClassPreferred({}); setMaxPerDay('1');
     setEditingId(null); setAllowedSubjectIds([]); setAllowedClassroomIds([]);
     setClassStartMinute(''); setClassEndMinute(''); setClassDays([0, 1, 2, 3, 4]);
     setWorkStartMinute(''); setWorkEndMinute(''); setWorkDays([0, 1, 2, 3, 4]);
@@ -101,6 +106,7 @@ export default function TimetableSettingsPage() {
       for (const [k, v] of Object.entries(item.classLessons as Record<string, number>)) m[k] = String(v);
       setClassLessonsMap(m);
     } else setClassLessonsMap({});
+    setClassPreferred({ ...((item as PlannerSubject).classPreferredDays ?? {}) });
     setAllowedSubjectIds(item.allowedSubjectIds || []);
     setAllowedClassroomIds(item.allowedClassroomIds || []);
     setWorkStartMinute(item.workStartMinute ?? ''); setWorkEndMinute(item.workEndMinute ?? '');
@@ -135,8 +141,13 @@ export default function TimetableSettingsPage() {
   /** A subject's "weekly lessons per class" lists only its own branch's classes. */
   const branchClasses = activeClasses.filter((c: any) => inBranch(c, branchId));
 
+  /** A subject's typed lessons a week that can't be saved, shown under its class (kept as typed, never changed). */
+  const lessonsIssue = resourceType === 'subjects'
+    ? subjectIssue({ length: null, maxPerDay: 1, perClass: classLessonsMap, preferred: classPreferred }, branchClasses) : null;
+  const saveOff = !name.trim() ? `Give the ${singular.toLowerCase()} a name.` : lessonsIssue?.message ?? null;
+
   const handleSave = () => {
-    if (!name.trim()) return;
+    if (saveOff) return;
     if (resourceType === 'teachers') {
       const d = { name: name.trim(), color, allowedSubjectIds: allowedSubjectIds.length > 0 ? allowedSubjectIds : undefined, allowedClassroomIds: allowedClassroomIds.length > 0 ? allowedClassroomIds : undefined, workStartMinute: workStartMinute !== '' ? workStartMinute : undefined, workEndMinute: workEndMinute !== '' ? workEndMinute : undefined, workDays: workDays.length > 0 ? workDays : undefined };
       editingId ? updateTeacherMut.mutate({ id: editingId, data: d }) : createTeacherMut.mutate(d as any);
@@ -149,7 +160,11 @@ export default function TimetableSettingsPage() {
       for (const [k, v] of Object.entries(classLessonsMap)) { if (v && Number(v) > 0) cl[k] = Number(v); }
       const clData = Object.keys(cl).length > 0 ? cl : null;
       const mpd = Number(maxPerDay) || 1;
-      editingId ? updateSubjectMut.mutate({ id: editingId, data: { name: name.trim(), color, defaultDuration: dd ?? null, classLessons: clData, maxPerDay: mpd } }) : createSubjectMut.mutate({ name: name.trim(), color, defaultDuration: dd, classLessons: clData ?? undefined, maxPerDay: mpd, branchId });
+      // Preferred days: sent only when changed (BR-PLAN-79); a class set to 0 lessons keeps its days (BR-PLAN-78).
+      const preferred = cleanPreferred(classPreferred);
+      const before = subjects.find(s => s.id === editingId)?.classPreferredDays;
+      const prefData = samePreferred(preferred, before) ? {} : { classPreferredDays: preferred };
+      editingId ? updateSubjectMut.mutate({ id: editingId, data: { name: name.trim(), color, defaultDuration: dd ?? null, classLessons: clData, maxPerDay: mpd, ...prefData } }) : createSubjectMut.mutate({ name: name.trim(), color, defaultDuration: dd, classLessons: clData ?? undefined, maxPerDay: mpd, branchId, ...prefData });
     }
   };
 
@@ -219,12 +234,7 @@ export default function TimetableSettingsPage() {
           onClick={e => { if (e.target === e.currentTarget) reset(); }}>
         <div style={{ width: 500, maxWidth: '92vw', maxHeight: '85vh', background: C.card, borderRadius: 16, boxShadow: '0 20px 60px rgba(0,0,0,0.15)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div style={{ padding: '20px 24px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <div style={{ fontSize: 17, fontWeight: 700, color: C.text, letterSpacing: -0.3 }}>{editingId ? `Edit ${singular}` : `New ${singular}`}</div>
-              <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>
-                {editingId ? 'Update the details below' : `Add a new ${singular.toLowerCase()} to the timetable`}
-              </div>
-            </div>
+            <div style={{ fontSize: 17, fontWeight: 700, color: C.text, letterSpacing: -0.3 }}>{editingId ? `Edit ${singular}` : `New ${singular}`}</div>
             <button onClick={reset} style={{ background: '#f1f5f9', border: 'none', cursor: 'pointer', color: C.muted, width: 32, height: 32, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               onMouseEnter={e => (e.currentTarget.style.background = '#e2e8f0')} onMouseLeave={e => (e.currentTarget.style.background = '#f1f5f9')}>
               <FontAwesomeIcon icon={faXmark} style={{ fontSize: 14 }} />
@@ -358,19 +368,11 @@ export default function TimetableSettingsPage() {
                   </select>
                 </div>
               </div>
-              {branchClasses.length > 0 && (
-                <div style={{ background: '#f8fafc', borderRadius: 10, padding: 14 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>Weekly Lessons per Class</div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {branchClasses.map((cls: any) => (
-                      <div key={cls.id} style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#fff', borderRadius: 8, padding: '6px 10px', border: `1px solid ${C.border}` }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: C.text }}>{cls.name}</span>
-                        <input style={{ ...inp, width: 42, padding: '4px', fontSize: 12, textAlign: 'center', border: `1px solid ${C.border}`, borderRadius: 6 }} type="number" min="0" value={classLessonsMap[cls.id] || ''} onChange={e => setClassLessonsMap(p => ({ ...p, [cls.id]: e.target.value }))} placeholder="0" />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <ClassLessonsRows classes={branchClasses} perClass={classLessonsMap} max={MAX_LESSONS_A_WEEK}
+                total={weeklyTotal({ length: defaultDuration ? Number(defaultDuration) : null, maxPerDay: 1, perClass: classLessonsMap, preferred: classPreferred }, branchClasses)}
+                onLessons={(cid, v) => setClassLessonsMap(p => ({ ...p, [cid]: v }))}
+                preferred={classPreferred} onPreferred={setClassPreferred}
+                errorFor={cid => lessonsIssue?.field === cid ? <div role="alert" style={{ marginTop: 4, fontSize: 12, color: '#b91c1c' }}>{lessonsIssue.message}</div> : null} />
             </>
           )}
 
@@ -382,8 +384,8 @@ export default function TimetableSettingsPage() {
               onMouseEnter={e => (e.currentTarget.style.background = '#f8fafc')} onMouseLeave={e => (e.currentTarget.style.background = C.card)}>
               Cancel
             </button>
-            <button onClick={handleSave} style={{ padding: '9px 24px', fontSize: 13, fontWeight: 600, borderRadius: 8, border: 'none', background: C.primary, color: '#fff', cursor: 'pointer' }}
-              onMouseEnter={e => (e.currentTarget.style.background = '#4c51bf')} onMouseLeave={e => (e.currentTarget.style.background = C.primary)}>
+            <button onClick={handleSave} disabled={!!saveOff} title={saveOff ?? undefined} style={{ padding: '9px 24px', fontSize: 13, fontWeight: 600, borderRadius: 8, border: 'none', background: C.primary, color: '#fff', cursor: saveOff ? 'default' : 'pointer', opacity: saveOff ? 0.6 : 1 }}
+              onMouseEnter={e => { if (!saveOff) e.currentTarget.style.background = '#4c51bf'; }} onMouseLeave={e => (e.currentTarget.style.background = C.primary)}>
               {editingId ? 'Save Changes' : `Add ${singular}`}
             </button>
           </div>
@@ -450,7 +452,8 @@ export default function TimetableSettingsPage() {
                     {item.defaultDuration && <span style={{ fontSize: 10, color: C.muted, background: '#f1f5f9', padding: '1px 6px', borderRadius: 4 }}>{item.defaultDuration}m</span>}
                     {item.classLessons && Object.entries(item.classLessons as Record<string, number>).map(([cid, count]) => {
                       const c = classrooms.find((x: any) => x.id === cid);
-                      return c ? <span key={cid} style={{ fontSize: 10, padding: '1px 6px', borderRadius: 4, background: C.primaryLight, color: C.primary, fontWeight: 600 }}>{c.name}: {count}/wk</span> : null;
+                      const days = (item as PlannerSubject).classPreferredDays?.[cid];
+                      return c ? <span key={cid} style={{ fontSize: 10, padding: '1px 6px', borderRadius: 4, background: C.primaryLight, color: C.primary, fontWeight: 600 }}>{c.name}: {count}/wk{days?.length ? ` · ${daysShort(days)}` : ''}</span> : null;
                     })}
                   </>
                 )}
