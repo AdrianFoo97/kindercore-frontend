@@ -7,7 +7,8 @@ import { MODULES } from '../../constants/authModules.js';
 import { trainingToGive } from './myTraining.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faBookMedical, faCartShopping, faChalkboardUser, faClipboardCheck, faGift, faLightbulb, faSackDollar, faWrench } from '@fortawesome/free-solid-svg-icons';
+import { faBookMedical, faCartShopping, faChalkboardUser, faClipboardCheck, faGift, faHandHoldingHeart, faLightbulb, faSackDollar, faWrench } from '@fortawesome/free-solid-svg-icons';
+import { fetchEarningRules } from '../../api/points.js';
 import { CALM } from '../../api/refresh.js';
 
 // Teacher Home → quick actions: one-tap shortcuts to the things a teacher
@@ -19,12 +20,16 @@ const PER_ROW = 4;
 /** Darker than the other Home headings: these sit on the top of the violet wash, where that grey is too faint. */
 const HEADING_COLOR = '#475569';
 
-interface QuickAction { label: string; icon: IconDefinition; to: string; color: string; bg: string; /** Things waiting for them here (a count badge). */ waiting?: number }
+interface QuickAction {
+  label: string; icon: IconDefinition; to: string; color: string; bg: string;
+  /** Things waiting for them here (a count badge). */ waiting?: number;
+  /** When the short visible label needs more words to be clear when read aloud. */ ariaLabel?: string;
+}
 /** Home places each group on its own (one section each), so the order can change without touching the tiles. */
 export type QuickActionGroupKey = 'operations' | 'hr';
 interface QuickActionGroup { key: QuickActionGroupKey; title: string; actions: QuickAction[] }
 
-function actionGroups(teacherId: string, toTrain: number, canOpenGuides: boolean): QuickActionGroup[] {
+function actionGroups(teacherId: string, toTrain: number, canOpenGuides: boolean, canRequestPoints: boolean): QuickActionGroup[] {
   const groups: QuickActionGroup[] = [
     {
       key: 'operations', title: 'Around school', actions: [
@@ -33,6 +38,13 @@ function actionGroups(teacherId: string, toTrain: number, canOpenGuides: boolean
         // Named after the place it opens — "Report a problem" read as anything at all.
         { label: 'Facilities', icon: faWrench, to: `/teachers/${teacherId}/facilities`, color: '#0369a1', bg: '#f0f9ff' },
         { label: 'Request an item', icon: faCartShopping, to: `/teachers/${teacherId}/purchases`, color: '#047857', bg: '#ecfdf5' },
+        // Points for a colleague (user, 2026-12-23: "a button at the home is required"): about a colleague's day at school,
+        // so it sits here though HRMS runs it. Hidden while no earning rule can be requested (UI-CONVENTIONS §6 exception) —
+        // How to earn keeps the row, off, with the reason.
+        ...(canRequestPoints ? [{
+          label: 'Request points', ariaLabel: 'Request points for a colleague', icon: faHandHoldingHeart,
+          to: `/teachers/${teacherId}/rewards/requests/new`, color: '#be185d', bg: '#fdf2f8',
+        }] : []),
         // Their How-To Guide suggestions (new guides + improvements) and where each stands. The page needs the Operation
         // module (like the Guides tab) — no access, no tile.
         ...(canOpenGuides ? [{ label: 'My guide ideas', icon: faLightbulb, to: '/operations/sops/my-suggestions?app=teacher', color: '#b45309', bg: '#fffbeb' }] : []),
@@ -61,7 +73,11 @@ export function QuickActions({ teacherId, group, sectionLabelStyle }: { teacherI
   // Training they've been asked to give shows as a count, so a trainer knows someone is waiting. Both groups share
   // this query by its key, so placing them apart doesn't fetch twice.
   const training = useQuery({ queryKey: trainingKey(teacherId), queryFn: () => fetchMyTraining(teacherId), retry: false, ...CALM });
-  const g = actionGroups(teacherId, training.data ? trainingToGive(training.data) : 0, hasModule(MODULES.OPERATION)).find(x => x.key === group);
+  // Shown while the rules load or if they fail (the form has its own states); hidden once none can be requested.
+  const rules = useQuery({ queryKey: ['points-rules'], queryFn: fetchEarningRules, enabled: group === 'operations' });
+  const canRequestPoints = !rules.data || rules.data.some(r => r.active && r.staffCanRequest);
+  const g = actionGroups(teacherId, training.data ? trainingToGive(training.data) : 0, hasModule(MODULES.OPERATION), canRequestPoints)
+    .find(x => x.key === group);
   if (!g) return null;
   return (
     <section aria-labelledby={`${id}-${g.key}`} style={{ margin: '0 0 24px' }}>
@@ -78,7 +94,7 @@ function ActionTile({ action: a, onOpen }: { action: QuickAction; onOpen: () => 
     <button
       type="button"
       onClick={onOpen}
-      aria-label={a.waiting ? `${a.label}, ${a.waiting} waiting for you` : undefined}
+      aria-label={a.waiting ? `${a.ariaLabel ?? a.label}, ${a.waiting} waiting for you` : a.ariaLabel}
       style={{
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', gap: 8,
         padding: '14px 4px 12px', borderRadius: 16, cursor: 'pointer', font: 'inherit',

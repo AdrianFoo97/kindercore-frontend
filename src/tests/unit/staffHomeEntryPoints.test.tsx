@@ -10,7 +10,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // ("Ranking"), so it has no tile (points-rewards.md BR-PTS-28, 47, 51; AC-PTS-15). Home places each group on its own (user, 2026-12-15: Next up and the rest can sit between them), so
 // each `QuickActions` draws one group; most tests draw the two one after the other, as Home does. The identity card at
 // the top opens My Career when Home gives it somewhere to go. The tiles and the card render for real; only the training
-// and "what may I open" requests are faked (no server here).
+// "what may I open" and earning-rules requests are faked (no server here). "Request points" (BR-PTS-227) shows unless the
+// rules have loaded with none that can be requested.
 
 /** The training they've been asked to give (what the count on “My training” comes from), and how often it was asked for. */
 const training = vi.hoisted(() => ({ asTrainer: [] as { status: string }[], asTrainee: [], asked: 0 }));
@@ -22,6 +23,14 @@ vi.mock('../../api/sop-observations.js', async importOriginal => ({
 type Permissions = { isAdmin: boolean; modules: string[]; views: string[] };
 const me = vi.hoisted(() => ({ permissions: (async () => ({ isAdmin: false, modules: [], views: [] })) as () => Promise<Permissions> }));
 vi.mock('../../api/me.js', () => ({ fetchMyPermissions: () => me.permissions() }));
+/** The earning rules (whether any can be requested decides the Request points tile): a test sets the answer, or one that
+ *  never comes, or a failure. */
+type Rule = { id: string; active: boolean; staffCanRequest: boolean };
+const rules = vi.hoisted(() => ({ answer: (async () => []) as () => Promise<Rule[]> }));
+vi.mock('../../api/points.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../api/points.js')>()),
+  fetchEarningRules: () => rules.answer(),
+}));
 const { QuickActions } = await import('../../pages/teacherHome/QuickActions.js');
 const { default: IdentityHero } = await import('../../pages/teacherHome/IdentityHero.js');
 
@@ -47,7 +56,10 @@ const showAt = (ui: React.ReactNode) => render(
 
 /** They hold these modules (an admin holds them all). */
 const may = (modules: string[], isAdmin = false) => { me.permissions = async () => ({ isAdmin, modules, views: [] }); };
-beforeEach(() => { training.asTrainer = []; training.asked = 0; may(['OPERATION']); });
+const LOVE_CHILDREN: Rule = { id: 'rule-love', active: true, staffCanRequest: true };
+/** These are the school's earning rules. */
+const rulesAre = (list: Rule[]) => { rules.answer = async () => list; };
+beforeEach(() => { training.asTrainer = []; training.asked = 0; may(['OPERATION']); rulesAre([LOVE_CHILDREN]); });
 
 const tileNames = () => screen.getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent);
 
@@ -73,7 +85,7 @@ describe('Staff Home — quick actions', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Around school', 'Pay & growth']);
     const groups = screen.getAllByRole('region');
     expect(groups.map(g => [g.tagName, within(g).getByRole('heading').textContent, within(g).getAllByRole('button').map(b => b.textContent)])).toEqual([
-      ['SECTION', 'Around school', ['Incident Log', 'Facilities', 'Request an item', 'My guide ideas']],
+      ['SECTION', 'Around school', ['Incident Log', 'Facilities', 'Request an item', 'Request points', 'My guide ideas']],
       ['SECTION', 'Pay & growth', ['My pay', 'My appraisal', 'My training', 'Rewards']],
     ]);
     // A screen reader names each group by its heading.
@@ -88,7 +100,7 @@ describe('Staff Home — quick actions', () => {
     await screen.findByRole('button', { name: 'My guide ideas' });
     expect(screen.getAllByRole('region').map(g => within(g).getByRole('heading').textContent)).toEqual(['Around school']);
     expect(screen.getByRole('region', { name: 'Around school' })).toBeTruthy();
-    expect(tileNames()).toEqual(['Incident Log', 'Facilities', 'Request an item', 'My guide ideas']);
+    expect(tileNames()).toEqual(['Incident Log', 'Facilities', 'Request an item', 'Request points for a colleague', 'My guide ideas']);
     around.unmount();
     showAt(<QuickActions teacherId="t-1" group="hr" />);
     await answered('success');
@@ -107,6 +119,7 @@ describe('Staff Home — quick actions', () => {
   it('opens the same pages as before from every shortcut', async () => {
     const PAGES = {
       'Incident Log': '/teachers/t-1/incidents', Facilities: '/teachers/t-1/facilities', 'Request an item': '/teachers/t-1/purchases',
+      'Request points for a colleague': '/teachers/t-1/rewards/requests/new',
       'My guide ideas': '/operations/sops/my-suggestions?app=teacher', 'My pay': '/teachers/t-1/my-compensation',
       'My appraisal': '/teachers/t-1/my-compensation/appraisal', 'My training': '/teachers/t-1/my-training',
       Rewards: '/teachers/t-1/rewards',
@@ -117,7 +130,7 @@ describe('Staff Home — quick actions', () => {
       expect(screen.getByText(`Now at ${page}`)).toBeTruthy();
       home.unmount();
     }
-    expect(Object.keys(PAGES)).toHaveLength(8);
+    expect(Object.keys(PAGES)).toHaveLength(9);
   });
 
   it('counts the training waiting for you to give on My training, and opens it on the trainer’s tab', async () => {
@@ -130,7 +143,7 @@ describe('Staff Home — quick actions', () => {
     expect(screen.getByText('Now at /teachers/t-1/my-training?tab=trainer')).toBeTruthy();
   });
 
-  const SEVEN = ['Incident Log', 'Facilities', 'Request an item', 'My pay', 'My appraisal', 'My training', 'Rewards'];
+  const EIGHT = ['Incident Log', 'Facilities', 'Request an item', 'Request points for a colleague', 'My pay', 'My appraisal', 'My training', 'Rewards'];
   /** The answer about what they may open is in (or has failed). */
   const answered = (status: 'success' | 'error') => waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ['my-permissions'] }).map(q => q.state.status)).toEqual([status]));
 
@@ -139,27 +152,27 @@ describe('Staff Home — quick actions', () => {
       may(modules, isAdmin);
       const home = showAt(<HomeTiles />);
       await screen.findByRole('button', { name: 'My guide ideas' });
-      expect(tileNames()).toEqual([...SEVEN.slice(0, 3), 'My guide ideas', ...SEVEN.slice(3)]);
+      expect(tileNames()).toEqual([...EIGHT.slice(0, 4), 'My guide ideas', ...EIGHT.slice(4)]);
       home.unmount();
     }
   });
 
-  it('hides My guide ideas from someone without the Operation module — whatever else they hold — and keeps the other seven', async () => {
+  it('hides My guide ideas from someone without the Operation module — whatever else they hold — and keeps the other eight', async () => {
     for (const modules of [[], ['HR', 'STUDENTS', 'MARKETING', 'FINANCE', 'ANALYSIS', 'TOOLS']]) {
       may(modules);
       const home = showAt(<HomeTiles />);
       await answered('success');
-      expect(tileNames()).toEqual(SEVEN);
+      expect(tileNames()).toEqual(EIGHT);
       expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Around school', 'Pay & growth']);
       home.unmount();
     }
   });
 
-  it('keeps My guide ideas hidden, and the other seven there, while it isn’t yet known what they may open — or that couldn’t be found out', async () => {
+  it('keeps My guide ideas hidden, and the other eight there, while it isn’t yet known what they may open — or that couldn’t be found out', async () => {
     let answer: (p: Permissions) => void = () => {};
     me.permissions = () => new Promise(r => { answer = r; });
     const waiting = showAt(<HomeTiles />);
-    expect(tileNames()).toEqual(SEVEN);
+    expect(tileNames()).toEqual(EIGHT);
     answer({ isAdmin: false, modules: ['OPERATION'], views: [] }); // …then it arrives
     expect(await screen.findByRole('button', { name: 'My guide ideas' })).toBeTruthy();
     waiting.unmount();
@@ -167,7 +180,64 @@ describe('Staff Home — quick actions', () => {
     me.permissions = async () => { throw new Error('The server is down'); };
     showAt(<HomeTiles />);
     await answered('error');
-    expect(tileNames()).toEqual(SEVEN);
+    expect(tileNames()).toEqual(EIGHT);
+  });
+});
+
+describe('Staff Home — the Request points tile (BR-PTS-227; AC-PTS-261, 263)', () => {
+  /** The earning rules' answer is in (or has failed, or is still out). */
+  const rulesAnswered = (status: 'success' | 'error' | 'pending') =>
+    waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ['points-rules'] }).map(q => q.state.status)).toEqual([status]));
+  const tile = () => screen.queryByRole('button', { name: 'Request points for a colleague' });
+  const aroundSchool = () => within(screen.getByRole('region', { name: 'Around school' })).getAllByRole('button').map(b => b.textContent);
+
+  it('shows “Request points” in Around school, just after Request an item, when a switched-on rule can be requested — read aloud as “Request points for a colleague”', async () => {
+    rulesAre([{ id: 'rule-off', active: false, staffCanRequest: true }, LOVE_CHILDREN]);
+    showAt(<HomeTiles />);
+    await rulesAnswered('success');
+    await screen.findByRole('button', { name: 'My guide ideas' });
+    expect(tile()!.textContent).toBe('Request points');
+    const names = aroundSchool();
+    expect(names.indexOf('Request points')).toBe(names.indexOf('Request an item') + 1);
+    expect(within(screen.getByRole('region', { name: 'Pay & growth' })).queryByRole('button', { name: /Request points/ })).toBeNull();
+  });
+
+  it('opens the request form — the same page How to earn opens', async () => {
+    showAt(<HomeTiles />);
+    await rulesAnswered('success');
+    fireEvent.click(tile()!);
+    expect(screen.getByText('Now at /teachers/t-1/rewards/requests/new')).toBeTruthy();
+  });
+
+  it('hides it once the rules have loaded and none that is switched on can be requested — the other tiles stay', async () => {
+    for (const list of [
+      [{ id: 'rule-off', active: false, staffCanRequest: true }, { id: 'rule-hr-only', active: true, staffCanRequest: false }],
+      [],
+    ]) {
+      rulesAre(list);
+      const home = showAt(<HomeTiles />);
+      await rulesAnswered('success');
+      await screen.findByRole('button', { name: 'My guide ideas' });
+      expect(tile()).toBeNull();
+      expect(screen.queryByText('Request points')).toBeNull();
+      expect(aroundSchool()).toEqual(['Incident Log', 'Facilities', 'Request an item', 'My guide ideas']);
+      home.unmount();
+    }
+  });
+
+  it('shows it while the rules are still loading, and when they can’t be loaded — with no error on Home, and it still opens the form', async () => {
+    rules.answer = () => new Promise(() => {});
+    const loading = showAt(<HomeTiles />);
+    await rulesAnswered('pending');
+    expect(tile()).not.toBeNull();
+    loading.unmount();
+
+    rules.answer = async () => { throw new Error('The server is down'); };
+    showAt(<HomeTiles />);
+    await rulesAnswered('error');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(tile()!);
+    expect(screen.getByText('Now at /teachers/t-1/rewards/requests/new')).toBeTruthy();
   });
 });
 

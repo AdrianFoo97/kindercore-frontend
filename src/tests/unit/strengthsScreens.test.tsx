@@ -47,27 +47,32 @@ beforeEach(() => {
 });
 
 describe('My strengths — the words', () => {
-  it('says how many times, and the level with what’s next — or “No longer a core value” for a removed one', () => {
+  // No "N more to ⟨level⟩" anywhere (user, 2026-12-23: "i don't think it's needed"; BR-PTS-192, AC-PTS-203).
+  it('says how many times, and the level alone — with “No longer a core value” for a removed one — never how many more to the next', () => {
     expect([timesLabel(1), timesLabel(12), timesLabel(1200)]).toEqual(['1 time', '12 times', '1,200 times']);
-    expect(strengthLine(CARE as never)).toBe('Starter · 3 more to Role Model');
+    expect(strengthLine(CARE as never)).toBe('Starter');
+    expect(strengthLine(LOVE as never)).toBe('Role Model');
     expect(strengthLine(value('x', 'X', 30, { level: 'Champion', next: null }) as never)).toBe('Champion');
     expect(strengthLine(OLD as never)).toBe('Starter · No longer a core value');
-    expect(strengthLine(value('x', 'X', 1, { level: null, next: { level: 'Starter', more: 2 } }) as never)).toBe('2 more to Starter');
+    // Below Starter: nothing at all — not "2 more to Starter".
+    expect(strengthLine(value('x', 'X', 1, { level: null, next: { level: 'Starter', more: 2 } }) as never)).toBe('');
+    expect(strengthLine(value('x', 'X', 1, { level: null, next: { level: 'Starter', more: 2 }, removed: true }) as never)).toBe('No longer a core value');
   });
 });
 
 describe('My strengths — the person’s own page', () => {
-  it('shows what they’re known for with its level, count and what’s next, then the others and the moments — never points', async () => {
+  it('shows what they’re known for with its level and count — no bar, no “more to” — then the others and the moments — never points', async () => {
     page('t-1');
     const top = await screen.findByRole('region', { name: 'Known for' });
     expect(within(top).getByText('Love')).toBeTruthy();
     expect(within(top).getByText('Role Model')).toBeTruthy();
     expect(within(top).getByText('12 times')).toBeTruthy();
-    expect(within(top).getByText('8 more to Champion')).toBeTruthy();
+    expect(top.textContent).not.toMatch(/more to|Champion/);
     const others = screen.getByRole('region', { name: 'Also recognised for' });
     expect(within(others).getAllByRole('listitem').map(li => li.textContent)).toEqual([
-      'CareStarter · 3 more to Role Model4 times', 'GritStarter · No longer a core value6 times',
+      'CareStarter4 times', 'GritStarter · No longer a core value6 times',
     ]);
+    expect(document.body.textContent).not.toMatch(/more to/);
     const moments = await screen.findByRole('region', { name: 'Moments' });
     expect(within(moments).getByText('Helped a colleague')).toBeTruthy();
     expect(within(moments).getByText('Love · Care')).toBeTruthy();
@@ -81,6 +86,17 @@ describe('My strengths — the person’s own page', () => {
     page('t-1');
     expect(await screen.findByRole('region', { name: 'Recognised for' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Known for' })).toBeNull();
+  });
+
+  it('shows a value not yet at Starter with just its name and count — no empty second line, no “more to Starter”', async () => {
+    const JOY = value('cv-joy', 'Joy', 2, { level: null, next: { level: 'Starter', more: 1 } });
+    api.strengths = { ...STRENGTHS, top: null, values: [JOY] };
+    page('t-1');
+    const list = await screen.findByRole('region', { name: 'Recognised for' });
+    const [row] = within(list).getAllByRole('listitem');
+    expect(row.textContent).toBe('Joy2 times');
+    // The name sits alone in its column: no second line, not even an empty one.
+    expect(within(row).getByText('Joy').parentElement!.children).toHaveLength(1);
   });
 
   it('says nothing is here yet — and why — before any recognition, or when the school has no core values', async () => {

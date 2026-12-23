@@ -34,6 +34,10 @@ vi.mock('../../api/staffTimetable.js', async orig => ({
   ...(await orig<typeof import('../../api/staffTimetable.js')>()),
   fetchStaffTimetable: async () => ({ teacherName: 'Tina', workHours: { startMinute: null, endMinute: null, days: [] }, branches: [], blocks: [] }),
 }));
+// Home's other asks — the strengths row under the card and whether any earning rule can be requested (the Request points
+// tile) — answer too, so nothing reaches a real server.
+vi.mock('../../api/strengths.js', async orig => ({ ...(await orig<typeof import('../../api/strengths.js')>()), fetchStrengths: async () => ({ name: 'Tina', coreValuesSetUp: true, top: null, values: [] }) }));
+vi.mock('../../api/points.js', async orig => ({ ...(await orig<typeof import('../../api/points.js')>()), fetchEarningRules: async () => [] }));
 const { default: TeacherHomePage } = await import('../../pages/TeacherHomePage.js');
 
 const showHome = () => render(

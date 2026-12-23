@@ -8,10 +8,10 @@ import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
 import { EmptyCard, LoadState, PAGE, RC, RewardsFrame, SectionLabel, ViewOnlyBand, card, fmtDay, sectionGap, useRewardsViewer } from '../rewards/rewardsUi.js';
 
 // My strengths (FB-116; ADR 0052; BR-PTS-183 to 199; UI-CONVENTIONS §5 "My strengths"): what others recognise the person
-// for, counted from the points given to them. A flat heart tile, a straight bar and plain words — never a ring, medal,
+// for, counted from the points given to them. A flat heart tile, a level word, a count and plain words — never a bar, ring, medal,
 // star, lock, % or "x / y" (that's rank and skill badges), never points, who granted it, or what anyone wrote.
 
-const VIOLET = { deep: '#5b21b6', soft: '#f5f3ff', track: '#ede9fe' } as const;
+const VIOLET = { deep: '#5b21b6', soft: '#f5f3ff' } as const;
 
 export default function MyStrengthsPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -59,9 +59,8 @@ export default function MyStrengthsPage() {
   );
 }
 
-/** The value they're known for: its tile, name, level, count, and — until Champion — a bar to the next level. */
+/** The value they're known for: its tile, name, level and count. No bar or "more to" (user, 2026-12-23: "i don't think it's needed"). */
 function KnownFor({ s }: { s: Strength }) {
-  const pct = s.next ? Math.round((s.count / (s.count + s.next.more)) * 100) : 100;
   return (
     <section aria-labelledby="strengths-top" style={sectionGap}>
       <SectionLabel id="strengths-top">Known for</SectionLabel>
@@ -83,26 +82,18 @@ function KnownFor({ s }: { s: Strength }) {
             </span>
           </span>
         </div>
-        {s.next && (
-          <>
-            {/* The words below say the same; the bar is only a picture of them. */}
-            <div aria-hidden style={{ height: 8, borderRadius: 999, background: VIOLET.track, marginTop: 16, overflow: 'hidden' }}>
-              <div style={{ width: `${pct}%`, height: '100%', borderRadius: 999, background: RC.accent }} />
-            </div>
-            <p style={{ margin: '8px 0 0', fontSize: 13, fontWeight: 700, color: VIOLET.deep }}>{s.next.more} more to {s.next.level}</p>
-          </>
-        )}
       </div>
     </section>
   );
 }
 
 function ValueRow({ s, first }: { s: Strength; first: boolean }) {
+  const line = strengthLine(s);
   return (
     <li style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: RC.text, overflowWrap: 'anywhere' }}>{s.name}</span>
-        <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{strengthLine(s)}</span>
+        {line && <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{line}</span>}
       </span>
       <span style={{ flexShrink: 0, fontSize: 15, fontWeight: 800, color: RC.text, fontVariantNumeric: 'tabular-nums' }}>{timesLabel(s.count)}</span>
     </li>

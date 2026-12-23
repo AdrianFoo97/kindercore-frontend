@@ -845,8 +845,9 @@ with a class, never your own override:
     before the `›` (none at 0). Always there. No rule allows it, loading or failed → the first row stays white: its tile takes
     `offStyle`'s grey, its label `#64748b`, no `›`, `role="link"` `aria-disabled`, and under its label 13 `#64748b`, tied by `aria-describedby`: "No earning rule can be requested yet." /
     "Loading…" / "Couldn’t load the earning rules." My requests stays on. **The rule rows show nothing about requests** (the
-    form's For list offers only those that allow it). My requests is reached only from here (and later from its bells), not
-    from the Rewards hub. Viewers and the preview: both rows off, "Only Amelia can use this." in each, and no request call is
+    form's For list offers only those that allow it). The form is also a Home tile ("Request points", Around school, §5
+    "Home's shortcut tiles"; *agreed 2026-12-23, not built*). My requests is reached only from here (and later from its
+    bells, and after sending), not from the Rewards hub. Viewers and the preview: both rows off, "Only Amelia can use this." in each, and no request call is
     made (the server answers only the owner); opening `rewards/requests/new` or `rewards/requests` directly gives one
     `EmptyCard` "Only Amelia can use this." / "Only Amelia can see this.". Desktop: the same, inside `RewardsFrame`.
   - *The form* (`rewards/requests/new`, `RewardsFrame` "Request points", top bar "Request Points", back = `useGoBack`, else
@@ -876,11 +877,11 @@ with a class, never your own override:
     3. **What you saw**: hint above the box "Describe what your colleague did. Having no incidents, complaints or sick days isn’t a
        reason. Don’t name a child." (BR-PTS-182); textarea, 4 rows, grows. Past 500 the text stays and the hint turns red "Use 500
        characters or fewer. This has 512."
-    Then, 16 below, 13 `#475569`, 8 apart: "If it’s approved, **Aisyah** will see that you suggested it." ("…, your colleague will
-    see …" before one is picked) · "About a child’s safety? Use the **Incident Log**." (link to `/teachers/:id/incidents/new`). Then,
-    16 below, **"Send request"**, filled, 48 full width (desktop 36, its own width, left). While it's off, one grey `faCircleInfo`
+    *Removed (user, 2026-12-23: "remove this"; built on dev, not released):* the two 13 px lines under What you saw — "If it’s
+    approved, ⟨name⟩ will see that you suggested it." and "About a child’s safety? Use the Incident Log." Don't add them back.
+    Then, 16 below the What you saw field, **"Send request"**, filled, 48 full width (desktop 36, its own width, left). While it's off, one grey `faCircleInfo`
     line above it says the first thing missing: "Choose a colleague." → "Choose an earning rule." → "Write what you saw."; nothing
-    when a line in a field already says why. "Sending…" locks the form. Sent → My requests (replace, so Back goes to How to earn),
+    when a line in a field already says why. "Sending…" locks the form. Sent → My requests (replace, so Back goes where the form was opened from — How to earn or Home),
     toast "Request sent", the new row on top, focus on the title. **Nothing typed is lost on leaving** (review; the app has no in-app route blocker, so no "Leave without sending?"): the
     colleague, rule and words are kept as a draft for the tab (`sessionStorage`, per person) and are back when the form opens
     again; a colleague or rule no longer listed is dropped (Send's line then says what to choose). Sending clears it. Closing or
@@ -1485,8 +1486,8 @@ with a class, never your own override:
   staff, never a value they haven't been recognised for. Levels: Starter 3 · Role Model 8 · Champion 15, the same for
   every value.
   - **Not a third progress system.** Rank = my role (shield, violet ring, stars, %). Skill badge = what I can do (round
-    medal in the category's colour, lock, 1 / 12). Strength = what others recognise me for: a flat heart tile, a straight
-    bar, plain words. So never a ring, medal, star, lock, % or "x / y" on a strength, one colour (violet) for every
+    medal in the category's colour, lock, 1 / 12). Strength = what others recognise me for: a flat heart tile, a level
+    word, a count, plain words. So never a ring, medal, star, lock, bar, % or "x / y" on a strength, one colour (violet) for every
     value, and value and level never one phrase ("Love" + a "Champion" pill, not "Love Champion" — a skill badge can be
     called "Wellbeing Champion").
   - *Home row* in `IdentityHero`, under a hairline (`#eef0f3`; `GOLD.border` on the gold card): 44 high, `faHeart` 13
@@ -1498,13 +1499,16 @@ with a class, never your own override:
     someone below Starter reaches My strengths when their first value reaches 3.
   - *Page* `/teachers/:id/my-strengths` on `RewardsFrame` (one column everywhere): title "My strengths", top bar "My
     Strengths", `GO_BACK`, Home lit; not inside Rewards. **KNOWN FOR** card (padding 20): tile 44 `faHeart` 18 · value 22/800,
-    wraps · level pill 12/700 `#5b21b6` on `#f5f3ff` + "12 times" 13 · bar 8 (`#7c3aed` on `#ede9fe`, count ÷ next level) · "3
-    more to Champion" 13/700 `#5b21b6`. Champion: no bar, no next line, the count goes on. **ALSO RECOGNISED FOR**: name
-    15/700 over "Starter · 3 more to Role Model" 13 `#64748b`, "5 times" right 15/800; no bars, no chevrons; most first, then
-    the latest. A value since removed from the company's list: last, "No longer a core value", never the top one.
+    wraps · level pill 12/700 `#5b21b6` on `#f5f3ff` + "12 times" 13 — and nothing else. **Never how far to the next level**
+    (user, 2026-12-23: "the ... to champoion. i don't think it's needed"; built on dev, not released): no bar, no "3 more to
+    Champion", here or anywhere (`strengthLine`, `api/strengths.ts`). **ALSO RECOGNISED FOR**: name 15/700 over its level 13
+    `#64748b` ("Starter"); below Starter no line at all (never an empty line held); "5 times" right 15/800; no bars, no
+    chevrons; most first, then the latest. A value since removed from the company's list: last, "Role Model · No longer a
+    core value" (just "No longer a core value" below Starter), never the top one. *(The page's design is being reconsidered
+    with the user, 2026-12-23 — "what the "role model" actually manas".)*
     **MOMENTS** (20, then `LoadMoreSentinel`): the rule's name 15/600 · the values line · "4 Dec · Suggested by Mei" — never
     the points, who granted it, or what the colleague wrote. One grant = one row.
-  - *States*: no value at Starter → no Known for card, the list is "Recognised for" ("1 time", "2 more to Starter"). A tie →
+  - *States*: no value at Starter → no Known for card, the list is "Recognised for" (each row its name and "1 time" / "2 times" only). A tie →
     the one recognised last, unsaid. Nothing → "Nothing here yet." + "When you’re recognised for a core value, it shows
     here." (no core values set up: "Your school hasn’t added its core values."). Failed "Couldn’t load your strengths." +
     Retry. A level lost with a removed grant: just the new count, no message.
@@ -1521,13 +1525,38 @@ with a class, never your own override:
     for those who may open staff records, the My strengths page for anyone else. Colleagues can't open either. Someone else's
     empty page: "When Amelia is recognised for a core value, it shows here."
 - **Home's shortcut tiles come in two groups** (user, 2026-12-08: HR and operation kept apart; *built, not yet released* —
-  `teacherHome/QuickActions.tsx`; My guide ideas only with the Operation module): **Around school** (Incident Log · Facilities · Request an item · My guide ideas), then **Pay & growth**
+  `teacherHome/QuickActions.tsx`; My guide ideas only with the Operation module): **Around school** (Incident Log · Facilities · Request an item · Request points (*agreed 2026-12-23, not built*) · My guide ideas), then **Pay & growth**
   (My pay · My appraisal · My training) — the staff's words, not the admin areas' (user, 2026-12-15: were "Operations" /
-  "HR"). A new tile joins the group of the admin area that runs it (Operation → Around school / HRMS → Pay & growth). Each
+  "HR"). A new tile joins the group **for what it's about**: something you do about the school day (report, ask for, put
+  forward) → Around school; your own pay, appraisal, training, points → Pay & growth. Mostly that's the admin area that
+  runs it (Operation / HRMS); Request points is HRMS-run but about a colleague's day at school, so it's Around school. **A
+  tile that needs a module goes last in its group**, so the others keep their places for everyone (as the tab bar). Each
   group: the Home eyebrow as an `<h2>` (`#475569` here — `#64748b` is only 4:1 on the violet wash) over a 4-column grid, the
-  same columns in both groups; a group with no tiles is left out, heading too. Each group is placed on its own (§5
+  same columns in both groups, never 5 (at 360 a tile is 76 wide, its label 68); a fifth tile starts a second row at the
+  left, same size — never a scrolling row or smaller tiles. A group with no tiles is left out, heading too. Each group is placed on its own (§5
   "Staff Home order" — today side by side, right under the identity card; built 2026-12-15): `QuickActions` takes `group: 'operations' |
   'hr'` and renders that one `<section aria-labelledby>`; the training query is shared by its key (no second fetch).
+  **Request points is a Home tile** (user, 2026-12-23: "a button at the home is required. otherwise it's too hard to
+  reqeust" — it was Rewards → How to earn → a row; *agreed, not built*; layout and words the designer's):
+  - *Place*: Around school, **after Request an item**, before My guide ideas: Incident Log · Facilities · Request an item ·
+    **Request points** · My guide ideas. Without Operation that's one row of four; with it, My guide ideas starts the second
+    row (+112 px; worked out 2026-12-23 from the 390 × 844 screen: Next up then ends about y 726, still above the tab bar
+    at about 772 — check it once built).
+  - *Tile*: label **"Request points"** (the form's title; two lines at 360, as "Request an item"), `aria-label` "Request
+    points for a colleague", icon `faHandHoldingHeart` (the How to earn row's), colours Rewards' `#be185d` / `#fdf2f8` — the
+    points family. Opens `/teachers/:id/rewards/requests/new`, the same form as How to earn.
+  - *No badge* — a tile badge means something waits for **you** (My training's trainees). Your own waiting requests wait on
+    someone else; their count stays on How to earn's My requests row.
+  - *When no rule can be requested* (no active rule has "Staff can request it for a colleague"): **the tile is left out**,
+    like a module-gated tile — a Home shortcut is not a filter or picker (§6 "0–1 choices"), and a greyed tile has no room for
+    its reason. The control itself stays where it lives: How to earn's row, off, with "No earning rule can be requested
+    yet." Decided by the `['points-rules']` query (the key `useAskOff` uses, so How to earn and Home share it): shown while
+    it loads and if it fails (the form has its own loading and Retry); left out only once loaded with none on. No
+    placeholder, no reserved slot.
+  - *Someone else's Home* (an admin opening a staff member's Home): the tile shows as it would for them; the form answers
+    "Only Adrian can use this." (its existing `EmptyCard`).
+  - *Back*: the form is a Rewards spoke — Home stays lit, the top bar's chevron is `GO_BACK`, so Back from the form returns to
+    Home. Sent → My requests (`replace`), whose Back is then Home too. Nothing new to build for this.
   **Rewards is a Home tile** (user, 2026-12-16, FB-102 — *built 2026-12-16, not yet released*): Pay & growth is My pay ·
   My appraisal · My training · **Rewards** (`faGift`, `#be185d` / `#fdf2f8`) — four tiles, one row. No figure or badge on
   it (no points balance — a tile badge means something waits for you). It shows for every staff member, no module gate
@@ -2223,7 +2252,9 @@ Order: **loading → error → empty → content.**
   should be enabled as well, just that only 1 teacher can be selected"); only **none** disables it. For 0 or 1 it says
   why **in words on the screen** — a tooltip alone isn't enough (a phone has none). When the whole view is empty for
   another reason the page explains (e.g. the Talent matrix with no form ticked), the controls it empties are disabled
-  with no reason line — the empty state says it once. The reason names the thing: "Only Test Teacher is on this form.", "No
+  with no reason line — the empty state says it once. **A Home shortcut tile is not covered** (*designer's call,
+  2026-12-23*): a tile to something the school hasn't switched on (a module, no rule allowing requests) is left out of Home;
+  the real control stays on its own page, off, with its reason (Request points, §5 "Home's shortcut tiles"). The reason names the thing: "Only Test Teacher is on this form.", "No
   one is on this form yet.", "The school has one branch." — never "No options". A toolbar puts its reasons on **one
   quiet line under it** (`faCircleInfo` + 12 px `#64748b`, sentences in the controls' order, each said once); a form
   field puts it under the field. The control also carries the reason as its `title` (on the wrapper — a disabled

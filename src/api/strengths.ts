@@ -46,8 +46,8 @@ export const fetchStrengthMoments = (teacherId: string) => apiFetch<StrengthMome
 /** "1 time", "12 times". */
 export const timesLabel = (n: number) => `${n.toLocaleString('en-MY')} ${n === 1 ? 'time' : 'times'}`;
 
-/** "Starter · 3 more to Role Model", "Champion", "Role Model · No longer a core value", "2 more to Starter". */
+/** "Starter", "Champion", "Role Model · No longer a core value", "" below Starter. Never how many more to the next level
+ *  (user, 2026-12-23: "i don't think it's needed"). */
 export function strengthLine(s: Strength): string {
-  const ahead = s.next ? `${s.next.more} more to ${s.next.level}` : null;
-  return [s.level, s.removed ? 'No longer a core value' : ahead].filter(Boolean).join(' · ');
+  return [s.level, s.removed ? 'No longer a core value' : null].filter(Boolean).join(' · ');
 }

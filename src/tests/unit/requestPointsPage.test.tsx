@@ -242,14 +242,21 @@ describe('Request points — filling in the form', () => {
     expect(sendButton().disabled).toBe(false);
   });
 
-  it('says who will see it was suggested, the hint about what to write, and where a child’s safety goes instead (BR-PTS-180, 181; AC-PTS-195)', async () => {
+  // The user, 2026-12-23, of the two lines under the form: "remove this". The rules hold elsewhere — the receiver still
+  // sees "Suggested by", the approver keeps the Incident Log reminder.
+  it('shows the hint about what to write, and no longer says who will see it was suggested or points to the Incident Log (BR-PTS-180, 181; AC-PTS-195)', async () => {
     open();
     await screen.findByRole('combobox', { name: 'Colleague' });
-    expect(screen.getByText(/^If it’s approved,/).textContent).toBe('If it’s approved, your colleague will see that you suggested it.');
     expect(noteBox()).toHaveAccessibleDescription('Describe what your colleague did. Having no incidents, complaints or sick days isn’t a reason. Don’t name a child.');
-    expect(screen.getByRole('link', { name: 'Incident Log' })).toHaveAttribute('href', '/teachers/t-mei/incidents/new');
+    const neither = () => {
+      expect(screen.queryByText(/If it’s approved|will see that you suggested it/)).toBeNull();
+      expect(screen.queryByText(/About a child’s safety/)).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Incident Log' })).toBeNull();
+      expect(document.querySelector('a[href$="/incidents/new"]')).toBeNull();
+    };
+    neither();
     await pickColleague('Ravi');
-    expect(screen.getByText(/^If it’s approved,/).textContent).toBe('If it’s approved, Ravi will see that you suggested it.');
+    neither();
   });
 });
 

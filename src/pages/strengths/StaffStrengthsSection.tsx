@@ -9,7 +9,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { fmtDay } from '../rewards/rewardsUi.js';
 
 // The staff record's Strengths section (FB-116; BR-PTS-195; UI-CONVENTIONS §5 "My strengths" → Staff record): what
-// others recognise them for, view-only, in the admin look. No bar or "more to" — that's the person's own page.
+// others recognise them for, view-only, in the admin look. No bar or "more to" — never shown anywhere (BR-PTS-192).
 
 const C = { text: '#1e293b', sub: '#475569', muted: '#64748b', border: '#eef0f4', hairline: '#f1f5f9', primary: '#5a67d8' } as const;
 const card: React.CSSProperties = {

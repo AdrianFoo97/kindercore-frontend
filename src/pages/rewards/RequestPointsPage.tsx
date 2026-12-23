@@ -228,11 +228,6 @@ function RequestForm({ teacherId, options, reload }: { teacherId: string; option
         </div>
       </fieldset>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16, fontSize: 13, lineHeight: 1.45, color: RC.sub }}>
-        <span>If it’s approved, {picked ? <strong>{colleagueName}</strong> : 'your colleague'} will see that you suggested it.</span>
-        <span>About a child’s safety? Use the <Link to={`/teachers/${teacherId}/incidents/new`} style={inlineLink}>Incident Log</Link>.</span>
-      </div>
-
       <div style={{ marginTop: 16 }}>
         {formError === 'unconfirmed' ? (
           <p role="alert" style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: RC.red }}>

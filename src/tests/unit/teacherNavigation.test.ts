@@ -52,7 +52,8 @@ describe('Teacher app — which bottom tab is highlighted', () => {
 
   it('keeps Rewards and every page opened from it under Home, as Rewards opens from a Home tile, not a tab (AC-PTS-16)', () => {
     // The tab bar shows on all of them — a reward and a redeemed reward included (they used to hide it).
-    for (const tail of ['rewards', 'rewards/', 'rewards/catalog', 'rewards/catalog/r-1', 'rewards/earn', 'rewards/my/m-1', 'rewards/my/m-1/']) {
+    // Request points too, whether opened from How to earn or from its Home tile (AC-PTS-261: Home stays lit).
+    for (const tail of ['rewards', 'rewards/', 'rewards/catalog', 'rewards/catalog/r-1', 'rewards/earn', 'rewards/my/m-1', 'rewards/my/m-1/', 'rewards/requests', 'rewards/requests/new']) {
       expect(teacherNavMatch(`/teachers/t/${tail}`), tail).toEqual({ teacherId: 't', activeSeg: 'home' });
     }
   });

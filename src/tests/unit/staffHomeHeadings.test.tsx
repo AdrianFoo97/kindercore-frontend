@@ -50,6 +50,10 @@ vi.mock('../../api/staffTimetable.js', async orig => ({
     blocks: [0, 1, 2, 3, 4].map(dayOfWeek => ({ dayOfWeek, startMinute: 540, durationMinutes: 60, kind: 'lesson', title: 'Math', color: '#ef4444', icon: null, className: 'N1', branchName: 'Bukit Indah' })),
   }),
 }));
+// Home's other asks — the strengths row under the card and whether any earning rule can be requested (the Request points
+// tile) — answer too, so nothing reaches a real server.
+vi.mock('../../api/strengths.js', async orig => ({ ...(await orig<typeof import('../../api/strengths.js')>()), fetchStrengths: async () => ({ name: 'Tina', coreValuesSetUp: true, top: null, values: [] }) }));
+vi.mock('../../api/points.js', async orig => ({ ...(await orig<typeof import('../../api/points.js')>()), fetchEarningRules: async () => [{ id: 'rule-love', active: true, staffCanRequest: true }] }));
 const { default: TeacherHomePage } = await import('../../pages/TeacherHomePage.js');
 
 afterEach(() => { vi.useRealTimers(); career.data = null; });
