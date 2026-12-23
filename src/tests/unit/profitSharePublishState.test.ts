@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { changedSincePublished, publishRowState, staffMonthState } from '../../pages/profitSharing/publishState';
+import {
+  changedSincePublished, eligibilityLine, poolTrackLabel, publishRowState, STAFF_MONTH_CHIP_WORD, staffMonthState,
+} from '../../pages/profitSharing/publishState';
 
 // Profit sharing — what each month shows: to Finance (publish or not) and to staff (only once published).
 
@@ -28,5 +30,31 @@ describe('Profit sharing — publish states', () => {
     expect(staffMonthState({ monthIdx: 1, hit: false, published: false }, 2026, today)).toBe('not-published');
     expect(staffMonthState({ monthIdx: 4, hit: false, published: false }, 2026, today)).toBe('upcoming');
     expect(staffMonthState({ monthIdx: 11, hit: false, published: false }, 2025, today)).toBe('not-published');
+  });
+
+  it('labels a month with no result yet “Waiting” once it has ended and “Upcoming” before — never a miss', () => {
+    expect(STAFF_MONTH_CHIP_WORD).toEqual({ 'not-published': 'Waiting', upcoming: 'Upcoming' });
+  });
+
+  it('reads a pool’s month track out in words for a screen reader — hit, missed, not published or upcoming', () => {
+    const today = new Date(2026, 10, 20); // 20 November 2026
+    const q4 = [
+      { monthIdx: 9, hit: true, published: true },
+      { monthIdx: 10, hit: false, published: false },
+      { monthIdx: 11, hit: false, published: false },
+    ];
+    expect(poolTrackLabel(q4, 2026, today)).toBe('October hit target, November upcoming, December upcoming');
+    expect(poolTrackLabel(q4, 2026, new Date(2027, 0, 5))).toBe('October hit target, November not published, December not published');
+    expect(poolTrackLabel([{ monthIdx: 0, hit: false, published: true }], 2026, today)).toBe('January missed target');
+    expect(poolTrackLabel([], 2026, today)).toBe('');
+  });
+
+  it('tells staff in one line whether they’re in the split — per pool, per period — and never names a share', () => {
+    expect(eligibilityLine('eligible', 'teamPool')).toBe('You’re eligible this quarter');
+    expect(eligibilityLine('eligible', 'annualBonus')).toBe('You’re eligible this year');
+    expect(eligibilityLine('notThisPeriod', 'teamPool')).toBe('Not eligible this quarter');
+    expect(eligibilityLine('notThisPeriod', 'annualBonus')).toBe('Not eligible this year');
+    expect(eligibilityLine('excluded', 'teamPool')).toBe('Not part of profit sharing');
+    expect(eligibilityLine('excluded', 'annualBonus')).toBe('Not part of the annual bonus');
   });
 });

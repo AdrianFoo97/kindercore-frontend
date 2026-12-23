@@ -1,4 +1,4 @@
-import type { PoolMonthStatus } from '../api/finance.js';
+import type { PoolEligibility, PoolMonthStatus } from '../api/finance.js';
 import { useTeacherPayPools } from './useTeacherPayPools.js';
 
 export const TEAM_POOL_QUARTERS: { label: string; months: number[] }[] = [
@@ -13,36 +13,44 @@ export type TeamPoolMonth = PoolMonthStatus;
 export interface TeamPoolSummary {
   year: number;
   quarter: { label: string; months: number[] };
+  /** 0-based quarter ("Q4" = 3). */
+  quarterIdx: number;
   monthlyPools: TeamPoolMonth[];
   poolAmount: number;
   hitsCount: number;
+  /** Months published so far. */
   elapsedCount: number;
-  isEligible: boolean;
-  myShare: number;
-  mySharePct: number;
+  /** The server's answer; null until it has answered. */
+  eligibility: PoolEligibility | null;
   isLoading: boolean;
+  isError: boolean;
+  refetch: () => void;
 }
 
 /**
- * This quarter's team profit-share pool as this teacher sees it — which
- * months hit target, the pool so far and their own estimated share. Worked
- * out on the server with the same maths as the admin Profit Sharing page,
- * so the teacher's phone never downloads the school's finance figures.
+ * This quarter's TEAM profit-share pool as staff see it — which published
+ * months hit target and the pool so far, plus whether this person is in the
+ * split. Never a personal share: it isn't final until payout. Worked out on
+ * the server, so the phone never downloads the school's finance figures.
  */
 export function useTeamPoolSummary(teacherId: string | undefined): TeamPoolSummary {
-  const { data, isLoading } = useTeacherPayPools(teacherId);
+  const { data, isError, refetch } = useTeacherPayPools(teacherId);
   const now = new Date();
   const p = data?.teamPool;
+  const quarterIdx = data?.quarterIdx ?? Math.floor(now.getMonth() / 3);
   return {
     year: data?.year ?? now.getFullYear(),
-    quarter: TEAM_POOL_QUARTERS[data?.quarterIdx ?? Math.floor(now.getMonth() / 3)],
+    quarter: TEAM_POOL_QUARTERS[quarterIdx],
+    quarterIdx,
     monthlyPools: p?.months ?? [],
     poolAmount: p?.poolAmount ?? 0,
     hitsCount: p?.hitsCount ?? 0,
     elapsedCount: p?.elapsedCount ?? 0,
-    isEligible: p?.isEligible ?? false,
-    myShare: p?.myShare ?? 0,
-    mySharePct: p?.mySharePct ?? 0,
-    isLoading,
+    eligibility: p?.eligibility ?? null,
+    // No answer yet — including a first fetch paused offline, which is neither
+    // loading nor an error — counts as loading, so nothing is shown as fact.
+    isLoading: !data && !isError,
+    isError: isError && !data,
+    refetch: () => { void refetch(); },
   };
 }

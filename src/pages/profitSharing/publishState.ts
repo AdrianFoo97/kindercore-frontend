@@ -1,4 +1,5 @@
 import type { PublicationMonth } from '../../api/profitSharePublish.js';
+import type { PoolEligibility } from '../../api/finance.js';
 
 // Profit sharing — what each month shows, on the Analysis page (Finance) and
 // on staff's Pay → Pools. Pure, so it's unit-tested.
@@ -27,4 +28,25 @@ export function staffMonthState(m: { monthIdx: number; hit: boolean; published?:
   if (m.published) return m.hit ? 'hit' : 'missed';
   const ended = year < today.getFullYear() || (year === today.getFullYear() && m.monthIdx < today.getMonth());
   return ended ? 'not-published' : 'upcoming';
+}
+
+/** A month chip's word on both pool pages while it shows no result — one copy, so the pages can't drift. */
+export const STAFF_MONTH_CHIP_WORD: Record<Exclude<StaffMonthState, 'hit' | 'missed'>, string> = {
+  'not-published': 'Waiting', upcoming: 'Upcoming',
+};
+
+/** The pool pages' one line on whether this person is in the split (never their share or weight). */
+export function eligibilityLine(eligibility: PoolEligibility, pool: 'teamPool' | 'annualBonus'): string {
+  const period = pool === 'teamPool' ? 'quarter' : 'year';
+  if (eligibility === 'excluded') return pool === 'teamPool' ? 'Not part of profit sharing' : 'Not part of the annual bonus';
+  return eligibility === 'eligible' ? `You’re eligible this ${period}` : `Not eligible this ${period}`;
+}
+
+const STAFF_MONTH_WORDS: Record<StaffMonthState, string> = {
+  hit: 'hit target', missed: 'missed target', 'not-published': 'not published', upcoming: 'upcoming',
+};
+
+/** A pool's month track in words, for a screen reader: "October hit target, November not published, December upcoming". */
+export function poolTrackLabel(months: { monthIdx: number; hit: boolean; published?: boolean }[], year: number, today: Date): string {
+  return months.map(m => `${MONTH_NAMES[m.monthIdx]} ${STAFF_MONTH_WORDS[staffMonthState(m, year, today)]}`).join(', ');
 }

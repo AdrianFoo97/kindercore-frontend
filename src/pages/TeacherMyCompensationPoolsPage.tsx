@@ -1,28 +1,19 @@
 import { useParams } from 'react-router-dom';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faXmark, faHandHoldingDollar } from '@fortawesome/free-solid-svg-icons';
 import { useTeamPoolSummary } from '../hooks/useTeamPoolSummary.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
-import LoadingSpinner from '../components/common/LoadingSpinner.js';
-import { staffMonthState, type StaffMonthState } from './profitSharing/publishState.js';
-
-/** How each month chip reads — a month shows its result only once Finance has published it. */
-const CHIP: Record<StaffMonthState, { label: string | null; bg: string; border: string }> = {
-  hit: { label: null, bg: '#ecfdf5', border: '#a7f3d0' },
-  missed: { label: null, bg: '#fef2f2', border: '#fecaca' },
-  'not-published': { label: 'Not published yet', bg: '#fffbeb', border: '#fde68a' },
-  upcoming: { label: 'Upcoming', bg: '#f1f5f9', border: '#eceef2' },
-};
+import { eligibilityLine, staffMonthState } from './profitSharing/publishState.js';
+import { StaffMonthChip } from './profitSharing/StaffMonthChip.js';
+import { LoadState } from './rewards/rewardsUi.js';
+import { formatMoney } from '../utils/money.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Team Pool — a teacher's own, honest view of this quarter's profit-
-// share pool: how many months hit target, how much has accrued, and
-// roughly what that means for them personally. Deliberately simplified
-// from the admin ProfitSharingPage.tsx (no year/quarter picker, no
-// per-teacher exclude controls, no full distribution table) — this is
-// a "where do I stand" read, not a payout admin tool. Reuses the exact
-// same math (see ProfitSharingPage.tsx) so the two surfaces can never
-// disagree on the pool total.
+// Profit Sharing Pool — this quarter's TEAM pool as Finance published it: the
+// pool so far, which published months hit target, and one line on whether
+// this person is in the split. Never a personal share: it isn't final until
+// payout (months not worked yet, people left out, HR corrections), and the
+// split is by weight only. No year/quarter picker, no exclude controls, no
+// distribution table — the admin ProfitSharingPage.tsx has those. The "!" in
+// the top bar (TeacherTopBar.tsx's POOL_INFO) explains the caveats once.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FONT =
@@ -35,29 +26,16 @@ const C = {
   text: '#475569',
   textStrong: '#334155',
   muted: '#64748b',
-  mutedSoft: '#64748b',
-  slateSoft: '#f1f5f9',
-  pAccent: '#7c3aed',
-  pSoft: '#f5f3ff',
-  pBorder: '#ddd6fe',
   pDeep: '#5b21b6',
-  green: '#16a34a',
-  greenSoft: '#ecfdf5',
-  greenBorder: '#a7f3d0',
 };
-
-const MONTH_LABELS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function fmtRM0(n: number): string {
-  return `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-}
 
 export default function TeacherMyCompensationPoolsPage() {
   const { id } = useParams<{ id: string }>();
   const {
-    year, quarter, monthlyPools, poolAmount, hitsCount,
-    myShare, mySharePct, isEligible, isLoading,
+    year, quarterIdx, monthlyPools, poolAmount, hitsCount, elapsedCount,
+    eligibility, isLoading, isError, refetch,
   } = useTeamPoolSummary(id);
+  const nothingPublished = elapsedCount === 0;
 
   const pageStyle: React.CSSProperties = {
     paddingTop: TEACHER_CONTENT_TOP,
@@ -84,105 +62,44 @@ export default function TeacherMyCompensationPoolsPage() {
           Profit Sharing Pool
         </h1>
 
-        {isLoading && (
-          <div style={{ padding: 40, textAlign: 'center', color: C.mutedSoft, fontSize: 13 }}>
-            <LoadingSpinner label="Loading profit sharing pool" />
-          </div>
-        )}
+        <LoadState loading={isLoading} error={isError} onRetry={refetch} what="the profit sharing pool" />
 
-        {!isLoading && (
+        {!isLoading && !isError && (
           <>
-            {/* ── Quarter pool hero ─────────────────────────────── */}
             <div style={{
-              background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 18,
-              padding: '18px 20px', marginBottom: 16,
-              boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
+              background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 16,
+              padding: 16, boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
             }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                {quarter.label} {year} · Profit Sharing Pool
+              <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                Team pool so far · Q{quarterIdx + 1} {year}
               </div>
-              <div style={{ marginTop: 6, display: 'flex', alignItems: 'baseline', gap: 10 }}>
-                <span style={{ fontSize: 30, fontWeight: 800, color: C.pDeep, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
-                  {fmtRM0(poolAmount)}
-                </span>
-              </div>
-              <div style={{ marginTop: 4, fontSize: 12.5, fontWeight: 600, color: C.muted }}>
-                {hitsCount} of 3 months hit target so far · only published months count
-              </div>
-
-              {/* Month-by-month chips */}
-              <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                {monthlyPools.map(m => {
-                  const state = staffMonthState(m, year, new Date());
-                  const chip = CHIP[state];
-                  return (
-                    <div key={m.monthIdx} style={{
-                      flex: 1, borderRadius: 12, padding: '10px 8px', textAlign: 'center',
-                      background: chip.bg, border: `1px solid ${chip.border}`,
-                    }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: 'uppercase' }}>
-                        {MONTH_LABELS_SHORT[m.monthIdx]}
-                      </div>
-                      <div style={{ marginTop: 4, fontSize: 14 }}>
-                        {chip.label ? (
-                          <span style={{ color: state === 'not-published' ? '#b45309' : C.mutedSoft, fontSize: 11, fontWeight: 700 }}>{chip.label}</span>
-                        ) : (
-                          <FontAwesomeIcon icon={state === 'hit' ? faCheck : faXmark} aria-label={state === 'hit' ? 'Hit target' : 'Missed target'}
-                            style={{ color: state === 'hit' ? C.green : '#dc2626' }} />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* ── My estimated share ───────────────────────────── */}
-            <div style={{
-              background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 18,
-              padding: '18px 20px', marginBottom: 16,
-              boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: isEligible ? 12 : 0 }}>
-                <div style={{
-                  width: 42, height: 42, borderRadius: 13, flexShrink: 0,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  background: C.pSoft, color: C.pAccent, fontSize: 17,
-                  border: `1px solid ${C.pBorder}`,
-                }}>
-                  <FontAwesomeIcon icon={faHandHoldingDollar} />
+              {nothingPublished ? (
+                <div style={{ marginTop: 8, fontSize: 15, fontWeight: 700, color: C.text }}>
+                  Nothing published yet
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: C.textStrong, letterSpacing: '-0.01em' }}>
-                    Your estimated share
-                  </div>
-                  <div style={{ marginTop: 2, fontSize: 12, fontWeight: 600, color: C.muted }}>
-                    {isEligible ? 'Based on your weight this quarter' : 'Not eligible this quarter'}
-                  </div>
-                </div>
-              </div>
-              {isEligible ? (
+              ) : (
                 <>
-                  <div style={{
-                    fontSize: 26, fontWeight: 800, color: C.pDeep,
-                    letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums',
-                  }}>
-                    {fmtRM0(myShare)}
+                  <div style={{ marginTop: 4, fontSize: 30, fontWeight: 800, color: C.pDeep, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
+                    {formatMoney(poolAmount)}
                   </div>
-                  <div style={{ marginTop: 4, fontSize: 12, fontWeight: 600, color: C.muted }}>
-                    ~{mySharePct}% of the pool so far — this grows as each month is published.
+                  <div style={{ marginTop: 4, fontSize: 13, fontWeight: 600, color: C.muted }}>
+                    {hitsCount} of {elapsedCount} published {elapsedCount === 1 ? 'month' : 'months'} hit target
                   </div>
                 </>
-              ) : (
-                <p style={{ margin: 0, fontSize: 12.5, color: C.mutedSoft, lineHeight: 1.5 }}>
-                  Your position wasn't active with a weighted share this quarter, so there's nothing to estimate yet.
-                </p>
               )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 16 }}>
+                {monthlyPools.map(m => (
+                  <StaffMonthChip key={m.monthIdx} monthIdx={m.monthIdx} state={staffMonthState(m, year, new Date())} />
+                ))}
+              </div>
             </div>
-            {/* No inline "honest caveats" block — the "!" button in the
-                top bar already covers this exact copy (see
-                TeacherTopBar.tsx's INFO_CONTENT.pools), so repeating it
-                here was the same disclaimer shown twice on one screen. */}
+
+            {eligibility && (
+              <p style={{ margin: '16px 4px 0', fontSize: 13, fontWeight: 600, color: C.text }}>
+                {eligibilityLine(eligibility, 'teamPool')}
+              </p>
+            )}
           </>
         )}
       </div>

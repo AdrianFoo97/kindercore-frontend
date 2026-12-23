@@ -55,14 +55,19 @@ export interface PoolMonthStatus {
   /** Team pool only: false = Finance hasn't published this month yet, so it isn't shown or counted. */
   published?: boolean;
 }
+/**
+ * Whether this person is in a pool's split — the server's answer, never their weight.
+ * `excluded` = left out of profit sharing on their staff record; `notThisPeriod` = no weight in the period.
+ */
+export type PoolEligibility = 'eligible' | 'notThisPeriod' | 'excluded';
+
+/** A TEAM pool — staff never get a personal share (it isn't final until payout). */
 export interface PoolProgress {
   months: PoolMonthStatus[];
   poolAmount: number;
   hitsCount: number;
   elapsedCount: number;
-  isEligible: boolean;
-  myShare: number;
-  mySharePct: number;
+  eligibility: PoolEligibility;
 }
 export interface TeacherPayPools {
   year: number;

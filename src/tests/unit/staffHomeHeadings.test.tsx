@@ -13,11 +13,11 @@ vi.mock('../../pages/teacherHome/useHighPerformer.js', () => ({ useIsHighPerform
 vi.mock('../../hooks/useMissionTargets.js', () => ({ useMissionTargets: () => ({ isTargeted: () => false, toggle: () => {}, canPinMore: true }) }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: true, isTablet: true, width: 390 }) }));
 vi.mock('../../hooks/usePermissions.js', () => ({ usePermissions: () => ({ isAdmin: false, hasAnyModule: true, hasModule: () => false, hasView: () => false, loading: false }) }));
-// The two pool cards are held back for now (config/releaseFlags.ts): shown here, so their headings are checked too.
+// Home's two pool cards are held back for now (SHOW_TEACHER_POOLS, FB-133 — Pay Breakdown has its own switch): shown here, so their headings are checked too.
 vi.mock('../../config/releaseFlags.js', async orig => ({ ...(await orig<typeof import('../../config/releaseFlags.js')>()), SHOW_TEACHER_POOLS: true }));
-const MONTHS = [{ month: 9, hit: true, isForecast: false }, { month: 10, hit: true, isForecast: false }, { month: 11, hit: false, isForecast: true }];
-vi.mock('../../hooks/useTeamPoolSummary.js', () => ({ useTeamPoolSummary: () => ({ monthlyPools: MONTHS, hitsCount: 2, elapsedCount: 2, poolAmount: 100 }) }));
-vi.mock('../../hooks/useAnnualBonusSummary.js', () => ({ useAnnualBonusSummary: () => ({ isLoading: false, monthlyPools: MONTHS, hitsCount: 2, elapsedCount: 2 }) }));
+const MONTHS = [{ monthIdx: 9, hit: true, isForecast: false, published: true }, { monthIdx: 10, hit: true, isForecast: false, published: true }, { monthIdx: 11, hit: false, isForecast: true, published: false }];
+vi.mock('../../hooks/useTeamPoolSummary.js', () => ({ useTeamPoolSummary: () => ({ year: 2026, monthlyPools: MONTHS, hitsCount: 2, elapsedCount: 2, poolAmount: 100 }) }));
+vi.mock('../../hooks/useAnnualBonusSummary.js', () => ({ useAnnualBonusSummary: () => ({ year: 2026, isLoading: false, monthlyPools: MONTHS, hitsCount: 2, elapsedCount: 2 }) }));
 vi.mock('../../api/planner.js', async orig => ({ ...(await orig<typeof import('../../api/planner.js')>()), fetchTeachers: async () => [] }));
 /** Their career page's answer: none at first; a next role and two pinned quests where a test says so. */
 const career = vi.hoisted(() => ({ data: null as unknown }));

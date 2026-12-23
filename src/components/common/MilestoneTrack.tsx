@@ -8,9 +8,10 @@ export type MonthDotState = 'hit' | 'missed' | 'pending';
 // visual) and the Pay Breakdown previews (alongside the real RM figure,
 // which stays visible there since that page is a deliberate look-in,
 // not a passive glance).
-export function MilestoneTrack({ states, color }: { states: MonthDotState[]; color: string }) {
+// `label` says the same in words for a screen reader ("May hit target, June not published…").
+export function MilestoneTrack({ states, color, label }: { states: MonthDotState[]; color: string; label: string }) {
   return (
-    <div style={{ display: 'flex', gap: 4 }}>
+    <div role="img" aria-label={label} style={{ display: 'flex', gap: 4 }}>
       {states.map((s, i) => (
         <div
           key={i}

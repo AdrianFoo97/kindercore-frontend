@@ -15,8 +15,11 @@ vi.mock('../../pages/teacherHome/useHighPerformer.js', () => ({ useIsHighPerform
 vi.mock('../../hooks/useMissionTargets.js', () => ({ useMissionTargets: () => ({ isTargeted: () => false, toggle: () => {}, canPinMore: true }) }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: true, isTablet: true, width: 390 }) }));
 vi.mock('../../hooks/usePermissions.js', () => ({ usePermissions: () => ({ isAdmin: false, hasAnyModule: true, hasModule: () => false, hasView: () => false, loading: false }) }));
-vi.mock('../../hooks/useTeamPoolSummary.js', () => ({ useTeamPoolSummary: () => ({ monthlyPools: [], hitsCount: 0, elapsedCount: 0, poolAmount: 0 }) }));
-vi.mock('../../hooks/useAnnualBonusSummary.js', () => ({ useAnnualBonusSummary: () => ({ isLoading: false, monthlyPools: [], hitsCount: 0, elapsedCount: 0 }) }));
+/** Who Home asks the pool figures for — undefined = no request (the Home pool cards are held back, FB-133). */
+const poolAsks = vi.hoisted(() => ({ team: [] as unknown[], annual: [] as unknown[] }));
+const MONTHS = [{ monthIdx: 9, hit: true, isForecast: false, published: true }];
+vi.mock('../../hooks/useTeamPoolSummary.js', () => ({ useTeamPoolSummary: (id: unknown) => { poolAsks.team.push(id); return { year: 2026, monthlyPools: MONTHS, hitsCount: 1, elapsedCount: 1, poolAmount: 2500 }; } }));
+vi.mock('../../hooks/useAnnualBonusSummary.js', () => ({ useAnnualBonusSummary: (id: unknown) => { poolAsks.annual.push(id); return { year: 2026, isLoading: false, monthlyPools: MONTHS, hitsCount: 1, elapsedCount: 1, poolAmount: 2500 }; } }));
 /** The staff list Home reads the teacher from: a test sets it, or leaves it loading. */
 const staff = vi.hoisted(() => ({ list: [] as unknown[] | null }));
 vi.mock('../../api/planner.js', async orig => ({
@@ -66,5 +69,17 @@ describe('Staff Home — the avatar colour', () => {
     staff.list = null;
     showHome();
     expect((await screen.findByTestId('avatar-colour')).textContent).toBe('#94a3b8');
+  });
+});
+
+describe('Staff Home — the pool cards stay held back', () => {
+  it('shows no Profit Sharing or Annual Bonus card on Home, and doesn’t ask for the pool figures, while they’re held back (FB-133)', async () => {
+    staff.list = tina('#10b981');
+    poolAsks.team = []; poolAsks.annual = [];
+    showHome();
+    await screen.findByText('#10b981');
+    expect(screen.queryByText(/Profit Sharing Pool|Annual Bonus Pool|RM 2,500/)).toBeNull();
+    expect(poolAsks.team.length).toBeGreaterThan(0);
+    expect(new Set([...poolAsks.team, ...poolAsks.annual])).toEqual(new Set([undefined]));
   });
 });

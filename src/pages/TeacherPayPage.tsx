@@ -16,6 +16,7 @@ import {
 import TierCard from './teacherPay/tier/TierCard.js';
 import { tierFor } from './teacherPay/tier/payTier.js';
 import { teacherPageBg } from '../components/common/teacherPageBg.js';
+import { SHOW_TEACHER_POOLS_ON_PAY } from '../config/releaseFlags.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // NEW teacher-facing compensation experience — a gamified, mobile-first
@@ -99,7 +100,7 @@ export default function TeacherPayPage() {
     {
       icon: faReceipt,
       title: 'Pay Breakdown',
-      summary: `${rm(basic)} base${levelInc > 0 ? ` + ${rm(levelInc)} level` : ''}${allowanceCount > 0 ? ` + ${allowanceCount} extra${allowanceCount === 1 ? '' : 's'}` : ''}`,
+      summary: `${rm(basic)} base${levelInc > 0 || allowanceCount > 0 ? ' + extras' : ''}${SHOW_TEACHER_POOLS_ON_PAY ? ' · team pools' : ''}`,
       to: `/teachers/${id}/my-compensation/breakdown`,
     },
     {

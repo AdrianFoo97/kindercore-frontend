@@ -34,7 +34,8 @@ Arial` — no Nunito), and **Nunito is never loaded** (no `@font-face`, `@fontso
 that has it installed; an iPhone falls through to Arial. Open question for the user: bundle Nunito, or make the staff stack
 system-ui. Until then a new staff page copies the Nunito stack, so one change later fixes them all.
 
-Pay surfaces may add gold accents — and show **real money only** (no points or scores on salary screens).
+Pay surfaces may add gold accents — and show **real money only** (no points or scores on salary screens; no estimate shown
+as RM — §5 "Team pools on Pay").
 
 ## 2. Colour
 
@@ -1696,6 +1697,33 @@ with a class, never your own override:
   news, BR-NB-12/39; `fetchUnread`, polled every 60 s) is the bell's badge (red `#dc2626`, `badgeText` → "9+"), on the icon's
   top-right with a 2 px white ring; hidden at 0; the tab's `aria-label` carries it ("Notices, 3 unread"). The desktop staff
   link reads "Notices" with the same count as a pill after the label.
+- **Team pools on Pay** (profit sharing, annual bonus — *built 2026-12-23, not yet released*; the user's decisions
+  2026-12-23): staff see **the team's published pool and one eligibility line — never their own share** in RM or % (it
+  isn't final: months not worked yet, admin can leave people out, HR corrections; payout is by weight only). Only months
+  Finance published count; the server sends nothing else (no share, no weight).
+  - *Where:* two cards at the foot of Pay → Pay Breakdown (`TeacherPayBreakdownPage.tsx` `PoolPreviews` / `PoolCard`, under
+    "Ways your earnings can grow", 16 apart), behind `SHOW_TEACHER_POOLS_ON_PAY`; Home's pool cards and the Benefits block
+    stay behind `SHOW_TEACHER_POOLS`. The Pay hub's row says they're inside: "RM 2,400 base + extras · team pools"
+    (`TeacherPayPage.tsx` `spokes` — one line that ends in "…", so it stays short).
+  - *Card* (one `Link`, chevron, padding 16, radius 16): eyebrow "PROFIT SHARING POOL · Q4 2026" / "ANNUAL BONUS POOL ·
+    2026" (12/700 caps `#64748b`) · the pool (`formatMoney`, 20/800 `#5b21b6`, tabular) · "Team pool so far · 1 of 1
+    published month hit target" (12/600) · `MilestoneTrack` in `#7c3aed` only (no streak green), with its `label` prop
+    (`role="img"`; the words from `profitSharing/publishState.ts` `poolTrackLabel`). No share row, no "months left" line.
+  - *Pages* (`TeacherMyCompensationPoolsPage`, `TeacherMyAnnualBonusPage` — one shape): a card with the eyebrow "Team pool so
+    far · Q4 2026" / "· 2026" → the pool (30/800) → "1 of 1 published month hit target" → month chips (3 across; the year 4
+    across, `minmax(0, 1fr)`) → under the card one line from `eligibilityLine`: "You’re eligible this quarter" / "Not
+    eligible this quarter" ("this year"); left out on the staff record: "Not part of profit sharing".
+  - *Month chips* (`profitSharing/StaffMonthChip.tsx`, state from `staffMonthState`): published hit = `#ecfdf5` + green
+    `faCheck`; missed = `#fef2f2` + red `faXmark` (titles "Hit target" / "Missed target"); ended but not published =
+    **"Waiting"**, not yet ended = **"Upcoming"** (`STAFF_MONTH_CHIP_WORD`) — both neutral (`#f8fafc`, `1px #e2e8f0`,
+    11/700 `#64748b`), never amber: staff can't act on it.
+  - *States:* nothing published → "Nothing published yet" (year page: "Nothing published for 2026 yet") in place of the
+    figure, no count line — **never "RM 0"**; loading / failed → `rewards/rewardsUi.tsx` `LoadState` (spinner after the
+    delay; "Couldn’t load the pools." on Pay, one card for both · "Couldn’t load the profit sharing pool." · "Couldn’t load
+    the annual bonus." + Retry), no figure or chips.
+  - *The top bar's info sheet* (`TeacherTopBar.tsx` `POOL_INFO`, both pages): "This is the team’s pool, not your payout." ·
+    "A month shows here once Finance publishes it." · "Your share is worked out at payout." Nothing else — no "How to grow
+    the pool" chips (they looked tappable and named nothing staff can act on; removal agreed 2026-12-23).
 - **A Home card that opens a page** (Next up, the identity card, Appraisals): the whole card is one `Link`, with an
   `faChevronRight` (13 px, `#94a3b8`, `aria-hidden`) centred at the right; nothing tappable inside it. Pressed:
   `filter: brightness(0.97)` (no lift, no scale); keyboard focus: `2px solid #7c3aed`, offset 2. Its `aria-label` names the

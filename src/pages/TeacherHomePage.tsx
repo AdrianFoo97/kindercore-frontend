@@ -34,6 +34,7 @@ import { useIsHighPerformer } from './teacherHome/useHighPerformer.js';
 import { useSignedInUser } from '../utils/signedInUser.js';
 import { teacherPageBg } from '../components/common/teacherPageBg.js';
 import { staffAvatarColor } from '../utils/avatarColor.js';
+import { poolTrackLabel } from './profitSharing/publishState.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher Home — a warm, motivating landing. Answers three things at a
@@ -167,9 +168,10 @@ export default function TeacherHomePage() {
   const pct = mTotal > 0 ? Math.round((mDone / mTotal) * 100) : 0;
 
   // This quarter's team pool and this year's annual bonus — worked out on the
-  // server (only hit / missed / upcoming per month, the pool and the
-  // teacher's own share), shared with the Pay pages so they never disagree.
-  const teamPool = useTeamPoolSummary(id);
+  // server (only hit / missed / upcoming per month and the team pool — no
+  // personal share), shared with the Pay pages so they never disagree.
+  // Hidden for now (FB-133): no request while the cards are switched off.
+  const teamPool = useTeamPoolSummary(SHOW_TEACHER_POOLS ? id : undefined);
   const teamStats = useMemo(() => {
     if (teamPool.monthlyPools.length === 0) return null;
     // Per-month state, not just totals — the milestone track shows WHICH
@@ -177,7 +179,7 @@ export default function TeacherHomePage() {
     const monthStates: MonthDotState[] = teamPool.monthlyPools.map(m => (m.isForecast ? 'pending' : m.hit ? 'hit' : 'missed'));
     return { hits: teamPool.hitsCount, elapsed: teamPool.elapsedCount, pooled: teamPool.poolAmount, monthStates };
   }, [teamPool.monthlyPools, teamPool.hitsCount, teamPool.elapsedCount, teamPool.poolAmount]);
-  const annualBonus = useAnnualBonusSummary(id);
+  const annualBonus = useAnnualBonusSummary(SHOW_TEACHER_POOLS ? id : undefined);
 
   // Personal avatar colour — the same as on the Leaderboard (staffAvatarColor); the neutral default until the teacher
   // has loaded, so it never flashes a different colour first.
@@ -351,7 +353,7 @@ export default function TeacherHomePage() {
                   </div>
                   <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 13, color: C.mutedSoft, flexShrink: 0 }} />
                 </div>
-                <MilestoneTrack states={teamStats.monthStates} color={h.color} />
+                <MilestoneTrack states={teamStats.monthStates} color={h.color} label={poolTrackLabel(teamPool.monthlyPools, teamPool.year, new Date())} />
                 <div style={{
                   fontSize: 11.5, fontWeight: 600, color: C.mutedSoft,
                   fontVariantNumeric: 'tabular-nums',
@@ -412,7 +414,7 @@ export default function TeacherHomePage() {
                   </div>
                   <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 13, color: C.mutedSoft, flexShrink: 0 }} />
                 </div>
-                <MilestoneTrack states={abStates} color={abColor} />
+                <MilestoneTrack states={abStates} color={abColor} label={poolTrackLabel(annualBonus.monthlyPools, annualBonus.year, new Date())} />
                 <div style={{
                   fontSize: 11.5, fontWeight: 600, color: C.mutedSoft,
                   fontVariantNumeric: 'tabular-nums',

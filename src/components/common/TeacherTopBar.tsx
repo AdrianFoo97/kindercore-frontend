@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faChevronLeft, faCircleExclamation, faCircleInfo,
+  faChevronLeft, faCircleInfo,
   faBriefcase,
 } from '@fortawesome/free-solid-svg-icons';
 import { useScrolledPast } from '../../hooks/useScrolledPast.js';
@@ -290,30 +290,17 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
   return { title, showBack: true, backTo: GO_BACK };
 }
 
-// Routes that get a top-right "!" info button in the bar — page-
-// specific orientation that would otherwise clutter the body. The
-// bottom sheet bundles the pool's mission plus the honest caveats, so
-// neither pool page needs to also spell this out again in its own body.
+// Routes that get a top-right info button in the bar. Its bottom sheet holds
+// the three honest reminders, so neither pool page spells them out in its body.
 const INFO_ROUTES = /^\/teachers\/[^/]+\/my-compensation\/(pools|annual-bonus)\/?$/;
-const INFO_CONTENT = {
-  pools: {
-    levers: ['Enrolment growth', 'Cost control'],
-    caveats: [
-      'This is a team reward pool, not your personal payout.',
-      'The pool grows when the school achieves its monthly targets.',
-      'A month shows here once Finance has checked and published it.',
-      'Your final share is based on your weight during payout.',
-    ],
-  },
-  annualBonus: {
-    levers: ['Enrolment growth', 'Cost control'],
-    caveats: [
-      'This is a team reward pool, not your personal payout.',
-      'The pool only grows in months the school hits its targets.',
-      'A month shows here once Finance has checked and published it.',
-      'Your final share is based on your weight and average appraisal score at actual payout — this page is an estimate, not a guarantee.',
-    ],
-  },
+// Both pools (Profit Sharing Pool, Annual Bonus) say the same three things:
+// team pool only, published months only, the share is worked out at payout.
+const POOL_INFO = {
+  caveats: [
+    'This is the team’s pool, not your payout.',
+    'A month shows here once Finance publishes it.',
+    'Your share is worked out at payout.',
+  ],
 } as const;
 
 export default function TeacherTopBar() {
@@ -335,9 +322,7 @@ export default function TeacherTopBar() {
   // big at-rest version.
   const titleMovedToPage = !isCareerHub;
   const showInfo = INFO_ROUTES.test(pathname);
-  const info = showInfo
-    ? (pathname.includes('/annual-bonus') ? INFO_CONTENT.annualBonus : INFO_CONTENT.pools)
-    : null;
+  const info = showInfo ? POOL_INFO : null;
   const [infoOpen, setInfoOpen] = useState(false);
 
   // Reset the popover whenever the route changes away from an info-eligible
@@ -657,7 +642,7 @@ export default function TeacherTopBar() {
               WebkitTapHighlightColor: 'transparent',
             }}
           >
-            <FontAwesomeIcon icon={faCircleExclamation} />
+            <FontAwesomeIcon icon={faCircleInfo} />
           </button>
 
           {infoOpen && createPortal(
@@ -704,9 +689,7 @@ export default function TeacherTopBar() {
                   About this page
                 </div>
 
-                {/* Caveats — honest reminders. The mission itself
-                    lives on the page; this sheet is "good to know"
-                    plus the levers. */}
+                {/* The three honest reminders; the mission itself lives on the page. */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   {info.caveats.map((line, i) => (
                     <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
@@ -721,32 +704,6 @@ export default function TeacherTopBar() {
                   ))}
                 </div>
 
-                {/* Levers, at the end. The chips name the concrete
-                    actions behind the mission; small uppercase caption
-                    keeps them clearly tied to "how". */}
-                <div style={{
-                  marginTop: 16, paddingTop: 14,
-                  borderTop: '1px solid #eceef2',
-                }}>
-                  <div style={{
-                    fontSize: 11, fontWeight: 800, color: '#64748b',
-                    textTransform: 'uppercase', letterSpacing: '0.08em',
-                    marginBottom: 10,
-                  }}>
-                    How to grow the pool
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {info.levers.map(c => (
-                      <span key={c} style={{
-                        fontSize: 11.5, fontWeight: 700, color: '#475569',
-                        background: '#ffffff', border: '1px solid #eceef2',
-                        borderRadius: 999, padding: '5px 11px',
-                      }}>
-                        {c}
-                      </span>
-                    ))}
-                  </div>
-                </div>
               </div>
               <style>{`
                 @keyframes tinfo-slide {
