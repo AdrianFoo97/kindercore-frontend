@@ -1,11 +1,11 @@
-import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faHeart } from '@fortawesome/free-solid-svg-icons';
-import { fetchStrengthMoments, fetchStrengths, momentsKey, strengthLine, strengthsKey, timesLabel, type Strength, type StrengthMoment } from '../../api/strengths.js';
-import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
-import { EmptyCard, LoadState, PAGE, RC, RewardsFrame, SectionLabel, ViewOnlyBand, card, fmtDay, sectionGap, useRewardsViewer } from '../rewards/rewardsUi.js';
+import { MOMENTS_PREVIEW, fetchStrengthMoments, fetchStrengths, levelsLine, momentsKey, strengthLine, strengthsKey, timesLabel, type Strength } from '../../api/strengths.js';
+import { iconFor } from '../../constants/coreValueIcons.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { EmptyCard, LoadState, RC, RewardsFrame, SectionLabel, ViewOnlyBand, card, sectionGap, useRewardsViewer } from '../rewards/rewardsUi.js';
+import MomentTimeline from './MomentRow.js';
 
 // My strengths (FB-116; ADR 0052; BR-PTS-183 to 199; UI-CONVENTIONS §5 "My strengths"): what others recognise the person
 // for, counted from the points given to them. A flat heart tile, a level word, a count and plain words — never a bar, ring, medal,
@@ -15,7 +15,7 @@ const VIOLET = { deep: '#5b21b6', soft: '#f5f3ff' } as const;
 
 export default function MyStrengthsPage() {
   const { id = '' } = useParams<{ id: string }>();
-  const { isOwner, preview } = useRewardsViewer(id);
+  const { isOwner, preview, link } = useRewardsViewer(id);
   const q = useQuery({ queryKey: strengthsKey(id), queryFn: () => fetchStrengths(id), enabled: !!id });
   // The strengths reply names them — someone above them without HR can't read their points to get the name.
   const name = q.data?.name ?? null;
@@ -23,7 +23,7 @@ export default function MyStrengthsPage() {
 
   const body = () => {
     if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what={whose} />;
-    const { top, values, coreValuesSetUp } = q.data;
+    const { top, values, coreValuesSetUp, levels } = q.data;
     if (values.length === 0) {
       return (
         <EmptyCard line={coreValuesSetUp
@@ -46,7 +46,9 @@ export default function MyStrengthsPage() {
             </ul>
           </section>
         )}
-        <Moments teacherId={id} />
+        {/* The key to the levels (option B): 8 under the last values card, 24 above Moments. */}
+        {levels.length > 0 && <p style={{ margin: '-16px 2px 24px', fontSize: 13, color: RC.muted }}>{levelsLine(levels)}</p>}
+        <Moments teacherId={id} isOwner={isOwner} seeAll={link(`/teachers/${id}/my-strengths/moments`)} />
       </>
     );
   };
@@ -70,7 +72,7 @@ function KnownFor({ s }: { s: Strength }) {
             width: 44, height: 44, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: VIOLET.soft, color: RC.accent, fontSize: 18,
           }}>
-            <FontAwesomeIcon icon={faHeart} />
+            <FontAwesomeIcon icon={iconFor(s.icon)} />
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontSize: 22, fontWeight: 800, color: RC.text, letterSpacing: '-0.01em', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{s.name}</span>
@@ -92,41 +94,41 @@ function ValueRow({ s, first }: { s: Strength; first: boolean }) {
   return (
     <li style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: RC.text, overflowWrap: 'anywhere' }}>{s.name}</span>
-        {line && <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{line}</span>}
+        <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, fontSize: 15, fontWeight: 700, color: RC.text }}>
+          <span aria-hidden style={{ width: 16, flexShrink: 0, display: 'inline-flex', justifyContent: 'center', fontSize: 14, color: RC.muted }}>
+            <FontAwesomeIcon icon={iconFor(s.icon)} />
+          </span>
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{s.name}</span>
+        </span>
+        {line && <span style={{ display: 'block', marginTop: 2, marginLeft: 24, fontSize: 13, color: RC.muted }}>{line}</span>}
       </span>
       <span style={{ flexShrink: 0, fontSize: 15, fontWeight: 800, color: RC.text, fontVariantNumeric: 'tabular-nums' }}>{timesLabel(s.count)}</span>
     </li>
   );
 }
 
-/** Each grant that carried a value, newest first — 20, then more as you scroll. One grant = one row. */
-function Moments({ teacherId }: { teacherId: string }) {
+/** The latest moments, newest first; "See all 23" opens the Moments page once there are more than shown. One grant = one row. */
+function Moments({ teacherId, isOwner, seeAll }: { teacherId: string; isOwner: boolean; seeAll: string }) {
   const m = useQuery({ queryKey: momentsKey(teacherId), queryFn: () => fetchStrengthMoments(teacherId) });
-  const [count, setCount] = useState(PAGE);
+  const { isMobile } = useIsMobile();
   if (m.data?.length === 0) return null;
+  const total = m.data?.length ?? 0;
   return (
     <section aria-labelledby="strengths-moments" style={sectionGap}>
-      <SectionLabel id="strengths-moments">Moments</SectionLabel>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16, margin: '0 2px 8px' }}>
+        <SectionLabel id="strengths-moments" flush>Moments</SectionLabel>
+        {total > MOMENTS_PREVIEW && (
+          <Link to={seeAll} aria-label={`See all ${total} moments`} style={{
+            display: 'inline-flex', alignItems: 'flex-end', minHeight: isMobile ? 44 : 28,
+            // Its extra height reaches up into the gap above, so the heading row stays as tall as the heading.
+            marginTop: isMobile ? -28 : -12,
+            fontSize: 13, fontWeight: 700, color: RC.accent, textDecoration: 'none',
+          }}>See all {total}</Link>
+        )}
+      </div>
       {!m.data ? <LoadState loading={m.isLoading} error={m.isError} onRetry={() => m.refetch()} what="moments" /> : (
-        <>
-          <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
-            {m.data.slice(0, count).map((x, i) => <MomentRow key={x.id} m={x} first={i === 0} />)}
-          </ul>
-          {m.data.length > count && <LoadMoreSentinel key={count} onReach={() => setCount(c => c + PAGE)} />}
-        </>
+        <MomentTimeline teacherId={teacherId} moments={m.data.slice(0, MOMENTS_PREVIEW)} isOwner={isOwner} withYear />
       )}
     </section>
-  );
-}
-
-function MomentRow({ m, first }: { m: StrengthMoment; first: boolean }) {
-  const when = [fmtDay(m.date), m.suggestedByName ? `Suggested by ${m.suggestedByName}` : null].filter(Boolean).join(' · ');
-  return (
-    <li style={{ padding: '12px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
-      <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: RC.text, overflowWrap: 'anywhere' }}>{m.rule}</span>
-      <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.sub, overflowWrap: 'anywhere' }}>{m.values.join(' · ')}</span>
-      <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{when}</span>
-    </li>
   );
 }

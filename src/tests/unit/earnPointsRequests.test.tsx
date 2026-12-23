@@ -3,8 +3,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-// Rewards → How to earn points → the card above the rules: "Request points for a colleague" and "My requests" (ADR 0045
-// piece 5; UI-CONVENTIONS §5 "Points requests for a colleague"; app rule "never hide a control: off, with the reason").
+// Rewards → How to earn points → the card above the rules: "Nominate" and "My nominations" (ADR 0045 piece 5, ADR 0055;
+// UI-CONVENTIONS §5 "Nominate"; app rule "never hide a control: off, with the reason").
 // Each row is a link, or — off — still there, greyed, reachable by keyboard and with why under it. Only the points requests
 // are faked; the page renders for real.
 
@@ -42,8 +42,8 @@ function open(path = '/teachers/t-1/rewards/earn') {
 const card = () => screen.getAllByRole('list')[0];
 /** A row of the card, by its words: a real link when on, an off "link" when not. */
 const row = (name: RegExp) => within(card()).getByRole('link', { name });
-const ASK = /^Request points for a colleague/;
-const MINE = /^My requests/;
+const ASK = /^Nominate/;
+const MINE = /^My nominations/;
 const signIn = (teacherId: string) =>
   localStorage.setItem('user', JSON.stringify({ id: `u-${teacherId}`, email: 'x@kindertech.test', name: 'X', role: 'USER', teacherId }));
 
@@ -55,53 +55,60 @@ beforeEach(() => {
   signIn('t-1');
 });
 
-describe('How to earn points — asking for points for a colleague', () => {
-  it('links to the request form and to My requests when a rule that is on allows requests', async () => {
+describe('How to earn points — nominating for points', () => {
+  it('links to the Nominate form and to My nominations when a rule that is on allows nominations', async () => {
     open();
     await waitFor(() => expect(row(ASK)).toHaveAttribute('href', '/teachers/t-1/rewards/requests/new'));
     expect(row(MINE)).toHaveAttribute('href', '/teachers/t-1/rewards/requests');
     expect(row(ASK)).not.toHaveAttribute('aria-disabled');
   });
 
-  it('says how many of the person’s requests wait, counting no other kind, and nothing when none waits', async () => {
+  it('turns Nominate on for a rule that allows only nominating yourself (ADR 0055)', async () => {
+    api.rules = [rule('a', { staffCanRequestSelf: true }), rule('b')];
+    open();
+    await waitFor(() => expect(row(ASK)).toHaveAttribute('href', '/teachers/t-1/rewards/requests/new'));
+    expect(row(ASK)).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('says how many of the person’s nominations wait, counting no other kind, and nothing when none waits', async () => {
     api.mine = [waiting('1'), waiting('2'), waiting('3', 'APPROVED'), waiting('4', 'DECLINED'), waiting('5', 'WITHDRAWN')];
     const page = open();
-    await waitFor(() => expect(row(MINE).textContent).toBe('My requests2 waiting'));
+    await waitFor(() => expect(row(MINE).textContent).toBe('My nominations2 waiting'));
     page.unmount();
     api.mine = [waiting('3', 'APPROVED')];
     open();
     await waitFor(() => expect(row(MINE)).toHaveAttribute('href'));
     await waitFor(() => expect(api.mineCalls).toBe(2));
-    expect(row(MINE).textContent).toBe('My requests');
+    expect(row(MINE).textContent).toBe('My nominations');
   });
 
-  it('keeps the request row, off with why, when no rule allows it — a rule that allows it but is off doesn’t count — and My requests stays on', async () => {
-    api.rules = [rule('a'), rule('b', { staffCanRequest: true, active: false })];
+  it('keeps the Nominate row, off with why, when no rule allows it — a rule that allows it but is off doesn’t count — and My nominations stays on', async () => {
+    api.rules = [rule('a'), rule('b', { staffCanRequest: true, active: false }), rule('c', { staffCanRequestSelf: true, active: false })];
     open();
-    await waitFor(() => expect(row(ASK)).toHaveAccessibleDescription('No earning rule can be requested yet.'));
+    await waitFor(() => expect(row(ASK)).toHaveAccessibleDescription('No earning rule allows nominations yet.'));
     expect(row(ASK)).toHaveAttribute('aria-disabled', 'true');
     expect(row(ASK)).not.toHaveAttribute('href');
     expect(row(ASK)).toHaveAttribute('tabindex', '0');
     expect(row(MINE)).toHaveAttribute('href', '/teachers/t-1/rewards/requests');
   });
 
-  it('turns the request row off with why when the rules can’t be loaded', async () => {
+  it('turns the Nominate row off with why when the rules can’t be loaded', async () => {
     api.rules = null;
     open();
     await waitFor(() => expect(row(ASK)).toHaveAccessibleDescription('Couldn’t load the earning rules.'));
     expect(row(ASK)).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('keeps the request row off while the rules load, saying nothing at first and “Loading…” after a moment', async () => {
+  it('keeps the Nominate row off while the rules load, saying nothing at first and “Loading…” after a moment', async () => {
     api.rulesHang = true;
     open();
     expect(row(ASK)).toHaveAttribute('aria-disabled', 'true');
     expect(row(ASK)).not.toHaveAttribute('aria-describedby');
-    expect(row(ASK).textContent).toBe('Request points for a colleague');
+    expect(row(ASK).textContent).toBe('Nominate');
     await waitFor(() => expect(row(ASK)).toHaveAccessibleDescription('Loading…'));
   });
 
-  it('turns both rows off for anyone but the owner, saying only she can use them — the preview too — and asks for nobody’s requests', async () => {
+  it('turns both rows off for anyone but the owner, saying only she can use them — the preview too — and asks for nobody’s nominations', async () => {
     signIn('t-hr');
     const page = open();
     await waitFor(() => expect(row(ASK)).toHaveAccessibleDescription('Only Amelia can use this.'));

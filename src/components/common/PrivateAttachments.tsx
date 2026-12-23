@@ -1,119 +1,90 @@
-import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleExclamation, faPlay, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCircleExclamation, faFilePdf, faPlay } from '@fortawesome/free-solid-svg-icons';
 import { fileSizeLabel } from '../../pages/facilities/facilityDisplay.js';
-import { ApiError } from '../../api/client.js';
+import { PrivateFileViewer, type FileCaption } from './PrivateFileViewer.js';
+import { isGone, usePrivateFileUrl, type FileProps, type ShownFile } from './privateFiles.js';
 
-// A record's photos / videos: a row of thumbnails, tap one to see it full
-// screen. The files are private, so each is fetched with the login (by the
-// caller's `load`) and shown from a blob URL. Photos load straight away; a
-// video only when opened. Used by facility reports and purchase requests.
+// A record's photos, videos and PDFs: a row of thumbnails, tap one to open it in the viewer. The
+// files are private, so each is fetched with the login (by the caller's `load`) and shown from a
+// blob URL. Photos load straight away; a video or a PDF only when opened. A file that's gone keeps
+// its place.
+// Used by facility reports, purchase requests, staff notices and points requests / moments.
+
+export { PrivateFileViewer, type FileCaption, type PrivateFileViewerProps } from './PrivateFileViewer.js';
+export { isGone, usePrivateFileUrl, type FileProps, type GoneFile, type PrivateFile, type ShownFile } from './privateFiles.js';
 
 const THUMB = 64;
 
-export interface PrivateFile {
-  id: string;
-  kind: 'image' | 'video';
-  size: number;
-  name: string;
-}
-
 interface Props {
-  files: PrivateFile[];
+  files: ShownFile[];
   /** Cache key prefix for the downloads, e.g. ['facility-attachment', issueId]. */
   cacheKey: readonly unknown[];
   load: (fileId: string) => Promise<Blob>;
+  /** Thumbnail size, px. */
+  size?: number;
+  /** Off for points files (ADR 0054 D). Default true. */
+  allowDownload?: boolean;
+  caption?: FileCaption;
+  /** Shows the take-down in the viewer. */
+  onRemove?: (fileId: string) => Promise<void>;
+  /** The take-down dialog's last sentence, e.g. "The request stays." */
+  removeNote?: string;
 }
 
-export default function PrivateAttachments({ files, cacheKey, load }: Props) {
-  const [open, setOpen] = useState<PrivateFile | null>(null);
+export default function PrivateAttachments({ files, cacheKey, load, size = THUMB, allowDownload = true, caption, onRemove, removeNote }: Props) {
+  const [open, setOpen] = useState<number | null>(null);
   return (
     <>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-        {files.map(a => (
-          <button key={a.id} type="button" onClick={() => setOpen(a)} aria-label={`Open ${a.kind} ${a.name}`} title={a.name} style={{
-            position: 'relative', width: THUMB, height: THUMB, padding: 0, borderRadius: 10, overflow: 'hidden', border: '1px solid #e2e8f0',
-            background: '#0f172a', cursor: 'pointer', flexShrink: 0,
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+        {files.map((f, i) => (isGone(f) ? <GoneThumb key={f.id} size={size} /> : (
+          <button key={f.id} type="button" onClick={() => setOpen(i)} aria-label={f.kind === 'pdf' ? `Open the document “${f.name}”` : `Open ${f.kind} ${f.name}`} title={f.name} style={{
+            position: 'relative', width: size, height: size, padding: 0, borderRadius: 10, overflow: 'hidden', border: '1px solid #e2e8f0',
+            background: f.kind === 'video' ? '#0f172a' : '#f1f5f9', cursor: 'pointer', flexShrink: 0,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-            {a.kind === 'image' ? <ImageThumb file={a} cacheKey={cacheKey} load={load} /> : (
+            {f.kind === 'image' ? <ImageThumb file={f} cacheKey={cacheKey} load={load} /> : f.kind === 'pdf' ? <PdfThumb name={f.name} /> : (
               <span style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, color: '#fff' }}>
                 <FontAwesomeIcon icon={faPlay} style={{ fontSize: 16 }} />
-                <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.85 }}>{fileSizeLabel(a.size)}</span>
+                <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.85 }}>{fileSizeLabel(f.size)}</span>
               </span>
             )}
           </button>
-        ))}
+        )))}
       </div>
-      {open && <PrivateFileViewer file={open} cacheKey={cacheKey} load={load} onClose={() => setOpen(null)} />}
+      {open !== null && (
+        <PrivateFileViewer files={files} index={open} cacheKey={cacheKey} load={load} caption={caption}
+          allowDownload={allowDownload} onRemove={onRemove} removeNote={removeNote} onClose={() => setOpen(null)} />
+      )}
     </>
   );
 }
 
-export interface FileProps { file: PrivateFile; cacheKey: readonly unknown[]; load: (fileId: string) => Promise<Blob> }
-
-/** The blob for one file — cached, so a thumbnail and the full view share one download. Only the id is needed (also audio). */
-export function usePrivateFileUrl({ file, cacheKey, load }: Omit<FileProps, 'file'> & { file: Pick<PrivateFile, 'id'> & Partial<PrivateFile> }) {
-  const { data: blob, isError, isFetching, error, errorUpdateCount, refetch } = useQuery({
-    queryKey: [...cacheKey, file.id],
-    queryFn: () => load(file.id),
-    staleTime: Infinity,
-    retry: false,
-  });
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!blob) return;
-    const u = URL.createObjectURL(blob);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [blob]);
-  // Only the server's reason is for people to read — a network drop's "Failed to fetch" isn't.
-  return {
-    url, isError, isFetching,
-    /** Failed, and still failed while a retry runs — a refetch clears the error, but the failure (and its Retry) should stay up until it ends. */
-    failed: isError || (errorUpdateCount > 0 && isFetching && !blob),
-    reason: error instanceof ApiError ? error.message : 'Couldn’t load this file.',
-    /** e.g. 'FILE_MISSING' — the file is gone, so retrying won't help. */
-    code: error instanceof ApiError ? error.code : undefined,
-    retry: () => { void refetch(); },
-  };
-}
-
 function ImageThumb(props: FileProps) {
-  const { url, isError, reason } = usePrivateFileUrl(props);
-  if (isError) return <FontAwesomeIcon icon={faCircleExclamation} title={reason} style={{ color: '#94a3b8' }} />;
+  const { url, isError } = usePrivateFileUrl(props);
+  if (isError) return <FontAwesomeIcon icon={faCircleExclamation} style={{ color: '#64748b', fontSize: 16 }} />;
   return url ? <img src={url} alt={props.file.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : null;
 }
 
-export function PrivateFileViewer({ onClose, ...props }: FileProps & { onClose: () => void }) {
-  const { file } = props;
-  const { url, isError, reason } = usePrivateFileUrl(props);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
+/** A document has no picture: its icon and name. Grey, not red — red means a problem here. */
+function PdfThumb({ name }: { name: string }) {
   return (
-    <div role="dialog" aria-modal="true" aria-label={file.name} onClick={e => { if (e.target === e.currentTarget) onClose(); }} style={{
-      position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(2,6,23,0.9)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+    <span style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, padding: 4, color: '#475569' }}>
+      <FontAwesomeIcon icon={faFilePdf} style={{ fontSize: 18, color: '#475569' }} />
+      <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>{name}</span>
+    </span>
+  );
+}
+
+/** A file that has ended or was taken down: its place stays, not a button — never who removed it or why. */
+function GoneThumb({ size }: { size: number }) {
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: 10, border: '1px dashed #cbd5e1', background: '#f8fafc', boxSizing: 'border-box', flexShrink: 0,
+      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 4, textAlign: 'center',
+      fontSize: 11, fontWeight: 600, lineHeight: 1.25, color: '#64748b',
     }}>
-      <button type="button" aria-label="Close" title="Close" onClick={onClose} style={{
-        position: 'absolute', top: 14, right: 14, width: 44, height: 44, borderRadius: '50%', border: 'none',
-        background: 'rgba(255,255,255,0.15)', color: '#fff', fontSize: 18, cursor: 'pointer',
-      }}>
-        <FontAwesomeIcon icon={faXmark} />
-      </button>
-      {isError ? (
-        <div style={{ color: '#e2e8f0', fontSize: 14, textAlign: 'center' }}>{reason}</div>
-      ) : !url ? (
-        <div style={{ color: '#e2e8f0', fontSize: 14 }}>Loading {file.kind === 'video' ? `video (${fileSizeLabel(file.size)})` : 'photo'}…</div>
-      ) : file.kind === 'video' ? (
-        <video src={url} controls autoPlay playsInline style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: 8 }} />
-      ) : (
-        <img src={url} alt={file.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 8 }} />
-      )}
+      No longer available
     </div>
   );
 }

@@ -26,7 +26,7 @@ import { useCanOpenSettingsPath } from '../settings/useSettingsAccess.js';
 import AudienceField, { someStaffEmpty as isAudienceEmpty } from './AudienceField.js';
 import CategoryTile from './CategoryTile.js';
 import { branchesFrom } from '../branches/useBranch.js';
-import { sendingLabel } from '../facilities/facilityDisplay.js';
+import { sendingLabel } from '../../components/common/privateFiles.js';
 import { ADMIN_THEME, STAFF_THEME, StateCard, type NoticeTheme } from './NoticeParts.js';
 import {
   TEXT_COUNTER_FROM, TITLE_COUNTER_FROM, counterLabel, dateLabel, dateTimeLabel, defaultShowUntil, formProblem, noticeAttachmentRules, plural,
@@ -289,7 +289,7 @@ function NoticeForm({ t, base, notice, showDays, branches, categories }: {
             ))}
           </div>
         )}
-        <AttachmentPicker files={files} onChange={setFiles} rules={noticeAttachmentRules(keep.length)} theme={{ accent: t.accent, muted: t.muted, border: '#cbd5e1' }} disabled={!!busy} />
+        <AttachmentPicker files={files} onChange={setFiles} rules={noticeAttachmentRules(keep.length)} theme={{ accent: t.accent, muted: t.muted, border: '#cbd5e1' }} disabled={!!busy} addLabel="Add photos or documents" />
       </div>
 
       <AudienceField idPrefix="notice" accent={t.accent} labelStyle={label} audience={f.audience} onChange={setAudience}

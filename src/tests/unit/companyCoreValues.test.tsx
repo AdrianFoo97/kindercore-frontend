@@ -28,8 +28,8 @@ beforeEach(() => {
   api.fetchSettings.mockImplementation(async () => structuredClone(server));
   api.patchSetting.mockImplementation(async (key: string, value: unknown) => { server = { ...server, [key]: value }; return { key, value }; });
   // The server's save: a known id keeps it, a new value gets one.
-  api.saveCoreValues.mockImplementation(async (values: { id?: string; name: string }[]) => {
-    const value = values.map(v => ({ id: v.id ?? `cv-${v.name}`, name: v.name }));
+  api.saveCoreValues.mockImplementation(async (values: { id?: string; name: string; icon?: string }[]) => {
+    const value = values.map(v => ({ id: v.id ?? `cv-${v.name}`, name: v.name, ...(v.icon ? { icon: v.icon } : {}) }));
     server = { ...server, company_core_values: value };
     return { key: 'company_core_values', value };
   });
@@ -59,8 +59,13 @@ const rename = (name: string, title?: string) => { fireEvent.click(button(`Renam
 const remove = (name: string) => fireEvent.click(button(`Remove ${name}`));
 const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
 const enter = (box: HTMLElement) => fireEvent.keyDown(box, { key: 'Enter' });
-/** Every row's Rename and Remove. */
-const rowButtons = () => rows().flatMap(r => within(r).queryAllByRole('button')) as HTMLButtonElement[];
+/** Every row's Rename and Remove (its icon button is iconButtons). */
+const rowButtons = () => (rows().flatMap(r => within(r).queryAllByRole('button')) as HTMLButtonElement[])
+  .filter(b => !/^Change the icon/.test(b.getAttribute('aria-label') ?? ''));
+/** Every row's icon button (admins only). */
+const iconButtons = () => rows().flatMap(r => within(r).queryAllByRole('button', { name: /^Change the icon for / })) as HTMLButtonElement[];
+/** The icon drawn on a row, by its Font Awesome name. */
+const iconOn = (row: HTMLElement) => row.querySelector('svg[data-icon]:not([data-icon="grip-vertical"])')?.getAttribute('data-icon');
 const addBox = (title = 'Core Values') => card(title).getByPlaceholderText(title === 'Mission' ? 'Add a mission statement…' : 'Add a core value…') as HTMLInputElement;
 const button = (name: string, title?: string) => card(title).getByRole('button', { name }) as HTMLButtonElement;
 const add = (name: string) => { type(addBox(), name); fireEvent.click(button('Add')); };
@@ -86,7 +91,8 @@ describe('Settings → Company — core values keep their ids', () => {
     expect(names()).toEqual(['Love', 'Care', 'Joy']);
     fireEvent.click(button('Save Changes'));
     await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    expect(sent()).toEqual([[LOVE, { id: 'cv-2', name: 'Care' }, { id: undefined, name: 'Joy' }], [INTEGRITY, KINDNESS, LOVE], []]);
+    // A new value starts on the first icon no value has yet: all three show the heart, so the hand holding a heart (BR-PTS-272).
+    expect(sent()).toEqual([[LOVE, { id: 'cv-2', name: 'Care' }, { id: undefined, name: 'Joy', icon: 'hand-heart' }], [INTEGRITY, KINDNESS, LOVE], []]);
     expect(api.patchSetting).not.toHaveBeenCalled();
     expect(saveBar()).toBeNull();
 
@@ -96,7 +102,7 @@ describe('Settings → Company — core values keep their ids', () => {
     enter(joy);
     fireEvent.click(button('Save Changes'));
     await waitFor(() => expect(api.saveCoreValues).toHaveBeenCalledTimes(2));
-    expect(sent(1)[0]).toEqual([LOVE, { id: 'cv-2', name: 'Care' }, { id: 'cv-Joy', name: 'Fun' }]);
+    expect(sent(1)[0]).toEqual([LOVE, { id: 'cv-2', name: 'Care' }, { id: 'cv-Joy', name: 'Fun', icon: 'hand-heart' }]);
   });
 
   it('renames a value to a name another one has, once that other one is removed — the renamed value’s id gets the name', async () => {
@@ -188,6 +194,7 @@ describe('Settings → Company — saving core values', () => {
     expect(addBox().disabled).toBe(true);
     expect(button('Add').disabled).toBe(true);
     expect(rowButtons().map(b => b.disabled)).toEqual(Array(6).fill(true));
+    expect(iconButtons().map(b => b.disabled)).toEqual(Array(3).fill(true));
     fireEvent.dragStart(rowOf('Love'));
     fireEvent.drop(rowOf('Integrity'));
     expect(names()).toEqual(['Integrity', 'Kindness', 'Love']);
@@ -196,6 +203,7 @@ describe('Settings → Company — saving core values', () => {
     await waitFor(() => expect(saveBar()).toBeNull());
     expect(names()).toEqual(['Integrity', 'Kindness', 'Love']);
     expect(rowButtons().map(b => b.disabled)).toEqual(Array(6).fill(false));
+    expect(iconButtons().map(b => b.disabled)).toEqual(Array(3).fill(false));
   });
 
   it('says when someone else changed the list meanwhile and keeps the changes; Cancel then shows theirs (BR-PTS-162)', async () => {
@@ -474,6 +482,99 @@ describe('Settings → Company — when the core values can’t be read, and who
     expect(screen.getByText('Kindness')).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Add a core value…')).toBeNull();
     expect(screen.queryAllByRole('button', { name: /^(Rename|Remove|Add)/ })).toEqual([]);
+  });
+});
+
+describe('Settings → Company — each core value’s icon (ADR 0056; BR-PTS-270 to 278)', () => {
+  const picker = () => screen.getByRole('listbox', { name: /^Icon for / });
+  const pick = (value: string, label: string) => {
+    fireEvent.click(button(`Change the icon for ${value}`));
+    fireEvent.click(within(picker()).getByRole('option', { name: label }));
+  };
+
+  it('shows the heart on values saved before icons, on every row (AC-PTS-300)', async () => {
+    await open();
+    expect(rows().map(iconOn)).toEqual(['heart', 'heart']);
+  });
+
+  it('offers exactly the 20 icons, in their 4 rows of 5, each with its word label — none that means rank or status — opening on the one picked (AC-PTS-305)', async () => {
+    await open();
+    fireEvent.click(button('Change the icon for Kindness'));
+    const tiles = within(picker()).getAllByRole('option');
+    expect(tiles.map(t => t.getAttribute('aria-label'))).toEqual([
+      'Heart', 'Hand holding a heart', 'Hands holding a child', 'Helping hand', 'Dove',
+      'Group of people', 'Handshake', 'Speech bubbles', 'Listening ear', 'Globe',
+      'Gem', 'Scales', 'Anchor', 'Compass', 'Target',
+      'Seedling', 'Open book', 'Light bulb', 'Palette', 'Smile',
+    ]);
+    expect(tiles.map(t => t.getAttribute('aria-label')).join(' ')).not.toMatch(/shield|star|medal|award|trophy|crown|lock|ring|tick|check/i);
+    expect(picker().style.gridTemplateColumns).toMatch(/^repeat\(5,/);
+    expect(tiles.filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.getAttribute('aria-label'))).toEqual(['Heart']);
+    expect(document.activeElement).toBe(tiles[0]);
+  });
+
+  it('saves the icon an admin picks with the list, and shows it on the row (AC-PTS-301)', async () => {
+    await open();
+    pick('Kindness', 'Group of people');
+    expect(iconOn(rowOf('Kindness'))).toBe('people-group');
+    fireEvent.click(button('Save Changes'));
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
+    // The untouched value goes as it was (no icon: the server keeps what it has).
+    expect(sent()[0]).toEqual([INTEGRITY, { ...KINDNESS, icon: 'people' }]);
+    expect(iconOn(rowOf('Kindness'))).toBe('people-group');
+  });
+
+  it('says another value has the icon too, and lets both have it (AC-PTS-304)', async () => {
+    server.company_core_values = [{ ...INTEGRITY, icon: 'gem' }, KINDNESS];
+    await open();
+    fireEvent.click(button('Change the icon for Kindness'));
+    fireEvent.focus(within(picker()).getByRole('option', { name: 'Gem' }));
+    expect(within(document.body).getByText('Integrity has this icon too.')).toBeInTheDocument();
+    fireEvent.click(within(picker()).getByRole('option', { name: 'Gem' }));
+    fireEvent.click(button('Save Changes'));
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
+    expect(sent()[0]).toEqual([{ ...INTEGRITY, icon: 'gem' }, { ...KINDNESS, icon: 'gem' }]);
+    expect(rows().map(iconOn)).toEqual(['gem', 'gem']);
+  });
+
+  it('closes the picker on Escape with nothing changed', async () => {
+    await open();
+    fireEvent.click(button('Change the icon for Kindness'));
+    fireEvent.keyDown(within(picker()).getByRole('option', { name: 'Heart' }), { key: 'Escape' });
+    expect(screen.queryByRole('listbox', { name: /^Icon for / })).toBeNull();
+    expect(saveBar()).toBeNull();
+  });
+
+  it('keeps an icon-only change when someone else changed the list meanwhile, until Cancel (AC-PTS-307)', async () => {
+    await open();
+    const TOLD = 'Someone else changed the core values. Cancel to see the latest list, then make your change again.';
+    api.saveCoreValues.mockImplementationOnce(async () => { throw new ApiError(TOLD, 409, 'CORE_VALUES_CHANGED'); });
+    pick('Kindness', 'Dove');
+    fireEvent.click(button('Save Changes'));
+    expect((await card().findByRole('alert')).textContent?.trim()).toBe(TOLD);
+    await settle();
+    expect(iconOn(rowOf('Kindness'))).toBe('dove');
+    fireEvent.click(button('Cancel'));
+    expect(iconOn(rowOf('Kindness'))).toBe('heart');
+  });
+
+  it('shows the heart for a stored icon no longer in the set, and leaves it out of the save so the server keeps it (AC-PTS-310)', async () => {
+    server.company_core_values = [{ ...INTEGRITY, icon: 'trophy' }, KINDNESS];
+    await open();
+    expect(iconOn(rowOf('Integrity'))).toBe('heart');
+    add('Love');
+    fireEvent.click(button('Save Changes'));
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
+    expect(sent()[0][0]).toEqual({ id: 'cv-1', name: 'Integrity', icon: undefined });
+    expect(sent()[0][0]).not.toHaveProperty('icon', 'heart');
+  });
+
+  it('shows someone who isn’t an admin each value’s icon, but not as a button (AC-PTS-303)', async () => {
+    localStorage.setItem('user', JSON.stringify({ role: 'USER' }));
+    server.company_core_values = [{ ...INTEGRITY, icon: 'gem' }, KINDNESS];
+    await open();
+    expect(rows().map(iconOn)).toEqual(['gem', 'heart']);
+    expect(screen.queryAllByRole('button', { name: /icon/i })).toEqual([]);
   });
 });
 

@@ -1,15 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
 
-// Settings → Earning rules / Rewards → add or edit one: the child-safety hint on a rule (BR-PTS-41, AC-PTS-35); the points
-// box keeps exactly what was typed (never clamped), says what's wrong under it — tied to the box for screen readers — and
-// keeps Save off until it's within the server's limits (points-rewards.md; app rule "never silently change what the user
-// typed"); a reward's RM value; a rule's core values (BR-PTS-152 to 155, 162); what's sent — on an edit only what was
-// changed. Getting in and out of the form is pointsItemPage.test.tsx. The points and settings requests are faked (no server
-// here); the page renders for real.
+// Settings → Earning rules / Rewards → add or edit one, as redesigned (UI-CONVENTIONS §5 "The earning rule and reward form,
+// redesigned"): no advice lines under the fields — no child-safety hint (BR-PTS-41, AC-PTS-35, 241, 312); the points box
+// keeps exactly what was typed (never clamped), says what's wrong under it — tied to the box for screen readers — and keeps
+// Save off until it's within the server's limits (points-rewards.md; app rule "never silently change what the user typed");
+// the icon picker; a reward's RM value; a rule's core values (BR-PTS-152 to 155, 162); who may nominate under a rule and
+// how often, each limit shown only while its switch is on (BR-PTS-223, 244; AC-PTS-255, 277); what's sent — on an edit only
+// what was changed. Getting in and out of the form is pointsItemPage.test.tsx. The points and settings requests are faked
+// (no server here); the page renders for real.
 
 const api = vi.hoisted(() => ({
   rules: [] as unknown[],
@@ -82,16 +84,16 @@ beforeEach(() => {
 });
 
 describe('Settings — an earning rule’s or a reward’s form', () => {
-  it('always shows the child-safety hint with the activity on a rule’s form — adding and editing — and not on a reward’s (AC-PTS-35, 241)', async () => {
-    const HINT = 'Don’t reward having no incidents, complaints or sick days. It stops people reporting. Reward reporting and training instead.';
+  it('shows no child-safety hint under the activity on a rule’s form — adding and editing — nor anything about it on a reward’s (AC-PTS-35, 241)', async () => {
     api.rules = [rule('r-1')];
     for (const path of ['/settings/earning-rules/new', '/settings/earning-rules/r-1/edit']) {
       const page = open(path);
       const activity = await screen.findByRole('textbox', { name: 'Activity' });
       type(activity, 'No incidents this term');
       type(points(), '20');
-      expect(described(activity), path).toEqual([HINT]);
-      // Advice only: it doesn't stop a save.
+      // Only a problem line may stand under the activity, and there is none.
+      expect(described(activity), path).toEqual([]);
+      expect(document.body.textContent, path).not.toMatch(/incidents, complaints|stops people reporting/);
       expect(saveButton(path.endsWith('new') ? 'Add rule' : 'Save').disabled, path).toBe(false);
       page.unmount();
     }
@@ -127,20 +129,44 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
     type(screen.getByRole('textbox', { name: 'Activity' }), '  Bring a friend ');
     type(points(), ' 50 ');
     type(screen.getByRole('textbox', { name: 'Description' }), 'When they join');
-    const icons = within(screen.getByRole('group', { name: 'Icon' })).getAllByRole('button');
-    const pressed = () => icons.map((b, i) => (b.getAttribute('aria-pressed') === 'true' ? i : -1)).filter(i => i >= 0);
-    expect(pressed()).toEqual([0]);
-    expect(icons[2].getAttribute('aria-label')).toBe('Star'); // named in words, not by what's stored
-    fireEvent.click(icons[2]);
-    expect(pressed()).toEqual([2]);
+    // The icon leads the name's box and opens the picker on the chosen one; a pick shows at once and closes it.
+    const iconButton = screen.getByRole('button', { name: 'Icon: Road' });
+    fireEvent.click(iconButton);
+    const picker = screen.getByRole('listbox', { name: 'Icon for this rule' });
+    const tiles = within(picker).getAllByRole('option');
+    expect(tiles.map(t => t.getAttribute('aria-label'))).toEqual(['Road', 'Calendar', 'Star', 'Graduation cap', 'New person', 'Trophy', 'Medal', 'Handshake', 'Open book']);
+    expect(tiles.map(t => t.getAttribute('aria-selected'))).toEqual(['true', ...Array(8).fill('false')]);
+    fireEvent.click(within(picker).getByRole('option', { name: 'Star' })); // named in words, not by what's stored
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Icon: Star' })).toBe(document.activeElement);
+    // Active has no line under it on a rule, on or off; switched off, the nominations say why no one can nominate.
     const active = screen.getByRole('switch', { name: 'Active' });
-    expect(described(active)).toEqual(['Staff can see it.']);
+    expect(described(active)).toEqual([]);
     fireEvent.click(active);
-    expect(described(active)).toEqual(['Inactive: staff don’t see it and it can’t be picked when granting points.']);
+    expect(described(active)).toEqual([]);
+    expect(screen.getByText('No one can nominate for this rule while it’s inactive.')).toBeInTheDocument();
     fireEvent.click(saveButton('Add rule'));
     await waitFor(() => expect(api.createRule.mock.calls).toEqual([[
-      { icon: 'excellence', label: 'Bring a friend', description: 'When they join', amount: 50, coreValueIds: [], active: false, staffCanRequest: false, requestLimit: 1 },
+      {
+        icon: 'excellence', label: 'Bring a friend', description: 'When they join', amount: 50, coreValueIds: [], active: false,
+        staffCanRequest: false, requestLimit: 1, staffCanRequestSelf: false, selfRequestLimit: 1,
+      },
     ]]));
+  });
+
+  it('closes the icon picker with no change on Escape or a press outside it, and puts the focus back on the icon after Escape', () => {
+    open('/settings/rewards/new');
+    const iconButton = () => screen.getByRole('button', { name: /^Icon: / });
+    expect(iconButton()).toHaveAccessibleName('Icon: Coffee cup');
+    fireEvent.click(iconButton());
+    expect(iconButton()).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(within(screen.getByRole('listbox', { name: 'Icon for this reward' })).getByRole('option', { name: 'Gift' }), { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(iconButton()).toBe(document.activeElement);
+    fireEvent.click(iconButton());
+    fireEvent.pointerDown(screen.getByRole('textbox', { name: 'Reward name' }));
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(iconButton()).toHaveAccessibleName('Icon: Coffee cup');
   });
 
   it('sends only what was changed on a reward: cost, stock, an emptied description and switched off — not its name, icon or RM value', async () => {
@@ -150,8 +176,10 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
     type(screen.getByRole('combobox', { name: 'Stock' }), 'out');
     type(screen.getByRole('textbox', { name: 'Description' }), ' ');
     const active = screen.getByRole('switch', { name: 'Active' });
+    expect(described(active)).toEqual([]);
     fireEvent.click(active);
-    expect(described(active)).toEqual(['Inactive: staff don’t see it in the catalogue. 2 already redeemed still need delivering.']);
+    // A fact, not advice: what's still owed while it's off (BR-PTS-211; AC-PTS-312).
+    expect(described(active)).toEqual(['2 already redeemed still need delivering.']);
     fireEvent.click(saveButton('Save'));
     await waitFor(() => expect(api.updateReward.mock.calls).toEqual([
       ['w-1', { sub: null, cost: 120, stock: 'out', active: false }],
@@ -213,7 +241,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
     type(screen.getByRole('textbox', { name: 'RM value' }), '800');
     type(cost, '100001');
     expect((cost as HTMLInputElement).value).toBe('100001');
-    expect(described(cost)).toEqual(['What staff spend.', 'Use 1 to 100,000 points.']);
+    expect(described(cost)).toEqual(['Use 1 to 100,000 points.']);
     expect(saveButton('Add reward').disabled).toBe(true);
     type(cost, '100000');
     expect(saveButton('Add reward').disabled).toBe(false);
@@ -237,21 +265,37 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
     expect(api.createReward).not.toHaveBeenCalled();
   });
 
-  it('says what the others that are on give or cost, to compare with — not the one being edited, nor with fewer than two', async () => {
-    api.rules = [rule('r-1', 9000), rule('r-2', 20), rule('r-3', 1500), { ...rule('r-4', 5), active: false }];
+  it('puts no line under the points, the description, the core values or Active — only a problem when there is one (AC-PTS-312)', async () => {
+    api.rules = [rule('r-1', 9000), rule('r-2', 20), rule('r-3', 1500)];
     const edit = open('/settings/earning-rules/r-1/edit');
     await screen.findByDisplayValue('9000');
-    expect(described(points())).toEqual(['Other rules give 20 to 1,500 points.']);
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Core values (optional)' })).toBeEnabled());
+    for (const box of [points(), screen.getByRole('textbox', { name: 'Description' }), screen.getByRole('combobox', { name: 'Core values (optional)' }), screen.getByRole('switch', { name: 'Active' })]) {
+      expect(described(box), box.getAttribute('aria-label') ?? box.id).toEqual([]);
+    }
+    // No comparison with the other rules either.
+    expect(document.body.textContent).not.toMatch(/Other rules give/);
     edit.unmount();
-    client.clear();
-    api.rules = [rule('r-1', 9000), rule('r-2', 20)];
-    const few = open('/settings/earning-rules/r-1/edit');
-    await screen.findByDisplayValue('9000');
-    expect(described(points())).toEqual([]);
-    few.unmount();
     api.rewards = [80, 80, 80].map((cost, i) => ({ id: `w-${i}`, icon: 'gift', label: `Voucher ${i}`, sub: null, cost, rmValue: '1.00', stock: 'in', category: 'other', active: true }));
+    open('/settings/rewards/w-0/edit');
+    await screen.findByDisplayValue('Voucher 0');
+    for (const box of [points(), screen.getByRole('textbox', { name: 'Description' }), screen.getByRole('textbox', { name: 'RM value' }), screen.getByRole('combobox', { name: 'Stock' }), screen.getByRole('switch', { name: 'Active' })]) {
+      expect(described(box), box.id).toEqual([]);
+    }
+    expect(document.body.textContent).not.toMatch(/Other rewards cost|What staff spend|Staff never see this|Staff see this under the name/);
+  });
+
+  it('puts a reward’s Stock first in the last group, before Active — and a rule’s nominations after Active', async () => {
     open('/settings/rewards/new');
-    expect(await screen.findByText('Other rewards cost 80 points.')).toBeInTheDocument();
+    const stock = screen.getByRole('combobox', { name: 'Stock' });
+    expect(stock.compareDocumentPosition(screen.getByRole('switch', { name: 'Active' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(points().compareDocumentPosition(stock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    open('/settings/earning-rules/new');
+    const nominations = screen.getByRole('group', { name: 'Nominations' });
+    expect(screen.getByRole('switch', { name: 'Active' }).compareDocumentPosition(nominations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(nominations).getAllByRole('switch').map(s => s.getAttribute('aria-labelledby') && document.getElementById(s.getAttribute('aria-labelledby')!)?.textContent))
+      .toEqual(['Staff can nominate a colleague', 'Staff can nominate themselves']);
   });
 
   it('shows a name or a description that is too long in red with Save off, and keeps every letter typed', () => {
@@ -288,9 +332,9 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
   });
 });
 
-// A reward's RM value (points-rewards.md BR-PTS-26 a–c, AC-PTS-31, 94): HR's only ("Staff never see this."). A new reward
-// needs one; once set it can't be cleared; a reward made before release saves other changes without one (amber, Save on).
-// Nothing typed yet or "15." is still being typed (grey, not an error); a real mistake is red and announced.
+// A reward's RM value (points-rewards.md BR-PTS-26 a–c, AC-PTS-31, 94, 97, 312): HR's only, with no line saying so. A new
+// reward needs one; once set it can't be cleared; a reward made before release saves other changes without one (amber, Save
+// on). Nothing typed yet or "15." is still being typed (grey, not an error); a real mistake is red and announced.
 describe('Settings — a reward’s RM value', () => {
   /** A reward saved with RM 15.00, and one made before release that has none. */
   const saved = (id: string, rmValue: string | null) => ({
@@ -301,22 +345,24 @@ describe('Settings — a reward’s RM value', () => {
   const TONE: Record<string, string> = { 'rgb(100, 116, 139)': 'grey', 'rgb(180, 83, 9)': 'amber', 'rgb(185, 28, 28)': 'red' };
   /** What the line under the RM value says, in what colour, and how: red and announced, or not. */
   const rmLine = () => {
-    const [hint, problem] = describedBy(rmBox());
-    expect(hint.textContent).toBe('Staff never see this.');
-    const line = problem?.firstElementChild as HTMLElement | null | undefined;
+    // Only the problem line describes the box: there is no hint under it (AC-PTS-312).
+    const lines = describedBy(rmBox());
+    expect(lines.length).toBeLessThanOrEqual(1);
+    const line = lines[0]?.firstElementChild as HTMLElement | null | undefined;
     return {
       text: line?.textContent?.trim() ?? null, tone: line ? TONE[line.style.color] ?? line.style.color : null,
       alert: screen.queryByRole('alert')?.textContent ?? null, invalid: rmBox().getAttribute('aria-invalid'),
     };
   };
 
-  it('puts the RM value next to the cost, says staff never see it, and no longer suggests an RM figure in the description staff read', () => {
+  it('puts the RM value next to the cost, with no line under either, and no RM figure suggested in the description staff read (AC-PTS-97, 312)', () => {
     open('/settings/rewards/new');
-    expect(screen.getByText('What staff spend.')).toBeTruthy();
-    expect(screen.getByText('Staff never see this.')).toBeTruthy();
+    expect(points().compareDocumentPosition(rmBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('What staff spend.')).toBeNull();
+    expect(screen.queryByText('Staff never see this.')).toBeNull();
     expect(rmBox().getAttribute('inputmode')).toBe('decimal');
     expect(rmBox().getAttribute('placeholder')).toBe('0.00');
-    expect(screen.getByText('Staff see this under the name, e.g. “Any drink at the café”.')).toBeTruthy();
+    expect(screen.queryByText(/Staff see this under the name/)).toBeNull();
     expect(screen.getByPlaceholderText('Any drink at the café')).toBeTruthy();
     expect(screen.queryByPlaceholderText('RM 15 value')).toBeNull();
     expect(document.body.textContent).not.toContain('RM 15 value');
@@ -457,14 +503,14 @@ describe('Settings — a rule’s core values', () => {
   it('picks several, only from the company’s list, names them all and saves them with the rule; they are still picked when it is opened again (AC-PTS-171)', async () => {
     open('/settings/earning-rules/new');
     await ready();
-    expect(described(field())[0]).toBe('Staff see these with the rule.');
+    expect(described(field())).toEqual([]); // no line under it (AC-PTS-312)
     fireEvent.focus(field());
     expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['Select all shown (3)', 'Integrity', 'Kindness', 'Love']);
     fill();
     pick('Kindness', 'Integrity');
     expect(field().value).toBe('Integrity and Kindness');
     pick('Love');
-    expect(described(field())).toEqual(['Staff see these with the rule.', 'Integrity\u00A0· Kindness\u00A0· Love']);
+    expect(described(field())).toEqual(['Integrity\u00A0· Kindness\u00A0· Love']);
     pick('Love');
     fireEvent.click(saveButton('Add rule'));
     await screen.findByText('Left the form');
@@ -500,7 +546,7 @@ describe('Settings — a rule’s core values', () => {
       api.createRule.mockClear();
       const page = open('/settings/earning-rules/new');
       const line = await screen.findByText(isAdmin ? /No core values yet\. Add them in/ : 'No core values yet. An admin adds them in Settings → Company.');
-      expect(described(field())[1]).toMatch(/^No core values yet\./);
+      expect(described(field())[0]).toMatch(/^No core values yet\./);
       expect(field().disabled).toBe(true);
       expect(within(line).queryByRole('link')?.getAttribute('href')).toBe(isAdmin ? '/settings/company' : undefined);
       fill();
@@ -536,7 +582,7 @@ describe('Settings — a rule’s core values', () => {
     fireEvent.click(saveButton('Add rule'));
     const why = '“Kindness” was removed from the core values. Choose again.';
     expect((await screen.findByRole('alert')).textContent?.trim()).toBe(why);
-    expect(described(field())[1]).toBe(why);
+    expect(described(field())).toEqual([why]);
     await settle();
     expect(field().value).toBe('Integrity');
     expect([(screen.getByRole('textbox', { name: 'Activity' }) as HTMLInputElement).value, points().value]).toEqual(['Helped a colleague', '20']);
@@ -596,29 +642,37 @@ describe('Settings — a form opened from an older copy of the list', () => {
   });
 });
 
-describe('Settings — “Staff can request it for a colleague” on a rule’s form (ADR 0045; BR-PTS-164)', () => {
-  const ask = () => screen.getByRole('switch', { name: 'Staff can request it for a colleague' });
+describe('Settings — “Staff can nominate a colleague” on a rule’s form (ADR 0045, 0055; BR-PTS-164)', () => {
+  const ask = () => screen.getByRole('switch', { name: 'Staff can nominate a colleague' });
 
-  it('puts the switch right after Active, off on a new rule, says what each setting means, and sends it switched on', async () => {
+  it('puts the switch in Nominations after Active, off on a new rule, with no line under it — and says no one can nominate while the rule is inactive — and sends it switched on', async () => {
     open('/settings/earning-rules/new');
-    expect(screen.getAllByRole('switch')).toEqual([screen.getByRole('switch', { name: 'Active' }), ask()]);
+    expect(screen.getAllByRole('switch')).toEqual([
+      screen.getByRole('switch', { name: 'Active' }), ask(), screen.getByRole('switch', { name: 'Staff can nominate themselves' }),
+    ]);
     expect(ask()).not.toBeChecked();
-    expect(described(ask())).toEqual(['Only those who grant points can give it.']);
+    expect(described(ask())).toEqual([]);
     fireEvent.click(ask());
     expect(ask()).toBeChecked();
-    expect(described(ask())).toEqual(['Someone who can grant that person points approves each one.']);
+    expect(described(ask())).toEqual([]);
+    const INACTIVE = 'No one can nominate for this rule while it’s inactive.';
+    expect(screen.queryByText(INACTIVE)).toBeNull();
     fireEvent.click(screen.getByRole('switch', { name: 'Active' }));
-    expect(described(ask())).toEqual(['Can’t be requested while the rule is inactive.']);
+    expect(within(screen.getByRole('group', { name: 'Nominations' })).getByText(INACTIVE)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Active' }));
+    expect(screen.queryByText(INACTIVE)).toBeNull();
     type(screen.getByRole('textbox', { name: 'Activity' }), 'Love children');
     type(points(), '20');
     fireEvent.click(saveButton('Add rule'));
     await waitFor(() => expect(api.createRule.mock.calls).toEqual([[
-      { icon: 'mission', label: 'Love children', description: null, amount: 20, coreValueIds: [], active: true, staffCanRequest: true, requestLimit: 1 },
+      {
+        icon: 'mission', label: 'Love children', description: null, amount: 20, coreValueIds: [], active: true,
+        staffCanRequest: true, requestLimit: 1, staffCanRequestSelf: false, selfRequestLimit: 1,
+      },
     ]]));
   });
 
-  it('opens a rule that allows requests with the switch on, and sends only that change when it is switched off — nothing for an older rule that never had it', async () => {
+  it('opens a rule that allows nominations with the switch on, and sends only that change when it is switched off — nothing for an older rule that never had it', async () => {
     api.rules = [{ ...rule('r-1'), staffCanRequest: true }, rule('r-2')];
     const first = open('/settings/earning-rules/r-1/edit');
     await screen.findByDisplayValue('A saved rule');
@@ -631,96 +685,109 @@ describe('Settings — “Staff can request it for a colleague” on a rule’s 
     open('/settings/earning-rules/r-2/edit');
     await screen.findByDisplayValue('A saved rule');
     expect(ask()).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Staff can nominate themselves' })).not.toBeChecked();
     type(points(), '60');
     fireEvent.click(saveButton('Save'));
     await waitFor(() => expect(api.updateRule.mock.calls[1]).toEqual(['r-2', { amount: 60 }]));
   });
 
-  it('has no such switch, and no request limit, on a reward’s form', () => {
+  it('has no nomination switches, and no limit, on a reward’s form', () => {
     open('/settings/rewards/new');
     expect(screen.getAllByRole('switch')).toEqual([screen.getByRole('switch', { name: 'Active' })]);
-    expect(screen.queryByRole('switch', { name: 'Staff can request it for a colleague' })).toBeNull();
-    expect(screen.queryByRole('textbox', { name: 'Request limit' })).toBeNull();
-    expect(screen.queryByRole('radiogroup', { name: 'Request limit' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Nominations' })).toBeNull();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /^Times a month/ })).toBeNull();
   });
 });
 
-describe('Settings — a rule’s request limit (ADR 0049; BR-PTS-223; AC-PTS-255)', () => {
-  const ask = () => screen.getByRole('switch', { name: 'Staff can request it for a colleague' });
-  const limitBox = () => screen.getByRole('textbox', { name: 'Request limit' }) as HTMLInputElement;
-  const choice = (name: 'A set number' | 'No limit') => within(screen.getByRole('radiogroup', { name: 'Request limit' })).getByRole('radio', { name });
-  const picked = () => ['A set number', 'No limit'].filter(n => choice(n as 'No limit').getAttribute('aria-checked') === 'true');
-  const OFF_HINT = 'Turn on requests to set a limit.';
-  const SET_HINT = 'The most times one person may ask for the same colleague under this rule, each month.';
+describe('Settings — a rule’s nomination limit, shown only while its switch is on (ADR 0049, 0055; BR-PTS-223, 244; AC-PTS-255, 277, 312)', () => {
+  const ask = () => screen.getByRole('switch', { name: 'Staff can nominate a colleague' });
+  const askSelf = () => screen.getByRole('switch', { name: 'Staff can nominate themselves' });
+  const limitBox = () => screen.getByRole('textbox', { name: 'Times a month for each colleague' }) as HTMLInputElement;
+  const selfBox = () => screen.getByRole('textbox', { name: 'Times a month for themselves' }) as HTMLInputElement;
+  const COLLEAGUE = 'Limit for nominating a colleague';
+  const SELF = 'Limit for nominating themselves';
+  const choice = (group: string, name: 'A set number' | 'No limit') => within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', { name });
+  const picked = (group: string) => within(screen.getByRole('radiogroup', { name: group })).getAllByRole('radio')
+    .filter(r => r.getAttribute('aria-checked') === 'true').map(r => r.textContent);
+  /** The words after the box: "time a month for each colleague". */
+  const unitAfter = (box: HTMLElement) => box.nextElementSibling?.textContent;
   async function newRule() {
     open('/settings/earning-rules/new');
     type(screen.getByRole('textbox', { name: 'Activity' }), 'Help a colleague');
     type(points(), '10');
   }
 
-  it('sits under the request switch, off with the reason while requests are off, and shows 1 on a new rule', async () => {
+  it('shows no limit while the switch is off, and once it is switched on shows it at once under the switch: A set number, 1 time a month for each colleague', async () => {
     await newRule();
-    expect(ask().compareDocumentPosition(limitBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(ask()).not.toBeChecked();
-    expect(limitBox()).toBeDisabled();
-    expect(limitBox()).toHaveValue('1');
-    expect(described(limitBox())).toEqual([OFF_HINT]);
-    expect(picked()).toEqual(['A set number']);
-    for (const name of ['A set number', 'No limit'] as const) expect(choice(name)).toHaveAttribute('aria-disabled', 'true');
-    // Off, it can't be changed.
-    fireEvent.click(choice('No limit'));
-    expect(picked()).toEqual(['A set number']);
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /^Times a month/ })).toBeNull();
+    expect(ask()).not.toHaveAttribute('aria-controls');
     expect(saveButton('Add rule').disabled).toBe(false);
+    fireEvent.click(ask());
+    expect(picked(COLLEAGUE)).toEqual(['A set number']);
+    expect(limitBox()).toHaveValue('1');
+    expect(unitAfter(limitBox())).toBe('time a month for each colleague');
+    // The switch says what it shows, and the limit comes after it.
+    const row = document.getElementById(ask().getAttribute('aria-controls')!);
+    expect(row).toContainElement(limitBox());
+    expect(ask().compareDocumentPosition(limitBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    type(limitBox(), '3');
+    expect(unitAfter(limitBox())).toBe('times a month for each colleague');
+    // The other kind's limit stays out of sight while its switch is off.
+    expect(screen.queryByRole('radiogroup', { name: SELF })).toBeNull();
   });
 
-  it('once requests are on, keeps what was typed and keeps Save off with the reason until it is a whole number from 1 to 31 — then sends it (AC-PTS-255)', async () => {
+  it('once on, keeps what was typed and keeps Save off with the reason until it is a whole number from 1 to 31 — then sends it (AC-PTS-255)', async () => {
     await newRule();
     fireEvent.click(ask());
-    expect(limitBox()).toBeEnabled();
-    expect(described(limitBox())).toEqual([SET_HINT]);
+    expect(described(limitBox())).toEqual([]);
     for (const [text, why] of [['0', 'Use 1 to 31.'], ['32', 'Use 1 to 31.'], ['2.5', 'Use a whole number.'], ['ten', 'Use a whole number.']]) {
       type(limitBox(), text);
       expect(limitBox(), text).toHaveValue(text);
-      expect(described(limitBox()), text).toEqual([SET_HINT, why]);
+      expect(described(limitBox()), text).toEqual([why]);
       expect(screen.getByRole('alert'), text).toHaveTextContent(why);
       expect(limitBox(), text).toHaveAttribute('aria-invalid', 'true');
       expect(saveButton('Add rule').disabled, text).toBe(true);
     }
     // Nothing typed yet: said in grey, not as an error.
     type(limitBox(), '');
-    expect(described(limitBox())).toEqual([SET_HINT, 'Enter the limit.']);
+    expect(described(limitBox())).toEqual(['Enter the limit.']);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(saveButton('Add rule').disabled).toBe(true);
     type(limitBox(), '10');
-    expect(described(limitBox())).toEqual([SET_HINT]);
+    expect(described(limitBox())).toEqual([]);
     expect(saveButton('Add rule').disabled).toBe(false);
     fireEvent.click(saveButton('Add rule'));
     await waitFor(() => expect(api.createRule.mock.calls).toEqual([[
-      { icon: 'mission', label: 'Help a colleague', description: null, amount: 10, coreValueIds: [], active: true, staffCanRequest: true, requestLimit: 10 },
+      {
+        icon: 'mission', label: 'Help a colleague', description: null, amount: 10, coreValueIds: [], active: true,
+        staffCanRequest: true, requestLimit: 10, staffCanRequestSelf: false, selfRequestLimit: 1,
+      },
     ]]));
   });
 
-  it('with No limit picked, turns the box off saying “No limit is set.”, keeps what was typed, lets Save on, and sends no limit (AC-PTS-255)', async () => {
+  it('with No limit picked, takes the number box away and lets Save on; A set number brings back what was typed, still wrong; it sends no limit (AC-PTS-255)', async () => {
     await newRule();
     fireEvent.click(ask());
     type(limitBox(), '0');
     expect(saveButton('Add rule').disabled).toBe(true);
-    fireEvent.click(choice('No limit'));
-    expect(picked()).toEqual(['No limit']);
-    expect(limitBox()).toBeDisabled();
-    expect(limitBox()).toHaveValue('0');
-    expect(described(limitBox())).toEqual(['No limit is set.']);
+    fireEvent.click(choice(COLLEAGUE, 'No limit'));
+    expect(picked(COLLEAGUE)).toEqual(['No limit']);
+    expect(screen.queryByRole('textbox', { name: 'Times a month for each colleague' })).toBeNull();
+    expect(screen.queryByText(/a month for each colleague/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(saveButton('Add rule').disabled).toBe(false);
-    // Back to a number: what was typed is there, and still wrong.
-    fireEvent.click(choice('A set number'));
+    fireEvent.click(choice(COLLEAGUE, 'A set number'));
     expect(limitBox()).toHaveValue('0');
     expect(saveButton('Add rule').disabled).toBe(true);
-    fireEvent.click(choice('No limit'));
+    fireEvent.click(choice(COLLEAGUE, 'No limit'));
     fireEvent.click(saveButton('Add rule'));
     await waitFor(() => expect(api.createRule.mock.calls[0][0]).toMatchObject({ staffCanRequest: true, requestLimit: null }));
   });
 
-  it('switching requests off shows the saved limit again, never holds Save off, and saves it as saved with requests off (AC-PTS-255)', async () => {
+  it('switched off, hides the limit, never holds Save off with what was typed, and saves the limit as it was saved; switched on again, what was typed is back (AC-PTS-255)', async () => {
     api.rules = [{ ...rule('r-1'), staffCanRequest: true, requestLimit: 5 }];
     open('/settings/earning-rules/r-1/edit');
     await screen.findByDisplayValue('A saved rule');
@@ -728,43 +795,90 @@ describe('Settings — a rule’s request limit (ADR 0049; BR-PTS-223; AC-PTS-25
     type(limitBox(), '0');
     expect(saveButton('Save').disabled).toBe(true);
     fireEvent.click(ask());
-    expect(limitBox()).toHaveValue('5');
-    expect(limitBox()).toBeDisabled();
-    expect(described(limitBox())).toEqual([OFF_HINT]);
+    expect(screen.queryByRole('textbox', { name: 'Times a month for each colleague' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: COLLEAGUE })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(saveButton('Save').disabled).toBe(false);
+    fireEvent.click(ask());
+    expect(limitBox()).toHaveValue('0');
+    expect(saveButton('Save').disabled).toBe(true);
+    fireEvent.click(ask());
     fireEvent.click(saveButton('Save'));
     await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-1', { staffCanRequest: false }]]));
   });
 
-  it('shows a rule saved with no limit as No limit — off while requests are off — and sends only a changed limit', async () => {
+  it('opens a rule saved with no limit on No limit once its switch is on, and sends only a changed limit', async () => {
     api.rules = [{ ...rule('r-1'), staffCanRequest: false, requestLimit: null }, { ...rule('r-2'), staffCanRequest: true, requestLimit: null }];
     const first = open('/settings/earning-rules/r-1/edit');
     await screen.findByDisplayValue('A saved rule');
-    expect(picked()).toEqual(['No limit']);
-    expect(limitBox()).toBeDisabled();
-    expect(described(limitBox())).toEqual([OFF_HINT]);
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    fireEvent.click(ask());
+    expect(picked(COLLEAGUE)).toEqual(['No limit']);
     first.unmount();
     open('/settings/earning-rules/r-2/edit');
     await screen.findByDisplayValue('A saved rule');
-    expect(picked()).toEqual(['No limit']);
-    expect(described(limitBox())).toEqual(['No limit is set.']);
-    fireEvent.click(choice('A set number'));
-    // The box still holds 1 under No limit.
+    expect(picked(COLLEAGUE)).toEqual(['No limit']);
+    expect(screen.queryByRole('textbox', { name: 'Times a month for each colleague' })).toBeNull();
+    fireEvent.click(choice(COLLEAGUE, 'A set number'));
+    // The number under No limit is 1.
     expect(limitBox()).toHaveValue('1');
     type(limitBox(), ' 10 ');
     fireEvent.click(saveButton('Save'));
     await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-2', { requestLimit: 10 }]]));
   });
 
-  it('sends nothing about the limit when an older rule without one is saved for another change', async () => {
+  it('sends nothing about either limit when an older rule without them is saved for another change', async () => {
     api.rules = [{ ...rule('r-1'), staffCanRequest: true }];
     open('/settings/earning-rules/r-1/edit');
     await screen.findByDisplayValue('A saved rule');
     expect(limitBox()).toHaveValue('1');
-    expect(picked()).toEqual(['A set number']);
+    expect(picked(COLLEAGUE)).toEqual(['A set number']);
     type(points(), '60');
     fireEvent.click(saveButton('Save'));
     await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-1', { amount: 60 }]]));
+  });
+
+  it('gives “Staff can nominate themselves” its own limit — 1 time a month for themselves at first, checked the same way — and sends both kinds apart (AC-PTS-277)', async () => {
+    await newRule();
+    fireEvent.click(askSelf());
+    expect(screen.queryByRole('radiogroup', { name: COLLEAGUE })).toBeNull();
+    expect(picked(SELF)).toEqual(['A set number']);
+    expect(selfBox()).toHaveValue('1');
+    expect(unitAfter(selfBox())).toBe('time a month');
+    expect(document.getElementById(askSelf().getAttribute('aria-controls')!)).toContainElement(selfBox());
+    type(selfBox(), '32');
+    expect(described(selfBox())).toEqual(['Use 1 to 31.']);
+    expect(saveButton('Add rule').disabled).toBe(true);
+    type(selfBox(), '2');
+    expect(unitAfter(selfBox())).toBe('times a month');
+    fireEvent.click(ask());
+    type(limitBox(), '3');
+    expect(saveButton('Add rule').disabled).toBe(false);
+    fireEvent.click(saveButton('Add rule'));
+    await waitFor(() => expect(api.createRule.mock.calls[0][0]).toMatchObject({
+      staffCanRequest: true, requestLimit: 3, staffCanRequestSelf: true, selfRequestLimit: 2,
+    }));
+  });
+
+  it('opens a rule that allows nominating themselves with its limit, takes No limit, and a wrong limit hidden by switching it off never holds Save off', async () => {
+    api.rules = [{ ...rule('r-1'), staffCanRequestSelf: true, selfRequestLimit: 4 }, { ...rule('r-2'), staffCanRequestSelf: true, selfRequestLimit: 4 }];
+    const first = open('/settings/earning-rules/r-1/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(askSelf()).toBeChecked();
+    expect(selfBox()).toHaveValue('4');
+    type(selfBox(), '0');
+    expect(saveButton('Save').disabled).toBe(true);
+    fireEvent.click(askSelf());
+    expect(screen.queryByRole('textbox', { name: 'Times a month for themselves' })).toBeNull();
+    expect(saveButton('Save').disabled).toBe(false);
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-1', { staffCanRequestSelf: false }]]));
+    await screen.findByText('Left the form');
+    first.unmount();
+    open('/settings/earning-rules/r-2/edit');
+    await screen.findByDisplayValue('A saved rule');
+    fireEvent.click(choice(SELF, 'No limit'));
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls[1]).toEqual(['r-2', { selfRequestLimit: null }]));
   });
 });

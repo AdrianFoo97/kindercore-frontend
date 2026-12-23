@@ -1,46 +1,65 @@
-import { useId, type ComponentProps, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import IconChoices from '../../../components/common/IconChoices.js';
 import type { PointsIconOption } from '../../../constants/pointsMeta.js';
 import { C } from './pointsSettings.js';
 
-// The parts the earning rule and reward form is made of: a labelled box with what's said about it, and the icon picker.
+// The parts the earning rule and reward form is made of: a labelled box with what's said about it, and the icon button.
 
-/** A label, its box, and what's said about it. The hint and the problem describe the box (`a11y`) rather than naming it. */
+/**
+ * A label, its box, then what's wrong with it, then a fact about it (UI-CONVENTIONS §5 "The earning rule and reward form,
+ * redesigned"). The problem and the hint describe the box (`a11y`) rather than naming it.
+ */
 export function Field({ label, hint, problem, children }: {
   label: string; hint?: string; problem?: ReactNode; children: (a11y: { id: string; 'aria-describedby'?: string }) => ReactNode;
 }) {
   const id = useId();
-  const describedBy = [hint && `${id}-hint`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined;
+  const describedBy = [problem && `${id}-problem`, hint && `${id}-hint`].filter(Boolean).join(' ') || undefined;
   return (
     <div style={stack}>
       <label htmlFor={id} style={fieldLabel}>{label}</label>
-      {hint && <span id={`${id}-hint`} style={{ fontSize: 12, color: C.muted, lineHeight: 1.4 }}>{hint}</span>}
       {children({ id, 'aria-describedby': describedBy })}
       {problem && <div id={`${id}-problem`} style={{ display: 'flex' }}>{problem}</div>}
+      {hint && <span id={`${id}-hint`} style={{ fontSize: 12, color: C.muted, lineHeight: 1.4 }}>{hint}</span>}
     </div>
   );
 }
 
-export function IconPicker({ options, value, onChange }: { options: PointsIconOption[]; value: string; onChange: (name: string) => void }) {
-  const id = useId();
+/** Icons in a row of the picker (9 icons: 5 + 4). */
+const ICONS_PER_ROW = 5;
+
+/**
+ * The item's icon, leading the name's box: the list's tile look, opening the icon picker (IconChoices). A pick shows at
+ * once and is saved with the form.
+ */
+export function ItemIconButton({ options, fallback, value, onChange, mobile, sheetTitle }: {
+  options: PointsIconOption[]; value: string; onChange: (name: string) => void; mobile: boolean;
+  /** The option shown for a missing or unknown icon: the one resolveRuleIcon / resolveRewardIcon draw ("excellence" / "gift"). */
+  fallback: string;
+  /** "Icon for this rule" / "Icon for this reward". */
+  sheetTitle: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const choices = useMemo(() => options.map(o => ({ key: o.name, icon: o.icon, label: o.label })), [options]);
+  const shown = choices.find(o => o.key === value) ?? choices.find(o => o.key === fallback) ?? choices[0];
+  const size = mobile ? 44 : 36;
+  const close = (refocus: boolean) => { setOpen(false); if (refocus) btn.current?.focus(); };
   return (
-    <div role="group" aria-labelledby={id} style={stack}>
-      <span id={id} style={fieldLabel}>Icon</span>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {options.map(o => {
-          const picked = o.name === value;
-          return (
-            <button key={o.name} type="button" className="pts-icon" onClick={() => onChange(o.name)} aria-pressed={picked} aria-label={o.label} title={o.label}
-              style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, padding: 0, borderRadius: 8, fontSize: 18, cursor: 'pointer',
-                background: picked ? C.accentSoft : '#fff', color: picked ? C.accent : C.muted, border: `1px solid ${picked ? C.accent : C.border}`,
-              }}>
-              <FontAwesomeIcon icon={o.icon} />
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <>
+      <button ref={btn} type="button" className="pts-icon-btn" aria-label={`Icon: ${shown.label}`} title="Change icon"
+        aria-haspopup="listbox" aria-expanded={open} onClick={() => (open ? close(false) : setOpen(true))}
+        style={{
+          width: size, height: size, flexShrink: 0, padding: 0, borderRadius: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          background: C.accentSoft, color: C.accent, fontSize: 16, border: `1px solid ${C.border}`, cursor: 'pointer',
+        }}>
+        <FontAwesomeIcon icon={shown.icon} aria-hidden />
+      </button>
+      {open && (
+        <IconChoices anchor={btn} options={choices} perRow={ICONS_PER_ROW} chosen={shown.key} title={sheetTitle} phone={mobile}
+          onChoose={key => { close(true); if (key !== value) onChange(key); }} onClose={close} />
+      )}
+    </>
   );
 }
 

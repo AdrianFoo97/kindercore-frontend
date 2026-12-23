@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { APP_REQUEST_HEADERS, ApiError, apiFetch, fetchPrivateFile, fileStem } from './client.js';
+import { ApiError, apiFetch, fetchPrivateFile, fileStem, sendForm } from './client.js';
 import type { NoticeCategoryTag } from './staffNoticeCategories.js';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
@@ -175,37 +175,13 @@ export interface NoticeConflict { notice: Notice; updatedByName: string | null; 
 export const conflictOf = (e: unknown): NoticeConflict | null =>
   e instanceof ApiError && e.status === 409 && e.body?.notice ? (e.body as unknown as NoticeConflict) : null;
 
-/**
- * Sends the form with its files as multipart (a `data` JSON field plus `attachments`). XHR, not fetch, so the form can
- * show upload progress (`onProgress` gets 0–1). Errors carry the server's reply (the 409 body) like apiFetch's.
- */
-function sendForm<T>(method: 'POST' | 'PATCH', path: string, data: unknown, files: File[], onProgress?: (fraction: number) => void): Promise<T> {
-  const form = new FormData();
-  form.append('data', JSON.stringify(data));
-  files.forEach(f => form.append('attachments', f));
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open(method, `${BASE_URL}${path}`);
-    xhr.withCredentials = true;
-    Object.entries(APP_REQUEST_HEADERS).forEach(([k, v]) => xhr.setRequestHeader(k, v));
-    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
-    xhr.onload = () => {
-      let body: any = null;
-      try { body = JSON.parse(xhr.responseText); } catch { /* 204 or not JSON */ }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(body as T);
-      // 413 comes from a proxy in front of the server, before our own size check.
-      else reject(new ApiError(xhr.status === 413 ? 'That file is too large to upload.' : body?.message ?? 'Couldn’t save the notice.', xhr.status, body?.code, body ?? undefined));
-    };
-    xhr.onerror = () => reject(new ApiError('Unable to connect to server.', 0, 'NETWORK_ERROR'));
-    xhr.send(form);
-  });
-}
+const SAVE_FAILED = 'Couldn’t save the notice.';
 
 export const createNotice = (input: NoticeInput, action: 'draft' | 'post', files: File[], onProgress?: (f: number) => void) =>
-  sendForm<{ id: string }>('POST', '/api/staff-notices', { ...input, action }, files, onProgress);
+  sendForm<{ id: string }>('POST', '/api/staff-notices', { ...input, action }, files, { field: 'attachments', fallback: SAVE_FAILED, onProgress });
 
 export const editNotice = (id: string, input: NoticeInput, o: { version: number; keepAttachmentIds: string[]; reconfirm: boolean }, files: File[], onProgress?: (f: number) => void) =>
-  sendForm<void>('PATCH', `/api/staff-notices/${encodeURIComponent(id)}`, { ...input, ...o }, files, onProgress);
+  sendForm<void>('PATCH', `/api/staff-notices/${encodeURIComponent(id)}`, { ...input, ...o }, files, { field: 'attachments', fallback: SAVE_FAILED, onProgress });
 
 /** One attachment as a Blob — asked for without its extension (a CDN answers .jpg/.png/.pdf addresses itself). */
 export function fetchNoticeAttachment(noticeId: string, fileId: string): Promise<Blob> {

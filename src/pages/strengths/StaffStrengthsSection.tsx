@@ -2,14 +2,20 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons';
-import { fetchStrengthMoments, fetchStrengths, momentsKey, strengthsKey, timesLabel } from '../../api/strengths.js';
+import { fetchStrengthMoments, fetchStrengths, momentLine, momentWhen, momentsKey, strengthsKey, levelsLine, timesLabel } from '../../api/strengths.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
-import { fmtDay } from '../rewards/rewardsUi.js';
+import { allGone, goneText } from '../rewards/requestFileWords.js';
+import MomentFiles from './MomentFiles.js';
+import { malaysiaDay } from '../../utils/malaysiaDate.js';
 
 // The staff record's Strengths section (FB-116; BR-PTS-195; UI-CONVENTIONS §5 "My strengths" → Staff record): what
 // others recognise them for, view-only, in the admin look. No bar or "more to" — never shown anywhere (BR-PTS-192).
+// A moment's photos and videos open from its thumbnail (BR-PTS-241); whole-school HR may take one down in the viewer.
+
+const TABLE_THUMB = { size: 40, radius: 8 } as const;
+const PHONE_THUMB = { size: 44, radius: 8 } as const;
 
 const C = { text: '#1e293b', sub: '#475569', muted: '#64748b', border: '#eef0f4', hairline: '#f1f5f9', primary: '#5a67d8' } as const;
 const card: React.CSSProperties = {
@@ -34,6 +40,7 @@ function Loading({ loading, error, onRetry, what }: { loading: boolean; error: b
 }
 
 export function StaffStrengthsSection({ teacherId }: { teacherId: string }) {
+  const today = malaysiaDay(new Date());
   const q = useQuery({ queryKey: strengthsKey(teacherId), queryFn: () => fetchStrengths(teacherId) });
   const m = useQuery({ queryKey: momentsKey(teacherId), queryFn: () => fetchStrengthMoments(teacherId) });
   const { isMobile } = useIsMobile();
@@ -54,21 +61,24 @@ export function StaffStrengthsSection({ teacherId }: { teacherId: string }) {
               {q.data.coreValuesSetUp ? 'Not recognised for a core value yet.' : 'No core values set up yet.'}
             </p>
           ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead><tr><th style={th}>Core value</th><th style={th}>Level</th><th style={{ ...th, textAlign: 'right', paddingRight: 0 }}>Recognised</th></tr></thead>
-              <tbody>
-                {q.data.values.map(v => (
-                  <tr key={v.id}>
-                    <td style={{ ...td, fontWeight: 600 }}>
-                      {v.name}
-                      {v.removed && <span style={{ display: 'block', fontSize: 12, fontWeight: 400, color: C.muted }}>No longer a core value</span>}
-                    </td>
-                    <td style={{ ...td, color: v.level ? C.text : C.muted }}>{v.level ?? '—'}</td>
-                    <td style={{ ...td, textAlign: 'right', paddingRight: 0, fontVariantNumeric: 'tabular-nums' }}>{timesLabel(v.count)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead><tr><th style={th}>Core value</th><th style={th}>Level</th><th style={{ ...th, textAlign: 'right', paddingRight: 0 }}>Recognised</th></tr></thead>
+                <tbody>
+                  {q.data.values.map(v => (
+                    <tr key={v.id}>
+                      <td style={{ ...td, fontWeight: 600 }}>
+                        {v.name}
+                        {v.removed && <span style={{ display: 'block', fontSize: 12, fontWeight: 400, color: C.muted }}>No longer a core value</span>}
+                      </td>
+                      <td style={{ ...td, color: v.level ? C.text : C.muted }}>{v.level ?? '—'}</td>
+                      <td style={{ ...td, textAlign: 'right', paddingRight: 0, fontVariantNumeric: 'tabular-nums' }}>{timesLabel(v.count)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {q.data.levels.length > 0 && <p style={{ margin: '12px 0 0', fontSize: 12, color: C.muted }}>{levelsLine(q.data.levels)}</p>}
+            </>
           )}
       </section>
 
@@ -78,28 +88,34 @@ export function StaffStrengthsSection({ teacherId }: { teacherId: string }) {
           {!m.data ? <Loading loading={m.isLoading} error={m.isError} onRetry={() => m.refetch()} what="moments" /> : (
             <>
             {isMobile ? (
-              // On a phone, stacked rows — a table would hide "Suggested by" off the side.
+              // On a phone, stacked rows — a table would hide "Nominated by" off the side.
               <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                 {moments.map((x, i) => (
-                  <li key={x.id} style={{ padding: '10px 0', borderTop: i === 0 ? 'none' : `1px solid ${C.hairline}` }}>
-                    <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: C.text, overflowWrap: 'anywhere' }}>{x.rule}</span>
-                    <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: C.sub, overflowWrap: 'anywhere' }}>{x.values.join(', ')}</span>
-                    <span style={{ display: 'block', marginTop: 2, fontSize: 12, color: C.muted }}>
-                      {[fmtDay(x.date), x.suggestedByName ? `Suggested by ${x.suggestedByName}` : null].filter(Boolean).join(' · ')}
+                  <li key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: i === 0 ? 'none' : `1px solid ${C.hairline}` }}>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: C.text, overflowWrap: 'anywhere' }}>{x.rule}</span>
+                      <span style={{ display: 'block', marginTop: 2, fontSize: 12, color: C.muted, overflowWrap: 'anywhere' }}>{momentLine(x, momentWhen(x, today))}</span>
+                      {allGone(x.files ?? []) && <span style={{ display: 'block', marginTop: 2, fontSize: 12, color: C.muted }}>{goneText(x.files ?? [])}</span>}
                     </span>
+                    <MomentFiles teacherId={teacherId} moment={x} look={PHONE_THUMB} />
                   </li>
                 ))}
               </ul>
             ) : (
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead><tr><th style={th}>Date</th><th style={th}>For</th><th style={th}>Core values</th><th style={{ ...th, paddingRight: 0 }}>Suggested by</th></tr></thead>
+                <thead><tr><th style={th}>Date</th><th style={th}>For</th><th style={th}>Core values</th><th style={th}>Nominated by</th><th style={{ ...th, paddingRight: 0 }}>Files</th></tr></thead>
                 <tbody>
                   {moments.map(x => (
                     <tr key={x.id}>
-                      <td style={{ ...td, whiteSpace: 'nowrap' }}>{fmtDay(x.date)}</td>
+                      <td style={{ ...td, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{momentWhen(x, today)}</td>
                       <td style={td}>{x.rule}</td>
-                      <td style={td}>{x.values.join(', ')}</td>
-                      <td style={{ ...td, paddingRight: 0, color: x.suggestedByName ? C.text : C.muted }}>{x.suggestedByName ?? '—'}</td>
+                      <td style={td}>{x.values.map(v => v.name).join(', ')}</td>
+                      <td style={{ ...td, color: x.selfRequested ? '#475569' : x.suggestedByName ? C.text : C.muted }}>{x.selfRequested ? 'Self-nominated' : x.suggestedByName ?? '—'}</td>
+                      <td style={{ ...td, paddingRight: 0, paddingTop: 6, paddingBottom: 6 }}>
+                        {allGone(x.files ?? [])
+                          ? <span style={{ fontSize: 12, color: C.muted }}>No longer available</span>
+                          : <MomentFiles teacherId={teacherId} moment={x} look={TABLE_THUMB} />}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -42,7 +42,7 @@ function actionGroups(teacherId: string, toTrain: number, canOpenGuides: boolean
         // so it sits here though HRMS runs it. Hidden while no earning rule can be requested (UI-CONVENTIONS §6 exception) —
         // How to earn keeps the row, off, with the reason.
         ...(canRequestPoints ? [{
-          label: 'Request points', ariaLabel: 'Request points for a colleague', icon: faHandHoldingHeart,
+          label: 'Nominate', ariaLabel: 'Nominate someone for points', icon: faHandHoldingHeart,
           to: `/teachers/${teacherId}/rewards/requests/new`, color: '#be185d', bg: '#fdf2f8',
         }] : []),
         // Their How-To Guide suggestions (new guides + improvements) and where each stands. The page needs the Operation
@@ -75,7 +75,7 @@ export function QuickActions({ teacherId, group, sectionLabelStyle }: { teacherI
   const training = useQuery({ queryKey: trainingKey(teacherId), queryFn: () => fetchMyTraining(teacherId), retry: false, ...CALM });
   // Shown while the rules load or if they fail (the form has its own states); hidden once none can be requested.
   const rules = useQuery({ queryKey: ['points-rules'], queryFn: fetchEarningRules, enabled: group === 'operations' });
-  const canRequestPoints = !rules.data || rules.data.some(r => r.active && r.staffCanRequest);
+  const canRequestPoints = !rules.data || rules.data.some(r => r.active && (r.staffCanRequest || r.staffCanRequestSelf));
   const g = actionGroups(teacherId, training.data ? trainingToGive(training.data) : 0, hasModule(MODULES.OPERATION), canRequestPoints)
     .find(x => x.key === group);
   if (!g) return null;

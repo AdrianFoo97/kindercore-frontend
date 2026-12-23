@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
-  ACTIVE, ageLabel, attachmentProblem, emptyFacilityDraft, sendingLabel, facilityDraftProblem, facilityDraftToInput, matchesFilter, matchesSearch, sortForQueue,
+  ACTIVE, ageLabel, attachmentProblem, emptyFacilityDraft, facilityDraftProblem, facilityDraftToInput, matchesFilter, matchesSearch, sortForQueue,
 } from '../../pages/facilities/facilityDisplay';
+import { sendingLabel } from '../../components/common/privateFiles';
 
 // Operation → Facilities and the teacher app's Facilities page: the work-queue
 // order, the filters and the report form's checks.

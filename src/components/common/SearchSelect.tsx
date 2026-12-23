@@ -54,6 +54,8 @@ export default function SearchSelect({ id, ariaLabel, options, value, onChange, 
   const inputId = id ?? `ss-${auto}`;
   const listId = `${inputId}-list`;
   const [open, setOpen] = useState(false);
+  /** Whether the list was already open when this tap began (a tap on an open box closes it). */
+  const wasOpen = useRef(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
@@ -72,9 +74,10 @@ export default function SearchSelect({ id, ariaLabel, options, value, onChange, 
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) { setOpen(false); setQuery(''); } };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    // pointerdown, not mousedown: a tap outside closes it on a phone too.
+    const close = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) { setOpen(false); setQuery(''); } };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
   }, [open]);
   useEffect(() => { setActive(firstPickable); }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -110,7 +113,11 @@ export default function SearchSelect({ id, ariaLabel, options, value, onChange, 
         disabled={disabled} autoComplete="off"
         value={open ? query : chosen ? `${chosen.label}${chosen.hint ? ` — ${chosen.hint}` : ''}` : ''}
         placeholder={open && chosen ? chosen.label : placeholder}
-        onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={e => { setQuery(e.target.value); setOpen(true); }} onKeyDown={onKey}
+        // A tap on the box (or its chevron) toggles the list: it opens it, and a second tap closes it (the user, 2026-12-23:
+        // "i cannot close the dropdown"). Focus opens it too, so the tap that focused it doesn't close it again. Only while
+        // nothing is typed: a click into the search text moves the caret, it never wipes the search.
+        onPointerDown={() => { wasOpen.current = open; }}
+        onFocus={() => setOpen(true)} onClick={() => { if (wasOpen.current && !query) setOpen(false); else setOpen(true); wasOpen.current = false; }} onChange={e => { setQuery(e.target.value); setOpen(true); }} onKeyDown={onKey}
         style={{
           width: '100%', boxSizing: 'border-box', padding: '8px 64px 8px 12px', minHeight: isMobile ? 44 : 40, fontSize: isMobile ? 16 : 14,
           color: COLORS.text, background: disabled ? '#f8fafc' : '#fff', border: `1px solid ${invalid ? COLORS.red : COLORS.border}`, borderRadius: 8, fontFamily: 'inherit',

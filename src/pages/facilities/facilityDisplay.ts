@@ -99,8 +99,7 @@ export function attachmentProblem(files: { type: string; size: number; name: str
 export const FACILITY_ATTACHMENT_RULES: AttachmentRules = {
   max: MAX_ATTACHMENTS,
   accept: ATTACHMENT_ACCEPT,
-  problem: attachmentProblem,
-  hint: `At least one, up to ${MAX_ATTACHMENTS} — photos under 10 MB, videos under 50 MB.`,
+  problemOf: (file, kept) => attachmentProblem([...kept, file]),
 };
 
 /** "2.4 MB" / "640 KB". */
@@ -108,12 +107,6 @@ export function fileSizeLabel(bytes: number): string {
   return bytes >= MB ? `${(bytes / MB).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-/** The send button while a report goes up: "Uploading 42%…" when files are on their way. */
-export function sendingLabel(sending: boolean, progress: number | null, idle = 'Send Report'): string {
-  if (!sending) return idle;
-  if (progress == null) return 'Sending…';
-  return progress >= 1 ? 'Saving…' : `Uploading ${Math.floor(progress * 100)}%…`;
-}
 
 // ── Report form ──
 

@@ -8,7 +8,8 @@ import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import FacilityIssueFields, { TEACHER_FACILITY_THEME } from './FacilityIssueFields.js';
-import { emptyFacilityDraft, facilityDraftProblem, facilityDraftToInput, sendingLabel, type FacilityDraft } from './facilityDisplay.js';
+import { emptyFacilityDraft, facilityDraftProblem, facilityDraftToInput, type FacilityDraft } from './facilityDisplay.js';
+import { sendingLabel } from '../../components/common/privateFiles.js';
 
 // Teacher app → Report a Facility Issue. The office follows it up at
 // Operation → Facilities. "Reported by" is the signed-in teacher.

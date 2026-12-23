@@ -98,7 +98,8 @@ export const TABLE_NOTES: Record<string, { domain: Domain; about: string }> = {
   // Points & rewards
   PointsEarningRule: { domain: 'Points & rewards', about: 'A grant template ("Perfect attendance month = 50 pts") supervisors pick from.' },
   PointsRewardItem: { domain: 'Points & rewards', about: 'A reward in the catalog teachers can redeem points for.' },
-  PointsRequest: { domain: 'Points & rewards', about: 'A colleague’s suggestion that someone gets points for an earning rule, waiting for their manager (or an admin) to approve or decline. Counted against the rule’s request limit, per person, colleague and month; ended ones are deleted after 12 months.' },
+  PointsRequestFile: { domain: 'Points & rewards', about: 'A photo, video or PDF sent with a nomination (points request). The request owns it until it’s approved, then the grant does; the row stays after the file is gone so screens can say it’s no longer available.' },
+  PointsRequest: { domain: 'Points & rewards', about: 'A nomination — of a colleague, or of yourself — for points under an earning rule, waiting for their manager (or an admin) to approve or decline. Counted against the rule’s request limit, per person, colleague (or themselves) and month; ended ones are deleted after 12 months.' },
   PointsTransaction: { domain: 'Points & rewards', about: 'The points ledger — every grant (+) and redemption/adjustment (−) with the running balance. A grant keeps its rule’s core values as they were that day, and who gave it.' },
   PointsTransactionChange: { domain: 'Points & rewards', about: 'The correction log — every grant or deduction corrected or removed: before, after, reason and who. Never changed.' },
   RewardRedemption: { domain: 'Points & rewards', about: 'A reward a teacher has claimed: redeemed → pending (applied to use) → delivered.' },

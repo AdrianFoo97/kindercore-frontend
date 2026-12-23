@@ -157,9 +157,10 @@ describe('Filter pill, pick several — the open list', () => {
     fireEvent.click(pill());
     expect(screen.queryByRole('listbox')).toBeNull();
     fireEvent.click(pill());
-    fireEvent.mouseDown(within(list()).getAllByRole('option')[1]); // inside: stays open
+    fireEvent.pointerDown(within(list()).getAllByRole('option')[1]); // inside: stays open
     expect(list()).toBeInTheDocument();
-    fireEvent.mouseDown(screen.getByRole('button', { name: 'Somewhere else' }));
+    // A press anywhere else, a tap on a phone too (pointerdown: iOS sends no mouse events for a tap on a plain area).
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Somewhere else' }));
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 

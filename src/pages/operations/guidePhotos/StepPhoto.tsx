@@ -46,7 +46,11 @@ export default function StepPhoto({ imageId, alt, height = 160 }: Props) {
           </span>
         )}
       </button>
-      {open && <PrivateFileViewer {...guideImageFile(imageId, alt)} onClose={() => setOpen(false)} />}
+      {open && <StepPhotoViewer {...guideImageFile(imageId, alt)} onClose={() => setOpen(false)} />}
     </>
   );
+}
+
+function StepPhotoViewer({ file, cacheKey, load, onClose }: FileProps & { onClose: () => void }) {
+  return <PrivateFileViewer files={[file]} index={0} cacheKey={cacheKey} load={load} onClose={onClose} />;
 }

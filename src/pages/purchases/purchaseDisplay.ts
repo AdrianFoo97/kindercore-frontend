@@ -196,8 +196,7 @@ export function purchasePhotoProblem(files: { type: string; size: number; name: 
 export const PURCHASE_PHOTO_RULES: AttachmentRules = {
   max: MAX_PURCHASE_PHOTOS,
   accept: IMAGE_ACCEPT,
-  problem: purchasePhotoProblem,
-  hint: `Up to ${MAX_PURCHASE_PHOTOS} photos, e.g. the exact product — each under 10 MB.`,
+  problemOf: (file, kept) => purchasePhotoProblem([...kept, file]),
 };
 
 export function purchaseDraftToInput(d: PurchaseDraft): PurchaseRequestInput {

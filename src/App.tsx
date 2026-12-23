@@ -106,6 +106,7 @@ import IncidentDetailPage from './pages/IncidentDetailPage.js';
 import ChildIncidentsPage from './pages/ChildIncidentsPage.js';
 import TeacherLeaderboardPage from './pages/TeacherLeaderboardPage.js';
 import MyStrengthsPage from './pages/strengths/MyStrengthsPage.js';
+import MomentsPage from './pages/strengths/MomentsPage.js';
 import TeacherMyCompensationPoolsPage from './pages/TeacherMyCompensationPoolsPage.js';
 import TeacherMyAnnualBonusPage from './pages/TeacherMyAnnualBonusPage.js';
 import TeacherMyCareerPage from './pages/TeacherMyCareerPage.js';
@@ -306,6 +307,9 @@ function ProtectedLayout() {
         ref={scrollRef}
         style={{
           flex: 1, overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column',
+          // The containing block for anything absolutely placed without a positioned parent (e.g. screen-reader-only
+          // text): without it, such text is placed against the page itself and makes the whole window scroll too.
+          position: 'relative',
           paddingBottom: showBottomNavSpace ? TEACHER_NAV_SPACE : undefined,
           // Same grey as the page, so the space kept free under the floating
           // bottom nav doesn't show as a white strip.
@@ -576,6 +580,7 @@ export default function App() {
           <Route path="/teachers/:id/purchases/:requestId/edit" element={<ErrorBoundary><TeacherRequestItemPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/leaderboard" element={<ErrorBoundary><TeacherLeaderboardPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-strengths" element={<ErrorBoundary><MyStrengthsPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/my-strengths/moments" element={<ErrorBoundary><MomentsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-onboarding" element={<ErrorBoundary><TeacherMyOnboardingPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-career" element={<ErrorBoundary><TeacherMyCareerPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-career/journey" element={<ErrorBoundary><TeacherMyJourneyPage /></ErrorBoundary>} />

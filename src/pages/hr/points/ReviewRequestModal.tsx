@@ -3,7 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBell, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import FormModal from '../../../components/common/FormModal.js';
-import CoreValuesLine from '../../../components/common/CoreValuesLine.js';
+import { CoreValueNames } from '../../../components/common/CoreValuesLine.js';
+import PrivateAttachments from '../../../components/common/PrivateAttachments.js';
 import { useToast } from '../../../components/common/Toast.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { wasRefused, type ApiError } from '../../../api/client.js';
@@ -11,14 +12,20 @@ import {
   POINTS_LIMITS, approvePointsRequest, declinePointsRequest, invalidatePoints, waitingRequestsKey,
   type DecideRefusal, type WaitingPointsRequest,
 } from '../../../api/points.js';
+import { fetchRequestFile, requestFileKey, takeDownRequestFile } from '../../../api/pointsRequestFiles.js';
+import { filesLabel, filesNoun, filesThere } from '../../rewards/requestFileWords.js';
 import { shortDay } from '../../../utils/lastDay.js';
 import { todayInMalaysia } from '../../../utils/malaysiaDate.js';
 import { HR, LimitHint, fieldStyle, firstNameOf, limitBorder } from './pointsHrUi.js';
-import { alreadyDecidedText, alsoWaitingText, approvedText, howOftenText, requestDay, ruleOffText } from './requestFacts.js';
+import {
+  alreadyDecidedText, alsoWaitingText, approveNoticeTail, approvedText, givenThisMonthText, howOftenText, incidentReminderText, nominatedBy,
+  requestDay, ruleOffText, selfWaitingText,
+} from './requestFacts.js';
 
 // Review a colleague's points request (ADR 0045 piece 6; UI-CONVENTIONS §5 "Review"): the facts, then Approve, or Decline
 // with a reason as a second step in the same pop-up. Trying again is safe: the server answers a repeat with
 // ALREADY_DECIDED and never grants twice. The server's sentences are never shown for a refusal: the screen words them.
+// Its photos and videos open in the viewer above the pop-up; whole-school HR may take one down there (ADR 0054).
 
 const REASON_MAX = POINTS_LIMITS.requestNoteMax;
 const DECLINE_ID = 'review-request-decline';
@@ -53,6 +60,9 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
 
   const asker = firstNameOf(request.requesterName);
   const them = firstNameOf(request.colleague.name);
+  // A nomination for yourself (ADR 0055): the person wrote it; "Self-nominated" where the asker's name would be.
+  const self = !!request.self;
+  const byLine = `${nominatedBy(request)} · ${shortDay(requestDay(request.createdAt), today)}`;
   const off = ruleOffText(request.rule) ?? (offNow ? ruleOffText({ amount, active: false, coreValues: [] }) : null);
   const why = request.canDecide ? null : request.why;
   const reloadList = () => qc.invalidateQueries({ queryKey: waitingRequestsKey });
@@ -73,12 +83,12 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
     }
     if (code === 'RULE_OFF') { setOffNow(true); void reloadList(); return; }
     // Refused for another reason (e.g. no longer theirs to decide): say it plainly, never the server's words.
-    setDecided('You can’t decide this request now.');
+    setDecided('You can’t decide this nomination now.');
     void reloadList();
   };
 
   const finish = (outcome: 'approved' | 'declined') => {
-    showToast(outcome === 'approved' ? 'Points granted' : 'Request declined');
+    showToast(outcome === 'approved' ? 'Points granted' : 'Nomination declined');
     if (outcome === 'approved') invalidatePoints(qc, [request.colleague.teacherId]);
     void reloadList();
     onDone(outcome);
@@ -99,12 +109,15 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
   };
 
   const subtitle = `${request.colleague.name} · ${request.ruleLabel}`;
+  const files = request.files ?? [];
+  const shownNoun = filesNoun(filesThere(files));
+  const makesMoment = (request.rule?.coreValues.length ?? 0) > 0;
   const unconfirmedLine = (action: 'approve' | 'decline') =>
     `We couldn’t confirm this. Try again. It won’t be ${action === 'approve' ? 'granted' : 'declined'} twice.`;
 
   if (decided) {
     return (
-      <FormModal title="Review request" subtitle={subtitle} onClose={() => onDone('gone')} width={520}>
+      <FormModal title="Review nomination" subtitle={subtitle} onClose={() => onDone('gone')} width={520}>
         <p style={{ margin: 0, display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 13, color: '#475569' }}>
           <FontAwesomeIcon icon={faCircleInfo} style={{ fontSize: 12 }} />{decided}
         </p>
@@ -116,7 +129,7 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
     const tooLong = reason.length > REASON_MAX;
     const empty = !reason.trim();
     return (
-      <FormModal title="Decline request" subtitle={subtitle} onClose={onClose} width={520}
+      <FormModal title="Decline nomination" subtitle={subtitle} onClose={onClose} width={520}
         secondary={{ label: 'Back', onClick: () => setStep('review') }}
         primary={{ label: busy ? 'Declining…' : 'Decline', busy, disabled: empty || tooLong || busy, tone: HR.red, onClick: () => void run('decline'),
           hint: empty ? 'Write a reason.' : undefined }}
@@ -128,7 +141,7 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
           aria-describedby="decline-reason-hint" aria-invalid={tooLong || undefined}
           style={{ ...fieldStyle(isMobile), width: '100%', padding: '8px 12px', lineHeight: 1.45, resize: 'vertical', ...limitBorder(reason, REASON_MAX) }} />
         <div id="decline-reason-hint">
-          <LimitHint text={reason} max={REASON_MAX}>{asker} sees this, not who declined. {them} isn’t told.</LimitHint>
+          <LimitHint text={reason} max={REASON_MAX}>{self ? `${them} sees this, not who declined.` : `${asker} sees this, not who declined. ${them} isn’t told.`}</LimitHint>
         </div>
       </FormModal>
     );
@@ -136,7 +149,7 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
 
   const approveOff = why ?? off;
   return (
-    <FormModal title="Review request" subtitle={subtitle} onClose={onClose} width={520}
+    <FormModal title="Review nomination" subtitle={subtitle} onClose={onClose} width={520}
       secondary={{ label: 'Decline…', id: DECLINE_ID, disabled: !request.canDecide, onClick: () => setStep('decline') }}
       primary={{ label: busy ? 'Approving…' : 'Approve', busy, disabled: !!approveOff || busy, hint: approveOff ?? undefined, onClick: () => void run('approve') }}
       problemText={unconfirmed ? unconfirmedLine('approve') : approveOff ?? undefined}
@@ -144,28 +157,38 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
       notice={approveOff ? undefined : (
         <span style={{ display: 'inline-flex', gap: 8, alignItems: 'baseline' }}>
           <FontAwesomeIcon icon={faBell} style={{ fontSize: 12 }} />
-          <span><strong>{them} gets {amount.toLocaleString('en-MY')} points</strong> and is told {asker} suggested it.</span>
+          <span>{self ? <strong>{them} gets {amount.toLocaleString('en-MY')} points.</strong>
+            : <><strong>{them} gets {amount.toLocaleString('en-MY')} points</strong>{approveNoticeTail(asker, shownNoun, makesMoment)}</>}</span>
         </span>
       )}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Fact label="Points" mobile={isMobile}>
           {request.rule ? `${amount.toLocaleString('en-MY')} points` : '—'}
-          {request.rule && <CoreValuesLine names={request.rule.coreValues.map(v => v.name)} />}
+          {request.rule && <CoreValueNames names={request.rule.coreValues.map(v => v.name)} />}
           {changedTo !== null && (
             <span role="alert" style={{ display: 'block', marginTop: 4, fontSize: 13, fontWeight: 600, color: HR.red }}>
               The points changed to {changedTo.toLocaleString('en-MY')}. Check before you approve.
             </span>
           )}
         </Fact>
-        <Fact label={`What ${asker} saw`} mobile={isMobile}>
+        <Fact label={self ? `What ${them} did` : `What ${asker} saw`} mobile={isMobile}>
           <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{request.note}</span>
         </Fact>
-        <Fact label="Suggested by" mobile={isMobile}>{asker} · {shortDay(requestDay(request.createdAt), today)}</Fact>
-        <Fact label="Also waiting" mobile={isMobile}>{alsoWaitingText(request.othersWaiting)}</Fact>
-        <Fact label="Approved this year" mobile={isMobile}>{approvedText(request)}</Fact>
+        {files.length > 0 && (
+          <Fact label={filesLabel(files)} mobile={isMobile}>
+            <PrivateAttachments files={files} cacheKey={requestFileKey(request.id)} load={fileId => fetchRequestFile(request.id, fileId)}
+              allowDownload={false} caption={{ title: subtitle, sub: self ? byLine : `Nominated by ${byLine}` }}
+              {...(request.canRemoveFiles ? { onRemove: (fileId: string) => takeDownRequestFile(qc, fileId), removeNote: 'The nomination stays.' } : {})} />
+          </Fact>
+        )}
+        <Fact label="Nominated by" mobile={isMobile}>{byLine}</Fact>
+        <Fact label="Also waiting" mobile={isMobile}>{self ? selfWaitingText(request.othersWaiting, request.colleague.name) : alsoWaitingText(request.othersWaiting)}</Fact>
+        {self
+          ? <Fact label="Given this month" mobile={isMobile}>{givenThisMonthText(request)}</Fact>
+          : <Fact label="Approved this year" mobile={isMobile}>{approvedText(request)}</Fact>}
         <Fact label="How often" mobile={isMobile}>{howOftenText(request)}</Fact>
         <p style={{ margin: 0, display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12, color: HR.muted }}>
-          <FontAwesomeIcon icon={faCircleInfo} />If this describes an incident, check that it’s in the Incident Log.
+          <FontAwesomeIcon icon={faCircleInfo} />{incidentReminderText(shownNoun)}
         </p>
       </div>
     </FormModal>

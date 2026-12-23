@@ -2,13 +2,15 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useLocation, useParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowDown, faArrowUp, faCircleInfo, faHeart } from '@fortawesome/free-solid-svg-icons';
+import { faArrowDown, faArrowUp, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import { fetchStandings, fetchTeacherPoints, type BoardPeriod, type BoardRow, type Standings } from '../api/points.js';
 import { CALM } from '../api/refresh.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import SegmentedControl from '../components/common/SegmentedControl.js';
 import StaffAvatar from '../components/common/StaffAvatar.js';
 import { scrollParent } from '../utils/scrollParent.js';
+import { iconFor } from '../constants/coreValueIcons.js';
+import type { ShownCoreValue } from '../types/index.js';
 import {
   RC, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, card, sectionGap, fmtPts, useRewardsViewer,
 } from './rewards/rewardsUi.js';
@@ -340,17 +342,17 @@ function Movement({ r, tinted = false, centred = false }: { r: BoardRow; tinted?
   );
 }
 
-/** "♥ Love": their top core value's name only — no count or level; none → nothing (BR-PTS-196). */
-function KnownFor({ value, podium = false }: { value: string | null; podium?: boolean }) {
+/** "♥ Love": their top core value's icon and name only — no count or level; none → nothing (BR-PTS-196; ADR 0056). */
+function KnownFor({ value, podium = false }: { value: ShownCoreValue | null; podium?: boolean }) {
   if (!value) return null;
   const name: CSSProperties = podium
     ? { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }
     : { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 };
   return (
     <span style={{ display: 'flex', alignItems: podium ? 'flex-start' : 'center', justifyContent: podium ? 'center' : undefined, gap: 5, marginTop: 2, minWidth: 0, maxWidth: '100%', fontSize: 13, color: RC.sub }}>
-      <FontAwesomeIcon icon={faHeart} aria-hidden style={{ fontSize: 11, color: RC.muted, flexShrink: 0, marginTop: podium ? 4 : 0 }} />
+      <FontAwesomeIcon icon={iconFor(value.icon)} aria-hidden style={{ fontSize: 11, color: RC.muted, flexShrink: 0, marginTop: podium ? 4 : 0 }} />
       <span style={srOnly}>Known for </span>
-      <span style={name}>{value}</span>
+      <span style={name}>{value.name}</span>
     </span>
   );
 }

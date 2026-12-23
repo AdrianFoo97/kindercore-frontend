@@ -97,6 +97,35 @@ export async function apiFetch<T>(
  */
 export const fileStem = (fileId: string) => fileId.replace(/\.[a-z0-9]+$/i, '');
 
+/**
+ * Sends a form with its files as multipart (a `data` JSON field plus the files under `field`). XHR, not fetch, so a form can
+ * show upload progress (`onProgress` gets 0–1). Errors carry the server's reply (e.g. a 409 body) like apiFetch's; a 413 comes
+ * from a proxy in front of the server, before the server's own size check. The one copy (staff notices, points requests).
+ */
+export function sendForm<T>(
+  method: 'POST' | 'PATCH', path: string, data: unknown, files: File[],
+  o: { field: string; fallback: string; onProgress?: (fraction: number) => void },
+): Promise<T> {
+  const form = new FormData();
+  form.append('data', JSON.stringify(data));
+  files.forEach(f => form.append(o.field, f));
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, `${BASE_URL}${path}`);
+    xhr.withCredentials = true;
+    Object.entries(APP_REQUEST_HEADERS).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    xhr.upload.onprogress = e => { if (e.lengthComputable) o.onProgress?.(e.loaded / e.total); };
+    xhr.onload = () => {
+      let body: any = null;
+      try { body = JSON.parse(xhr.responseText); } catch { /* 204 or not JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as T);
+      else reject(new ApiError(xhr.status === 413 ? 'That file is too large to upload.' : body?.message ?? o.fallback, xhr.status, body?.code, body ?? undefined));
+    };
+    xhr.onerror = () => reject(new ApiError('Unable to connect to server.', 0, 'NETWORK_ERROR'));
+    xhr.send(form);
+  });
+}
+
 /** A private file (photo, receipt…) as a Blob. On failure the error carries the server's reason (e.g. the file is no longer on the server). */
 export async function fetchPrivateFile(url: string, fallback: string): Promise<Blob> {
   const res = await fetch(url, withSession());

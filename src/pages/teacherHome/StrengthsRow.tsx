@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronRight, faHeart } from '@fortawesome/free-solid-svg-icons';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons';
+import { iconFor } from '../../constants/coreValueIcons.js';
 import { timesLabel, type Strength } from '../../api/strengths.js';
 
 // Home → the identity card's second link: "Known for Love · 12 times" → My strengths (FB-116; UI-CONVENTIONS §5
@@ -22,7 +23,7 @@ export default function StrengthsRow({ teacherId, top }: { teacherId: string; to
           display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 16px', boxSizing: 'border-box',
           textDecoration: 'none', color: 'inherit', borderRadius: '0 0 17px 17px', fontSize: 13, fontWeight: 600,
         }}>
-        <FontAwesomeIcon icon={faHeart} aria-hidden style={{ fontSize: 13, color: '#7c3aed', flexShrink: 0 }} />
+        <FontAwesomeIcon icon={iconFor(top.icon)} aria-hidden style={{ fontSize: 13, color: '#7c3aed', flexShrink: 0 }} />
         <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', color: '#475569' }}>
           <span style={{ flexShrink: 0, whiteSpace: 'pre' }}>Known for </span>
           {/* Only the value shortens. */}

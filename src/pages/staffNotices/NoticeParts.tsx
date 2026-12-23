@@ -8,6 +8,8 @@ import CategoryTile, { categoryTone } from './CategoryTile.js';
 import WelcomeTile, { ON_TINT } from './WelcomeTile.js';
 import { fetchNoticeAttachment, type BoardItem, type BoardNews, type BoardNotice, type NoticeAttachment, type PastNotice } from '../../api/staffNotices.js';
 import PrivateAttachments from '../../components/common/PrivateAttachments.js';
+import { POPUP_BLOCKED_TEXT, openPrivatePdf } from '../../components/common/privateFiles.js';
+import { useToast } from '../../components/common/Toast.js';
 import { fileSizeLabel } from '../facilities/facilityDisplay.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { isSafeExternalUrl } from '../../utils/externalLink.js';
@@ -159,18 +161,15 @@ export function NoticeSkeleton({ t }: { t: NoticeTheme }) {
 /** A notice's photos (thumbnails, tap for full screen) and PDFs (a row each that opens it in a new tab) — reading view. */
 export function NoticeFiles({ noticeId, files, t }: { noticeId: string; files: NoticeAttachment[]; t: NoticeTheme }) {
   const [problem, setProblem] = useState<string | null>(null);
+  const { showToast } = useToast();
   const photos = files.filter(f => f.kind === 'image').map(f => ({ ...f, kind: 'image' as const }));
   const pdfs = files.filter(f => f.kind === 'pdf');
   const openPdf = async (f: NoticeAttachment) => {
     setProblem(null);
-    const tab = window.open('', '_blank'); // opened now, while it's still the tap — a popup blocker allows that
-    try {
-      const url = URL.createObjectURL(await fetchNoticeAttachment(noticeId, f.id));
-      if (tab) tab.location.href = url; else window.location.href = url;
-    } catch (e) {
-      tab?.close();
-      setProblem(e instanceof Error ? e.message : 'Couldn’t open this file.');
-    }
+    const result = await openPrivatePdf(() => fetchNoticeAttachment(noticeId, f.id));
+    if (result.outcome === 'opened') return;
+    if (result.outcome === 'blocked') showToast(POPUP_BLOCKED_TEXT, 'error');
+    else setProblem(result.reason);
   };
   if (!files.length) return null;
   return (

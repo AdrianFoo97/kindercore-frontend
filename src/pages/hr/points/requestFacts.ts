@@ -15,17 +15,39 @@ export function ordinalWord(n: number): string {
   return `${n}${suffix}`;
 }
 
-/** "Mei’s 4th request for Aisyah under this rule in December." — the month it was sent, never "this month" (BR-PTS-226). */
-export function howOftenText(r: Pick<WaitingPointsRequest, 'requesterName' | 'colleague' | 'ordinal' | 'sentMonth'>): string {
-  return `${firstNameOf(r.requesterName)}’s ${ordinalWord(r.ordinal)} request for ${firstNameOf(r.colleague.name)} under this rule in ${monthNames(r.sentMonth)[0]}.`;
+/**
+ * "Mei’s 4th nomination of Aisyah under this rule in December." — the month it was sent, never "this month" (BR-PTS-226).
+ * For yourself (ADR 0055): "Aisyah’s 2nd self-nomination under this rule in December."
+ */
+export function howOftenText(r: Pick<WaitingPointsRequest, 'requesterName' | 'colleague' | 'ordinal' | 'sentMonth' | 'self'>): string {
+  const month = monthNames(r.sentMonth)[0];
+  const nth = ordinalWord(r.ordinal);
+  if (r.self) return `${firstNameOf(r.colleague.name)}’s ${nth} self-nomination under this rule in ${month}.`;
+  return `${firstNameOf(r.requesterName)}’s ${nth} nomination of ${firstNameOf(r.colleague.name)} under this rule in ${month}.`;
 }
 
-/** "2 others asked for the same." / "1 other …" / "None". */
+/** "2 others nominated the same." / "1 other …" / "None". */
 export const alsoWaitingText = (n: number): string =>
-  n <= 0 ? 'None' : `${n} ${n === 1 ? 'other' : 'others'} asked for the same.`;
+  n <= 0 ? 'None' : `${n} ${n === 1 ? 'other' : 'others'} nominated the same.`;
 
-/** "Mei for Aisyah: 2 · Aisyah for Mei: 1", or "None between them". */
+/**
+ * The same for a self-nomination: "1 other waiting for Aisyah under this rule." / "None". The server doesn't say how many
+ * of those are self-nominations, so the spec's "…, 1 of them self-nominated" isn't drawn.
+ */
+export const selfWaitingText = (n: number, name: string): string =>
+  n <= 0 ? 'None' : `${n} ${n === 1 ? 'other' : 'others'} waiting for ${firstNameOf(name)} under this rule.`;
+
+/** For yourself, in place of Approved this year (BR-PTS-251): "Points under this rule 2 times in December." / "None in December". */
+export function givenThisMonthText(r: Pick<WaitingPointsRequest, 'givenThisMonth' | 'sentMonth'>): string {
+  const n = r.givenThisMonth ?? 0;
+  const month = monthNames(r.sentMonth)[0];
+  if (n <= 0) return `None in ${month}`;
+  return `Points under this rule ${n === 1 ? 'once' : `${n} times`} in ${month}.`;
+}
+
+/** "Mei for Aisyah: 2 · Aisyah for Mei: 1", or "None between them" (none at all for a self-nomination, which has no counts). */
 export function approvedText(r: Pick<WaitingPointsRequest, 'requesterName' | 'colleague' | 'approvedThisYear'>): string {
+  if (!r.approvedThisYear) return 'None between them';
   const { toThem, fromThem } = r.approvedThisYear;
   if (toThem + fromThem === 0) return 'None between them';
   const asker = firstNameOf(r.requesterName);
@@ -59,8 +81,30 @@ export function alreadyDecidedText(
   switch (d.status) {
     case 'APPROVED': return `${by} already approved this${when}.`;
     case 'DECLINED': return `${by} already declined this${when}.`;
-    case 'WITHDRAWN': return `${firstNameOf(r.requesterName)} withdrew this request.`;
+    case 'WITHDRAWN': return `${firstNameOf(r.requesterName)} withdrew this nomination.`;
     case 'CLOSED': return `${firstNameOf(r.colleague.name)} has left, so this closed.`;
-    default: return 'This request is no longer waiting.';
+    default: return 'This nomination is no longer waiting.';
   }
+}
+
+/**
+ * The approver's reminder (BR-PTS-181, 235): with files, it covers what they show too — "If the words or photos show an
+ * incident, …". `filesNoun` is the files still there ('' for none).
+ */
+export const incidentReminderText = (filesNoun: string): string => filesNoun
+  ? `If the words or ${filesNoun} show an incident, check that it’s in the Incident Log.`
+  : 'If this describes an incident, check that it’s in the Incident Log.';
+
+/** Who sent it, as the list and the pop-up show it: "Mei", or "Self-nominated" for a nomination for yourself (BR-PTS-251). */
+export const nominatedBy = (r: Pick<WaitingPointsRequest, 'requesterName' | 'self'>): string =>
+  (r.self ? 'Self-nominated' : firstNameOf(r.requesterName));
+
+/**
+ * What the notice adds after "Aisyah gets 20 points": with files and a core value (so a moment the person can open them
+ * from, BR-PTS-241), that they can see them; without a core value there's no moment, so nobody sees them.
+ */
+export function approveNoticeTail(asker: string, filesNoun: string, makesMoment: boolean): string {
+  return filesNoun && makesMoment
+    ? `, is told ${asker} nominated them, and can see the ${filesNoun}.`
+    : ` and is told ${asker} nominated them.`;
 }

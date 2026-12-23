@@ -16,8 +16,8 @@ vi.mock('../../api/points.js', async importOriginal => ({
 }));
 const { default: TeacherEarnPointsPage } = await import('../../pages/TeacherEarnPointsPage.js');
 
-const KINDNESS = { id: 'cv-2', name: 'Kindness' };
-const INTEGRITY = { id: 'cv-1', name: 'Integrity' };
+const KINDNESS = { id: 'cv-2', name: 'Kindness', icon: 'hand-heart' };
+const INTEGRITY = { id: 'cv-1', name: 'Integrity', icon: 'gem' };
 const rule = (id: string, label: string, amount: number, over: object = {}) =>
   ({ id, icon: 'star', label, description: null, amount, coreValues: [], active: true, createdAt: '', updatedAt: '', ...over });
 
@@ -43,10 +43,14 @@ describe('Rewards → How to earn points', () => {
       rule('a', 'Helped a colleague', 30, { description: 'Any branch', coreValues: [KINDNESS, INTEGRITY] }), rule('b', 'On time', 20, { description: 'Every day' }),
       rule('c', 'Open day', 10, { coreValues: undefined }),
     ];
-    expect(await open()).toEqual(['Helped a colleague+30 ptsAny branchCore values: Kindness · Integrity', 'On time+20 ptsEvery day', 'Open day+10 pts']);
+    expect(await open()).toEqual(['Helped a colleague+30 ptsAny branchCore values: Kindness, Integrity', 'On time+20 ptsEvery day', 'Open day+10 pts']);
     expect(document.body.textContent).not.toMatch(/no core value/i);
-    // Read out with its own words, so the heart isn't the only sign.
-    expect(within(within(screen.getAllByRole('list')[1]).getAllByRole('listitem')[0]).getByText('Core values:')).toBeInTheDocument();
+    // Read out with its own words, so the icons aren't the only sign.
+    const first = within(screen.getAllByRole('list')[1]).getAllByRole('listitem')[0];
+    expect(within(first).getByText('Core values:')).toBeInTheDocument();
+    // Each value with its own icon, beside its name, hidden from screen readers (BR-PTS-275, 277).
+    const icons = [...first.querySelectorAll('svg[aria-hidden="true"]')].map(s => s.getAttribute('data-icon'));
+    expect(icons).toEqual(expect.arrayContaining(['hand-holding-heart', 'gem']));
   });
 
   it('lists the rules with the most points first, then A to Z, and none that is switched off (AC-PTS-239)', async () => {

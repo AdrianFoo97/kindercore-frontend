@@ -204,11 +204,12 @@ describe('Staff notices — the other words on the screens', () => {
     expect(noticeFilesProblem([{ type: 'application/pdf', size: 10 * MB + 1 }])).toBe('That file is over 10 MB.');
     expect(noticeFilesProblem([{ type: 'image/heic', size: MB }])).toBe('Only photos and PDFs can be attached.');
     expect(noticeFilesProblem([{ type: 'application/msword', size: MB }])).toBe('Only photos and PDFs can be attached.');
-    // The picker offers only what's left, and says the rule.
+    // The picker offers only what's left, and checks each file against the ones kept and already picked.
     const rules = noticeAttachmentRules(2);
     expect(rules.max).toBe(3);
-    expect(rules.hint).toBe('Up to 5 photos or PDFs, 10 MB each.');
-    expect(rules.problem(Array(4).fill(photo))).toBe('5 files at most.');
+    expect(rules.problemOf(photo as File, Array(2).fill(photo))).toBeNull();
+    expect(rules.problemOf(photo as File, Array(3).fill(photo))).toBe('5 files at most.');
+    expect(rules.problemOf({ type: 'application/msword', size: MB } as File, [])).toBe('Only photos and PDFs can be attached.');
   });
 
   it('shows a character counter only near the limit, with thousands commas', () => {

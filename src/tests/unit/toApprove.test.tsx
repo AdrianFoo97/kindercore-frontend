@@ -63,7 +63,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('To approve — the list', () => {
-  it('lists the requests this reader may decide, oldest first, with the colleague, the rule, its points and who suggested it', async () => {
+  it('lists the nominations this reader may decide, oldest first, with the colleague, the rule, its points and who nominated them', async () => {
     open();
     const rows = (await screen.findAllByRole('row', {}, WAIT)).slice(1);
     expect(rows.map(r => within(r).getAllByRole('cell')[1].textContent)).toEqual(['Nurul AisyahTeacher', 'Tan Li']);
@@ -73,6 +73,18 @@ describe('To approve — the list', () => {
     expect(rows[0]).toHaveTextContent('20');
     expect(rows[0]).toHaveTextContent('Mei Ling');
     expect(screen.queryByText(/Others decide/)).toBeNull();
+    expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Sent', 'Staff', 'For', 'Points', 'Nominated by', 'Actions']);
+  });
+
+  it('says “Self-nominated” for someone who nominated themselves, and how many files are still there — gone ones not counted', async () => {
+    server.rows = [
+      req('r-1', { self: true, requesterName: 'Nurul Aisyah', approvedThisYear: null, givenThisMonth: 1,
+        files: [{ id: 'f-1', kind: 'image', size: 10, name: 'a.jpg' }, { id: 'f-2', kind: 'pdf', size: 10, name: 'b.pdf' }, { id: 'f-3', kind: 'video', gone: true }] }),
+    ];
+    open();
+    const [row] = (await screen.findAllByRole('row', {}, WAIT)).slice(1);
+    expect(row).toHaveTextContent('Self-nominated');
+    expect(row).toHaveTextContent('1 photo, 1 document');
   });
 
   it('puts the ones others decide under “Others decide”, view only — and counts only those the reader may decide on the segment (BR-PTS-205)', async () => {
@@ -94,7 +106,7 @@ describe('To approve — the list', () => {
   it('offers Retry when the list can’t be loaded, and shows it once it loads', async () => {
     server.fail = new ApiError('down', 500);
     open();
-    expect(await screen.findByText('Couldn’t load the requests.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load the nominations.', {}, WAIT)).toBeInTheDocument();
     server.fail = null;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Tan Li', {}, WAIT)).toBeInTheDocument();
@@ -114,22 +126,48 @@ describe('To approve — the list', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('says the bell’s request is no longer waiting when it isn’t listed', async () => {
+  it('says the bell’s nomination is no longer waiting when it isn’t listed', async () => {
     open('/hr/points/requests?r=r-gone');
-    expect(await screen.findByText('That request is no longer waiting.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('That nomination is no longer waiting.', {}, WAIT)).toBeInTheDocument();
   });
 });
 
 describe('To approve — Review', () => {
-  it('shows the facts: points with core values, what they saw, who suggested it when, also waiting, approved this year and how often (BR-PTS-175, 176, 226)', async () => {
+  it('shows the facts: points with core values, what they saw, who nominated them when, also waiting, approved this year and how often (BR-PTS-175, 176, 226)', async () => {
     open();
     await review();
     const d = dialog();
-    for (const text of ['20 points', 'Kindness', 'Stayed with a crying child until the parent came.', 'Mei · 18 Dec', '1 other asked for the same.',
-      'Mei for Nurul: 2 · Nurul for Mei: 0', 'Mei’s 4th request for Nurul under this rule in December.',
-      'If this describes an incident, check that it’s in the Incident Log.', 'and is told Mei suggested it.']) {
+    for (const text of ['Review nomination', '20 points', 'Kindness', 'Stayed with a crying child until the parent came.', 'Nominated byMei · 18 Dec', '1 other nominated the same.',
+      'Mei for Nurul: 2 · Nurul for Mei: 0', 'Mei’s 4th nomination of Nurul under this rule in December.',
+      'If this describes an incident, check that it’s in the Incident Log.', 'and is told Mei nominated them.']) {
       expect(d, text).toHaveTextContent(text);
     }
+    // Names only in HR's pop-up: no core value icon, not even the heart (BR-PTS-277; AC-PTS-309).
+    expect(d.querySelector('svg[data-icon="heart"]')).toBeNull();
+  });
+
+  it('shows a self-nomination’s own facts: what they did, self-nominated, how often they were given points under the rule that month — no “between them” counts (BR-PTS-251)', async () => {
+    server.rows = [req('r-1', { self: true, requesterName: 'Nurul Aisyah', approvedThisYear: null, givenThisMonth: 2, othersWaiting: 0, ordinal: 2 })];
+    open();
+    await review();
+    const d = dialog();
+    for (const text of ['What Nurul did', 'Nominated bySelf-nominated · 18 Dec', 'Given this month', 'Points under this rule 2 times in December.',
+      'Nurul’s 2nd self-nomination under this rule in December.', 'Nurul gets 20 points.']) {
+      expect(d, text).toHaveTextContent(text);
+    }
+    expect(d).not.toHaveTextContent('Approved this year');
+    expect(d).not.toHaveTextContent('between them');
+  });
+
+  it('shows the files in Review, names them in the incident reminder, and tells the approver the person can see them once approved under a rule with a core value (BR-PTS-235, 241)', async () => {
+    server.rows = [req('r-1', { files: [{ id: 'f-1', kind: 'image', size: 10, name: 'a.jpg' }, { id: 'f-2', kind: 'image', gone: true }] })];
+    open();
+    await review();
+    const d = dialog();
+    expect(d).toHaveTextContent('Photos');
+    expect(d).toHaveTextContent('If the words or photo show an incident, check that it’s in the Incident Log.');
+    expect(d).toHaveTextContent(', is told Mei nominated them, and can see the photo.');
+    expect(within(d).getByRole('button', { name: 'Open image a.jpg' })).toBeInTheDocument();
   });
 
   it('approves with the points shown, says “Points granted” and moves focus to the next request', async () => {
@@ -174,7 +212,16 @@ describe('To approve — Review', () => {
     fireEvent.change(within(dialog()).getByLabelText('Reason'), { target: { value: '  Please describe what she did.  ' } });
     fireEvent.click(decline);
     await waitFor(() => expect(server.decline).toHaveBeenCalledWith('r-1', 'Please describe what she did.'), WAIT);
-    expect(await screen.findByText('Request declined', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Nomination declined', {}, WAIT)).toBeInTheDocument();
+  });
+
+  it('tells the approver of a self-nomination that only the person sees a decline’s reason', async () => {
+    server.rows = [req('r-1', { self: true, requesterName: 'Nurul Aisyah', approvedThisYear: null, givenThisMonth: 0 })];
+    open();
+    await review();
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Decline…' }));
+    expect(dialog()).toHaveTextContent('Nurul sees this, not who declined.');
+    expect(dialog()).not.toHaveTextContent('isn’t told');
   });
 
   it('shows new points when the rule changed meanwhile, and Approve then sends those (RULE_CHANGED)', async () => {
@@ -222,12 +269,12 @@ describe('To approve — Review', () => {
     expect(server.approve).toHaveBeenCalledTimes(1);
   });
 
-  it('counts their own earlier answer as done, by what the server holds: an Approve that finds their own decline says “Request declined” (byYou)', async () => {
+  it('counts their own earlier answer as done, by what the server holds: an Approve that finds their own decline says “Nomination declined” (byYou)', async () => {
     server.approve.mockRejectedValueOnce(refusal('ALREADY_DECIDED', { status: 'DECLINED', decidedByName: 'Ada', byYou: true }));
     open();
     await review();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Approve' }));
-    expect(await screen.findByText('Request declined', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Nomination declined', {}, WAIT)).toBeInTheDocument();
     expect(screen.queryByText('Points granted')).toBeNull();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT);
   });
@@ -247,7 +294,7 @@ describe('To approve — Review', () => {
     open();
     await review();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Approve' }));
-    expect(await within(dialog()).findByText('You can’t decide this request now.', {}, WAIT)).toBeInTheDocument();
+    expect(await within(dialog()).findByText('You can’t decide this nomination now.', {}, WAIT)).toBeInTheDocument();
     expect(dialog()).not.toHaveTextContent('Reports-to');
   });
 });

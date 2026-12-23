@@ -32,8 +32,8 @@ export default function TeacherEarnPointsPage() {
   return (
     <RewardsFrame title="How to earn points">
       <ul style={{ ...card, listStyle: 'none', margin: '0 0 24px', padding: '0 16px' }}>
-        <HubRow first icon={faHandHoldingHeart} label="Request points for a colleague" to={link(`/teachers/${id}/rewards/requests/new`)} off={askOff} />
-        <HubRow icon={faListCheck} label="My requests" to={link(`/teachers/${id}/rewards/requests`)}
+        <HubRow first icon={faHandHoldingHeart} label="Nominate" to={link(`/teachers/${id}/rewards/requests/new`)} off={askOff} />
+        <HubRow icon={faListCheck} label="My nominations" to={link(`/teachers/${id}/rewards/requests`)}
           off={isOwner ? null : onlyOwnerCanUse(owner.data?.name)}
           extra={isOwner && waiting > 0 ? `${fmtPts(waiting)} waiting` : null} />
       </ul>
@@ -60,7 +60,7 @@ export default function TeacherEarnPointsPage() {
                 {rule.description && (
                   <span style={{ display: 'block', fontSize: 13, color: RC.muted, lineHeight: 1.45 }}>{rule.description}</span>
                 )}
-                <CoreValuesLine names={(rule.coreValues ?? []).map(v => v.name)} />
+                <CoreValuesLine values={rule.coreValues ?? []} />
               </div>
             </li>
           ))}

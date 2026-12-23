@@ -43,8 +43,9 @@ vi.stubGlobal('fetch', () => new Promise(() => {}));
 const { default: TeacherHomePage } = await import('../../pages/TeacherHomePage.js');
 
 const value = (id: string, name: string, count: number, more: Partial<Strength> = {}): Strength =>
-  ({ id, name, count, level: null, next: { level: 'Starter', more: 3 - count }, removed: false, ...more });
-const strengths = (top: Strength | null, values: Strength[]): Strengths => ({ name: 'Aisyah', coreValuesSetUp: true, top, values });
+  ({ id, name, icon: 'heart', count, level: null, next: { level: 'Starter', more: 3 - count }, removed: false, ...more });
+const LEVELS: Strengths['levels'] = [{ name: 'Starter', from: 3 }, { name: 'Role Model', from: 8 }, { name: 'Champion', from: 15 }];
+const strengths = (top: Strength | null, values: Strength[]): Strengths => ({ name: 'Aisyah', coreValuesSetUp: true, top, values, levels: LEVELS });
 // AC-PTS-197: two moments each for Love and Kindness — neither at Starter yet, so no top value.
 const LOVE_2 = value('cv-love', 'Love', 2);
 const KINDNESS_2 = value('cv-kind', 'Kindness', 2);
@@ -109,5 +110,13 @@ describe('Staff Home — the strengths row shows only with a top value', () => {
     const career = screen.getByRole('link', { name: /^My career:/ });
     expect(career.contains(row)).toBe(false);
     expect(career.getAttribute('href')).toBe('/teachers/t-me/my-career');
+  });
+
+  it('draws the top value’s own icon beside its name, hidden from screen readers, and the heart for one no longer in the set (AC-PTS-302, 310)', async () => {
+    server.answer = strengths({ ...LOVE_3, icon: 'hand-heart' }, [LOVE_3]);
+    await showHome('success');
+    const row = await screen.findByRole('link', { name: 'My strengths: known for Love, 3 times' });
+    const icons = [...row.querySelectorAll('svg')].map(s => [s.getAttribute('data-icon'), s.getAttribute('aria-hidden')]);
+    expect(icons[0]).toEqual(['hand-holding-heart', 'true']);
   });
 });

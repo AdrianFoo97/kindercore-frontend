@@ -15,10 +15,13 @@ import { RmBox, problemLine, quietLine } from './PointsFields.js';
 import PointsFormFrame, { Body, Title, useBackToList } from './PointsFormFrame.js';
 import { C, LIST_PATH, filledBtn, itemsQuery } from './pointsSettings.js';
 
+/** A list of rows, not a two-column form: it keeps the narrower width (UI-CONVENTIONS §5 "Set RM values"). */
+const RM_VALUES_WIDTH = 680;
+
 /** Settings → Rewards → Set RM values: only the rewards with none, on or off, filled in together (BR-PTS-213, 214). */
 export default function RmValuesPage() {
   const goBack = useBackToList('reward');
-  return <PointsFormFrame kind="reward" goBack={goBack}><Title>Set RM values</Title><Body><MissingValues goBack={goBack} /></Body></PointsFormFrame>;
+  return <PointsFormFrame kind="reward" goBack={goBack}><Title>Set RM values</Title><Body width={RM_VALUES_WIDTH}><MissingValues goBack={goBack} /></Body></PointsFormFrame>;
 }
 
 function MissingValues({ goBack }: { goBack: () => void }) {

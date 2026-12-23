@@ -1,24 +1,35 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCamera, faFilePdf, faPlay, faXmark } from '@fortawesome/free-solid-svg-icons';
-import { fileKind, fileSizeLabel } from '../../pages/facilities/facilityDisplay.js';
+import { faCamera, faFilePdf, faPaperclip, faPlay, faSpinner, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { fileSizeLabel } from '../../pages/facilities/facilityDisplay.js';
+import { useBlobUrl } from '../../hooks/useBlobUrl.js';
+import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { PrivateFileViewer } from './PrivateFileViewer.js';
+import type { PrivateFile } from './privateFiles.js';
 
-// A form's "Photos" field: pick from the camera or gallery, see a preview of
-// each, remove one. Files are checked here (type, size, count — the caller's
-// rules) so nothing doomed gets uploaded. Used by Facilities → Report and the
-// purchase request form.
+// A form's "Photos" field: one tap opens the phone's own chooser (camera, library, files); each
+// picked file shows as a tile — tap it to see it, ⊗ to take it off. Each file is checked here
+// against the caller's rules, so nothing doomed gets uploaded: a pick keeps its good files and
+// says why each bad one wasn't added. Used by Facilities → Report, the purchase request form,
+// the staff notice form and the points request form (UI-CONVENTIONS §4).
 
 const TILE = 84;
+const PDF_TYPE = 'application/pdf';
+/** Refusals listed one per line, then "and 2 more weren't added." */
+const MAX_PROBLEM_LINES = 3;
+/** A quick `prepare` shows a plain tile; a slow one gets its spinner after this. */
+const SPINNER_DELAY_MS = 250;
 
 /** What this field takes — the caller's own limits and wording. */
 export interface AttachmentRules {
   max: number;
   /** For the file input's `accept` — phones then offer the camera and the gallery. */
   accept: string;
-  /** Why these files can't be attached, or null when they're fine. */
-  problem: (files: File[]) => string | null;
-  /** Shown under the tiles while nothing is wrong. */
-  hint: string;
+  /** Why this file can't be added, given the ones already kept (count, one video, type, size), or null. */
+  problemOf: (file: File, kept: readonly File[]) => string | null;
+  /** Optional async step per kept file: shrink a photo, read a video's length. Return the file to keep, or a problem. */
+  prepare?: (file: File) => Promise<{ file: File; seconds?: number } | { problem: string }>;
 }
 
 export interface AttachmentPickerTheme {
@@ -34,85 +45,250 @@ interface Props {
   rules: AttachmentRules;
   theme: AttachmentPickerTheme;
   disabled?: boolean;
+  /** The Add tile's name for screen readers — what this field takes (default from `rules.accept`). */
+  addLabel?: string;
+  /** The first photo's number in "Remove photo 1", when photos already saved come before these. */
+  numberFrom?: number;
+  /** The picked files still in `prepare` (not yet in `files`) — an empty list once all are ready. */
+  onBusyChange?: (preparing: readonly File[]) => void;
 }
 
-export default function AttachmentPicker({ files, onChange, rules, theme: t, disabled }: Props) {
+interface Preparing { key: number; file: File }
+type PrepareResult = Awaited<ReturnType<NonNullable<AttachmentRules['prepare']>>>;
+
+export default function AttachmentPicker({
+  files, onChange, rules, theme: t, disabled, addLabel, numberFrom = 1, onBusyChange,
+}: Props) {
   const input = useRef<HTMLInputElement>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const removeRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [preparing, setPreparing] = useState<Preparing[]>([]);
+  /** Video lengths `prepare` worked out. */
+  const [seconds, setSeconds] = useState<ReadonlyMap<File, number>>(() => new Map());
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [focusAt, setFocusAt] = useState<number | null>(null);
+  const viewerKey = useId();
+  const takesDocuments = rules.accept.split(',').includes(PDF_TYPE);
+  // A `prepare` ends after the render that started it: it adds to the files and calls the caller as they are by then.
+  const latest = useRef({ files, onChange, onBusyChange });
+  useEffect(() => { latest.current = { files, onChange, onBusyChange }; });
+  const live = useRef(new Set<number>());
+  const nextKey = useRef(0);
+  const fileIds = useRef(new WeakMap<File, string>());
+  const nextId = useRef(0);
+
+  useEffect(() => () => live.current.clear(), []);
+  useEffect(() => { latest.current.onBusyChange?.(preparing.map(p => p.file)); }, [preparing]);
+
+  const tiles = [...files.map(file => ({ file, key: null as number | null })), ...preparing.map(p => ({ file: p.file, key: p.key as number | null }))];
+  const names = tileNames(tiles.map(x => x.file), numberFrom);
+
+  // After a ⊗: focus the next ⊗ (now in the same place), or Add.
+  useEffect(() => {
+    if (focusAt === null) return;
+    const next = focusAt < tiles.length ? removeRefs.current[focusAt] : null;
+    (next ?? addRef.current)?.focus();
+    setFocusAt(null);
+  }, [focusAt, tiles.length]);
 
   const add = (picked: FileList | null) => {
-    if (!picked?.length) return;
-    const next = [...files, ...Array.from(picked)];
-    const p = rules.problem(next);
-    setProblem(p);
-    if (!p) onChange(next);
+    const list = Array.from(picked ?? []);
     if (input.current) input.current.value = ''; // so picking the same file again still fires
+    if (!list.length) return;
+    const refused: string[] = [];
+    const accepted: File[] = [];
+    const taken = [...files, ...preparing.map(p => p.file)];
+    for (const f of list) {
+      const problem = rules.problemOf(f, [...taken, ...accepted]);
+      if (problem) refused.push(problem); else accepted.push(f);
+    }
+    setProblems(refused);
+    if (!accepted.length) return;
+    const { prepare } = rules;
+    if (!prepare) { onChange([...files, ...accepted]); return; }
+    const jobs = accepted.map(file => ({ key: nextKey.current++, file }));
+    jobs.forEach(j => live.current.add(j.key));
+    setPreparing(p => [...p, ...jobs]);
+    jobs.forEach(j => void runPrepare(j, prepare));
   };
+
+  const runPrepare = async (job: Preparing, prepare: NonNullable<AttachmentRules['prepare']>) => {
+    let result: PrepareResult;
+    try {
+      result = await prepare(job.file);
+    } catch {
+      result = { problem: `Couldn’t add “${job.file.name}”. Try again.` };
+    }
+    if (!live.current.delete(job.key)) return; // its ⊗ was pressed meanwhile
+    setPreparing(p => p.filter(x => x.key !== job.key));
+    if ('problem' in result) { setProblems(ps => [...ps, result.problem]); return; }
+    const { file, seconds: length } = result;
+    if (length != null) setSeconds(m => new Map(m).set(file, length));
+    const next = [...latest.current.files, file];
+    latest.current.files = next;
+    latest.current.onChange(next);
+  };
+
+  const removeAt = (at: number) => {
+    setProblems([]);
+    setFocusAt(at);
+    if (at < files.length) { onChange(files.filter((_, j) => j !== at)); return; }
+    const key = preparing[at - files.length]?.key;
+    if (key === undefined) return;
+    live.current.delete(key);
+    setPreparing(p => p.filter(x => x.key !== key));
+  };
+
+  // The viewer shows the kept files from the device's own copy.
+  // A picked file has no id of its own; it gets one the first time it's shown and keeps it.
+  const idOf = (f: File) => {
+    let id = fileIds.current.get(f);
+    if (!id) { id = `local-${nextId.current++}`; fileIds.current.set(f, id); }
+    return id;
+  };
+  const viewable = files.filter(f => mediaKind(f.type) !== null);
+  const shown: PrivateFile[] = viewable.map(f => ({ id: idOf(f), kind: mediaKind(f.type) ?? 'image', size: f.size, name: f.name }));
+  const loadLocal = async (id: string) => {
+    const f = viewable.find(v => idOf(v) === id);
+    if (!f) throw new Error('This file was removed.');
+    return f;
+  };
+
+  const distinct = [...new Set(problems)].slice(0, MAX_PROBLEM_LINES);
+  const notListed = problems.filter(p => !distinct.includes(p)).length;
+  const room = files.length + preparing.length < rules.max;
 
   return (
     <div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {files.map((f, i) => (
-          <PickedFileTile key={`${f.name}-${f.size}-${i}`} file={f} disabled={disabled}
-            onRemove={() => { setProblem(null); onChange(files.filter((_, j) => j !== i)); }} />
-        ))}
-        {files.length < rules.max && (
-          <button type="button" disabled={disabled} onClick={() => input.current?.click()} style={{
-            width: TILE, height: TILE, borderRadius: 12, border: `1.5px dashed ${t.border}`, background: t.inputBg ?? '#fff',
-            color: t.muted, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 5,
-            fontSize: 11.5, fontWeight: 700, fontFamily: 'inherit', cursor: disabled ? 'default' : 'pointer', WebkitTapHighlightColor: 'transparent',
+        {tiles.map((tile, i) => {
+          const at = viewable.indexOf(tile.file);
+          return (
+            <PickedTile key={tile.key === null ? `f-${idOf(tile.file)}` : `p-${tile.key}`} file={tile.file} name={names[i]}
+              preparing={tile.key !== null} seconds={seconds.get(tile.file)} disabled={disabled}
+              removeRef={el => { removeRefs.current[i] = el; }} onRemove={() => removeAt(i)}
+              onOpen={tile.key === null && at >= 0 ? () => setViewing(at) : undefined} />
+          );
+        })}
+        {room && (
+          <button ref={addRef} type="button" disabled={disabled} aria-label={addLabel ?? (takesDocuments ? 'Add photos, a video or a document' : 'Add photos or a video')} onClick={() => input.current?.click()} style={{
+            width: TILE, height: TILE, borderRadius: 12, border: '1px dashed #cbd5e1', background: t.inputBg ?? '#fff',
+            color: t.muted, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4,
+            fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: disabled ? 'default' : 'pointer', WebkitTapHighlightColor: 'transparent',
           }}>
-            <FontAwesomeIcon icon={faCamera} style={{ fontSize: 18, color: t.accent }} />
+            <FontAwesomeIcon icon={takesDocuments ? faPaperclip : faCamera} style={{ fontSize: 18, color: t.accent }} />
             Add
           </button>
         )}
       </div>
-      <input ref={input} type="file" accept={rules.accept} multiple hidden onChange={e => add(e.target.files)} />
-      <div style={{ fontSize: 12, color: problem ? '#b91c1c' : t.muted, fontWeight: problem ? 700 : 500, marginTop: 6 }}>
-        {problem ?? rules.hint}
-      </div>
+      <input ref={input} type="file" accept={rules.accept} multiple={rules.max > 1} hidden onChange={e => add(e.target.files)} />
+      {distinct.length > 0 && (
+        <div role="alert" style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, fontWeight: 600, color: '#b91c1c', lineHeight: 1.4 }}>
+          {distinct.map(p => <div key={p}>{p}</div>)}
+          {notListed > 0 && <div>and {notListed} more {notListed === 1 ? 'wasn’t' : 'weren’t'} added.</div>}
+        </div>
+      )}
+      {viewing !== null && shown.length > 0 && (
+        <PrivateFileViewer files={shown} index={viewing} cacheKey={['attachment-picker', viewerKey]} load={loadLocal}
+          allowDownload={false} onClose={() => setViewing(null)} />
+      )}
     </div>
   );
 }
 
-function PickedFileTile({ file, onRemove, disabled }: { file: File; onRemove: () => void; disabled?: boolean }) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    const u = URL.createObjectURL(file);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [file]);
-  const video = fileKind(file.type) === 'video';
-  // A PDF (staff notices) has no picture to show — its icon, name and size instead.
-  const pdf = file.type === 'application/pdf';
+function PickedTile({ file, name, preparing, seconds, disabled, removeRef, onRemove, onOpen }: {
+  file: File; name: string; preparing: boolean; seconds?: number; disabled?: boolean;
+  removeRef: Ref<HTMLButtonElement>; onRemove: () => void; onOpen?: () => void;
+}) {
+  const url = useBlobUrl(preparing ? null : file);
+  const showSpinner = useDelayedFlag(preparing, SPINNER_DELAY_MS);
+  const [readLength, setReadLength] = useState<number | null>(null);
+  const kind = mediaKind(file.type);
+  const length = seconds ?? readLength;
+
+  const media = kind === 'pdf' ? (
+    // A document has no picture — its icon over its name. Grey: red means a problem.
+    <span style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '14px 6px 0', color: '#334155', textAlign: 'center' }}>
+      <FontAwesomeIcon icon={faFilePdf} style={{ fontSize: 22, color: '#475569' }} />
+      <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>{file.name}</span>
+    </span>
+  ) : kind === 'video'
+    ? url && <video src={url} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        onLoadedMetadata={e => { const d = e.currentTarget.duration; if (Number.isFinite(d)) setReadLength(d); }} />
+    : url && <img src={url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />;
 
   return (
     <div title={`${file.name} · ${fileSizeLabel(file.size)}`} style={{
-      position: 'relative', width: TILE, height: TILE, borderRadius: 12, overflow: 'hidden', background: '#0f172a', flexShrink: 0,
+      // No overflow: hidden here — it would clip the ⊗'s focus ring; the media is clipped by its own box.
+      position: 'relative', width: TILE, height: TILE, borderRadius: 12, flexShrink: 0,
+      background: preparing || kind === 'pdf' ? '#f1f5f9' : '#0f172a',
     }}>
-      {pdf ? (
-        <span style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, padding: 6, background: '#f1f5f9', color: '#334155', textAlign: 'center' }}>
-          <FontAwesomeIcon icon={faFilePdf} style={{ fontSize: 18, color: '#b91c1c' }} />
-          <span style={{ fontSize: 10, fontWeight: 700, lineHeight: 1.2, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>{file.name}</span>
-          <span style={{ fontSize: 10, color: '#64748b' }}>{fileSizeLabel(file.size)}</span>
+      {preparing ? (
+        showSpinner && <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <FontAwesomeIcon icon={faSpinner} spin style={{ fontSize: 16, color: '#64748b' }} />
         </span>
-      ) : url && (video
-        ? <video src={url} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-        : <img src={url} alt={file.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />)}
-      {video && (
-        <span style={{ position: 'absolute', left: 6, bottom: 6, display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 6px', borderRadius: 6, background: 'rgba(15,23,42,0.7)', color: '#fff', fontSize: 10, fontWeight: 700 }}>
-          <FontAwesomeIcon icon={faPlay} style={{ fontSize: 8 }} /> {fileSizeLabel(file.size)}
-        </span>
-      )}
-      {!disabled && (
-        <button type="button" aria-label={`Remove ${file.name}`} onClick={onRemove} style={{
-          position: 'absolute', top: 4, right: 4, width: 24, height: 24, borderRadius: '50%', border: 'none',
-          background: 'rgba(15,23,42,0.7)', color: '#fff', fontSize: 11, cursor: 'pointer',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
+      ) : onOpen ? (
+        <button type="button" aria-label={kind === 'pdf' ? `Open “${file.name}”` : `Open ${name}`} onClick={onOpen} style={{
+          position: 'absolute', inset: 0, padding: 0, border: 'none', borderRadius: 12, overflow: 'hidden', background: 'transparent', cursor: 'pointer',
         }}>
-          <FontAwesomeIcon icon={faXmark} />
+          {media}
         </button>
+      ) : <span style={{ position: 'absolute', inset: 0, borderRadius: 12, overflow: 'hidden' }}>{media}</span>}
+      {!preparing && kind === 'video' && (
+        <span aria-hidden style={{ position: 'absolute', left: 6, bottom: 6, display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 6px', borderRadius: 6, background: 'rgba(15,23,42,0.7)', color: '#fff', fontSize: 11, fontWeight: 700, pointerEvents: 'none', fontVariantNumeric: 'tabular-nums' }}>
+          <FontAwesomeIcon icon={faPlay} style={{ fontSize: 8 }} /> {length != null ? clockLength(length) : fileSizeLabel(file.size)}
+        </span>
       )}
+      {!disabled && <RemoveTileButton buttonRef={removeRef} label={`Remove ${name}`} onClick={onRemove} />}
     </div>
   );
+}
+
+/**
+ * A tile's ⊗: a 24 px circle centred in its own 44 × 44 box (28 on a desktop) inside the tile's top-right corner, so it
+ * never takes the next tile's taps. Also the purchase form's saved photos.
+ */
+export function RemoveTileButton({ label, onClick, buttonRef }: { label: string; onClick: () => void; buttonRef?: Ref<HTMLButtonElement> }) {
+  const { isMobile } = useIsMobile();
+  const box = isMobile ? 44 : 28;
+  return (
+    <button ref={buttonRef} type="button" aria-label={label} onClick={onClick} style={{
+      position: 'absolute', top: 0, right: 0, width: box, height: box, padding: 0, border: 'none', background: 'transparent',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+    }}>
+      <span aria-hidden style={{
+        width: 24, height: 24, borderRadius: '50%', background: 'rgba(15,23,42,0.7)', color: '#fff', fontSize: 11,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+      }}>
+        <FontAwesomeIcon icon={faXmark} />
+      </span>
+    </button>
+  );
+}
+
+function mediaKind(mime: string): 'image' | 'video' | 'pdf' | null {
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('video/')) return 'video';
+  return mime === PDF_TYPE ? 'pdf' : null;
+}
+
+/** Each tile's name in "Remove photo 1" / "Remove the video" / "Remove document 1" — numbered within its kind, never the phone's file name. */
+function tileNames(files: readonly File[], numberFrom: number): string[] {
+  const videos = files.filter(f => mediaKind(f.type) === 'video').length;
+  const counts = { image: 0, video: 0, pdf: 0, other: 0 };
+  return files.map(f => {
+    const kind = mediaKind(f.type) ?? 'other';
+    counts[kind] += 1;
+    if (kind === 'video') return videos === 1 ? 'the video' : `video ${counts.video}`;
+    if (kind === 'pdf') return `document ${counts.pdf}`;
+    if (kind === 'other') return `file ${counts.other}`;
+    return `photo ${numberFrom + counts.image - 1}`;
+  });
+}
+
+/** 24 → "0:24", 75 → "1:15". */
+function clockLength(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }

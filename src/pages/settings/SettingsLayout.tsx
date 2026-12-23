@@ -5,6 +5,7 @@ import { faChevronLeft, faSliders, faUsers } from '@fortawesome/free-solid-svg-i
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { SETTINGS_HOME, groupSections, itemForPath, type SettingsGroup, type SettingsItem } from './settingsNav.js';
 import { C } from './settingsTheme.js';
+import { OwnBackRowContext } from './settingsBackRow.js';
 import { useCanOpenSettingsPath, useSettingsGroups } from './useSettingsAccess.js';
 
 const SIDEBAR_WIDTH = 240;
@@ -21,6 +22,8 @@ export default function SettingsLayout() {
   const { groups } = useSettingsGroups();
   const current = itemForPath(pathname, groups);
   const { allowed, loading } = useCanOpenSettingsPath(pathname);
+  // A page with its own back row ("‹ Earning rules") takes the place of the "‹ Settings" bar (settingsBackRow.ts).
+  const [pageHasBackRow, setPageHasBackRow] = useState(false);
 
   if (pathname === SETTINGS_HOME) return <Outlet />;
   // A page outside this person's access roles (the server refuses its data anyway).
@@ -28,15 +31,15 @@ export default function SettingsLayout() {
   if (!allowed) return <Navigate to="/no-access" replace />;
   if (isTablet) {
     return (
-      <>
-        <nav aria-label="Settings" style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', background: '#fff', borderBottom: `1px solid ${C.border}` }}>
+      <OwnBackRowContext.Provider value={setPageHasBackRow}>
+        {!pageHasBackRow && <nav aria-label="Settings" style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', background: '#fff', borderBottom: `1px solid ${C.border}` }}>
           <Link to={SETTINGS_HOME} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 8px', color: C.primary, fontSize: 15, fontWeight: 500, textDecoration: 'none' }}>
             <FontAwesomeIcon icon={faChevronLeft} style={{ fontSize: 13 }} /> Settings
           </Link>
           {current && <span style={{ fontSize: 15, fontWeight: 600, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>· {current.label}</span>}
-        </nav>
+        </nav>}
         <div className="settings-frame"><Outlet /></div>
-      </>
+      </OwnBackRowContext.Provider>
     );
   }
   return (

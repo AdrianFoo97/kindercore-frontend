@@ -33,8 +33,8 @@ const tx = (id: string, label: string, over: Partial<PointTransaction> = {}): Po
   id, teacherId: 't-ai', kind: 'earned', label, delta: 20, balanceAfter: 20, date: '2026-12-10', ruleId: null, redemptionId: null, note: null,
   createdByName: null, was: null, createdAt: '2026-12-10T02:00:00Z', ...over,
 });
-const KINDNESS = { id: 'cv-1', name: 'Kindness' };
-const RESPECT = { id: 'cv-2', name: 'Respect' };
+const KINDNESS = { id: 'cv-1', name: 'Kindness', icon: 'hand-heart' };
+const RESPECT = { id: 'cv-2', name: 'Respect', icon: 'scales' };
 const ROWS = [
   tx('1', 'Helped a colleague', { coreValues: [KINDNESS, RESPECT] }),
   tx('2', 'On time', { coreValues: [KINDNESS] }),
@@ -64,9 +64,13 @@ const rowOf = (label: string) => {
 /** What each row says about core values. */
 const valuesByRow = () => ROWS.map(r => {
   const line = rowOf(r.label);
-  return line.textContent!.match(/Core values: (Kindness(?:\u00A0· Respect)?)/)?.[1] ?? (/core value/i.test(line.textContent!) ? 'says something' : null);
+  return line.textContent!.match(/Core values: (Kindness(?:(?:\u00A0· |, )Respect)?)/)?.[1] ?? (/core value/i.test(line.textContent!) ? 'says something' : null);
 });
+/** HR's page names them only, joined with a dot (BR-PTS-277); the staff app draws each with its icon, read out with commas. */
 const EXPECTED = ['Kindness\u00A0· Respect', 'Kindness', null, null, null, null];
+const EXPECTED_STAFF = ['Kindness, Respect', 'Kindness', null, null, null, null];
+/** The icons drawn on a row, by Font Awesome name. */
+const iconsOn = (label: string) => [...rowOf(label).querySelectorAll('svg[data-icon]')].map(s => s.getAttribute('data-icon'));
 
 beforeEach(() => {
   server.history = ROWS; server.mobile = false;
@@ -77,7 +81,20 @@ describe('The core values points were given for', () => {
   it('show on the grant’s row in the person’s Point history, and nothing on a row without any (AC-PTS-178, 180)', async () => {
     open('/teachers/t-ai/rewards/history');
     await screen.findByText('Helped a colleague');
-    expect(valuesByRow()).toEqual(EXPECTED);
+    expect(valuesByRow()).toEqual(EXPECTED_STAFF);
+  });
+
+  it('draw each value with its own icon in the person’s Point history, hidden from screen readers — and none on HR’s page (BR-PTS-275, 277; AC-PTS-302, 309)', async () => {
+    const page = open('/teachers/t-ai/rewards/history');
+    await screen.findByText('Helped a colleague');
+    expect(iconsOn('Helped a colleague')).toEqual(expect.arrayContaining(['hand-holding-heart', 'scale-balanced']));
+    for (const svg of rowOf('Helped a colleague').querySelectorAll('svg[data-icon="hand-holding-heart"]')) expect(svg.getAttribute('aria-hidden')).toBe('true');
+    page.unmount();
+    localStorage.setItem('user', JSON.stringify({ id: 'u-boss', email: 'boss@example.test', name: 'Boss', role: 'ADMIN', teacherId: null }));
+    open('/hr/points/t-ai');
+    await screen.findByText('Helped a colleague');
+    expect(iconsOn('Helped a colleague')).not.toEqual(expect.arrayContaining(['hand-holding-heart']));
+    expect(iconsOn('Helped a colleague')).not.toContain('heart');
   });
 
   it('show on the grant’s row on HR’s page of the person, on a computer and on a phone, and nothing on a row without any (AC-PTS-178, 180)', async () => {

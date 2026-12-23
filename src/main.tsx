@@ -53,6 +53,8 @@ globalStyle.textContent = `
     outline: 2px solid #6366f1 !important;
     outline-offset: 2px !important;
   }
+  /* A moment's thumbnail sits on the staff app's violet (UI-CONVENTIONS §5 "Its files"). */
+  button.kc-moment-thumb:focus-visible { outline-color: #7c3aed !important; }
 
   /* School news's heart badge pops once on an unread post (WelcomeTile.tsx). */
   @keyframes kc-welcome-pop { 0% { transform: scale(.6); opacity: 0 } 60% { transform: scale(1.15); opacity: 1 } 100% { transform: scale(1) } }

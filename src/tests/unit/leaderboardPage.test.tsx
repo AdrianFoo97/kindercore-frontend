@@ -539,7 +539,10 @@ describe('Leaderboard — who is on it is HR’s tick, and the page never names 
 describe('Leaderboard — what each person is known for (FB-116; ADR 0052; BR-PTS-196)', () => {
   it('shows their top core value’s name, read as “Known for …”, on the podium and in the list — and nothing for someone without one', async () => {
     api.boards.current = standings({
-      rows: [row('t-2', 'Ben', 50, 1, { knownFor: 'Care' }), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 40, 2), row('t-5', 'Eve', 30, 4, { knownFor: 'Teamwork' })],
+      rows: [
+        row('t-2', 'Ben', 50, 1, { knownFor: { name: 'Care', icon: 'hand-heart' } }), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 40, 2),
+        row('t-5', 'Eve', 30, 4, { knownFor: { name: 'Teamwork', icon: 'retired-icon' } }),
+      ],
     });
     open();
     const places = await podium();
@@ -551,5 +554,22 @@ describe('Leaderboard — what each person is known for (FB-116; ADR 0052; BR-PT
     // Only the name — no count or level.
     expect(eve.textContent).not.toMatch(/×|level|moments/i);
     expect(screen.getAllByText(/^Known for$/)).toHaveLength(2);
+  });
+
+  it('draws each person’s top value with its own icon beside the name, hidden from screen readers, and the heart for an icon no longer in the set (BR-PTS-275, 277, 278)', async () => {
+    api.boards.current = standings({
+      rows: [
+        row('t-2', 'Ben', 50, 1, { knownFor: { name: 'Care', icon: 'hand-heart' } }), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 40, 2),
+        row('t-5', 'Eve', 30, 4, { knownFor: { name: 'Teamwork', icon: 'retired-icon' } }),
+      ],
+    });
+    open();
+    const places = await podium();
+    expect(places).toBeTruthy();
+    const benIcon = screen.getByText('Care').parentElement!.querySelector('svg')!;
+    expect(benIcon.getAttribute('data-icon')).toBe('hand-holding-heart');
+    expect(benIcon.getAttribute('aria-hidden')).toBe('true');
+    const eveIcon = screen.getByText('Teamwork').parentElement!.querySelector('svg')!;
+    expect(eveIcon.getAttribute('data-icon')).toBe('heart');
   });
 });

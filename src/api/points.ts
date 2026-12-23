@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
-import type { CoreValue } from '../types/index.js';
-import { apiFetch, fetchPrivateFile } from './client.js';
+import type { CoreValue, ShownCoreValue } from '../types/index.js';
+import { apiFetch, fetchPrivateFile, sendForm } from './client.js';
+import type { SentFile } from './pointsRequestFiles.js';
 import { formatMoney } from '../utils/money.js';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
@@ -65,8 +66,10 @@ export interface PointTransaction {
   createdByName: string | null;
   /** The rule's core values as they were when it was granted (BR-PTS-159); null or missing: none. */
   coreValues?: CoreValue[] | null;
-  /** Who suggested it, when it came from a colleague's request (ADR 0045); everyone reading the history sees it. */
+  /** Who nominated them, when it came from a colleague's nomination (ADR 0045); everyone reading the history sees it. */
   suggestedByName?: string | null;
+  /** It came from the person's own nomination (ADR 0055): "Your nomination" to them, "Self-nominated" to others. */
+  selfRequested?: boolean;
   // What a corrected grant or deduction said before its first correction — on the history list, to whole-school HR and
   // admins only (BR-PTS-73). The grant and correct replies leave it out.
   was: { delta: number; label: string } | null;
@@ -171,8 +174,10 @@ export interface PointsEarningRule {
   /** The company's core values it's linked to, in the company's order (BR-PTS-152). */
   coreValues: CoreValue[];
   active: boolean;
-  /** Staff may ask for it for a colleague, who their manager then approves (ADR 0045). */
+  /** Staff may nominate a colleague under it; someone who can grant them points approves (ADR 0045). */
   staffCanRequest?: boolean;
+  /** Staff may nominate themselves under it (ADR 0055). */
+  staffCanRequestSelf?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -181,6 +186,8 @@ export type ManagedEarningRule = PointsEarningRule & {
   usage?: PointsUsage;
   /** How often one person may ask for the same colleague under it each month; null = no limit (ADR 0049). Absent = 1 (an older server). */
   requestLimit?: number | null;
+  /** How often one person may nominate themselves under it each month; null = no limit (ADR 0055). Absent = 1. */
+  selfRequestLimit?: number | null;
 };
 
 /** Someone's photo on the Leaderboard: `id` changes with every upload, `url` is this viewer's short-lived link (ADR 0038). */
@@ -203,8 +210,8 @@ export interface BoardRow {
   /** Places moved since the month before (+ up). Someone else's row only ever rises; null = nothing to show. */
   movement: number | null;
   isMe: boolean;
-  /** Their top core value's name (My strengths, BR-PTS-196) — none until Starter. Never affects the order. */
-  knownFor: string | null;
+  /** Their top core value, name and icon (My strengths, BR-PTS-196; ADR 0056) — none until Starter. Never affects the order. */
+  knownFor: ShownCoreValue | null;
 }
 /** This Malaysian month, or every point ever granted (BR-PTS-18, 52). */
 export type BoardPeriod = 'current' | 'all';
@@ -251,9 +258,17 @@ export function requestLimitProblem(text: string): string | null {
   return n < POINTS_LIMITS.requestLimitMin || n > POINTS_LIMITS.requestLimitMax ? `Use ${POINTS_LIMITS.requestLimitMin} to ${POINTS_LIMITS.requestLimitMax}.` : null;
 }
 
-/** The rules list's line: "once a month", "10 times a month", "no limit". */
-export const requestLimitText = (limit: number | null | undefined) =>
-  limit === null ? 'no limit' : (limit ?? 1) === 1 ? 'once a month' : `${limit} times a month`;
+/**
+ * The rules list's last line (UI-CONVENTIONS §5 rule form, List): "Nominate a colleague (3 a month) · Themselves (once a
+ * month)", one kind alone "Nominate themselves (once a month)", none → null.
+ */
+export function nominationsLine(r: Pick<ManagedEarningRule, 'staffCanRequest' | 'requestLimit' | 'staffCanRequestSelf' | 'selfRequestLimit'>): string | null {
+  const often = (limit: number | null | undefined) => (limit === null ? 'no limit' : (limit ?? 1) === 1 ? 'once a month' : `${limit} a month`);
+  const colleague = r.staffCanRequest ? `a colleague (${often(r.requestLimit)})` : null;
+  const self = r.staffCanRequestSelf ? `themselves (${often(r.selfRequestLimit)})` : null;
+  if (colleague && self) return `Nominate ${colleague} · Themselves (${often(r.selfRequestLimit)})`;
+  return colleague || self ? `Nominate ${colleague ?? self}` : null;
+}
 
 /** What's wrong with a typed number of points, or null when it's fine. Reads what was typed; never changes it. */
 export function pointsProblem(text: string, min: number, max: number): string | null {
@@ -391,13 +406,20 @@ export interface RequestColleague {
 }
 export interface RequestableRule {
   id: string; icon: string; label: string; amount: number; coreValues: CoreValue[];
+  /** Which kinds of nomination it allows (ADR 0055): for a colleague, for yourself, or both. */
+  forColleague: boolean; forSelf: boolean;
   /** A month, per colleague; null = no limit (ADR 0049). */
   requestLimit: number | null;
+  /** A month, for yourself; null = no limit (ADR 0055). */
+  selfRequestLimit: number | null;
 }
 export interface RequestOptions {
   rules: RequestableRule[];
   colleagues: RequestColleague[];
-  /** How many this person has asked this month for each colleague and rule (counted ones only); pairs above 0. */
+  /** Nominating yourself: 'noDecider' when nobody can decide points for you now (ADR 0055). */
+  self: { blocked: 'noDecider' | null };
+  /** How many this person has asked this month for each colleague and rule (counted ones only); pairs above 0. Their own
+   *  teacherId is the count for themselves. */
   askedThisMonth: { teacherId: string; ruleId: string; count: number }[];
   /** The server's Malaysian month, 'YYYY-MM'. */
   month: string;
@@ -407,21 +429,35 @@ export type PointsRequestStatus = 'WAITING' | 'APPROVED' | 'DECLINED' | 'WITHDRA
 export interface MyPointsRequest {
   id: string; teacherId: string; colleagueName: string; ruleId: string; ruleLabel: string; note: string;
   status: PointsRequestStatus;
+  /** A nomination for yourself (ADR 0055). */
+  self?: boolean;
   /** A decline's reason. */
   reason: string | null;
   /** The points given, once approved. */
   amount: number | null;
   createdAt: string; endedAt: string | null;
+  /** Its photos and videos while the request holds them (waiting: the files; declined or closed: each gone). None once
+   *  approved (they're the moment's) or withdrawn (ADR 0054 E, F). */
+  files?: SentFile[];
 }
 /** A refusal's code, so the form can say it beside the field it is about. */
-export type SendRequestRefusal = 'CAN_GRANT' | 'NO_DECIDER' | 'COLLEAGUE_GONE' | 'RULE_OFF' | 'REQUEST_LIMIT';
+export type SendRequestRefusal = 'CAN_GRANT' | 'NO_DECIDER' | 'COLLEAGUE_GONE' | 'RULE_OFF' | 'REQUEST_LIMIT' | 'FILE_PROBLEM';
 
 export const fetchRequestOptions = (teacherId: string) =>
   apiFetch<RequestOptions>(`/api/teachers/${teacherId}/points/requests/options`);
 export const fetchMyPointsRequests = (teacherId: string) =>
   apiFetch<MyPointsRequest[]>(`/api/teachers/${teacherId}/points/requests`);
-export const sendPointsRequest = (teacherId: string, body: { teacherId: string; ruleId: string; note: string }) =>
-  apiFetch<{ id: string }>(`/api/teachers/${teacherId}/points/requests`, { method: 'POST', body: JSON.stringify(body) });
+/**
+ * Sends a request; with files, as one multipart send (all or nothing, BR-PTS-231), reporting the upload's progress (0–1).
+ * Refusals keep their codes and bodies either way.
+ */
+export function sendPointsRequest(
+  teacherId: string, body: { teacherId: string; ruleId: string; note: string }, files: File[] = [], onProgress?: (fraction: number) => void,
+): Promise<{ id: string }> {
+  const path = `/api/teachers/${teacherId}/points/requests`;
+  if (!files.length) return apiFetch<{ id: string }>(path, { method: 'POST', body: JSON.stringify(body) });
+  return sendForm<{ id: string }>('POST', path, body, files, { field: 'files', fallback: 'Couldn’t send the request.', onProgress });
+}
 export const withdrawPointsRequest = (teacherId: string, id: string) =>
   apiFetch<{ ok: true }>(`/api/teachers/${teacherId}/points/requests/${id}/withdraw`, { method: 'POST' });
 
@@ -437,8 +473,12 @@ export interface WaitingPointsRequest {
   rule: { amount: number; active: boolean; coreValues: CoreValue[] } | null;
   /** Others waiting for the same colleague and rule. */
   othersWaiting: number;
-  /** Approved between the two this Malaysian year: from the requester to the colleague, and back. */
-  approvedThisYear: { toThem: number; fromThem: number };
+  /** A self-nomination (ADR 0055): the requester is the person. */
+  self?: boolean;
+  /** Approved between the two this Malaysian year: from the requester to the colleague, and back; null for a self-nomination. */
+  approvedThisYear: { toThem: number; fromThem: number } | null;
+  /** A self-nomination only: how many times they were given points under the rule in the month it was sent (BR-PTS-251). */
+  givenThisMonth?: number;
   /** Which of the requester's requests for this colleague and rule it is, in the month it was sent (BR-PTS-226). */
   ordinal: number;
   /** 'YYYY-MM', the Malaysian month it was sent. */
@@ -446,6 +486,10 @@ export interface WaitingPointsRequest {
   /** This reader may decide it; else `why`, the server's words. */
   canDecide: boolean;
   why: string | null;
+  /** Its photos and videos (a gone one keeps its place); may be missing from an older server. */
+  files?: SentFile[];
+  /** Whole-school HR and admins may take a file down (ADR 0054 C) — the server's answer, never worked out here. */
+  canRemoveFiles?: boolean;
 }
 export const waitingRequestsKey = ['points-hr', 'requests'] as const;
 export const fetchWaitingRequests = () => apiFetch<WaitingPointsRequest[]>('/api/points/requests');
@@ -468,6 +512,9 @@ export interface RuleBody {
   staffCanRequest: boolean;
   /** Null = no limit. */
   requestLimit: number | null;
+  staffCanRequestSelf: boolean;
+  /** Null = no limit. */
+  selfRequestLimit: number | null;
 }
 export const createRule = (body: RuleBody) =>
   apiFetch<ManagedEarningRule>('/api/points/rules', { method: 'POST', body: JSON.stringify(body) });

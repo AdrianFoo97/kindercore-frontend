@@ -4,7 +4,8 @@ import { reportFacilityIssue } from '../../api/facilityIssues.js';
 import { useToast } from '../../components/common/Toast.js';
 import FacilityIssueFields, { ADMIN_FACILITY_THEME } from './FacilityIssueFields.js';
 import FormModal from '../../components/common/FormModal.js';
-import { emptyFacilityDraft, facilityDraftProblem, facilityDraftToInput, sendingLabel, type FacilityDraft } from './facilityDisplay.js';
+import { emptyFacilityDraft, facilityDraftProblem, facilityDraftToInput, type FacilityDraft } from './facilityDisplay.js';
+import { sendingLabel } from '../../components/common/privateFiles.js';
 
 // Operation → Facilities → "Report issue" — office staff reporting from the
 // admin side (teachers use their app). "Reported by" is whoever is signed in.

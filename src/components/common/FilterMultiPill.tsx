@@ -76,9 +76,10 @@ export default function FilterMultiPill({ prefix, options, values, onChange, all
   const close = (refocus: boolean) => { setOpen(false); setQuery(''); if (refocus) trigger.current?.focus(); };
   useEffect(() => {
     if (!open) return;
-    const outside = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) close(false); };
-    document.addEventListener('mousedown', outside);
-    return () => document.removeEventListener('mousedown', outside);
+    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close(false); };
+    // pointerdown, not mousedown: iOS sends no mouse events for a tap on a plain area, so the list would never close.
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
   useEffect(() => { setActive(0); }, [query]);
   // Turning disabled closes an open list for good — it doesn't spring open again when enabled.

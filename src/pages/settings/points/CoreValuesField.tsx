@@ -58,7 +58,7 @@ export default function CoreValuesField({ picked, onChange, removed }: {
   }
 
   return (
-    <Field label="Core values (optional)" hint="Staff see these with the rule." problem={line}>
+    <Field label="Core values (optional)" problem={line}>
       {a11y => (
         <MultiSearchSelect id={a11y.id} describedBy={a11y['aria-describedby']} compact disabled={!values || options.length === 0}
           options={options.map(o => ({ value: o.id, label: o.name }))} values={picked.map(p => p.id)}

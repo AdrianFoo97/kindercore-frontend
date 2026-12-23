@@ -24,7 +24,7 @@ vi.mock('../../api/profilePhoto.js', async orig => ({
   removeMyPhoto: async () => { server.photo = null; return { ok: true }; },
   uploadMyPhoto: async (b: Blob) => { server.photo = b; },
 }));
-vi.mock('../../pages/operations/guidePhotos/shrinkPhoto.js', () => ({ shrinkPhoto: async (f: File) => f }));
+vi.mock('../../utils/shrinkPhoto.js', async orig => ({ ...(await orig<typeof import('../../utils/shrinkPhoto.js')>()), shrinkPhoto: async (f: File) => f }));
 vi.mock('../../api/career-missions.js', async orig => ({
   ...(await orig<typeof import('../../api/career-missions.js')>()), fetchTeacherCareer: async () => ({ currentPosition: { name: 'Class Teacher' } }),
 }));

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleInfo } from '@fortawesome/free-solid-svg-icons';
+import { faCircleInfo, faPaperclip } from '@fortawesome/free-solid-svg-icons';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import { useDelayedFlag } from '../../../hooks/useDelayedFlag.js';
 import { fetchWaitingRequests, waitingRequestsKey, type WaitingPointsRequest } from '../../../api/points.js';
@@ -10,6 +10,7 @@ import { daysAgoText, shortDay } from '../../../utils/lastDay.js';
 import { todayInMalaysia } from '../../../utils/malaysiaDate.js';
 import { HR, firstNameOf } from './pointsHrUi.js';
 import { requestDay, ruleOffShort } from './requestFacts.js';
+import { filesSummary } from '../../rewards/requestFileWords.js';
 import ReviewRequestModal from './ReviewRequestModal.js';
 
 // Staff points → To approve (ADR 0045 piece 6; UI-CONVENTIONS §5 "Staff points gets two views"): the waiting requests this
@@ -82,7 +83,7 @@ export default function ToApproveView({ mobile }: { mobile: boolean }) {
   if (q.isError && !q.data) {
     return (
       <div style={{ padding: 24, textAlign: 'center' }}>
-        <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: HR.text }}>Couldn’t load the requests.</p>
+        <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: HR.text }}>Couldn’t load the nominations.</p>
         <button type="button" onClick={() => void q.refetch()} style={{
           marginTop: 8, minHeight: mobile ? 44 : 32, padding: '0 8px', border: 'none', background: 'none', color: HR.accent,
           fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
@@ -107,6 +108,12 @@ export default function ToApproveView({ mobile }: { mobile: boolean }) {
         display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', marginTop: 2,
         fontSize: 12, color: HR.muted, overflowWrap: 'anywhere',
       } as React.CSSProperties}>{r.note}</span>
+      {/* The files themselves only in Review; here how many are still there (gone ones aren't counted). */}
+      {filesSummary(r.files ?? []) && (
+        <span style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 4, fontSize: 12, color: HR.muted }}>
+          <FontAwesomeIcon icon={faPaperclip} aria-hidden style={{ fontSize: 11 }} />{filesSummary(r.files ?? [])}
+        </span>
+      )}
     </>
   );
   const points = (r: WaitingPointsRequest) => (r.rule ? r.rule.amount.toLocaleString('en-MY') : '—');
@@ -129,7 +136,7 @@ export default function ToApproveView({ mobile }: { mobile: boolean }) {
       </span>
       <span style={{ display: 'block', marginTop: 2 }}>{ruleLines(r)}</span>
       <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: HR.muted }}>
-        {firstNameOf(r.requesterName)} · {shortDay(requestDay(r.createdAt), today)} · {daysAgoText(requestDay(r.createdAt), today)}
+        {r.self ? 'Self-nominated' : `Nominated by ${firstNameOf(r.requesterName)}`} · {shortDay(requestDay(r.createdAt), today)} · {daysAgoText(requestDay(r.createdAt), today)}
       </span>
       <div style={{ marginTop: 8 }}>{button(r)}</div>
     </div>
@@ -148,17 +155,17 @@ export default function ToApproveView({ mobile }: { mobile: boolean }) {
       </td>
       <td style={cell}>{ruleLines(r)}</td>
       <td style={{ ...cell, width: 80, textAlign: 'right', fontSize: 13, fontWeight: 600, color: HR.strong, fontVariantNumeric: 'tabular-nums' }}>{points(r)}</td>
-      <td style={{ ...cell, width: 160, fontSize: 13, color: HR.text, overflowWrap: 'anywhere' }}>{r.requesterName}</td>
+      <td style={{ ...cell, width: 160, fontSize: 13, color: r.self ? '#475569' : HR.text, overflowWrap: 'anywhere' }}>{r.self ? 'Self-nominated' : r.requesterName}</td>
       <td style={{ ...cell, width: 88, padding: '10px 16px 10px 0' }}>{button(r)}</td>
     </tr>
   );
-  const heads = ['Requested', 'Staff', 'For', 'Points', 'Suggested by', ''];
+  const heads = ['Sent', 'Staff', 'For', 'Points', 'Nominated by', ''];
 
   return (
     <>
       {goneLine && (
         <p style={{ margin: 0, padding: '12px 16px', display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 13, color: '#475569', borderBottom: `1px solid ${HR.border}` }}>
-          <FontAwesomeIcon icon={faCircleInfo} style={{ fontSize: 12 }} />That request is no longer waiting.
+          <FontAwesomeIcon icon={faCircleInfo} style={{ fontSize: 12 }} />That nomination is no longer waiting.
         </p>
       )}
       {mobile ? (

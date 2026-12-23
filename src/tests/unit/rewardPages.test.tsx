@@ -1280,8 +1280,8 @@ describe('Rewards — the rules behind the lists (BR-PTS-63, 66)', () => {
   });
 });
 
-describe('Point history — points a colleague suggested (ADR 0045; BR-PTS-171)', () => {
-  it('says who suggested points that came from a colleague’s request, and nothing more on an ordinary grant', async () => {
+describe('Point history — points from a nomination (ADR 0045, 0055; BR-PTS-171, 254)', () => {
+  it('says who nominated them for points that came from a colleague’s nomination, and nothing more on an ordinary grant', async () => {
     signedInAs('t-1');
     api.tx = [
       { id: 'x2', teacherId: 't-1', kind: 'earned', label: 'Love children', delta: 20, balanceAfter: 520, date: `${YEAR}-12-05`, createdAt: `${YEAR}-12-05T02:00:00Z`, suggestedByName: 'Mei Ling' },
@@ -1289,7 +1289,18 @@ describe('Point history — points a colleague suggested (ADR 0045; BR-PTS-171)'
     ];
     open('/teachers/t-1/rewards/history');
     const suggested = (await screen.findByText('Love children')).closest('li')!;
-    expect(within(suggested).getByText(/· Suggested by Mei Ling$/)).toBeTruthy();
-    expect(screen.getByText('Great parent feedback').closest('li')!.textContent).not.toMatch(/Suggested/);
+    expect(within(suggested).getByText(/· Nominated by Mei Ling$/)).toBeTruthy();
+    expect(screen.getByText('Great parent feedback').closest('li')!.textContent).not.toMatch(/Nominat|Suggested/);
+  });
+
+  it('says “Your nomination” on points from their own nomination, never naming who approved it', async () => {
+    signedInAs('t-1');
+    api.tx = [
+      { id: 'x3', teacherId: 't-1', kind: 'earned', label: 'Tidied the playroom', delta: 5, balanceAfter: 5, date: `${YEAR}-12-06`, createdAt: `${YEAR}-12-06T02:00:00Z`, selfRequested: true, suggestedByName: null, createdByName: 'Siti' },
+    ];
+    open('/teachers/t-1/rewards/history');
+    const own = (await screen.findByText('Tidied the playroom')).closest('li')!;
+    expect(within(own).getByText(/· Your nomination$/)).toBeTruthy();
+    expect(own.textContent).not.toMatch(/Nominated by|Self-nominated/);
   });
 });

@@ -13,5 +13,5 @@ export function useAskOff(isOwner: boolean, ownerName: string | null | undefined
   if (!isOwner) return onlyOwnerCanUse(ownerName);
   if (rules.isLoading) return slow ? 'Loading…' : '';
   if (!rules.data) return 'Couldn’t load the earning rules.';
-  return rules.data.some(r => r.active && r.staffCanRequest) ? null : 'No earning rule can be requested yet.';
+  return rules.data.some(r => r.active && (r.staffCanRequest || r.staffCanRequestSelf)) ? null : 'No earning rule allows nominations yet.';
 }

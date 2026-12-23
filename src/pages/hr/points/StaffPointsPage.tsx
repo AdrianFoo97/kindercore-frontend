@@ -5,7 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronLeft, faCircleInfo, faEye, faHeart, faLock, faMinus, faPen, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import LoadMoreSentinel from '../../../components/common/LoadMoreSentinel.js';
-import CoreValuesLine from '../../../components/common/CoreValuesLine.js';
+import { CoreValueNames } from '../../../components/common/CoreValuesLine.js';
 import RowMenu, { type RowMenuEntry } from '../../../components/common/RowMenu.js';
 import DeleteDialog from '../../../components/common/DeleteDialog.js';
 import { useToast } from '../../../components/common/Toast.js';
@@ -337,7 +337,7 @@ function RowDetails({ t }: { t: PointTransaction }) {
   if (t.was && t.was.label !== t.label) lines.push(<>Was <del>{t.was.label}</del></>);
   return (
     <>
-      <CoreValuesLine names={(t.coreValues ?? []).map(v => v.name)} size={12} />
+      <CoreValueNames names={(t.coreValues ?? []).map(v => v.name)} size={12} />
       {lines.map((l, i) => <span key={i} style={{ display: 'block', marginTop: 2, fontSize: 12, color: HR.muted, fontWeight: 400 }}>{l}</span>)}
       {t.note && (
         <span style={{ display: 'flex', gap: 8, marginTop: 2, fontSize: 12, color: HR.muted, fontWeight: 400, overflowWrap: 'anywhere' }}>
@@ -379,7 +379,8 @@ function HistoryTable({ rows, menuFor }: { rows: PointTransaction[]; menuFor: (t
               </td>
               <td style={{ padding: '12px 16px', fontSize: 13, color: HR.text }}>
                 <ByName t={t} />
-                {t.suggestedByName && <span style={{ display: 'block', fontSize: 12, color: HR.muted }}>Suggested by {t.suggestedByName}</span>}
+                {t.selfRequested ? <span style={{ display: 'block', fontSize: 12, color: HR.muted }}>Self-nominated</span>
+                  : t.suggestedByName && <span style={{ display: 'block', fontSize: 12, color: HR.muted }}>Nominated by {t.suggestedByName}</span>}
               </td>
               <td style={{ padding: '12px 16px', textAlign: 'right', fontSize: 13 }}><Delta t={t} /></td>
               <td style={{ padding: '12px 16px', textAlign: 'right', fontSize: 13, color: HR.muted, fontVariantNumeric: 'tabular-nums' }}>{t.balanceAfter.toLocaleString('en-MY')}</td>
@@ -401,7 +402,7 @@ function PhoneRow({ t, first, menu }: { t: PointTransaction; first: boolean; men
           <Delta t={t} size={15} />
         </div>
         <div style={{ marginTop: 2, fontSize: 13, color: HR.muted }}>
-          {t.was && <CorrectedBadge leading />}{fmtDay(t.date)} · <ByName t={t} />{t.suggestedByName && ` · Suggested by ${t.suggestedByName}`} · Balance {t.balanceAfter.toLocaleString('en-MY')}
+          {t.was && <CorrectedBadge leading />}{fmtDay(t.date)} · <ByName t={t} />{t.selfRequested ? ' · Self-nominated' : t.suggestedByName && ` · Nominated by ${t.suggestedByName}`} · Balance {t.balanceAfter.toLocaleString('en-MY')}
         </div>
         <RowDetails t={t} />
       </div>

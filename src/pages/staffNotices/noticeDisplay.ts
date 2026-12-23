@@ -133,8 +133,7 @@ export function noticeFilesProblem(files: { type: string; size: number }[], keep
 export const noticeAttachmentRules = (keeping: number): AttachmentRules => ({
   max: MAX_NOTICE_FILES - keeping,
   accept: [...IMAGE_TYPES, PDF].join(','),
-  problem: files => noticeFilesProblem(files, keeping),
-  hint: `Up to ${MAX_NOTICE_FILES} photos or PDFs, ${MAX_NOTICE_FILE_MB} MB each.`,
+  problemOf: (file, kept) => noticeFilesProblem([...kept, file], keeping),
 });
 
 /** "New Policy & procedure notices ask staff to confirm and have no end date." — only when the category sets something (BR-NB-51). */

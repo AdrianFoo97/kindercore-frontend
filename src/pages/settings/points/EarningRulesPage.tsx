@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchAllEarningRules, requestLimitText, type ManagedEarningRule } from '../../../api/points.js';
-import CoreValuesLine from '../../../components/common/CoreValuesLine.js';
+import { fetchAllEarningRules, nominationsLine, type ManagedEarningRule } from '../../../api/points.js';
+import { CoreValueNames } from '../../../components/common/CoreValuesLine.js';
 import { resolveRuleIcon } from '../../../constants/pointsMeta.js';
 import { joinNames } from '../../../utils/coreValues.js';
 import { byMostPoints } from '../../../utils/pointsOrder.js';
@@ -27,11 +27,12 @@ export default function EarningRulesPage() {
       ]}
       facts={r => [pointsOf(r), ...usageFacts('rule', r.usage)]}
       extraLine={r => (valueNames(r).length
-        ? <CoreValuesLine names={valueNames(r)} />
+        ? <CoreValueNames names={valueNames(r)} />
         : <div style={{ marginTop: 4, fontSize: 13 }}><NoCoreValue /></div>)}
-      lastLine={r => r.staffCanRequest
-        ? <div style={{ marginTop: 4, fontSize: 12, color: C.muted }}>Staff can request it · {requestLimitText(r.requestLimit)}</div>
-        : null} />
+      lastLine={r => {
+        const line = nominationsLine(r);
+        return line ? <div style={{ marginTop: 4, fontSize: 12, color: C.muted }}>{line}</div> : null;
+      }} />
   );
 }
 

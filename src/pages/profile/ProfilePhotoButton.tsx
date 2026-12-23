@@ -6,7 +6,7 @@ import { removeMyPhoto, uploadMyPhoto } from '../../api/profilePhoto.js';
 import MyAvatar, { MY_PHOTO_KEY, useMyPhotoUrl } from '../../components/common/MyAvatar.js';
 import { useToast } from '../../components/common/Toast.js';
 import { PHOTO_ACCEPT, pickedPhotoProblem } from '../operations/guidePhotos/guidePhotoRules.js';
-import { shrinkPhoto } from '../operations/guidePhotos/shrinkPhoto.js';
+import { shrinkPhoto } from '../../utils/shrinkPhoto.js';
 
 // My Profile → the avatar: tap it to choose a photo (camera or gallery). It's
 // shrunk on the phone (a profile photo is shown small) and saved straight away.

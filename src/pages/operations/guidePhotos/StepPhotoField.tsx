@@ -3,8 +3,8 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCamera } from '@fortawesome/free-solid-svg-icons';
 import { uploadGuideImage } from '../../../api/guideImages.js';
 import StepPhoto from './StepPhoto.js';
-import { PHOTO_ACCEPT, pickedPhotoProblem } from './guidePhotoRules.js';
-import { shrinkPhoto } from './shrinkPhoto.js';
+import { MAX_PHOTO_SIDE, PHOTO_ACCEPT, pickedPhotoProblem } from './guidePhotoRules.js';
+import { shrinkPhoto } from '../../../utils/shrinkPhoto.js';
 
 // The step editors' "Photo" field: add one photo (camera or gallery), change
 // or remove it. The photo is shrunk on the device and stored straight away;
@@ -33,7 +33,7 @@ export default function StepPhotoField({ imageId, onChange, stepTitle, accent, o
     if (p) return;
     setBusy(true); onBusy?.(true);
     try {
-      onChange(await uploadGuideImage(await shrinkPhoto(file), file.name.replace(/\.[a-z0-9]+$/i, '') + '.jpg'));
+      onChange(await uploadGuideImage(await shrinkPhoto(file, MAX_PHOTO_SIDE), file.name.replace(/\.[a-z0-9]+$/i, '') + '.jpg'));
     } catch (e) {
       setProblem(e instanceof Error ? e.message : 'Couldn’t add the photo.');
     } finally {

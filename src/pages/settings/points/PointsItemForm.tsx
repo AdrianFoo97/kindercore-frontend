@@ -1,14 +1,13 @@
-import { useState, type FormEvent } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useId, useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faChevronDown, faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
 import {
   createReward, createRule, updateReward, updateRule, POINTS_LIMITS, pointsProblem, requestLimitProblem, rmValueProblem, rmValueUnfinished,
   type ManagedEarningRule, type ManagedRewardItem, type PointsRewardItem, type RewardBody, type RuleBody,
 } from '../../../api/points.js';
 import { ApiError } from '../../../api/client.js';
 import { FormSwitch } from '../../../components/common/FormRow.js';
-import Segmented from '../../../components/common/Segmented.js';
 import { useToast } from '../../../components/common/Toast.js';
 import { REWARD_ICON_OPTIONS, RULE_ICON_OPTIONS, STOCK_LABEL } from '../../../constants/pointsMeta.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
@@ -16,11 +15,9 @@ import { useOnScreen } from '../../../hooks/useOnScreen.js';
 import { tooLongText } from '../../../utils/tooLongText.js';
 import { listCard } from '../orderedList/orderedListStyles.js';
 import CoreValuesField from './CoreValuesField.js';
-import { Field, IconPicker, RmBox, pointsInput, problemLine, quietLine } from './PointsFields.js';
-import { C, filledBtn, itemsQuery, stillToDeliver, type PointsItem, type PointsItemKind } from './pointsSettings.js';
-
-/** Child safety (BR-PTS-41): points for “nothing happened” teach people to stay quiet. */
-const SAFETY_HINT = 'Don’t reward having no incidents, complaints or sick days. It stops people reporting. Reward reporting and training instead.';
+import { Field, ItemIconButton, RmBox, pointsInput, problemLine, quietLine } from './PointsFields.js';
+import RequestLimitField, { type LimitMode } from './RequestLimitField.js';
+import { C, filledBtn, stillToDeliver, type PointsItem, type PointsItemKind } from './pointsSettings.js';
 
 /** The fields of an earning rule or a reward, as typed — a rule's description and a reward's detail are the same box. */
 function startingValues(kind: PointsItemKind, item: PointsItem | null) {
@@ -38,9 +35,12 @@ function startingValues(kind: PointsItemKind, item: PointsItem | null) {
     rmValue: reward?.rmValue ?? '',
     active: item?.active ?? true,
     staffCanRequest: rule?.staffCanRequest ?? false,
-    // The request limit (ADR 0049): a set number (1 at first) or no limit. With no limit the box still holds 1.
-    limitMode: (rule?.requestLimit === null ? 'none' : 'set') as 'set' | 'none',
+    // Each kind's limit (ADR 0049, 0055): a set number (1 at first) or no limit. With no limit the box still holds 1.
+    limitMode: (rule?.requestLimit === null ? 'none' : 'set') as LimitMode,
     limit: String(rule?.requestLimit ?? 1),
+    staffCanRequestSelf: rule?.staffCanRequestSelf ?? false,
+    selfLimitMode: (rule?.selfRequestLimit === null ? 'none' : 'set') as LimitMode,
+    selfLimit: String(rule?.selfRequestLimit ?? 1),
   };
 }
 type Values = ReturnType<typeof startingValues>;
@@ -49,12 +49,18 @@ const ruleBody = (v: Values): RuleBody => ({
   icon: v.icon, label: v.label.trim(), description: v.detail.trim() || null, amount: Number(v.points.trim()),
   coreValueIds: v.coreValues.map(c => c.id).sort(), active: v.active, staffCanRequest: v.staffCanRequest,
   requestLimit: v.limitMode === 'none' ? null : Number(v.limit.trim()),
+  staffCanRequestSelf: v.staffCanRequestSelf,
+  selfRequestLimit: v.selfLimitMode === 'none' ? null : Number(v.selfLimit.trim()),
 });
 /**
- * While requests are off, the limit can't be changed: it shows and saves as it was saved, whatever was typed before
- * switching off, so an off field never holds Save off (BR-PTS-223).
+ * While a kind of nomination is off, its limit isn't shown and saves as it was saved, whatever was typed before switching
+ * off, so a hidden limit never holds Save off (BR-PTS-223, 244). Switched on again, what was typed comes back.
  */
-const withSavedLimit = (start: Values, v: Values): Values => (v.staffCanRequest ? v : { ...v, limitMode: start.limitMode, limit: start.limit });
+const withSavedLimit = (start: Values, v: Values): Values => ({
+  ...v,
+  ...(v.staffCanRequest ? {} : { limitMode: start.limitMode, limit: start.limit }),
+  ...(v.staffCanRequestSelf ? {} : { selfLimitMode: start.selfLimitMode, selfLimit: start.selfLimit }),
+});
 const rewardBody = (v: Values): RewardBody => ({
   icon: v.icon, label: v.label.trim(), sub: v.detail.trim() || null, cost: Number(v.points.trim()), rmValue: v.rmValue.trim(),
   stock: v.stock, active: v.active,
@@ -73,21 +79,13 @@ async function send(kind: PointsItemKind, item: PointsItem | null, start: Values
   if (Object.keys(changes).length) await (kind === 'rule' ? updateRule(item.id, changes) : updateReward(item.id, changes));
 }
 
-/** What the others that are on give or cost, to compare with; nothing when there are fewer than two. */
-function othersHint(kind: PointsItemKind, items: PointsItem[], itemId?: string): string | undefined {
-  const points = items.filter(i => i.active && i.id !== itemId).map(i => ('cost' in i ? i.cost : i.amount));
-  if (points.length < 2) return undefined;
-  const range = [...new Set([Math.min(...points), Math.max(...points)])].map(n => n.toLocaleString('en-MY')).join(' to ');
-  return kind === 'rule' ? `Other rules give ${range} points.` : `Other rewards cost ${range} points.`;
-}
-
 /** Add or edit one earning rule or reward. `item`: the one being edited, already loaded; null adds a new one. */
 export default function PointsItemForm({ kind, item, onDone }: { kind: PointsItemKind; item: PointsItem | null; onDone: () => void }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
-  const { isMobile } = useIsMobile();
+  const { isMobile, width } = useIsMobile();
+  const wide = width >= TWO_COLUMNS_FROM;
   const isRule = kind === 'rule';
-  const { data: items = [] } = useQuery(itemsQuery(kind));
   const [start, setStart] = useState(() => startingValues(kind, item));
   const [v, setV] = useState(start);
   // The item may have opened from an older copy of the list. When a newer one comes, the fields they haven't touched show
@@ -123,10 +121,10 @@ export default function PointsItemForm({ kind, item, onDone }: { kind: PointsIte
   const nameTooLong = tooLongText(v.label.trim(), POINTS_LIMITS.itemLabelMax);
   const detailTooLong = tooLongText(v.detail.trim(), isRule ? POINTS_LIMITS.ruleDescriptionMax : POINTS_LIMITS.rewardDescriptionMax);
   // Checked only while it can be changed and a number is wanted (BR-PTS-223).
-  const shownLimit = withSavedLimit(start, v);
   const limitWrong = isRule && v.staffCanRequest && v.limitMode === 'set' ? requestLimitProblem(v.limit) : null;
-  const noLimitYet = v.limit.trim() === '';
-  const canSave = !nameMissing && !nameTooLong && !detailTooLong && !pointsWrong && !rmBlocks && !limitWrong && !saving;
+  const selfLimitWrong = isRule && v.staffCanRequestSelf && v.selfLimitMode === 'set' ? requestLimitProblem(v.selfLimit) : null;
+  const canSave = !nameMissing && !nameTooLong && !detailTooLong && !pointsWrong && !rmBlocks && !limitWrong && !selfLimitWrong && !saving;
+  const nominationsId = useId();
 
   /** Why the server refused it: said under the field it's about, or in a toast. */
   const explain = (err: unknown) => {
@@ -162,87 +160,135 @@ export default function PointsItemForm({ kind, item, onDone }: { kind: PointsIte
   const box = pointsInput(isMobile);
   const saveLabel = saving ? 'Saving…' : item ? 'Save' : isRule ? 'Add rule' : 'Add reward';
   const waiting = item && 'waiting' in item ? item.waiting : 0;
-  const offHint = isRule
-    ? 'Inactive: staff don’t see it and it can’t be picked when granting points.'
-    : `Inactive: staff don’t see it in the catalogue.${waiting ? ` ${stillToDeliver(waiting)}` : ''}`;
+  // A fact about this reward, not advice: while it's off, what's still owed (BR-PTS-211).
+  const activeHint = !isRule && !v.active && waiting ? stillToDeliver(waiting) : undefined;
+  const limitLine = (wrong: string | null, typed: string) =>
+    wrong && (typed.trim() === '' ? <span style={quietLine}>{wrong}</span> : <Wrong>{wrong}</Wrong>);
+  const whatGroup = (
+    <div style={group}>
+      <Field label={isRule ? 'Activity' : 'Reward name'}
+        problem={nameMissing ? <span style={quietLine}>{isRule ? 'Enter the activity.' : 'Enter the reward’s name.'}</span> : nameTooLong && <Wrong>{nameTooLong}</Wrong>}>
+        {a11y => (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ItemIconButton options={isRule ? RULE_ICON_OPTIONS : REWARD_ICON_OPTIONS} fallback={isRule ? 'excellence' : 'gift'}
+              value={v.icon} onChange={icon => set({ icon })}
+              mobile={isMobile} sheetTitle={isRule ? 'Icon for this rule' : 'Icon for this reward'} />
+            <input {...a11y} aria-invalid={!!nameTooLong} className="pts-input" autoFocus={!item} value={v.label} onChange={e => set({ label: e.target.value })}
+              placeholder={isRule ? 'Complete a mission' : 'Coffee voucher'} style={box} />
+          </div>
+        )}
+      </Field>
+      <Field label="Description" problem={detailTooLong && <Wrong>{detailTooLong}</Wrong>}>
+        {a11y => (
+          // Grows to about 6 rows, then scrolls inside, so the form still fits the screen.
+          <textarea {...a11y} aria-invalid={!!detailTooLong} className="pts-input pts-grow" rows={2} value={v.detail} onChange={e => set({ detail: e.target.value })}
+            placeholder={isRule ? 'Given when a mission is approved' : 'Any drink at the café'}
+            style={{ ...box, resize: 'vertical', lineHeight: 1.5, minHeight: 'calc(3em + 18px)', maxHeight: 'calc(9em + 18px)', overflowY: 'auto' }} />
+        )}
+      </Field>
+    </div>
+  );
+  const stockField = !isRule && (
+    <Field label="Stock">
+      {a11y => (
+        // The app's chevron, not the browser's arrow pressed against the edge.
+        <span style={{ position: 'relative', display: 'block', width: isMobile ? undefined : STOCK_WIDTH }}>
+          <select {...a11y} className="pts-input" value={v.stock} onChange={e => set({ stock: e.target.value as PointsRewardItem['stock'] })}
+            style={{ ...box, appearance: 'none', paddingRight: 32, cursor: 'pointer' }}>
+            {(Object.keys(STOCK_LABEL) as PointsRewardItem['stock'][]).map(k => <option key={k} value={k}>{STOCK_LABEL[k]}</option>)}
+          </select>
+          <FontAwesomeIcon icon={faChevronDown} aria-hidden
+            style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 11, color: C.muted, pointerEvents: 'none' }} />
+        </span>
+      )}
+    </Field>
+  );
+  // Rule: points | core values. Reward: cost | RM value.
+  const worthGroup = (
+    <div style={{ display: 'grid', gap: FIELD_GAP, alignItems: 'start', gridTemplateColumns: wide ? `${NUMBER_COLUMN}px minmax(0, 1fr)` : isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1fr)' }}>
+      <Field label={isRule ? 'Points granted' : 'Cost (points)'}
+        problem={pointsWrong && (noPointsYet ? <span style={quietLine}>{pointsWrong}</span> : <Wrong>{pointsWrong}</Wrong>)}>
+        {a11y => (
+          <input {...a11y} className="pts-input" type="text" inputMode="numeric" value={v.points} onChange={e => set({ points: e.target.value })}
+            aria-invalid={!!pointsWrong && !noPointsYet} style={{ ...box, fontVariantNumeric: 'tabular-nums' }} />
+        )}
+      </Field>
+      {isRule ? (
+        <CoreValuesField picked={v.coreValues} onChange={coreValues => { set({ coreValues }); setRemovedValues([]); }} removed={removedValues} />
+      ) : (
+        <Field label="RM value" problem={rmProblem && <RmValueLine problem={rmProblem} noValueYet={noValueYet} wrong={rmWrong} />}>
+          {a11y => (
+            <RmBox {...a11y} mobile={isMobile} value={v.rmValue} aria-invalid={rmWrong}
+              onChange={e => { set({ rmValue: e.target.value }); setServerRmProblem(null); }} />
+          )}
+        </Field>
+      )}
+    </div>
+  );
+  const activeSwitch = <FormSwitch on={v.active} onChange={active => set({ active })} title="Active" trailing={isMobile} hint={activeHint} />;
+  // Who may nominate under it (ADR 0045, 0055). Each limit shows only while its switch is on; what was typed is kept.
+  const nominations = isRule && (
+    <div role="group" aria-labelledby={nominationsId} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div>
+        <span id={nominationsId} style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155' }}>Nominations</span>
+        {!v.active && <span style={{ display: 'block', marginTop: 4, fontSize: 12, color: C.muted }}>No one can nominate for this rule while it’s inactive.</span>}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: FIELD_GAP }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <FormSwitch on={v.staffCanRequest} onChange={staffCanRequest => set({ staffCanRequest })} title="Staff can nominate a colleague"
+            trailing={isMobile} controls={v.staffCanRequest ? `${nominationsId}-colleague` : undefined} />
+          {v.staffCanRequest && (
+            <RequestLimitField id={`${nominationsId}-colleague`} mobile={isMobile} forWhom="colleague" mode={v.limitMode} limit={v.limit}
+              problem={limitLine(limitWrong, v.limit)} onMode={limitMode => set({ limitMode })} onLimit={limit => set({ limit })} />
+          )}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <FormSwitch on={v.staffCanRequestSelf} onChange={staffCanRequestSelf => set({ staffCanRequestSelf })} title="Staff can nominate themselves"
+            trailing={isMobile} controls={v.staffCanRequestSelf ? `${nominationsId}-self` : undefined} />
+          {v.staffCanRequestSelf && (
+            <RequestLimitField id={`${nominationsId}-self`} mobile={isMobile} forWhom="self" mode={v.selfLimitMode} limit={v.selfLimit}
+              problem={limitLine(selfLimitWrong, v.selfLimit)} onMode={selfLimitMode => set({ selfLimitMode })} onLimit={selfLimit => set({ selfLimit })} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+  // Who: a reward's stock first (240 wide; full width on a phone), then Active, then a rule's nominations.
+  const whoGroup = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: WHO_GAP }}>
+      {stockField}
+      {activeSwitch}
+      {nominations}
+    </div>
+  );
+
   return (
-    <form onSubmit={save} noValidate style={{ ...listCard, padding: isMobile ? 16 : 24, display: 'flex', flexDirection: 'column', gap: 24 }}>
+    // Three groups by whitespace only (What · Worth · Who): 16 between fields in a group, 32 between groups. From 1200 px
+    // wide, two columns so the whole form fits a 13-inch laptop: What and Worth on the left, Who on the right (§3).
+    <form onSubmit={save} noValidate style={{ ...listCard, padding: isMobile ? 16 : 24, display: 'flex', flexDirection: 'column', gap: GROUP_GAP }}>
       <style>{`
         .pts-input:focus { outline: none; border-color: ${C.accent}; box-shadow: 0 0 0 3px ${C.accentSoft}; }
         .pts-grow { field-sizing: content; }
+        .pts-icon-btn:focus-visible { outline: 2px solid ${C.accent}; outline-offset: 2px; }
         @media (hover: hover) {
-          .pts-icon:not([aria-pressed="true"]):hover { background: ${C.greySoft}; }
+          .pts-icon-btn:hover { border-color: #cbd5e1 !important; }
           .pts-cancel:hover { background: ${C.tint}; }
         }
       `}</style>
 
-      <Field label={isRule ? 'Activity' : 'Reward name'} hint={isRule ? SAFETY_HINT : undefined}
-        problem={nameMissing ? <span style={quietLine}>{isRule ? 'Enter the activity.' : 'Enter the reward’s name.'}</span> : nameTooLong && <Wrong>{nameTooLong}</Wrong>}>
-        {a11y => <input {...a11y} aria-invalid={!!nameTooLong} className="pts-input" autoFocus={!item} value={v.label} onChange={e => set({ label: e.target.value })} placeholder={isRule ? 'Complete a mission' : 'Coffee voucher'} style={box} />}
-      </Field>
-
-      <Field label="Description" hint={isRule ? 'Staff see this under the name, e.g. when the points are given.' : 'Staff see this under the name, e.g. “Any drink at the café”.'}
-        problem={detailTooLong && <Wrong>{detailTooLong}</Wrong>}>
-        {a11y => (
-          <textarea {...a11y} aria-invalid={!!detailTooLong} className="pts-input pts-grow" rows={2} value={v.detail} onChange={e => set({ detail: e.target.value })}
-            placeholder={isRule ? 'Given when a mission is approved' : 'Any drink at the café'}
-            style={{ ...box, resize: 'vertical', lineHeight: 1.5, minHeight: 'calc(3em + 18px)' }} />
-        )}
-      </Field>
-
-      {/* Half the form wide each, one column on a phone. Reward: cost and RM value, then stock. Rule: the points alone. */}
-      <div style={{ display: 'grid', gap: '24px 16px', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1fr)' }}>
-        <Field label={isRule ? 'Points granted' : 'Cost (points)'} hint={othersHint(kind, items, item?.id) ?? (isRule ? undefined : 'What staff spend.')}
-          problem={pointsWrong && (noPointsYet ? <span style={quietLine}>{pointsWrong}</span> : <Wrong>{pointsWrong}</Wrong>)}>
-          {a11y => (
-            <input {...a11y} className="pts-input" type="text" inputMode="numeric" value={v.points} onChange={e => set({ points: e.target.value })}
-              aria-invalid={!!pointsWrong && !noPointsYet} style={{ ...box, fontVariantNumeric: 'tabular-nums' }} />
-          )}
-        </Field>
-        {!isRule && (
-          <Field label="RM value" hint="Staff never see this." problem={rmProblem && <RmValueLine problem={rmProblem} noValueYet={noValueYet} wrong={rmWrong} />}>
-            {a11y => (
-              <RmBox {...a11y} mobile={isMobile} value={v.rmValue} aria-invalid={rmWrong}
-                onChange={e => { set({ rmValue: e.target.value }); setServerRmProblem(null); }} />
-            )}
-          </Field>
-        )}
-        {!isRule && (
-          <Field label="Stock">
-            {a11y => (
-              <select {...a11y} className="pts-input" value={v.stock} onChange={e => set({ stock: e.target.value as PointsRewardItem['stock'] })} style={box}>
-                {(Object.keys(STOCK_LABEL) as PointsRewardItem['stock'][]).map(k => <option key={k} value={k}>{STOCK_LABEL[k]}</option>)}
-              </select>
-            )}
-          </Field>
-        )}
-      </div>
-
-      {isRule && (
-        <CoreValuesField picked={v.coreValues} onChange={coreValues => { set({ coreValues }); setRemovedValues([]); }} removed={removedValues} />
-      )}
-
-      <IconPicker options={isRule ? RULE_ICON_OPTIONS : REWARD_ICON_OPTIONS} value={v.icon} onChange={icon => set({ icon })} />
-
-      {isRule ? (
-        // A colleague may ask for it (ADR 0045): right after Active, as it only matters while the rule is on.
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <FormSwitch on={v.active} onChange={active => set({ active })} title="Active" trailing={isMobile} hint={v.active ? 'Staff can see it.' : offHint} />
-          <FormSwitch on={v.staffCanRequest} onChange={staffCanRequest => set({ staffCanRequest })} title="Staff can request it for a colleague" trailing={isMobile}
-            hint={!v.active ? 'Can’t be requested while the rule is inactive.'
-              : v.staffCanRequest ? 'Someone who can grant that person points approves each one.'
-              : 'Only those who grant points can give it.'} />
-          <RequestLimitField mobile={isMobile} canChange={v.staffCanRequest} mode={shownLimit.limitMode} limit={shownLimit.limit}
-            problem={limitWrong && (noLimitYet ? <span style={quietLine}>{limitWrong}</span> : <Wrong>{limitWrong}</Wrong>)}
-            onMode={limitMode => set({ limitMode })} onLimit={limit => set({ limit })} />
+      {wide ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', columnGap: COLUMN_GAP, alignItems: 'start' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: GROUP_GAP }}>{whatGroup}{worthGroup}</div>
+          {whoGroup}
         </div>
       ) : (
-        <FormSwitch on={v.active} onChange={active => set({ active })} title="Active" trailing={isMobile} hint={v.active ? 'Staff can see it.' : offHint} />
+        <>{whatGroup}{worthGroup}{whoGroup}</>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 16, borderTop: `1px solid ${C.line}` }}>
-        <button type="button" onClick={onDone} className="pts-cancel" style={{ ...filledBtn(isMobile), background: '#fff', color: C.body, border: `1px solid ${C.border}` }}>Cancel</button>
-        <button type="submit" disabled={!canSave} style={filledBtn(isMobile, !canSave)}>{saveLabel}</button>
+      {/* The foot as before: 24 above its hairline, 16 under it. */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: FOOT_GAP - GROUP_GAP, paddingTop: 16, borderTop: `1px solid ${C.line}` }}>
+        <button type="button" onClick={onDone} className="pts-cancel" style={{ ...filledBtn(isMobile), ...(isMobile ? half : {}), background: '#fff', color: C.body, border: `1px solid ${C.border}` }}>Cancel</button>
+        <button type="submit" disabled={!canSave} style={{ ...filledBtn(isMobile, !canSave), ...(isMobile ? half : {}) }}>{saveLabel}</button>
       </div>
     </form>
   );
@@ -264,41 +310,23 @@ function RmValueLine({ problem, noValueYet, wrong }: { problem: string; noValueY
   return <Wrong>{problem}</Wrong>;
 }
 
-/**
- * How often one person may ask for the same colleague under the rule, a month (BR-PTS-223, UI-CONVENTIONS §5): "A set
- * number · No limit", then the box. Off, with the reason, while requests are off; with No limit the box is off but keeps
- * what was typed.
- */
-function RequestLimitField({ mobile, canChange, mode, limit, problem, onMode, onLimit }: {
-  mobile: boolean; canChange: boolean; mode: 'set' | 'none'; limit: string; problem: React.ReactNode;
-  onMode: (mode: 'set' | 'none') => void; onLimit: (limit: string) => void;
-}) {
-  const boxOff = !canChange || mode === 'none';
-  const hint = !canChange ? 'Turn on requests to set a limit.'
-    : mode === 'none' ? 'No limit is set.'
-    : 'The most times one person may ask for the same colleague under this rule, each month.';
-  return (
-    <Field label="Request limit" hint={hint} problem={canChange && mode === 'set' ? problem : null}>
-      {a11y => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ maxWidth: mobile ? undefined : 280 }}>
-            <Segmented<'set' | 'none'> label="Request limit" height={mobile ? 44 : 36} isOn={k => k === mode} onPick={onMode}
-              options={[{ key: 'set', text: 'A set number', disabled: !canChange }, { key: 'none', text: 'No limit', disabled: !canChange }]} />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input {...a11y} className="pts-input" type="text" inputMode="numeric" value={limit} disabled={boxOff}
-              onChange={e => onLimit(e.target.value)} aria-invalid={!boxOff && !!problem}
-              style={{ ...pointsInput(mobile), width: mobile ? 120 : 96, fontVariantNumeric: 'tabular-nums',
-                ...(boxOff ? { background: '#f8fafc', color: '#64748b', cursor: 'default' } : {}) }} />
-            <span style={{ fontSize: 13, color: '#475569' }}>times a month</span>
-          </div>
-        </div>
-      )}
-    </Field>
-  );
-}
-
 /** What can't be kept as typed, in red and announced. */
 function Wrong({ children }: { children: string }) {
   return <span role="alert" style={problemLine(C.red)}>{children}</span>;
 }
+
+/** Between fields in a group, and between groups (UI-CONVENTIONS §5 "The earning rule and reward form, redesigned"). */
+const FIELD_GAP = 16;
+const GROUP_GAP = 32;
+/** Above the foot's hairline, as before the redesign. */
+const FOOT_GAP = 24;
+/** From this wide the form is two columns, gap 48; a number box beside its pair is 160 wide; the stock select 240. */
+const TWO_COLUMNS_FROM = 1200;
+const COLUMN_GAP = 48;
+const NUMBER_COLUMN = 160;
+const STOCK_WIDTH = 240;
+/** Inside Who: 24 between the stock, Active and the nominations. */
+const WHO_GAP = 24;
+const group: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: FIELD_GAP };
+/** Phone: Cancel and Save as equal halves. */
+const half: React.CSSProperties = { flex: 1 };

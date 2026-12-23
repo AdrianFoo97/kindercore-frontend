@@ -25,14 +25,21 @@ export function FormRow({ label: text, htmlFor, isMobile, children }: { label: s
  * An on / off setting with its explanation — a switch, not a checkbox. `trailing` (phone): title left, switch right
  * (iOS). `disabled`: shown in its state, not changeable — still reached by Tab, with the hint read as why (aria-disabled).
  */
-export function FormSwitch({ on, onChange, title, hint, trailing, disabled, accent = ACCENT }: { on: boolean; onChange: (v: boolean) => void; title: string; hint?: string; trailing?: boolean; disabled?: boolean; /** The surface's accent (staff app: violet). */ accent?: string }) {
+export function FormSwitch({ on, onChange, title, hint, trailing, disabled, accent = ACCENT, controls }: {
+  on: boolean; onChange: (v: boolean) => void; title: string; hint?: string; trailing?: boolean; disabled?: boolean;
+  /** The surface's accent (staff app: violet). */
+  accent?: string;
+  /** The id of what this switch shows while it's on (`aria-controls`), only while that is shown. */
+  controls?: string;
+}) {
   const [focused, setFocused] = useState(false);
   const ids = useId();
   const titleId = `${ids}-title`, hintId = `${ids}-hint`;
   const track = disabled ? (on ? `color-mix(in srgb, ${accent} 40%, white)` : '#e2e8f0') : on ? accent : '#cbd5e1';
   return (
-    <label style={{ position: 'relative', display: 'flex', gap: 12, alignItems: 'flex-start', cursor: disabled ? 'default' : 'pointer', ...(trailing ? { flexDirection: 'row-reverse', justifyContent: 'space-between', minHeight: 44 } : {}) }}>
-      <input type="checkbox" role="switch" checked={on} aria-disabled={disabled || undefined} aria-labelledby={titleId} aria-describedby={hint ? hintId : undefined}
+    // A trailing switch with no hint sits level with its one-line title; with a hint it stays at the top.
+    <label style={{ position: 'relative', display: 'flex', gap: 12, alignItems: trailing && !hint ? 'center' : 'flex-start', cursor: disabled ? 'default' : 'pointer', ...(trailing ? { flexDirection: 'row-reverse', justifyContent: 'space-between', minHeight: 44 } : {}) }}>
+      <input type="checkbox" role="switch" checked={on} aria-disabled={disabled || undefined} aria-labelledby={titleId} aria-describedby={hint ? hintId : undefined} aria-controls={controls}
         onChange={e => { if (!disabled) onChange(e.target.checked); }} onFocus={e => setFocused(e.currentTarget.matches(':focus-visible'))} onBlur={() => setFocused(false)}
         style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }} />
       {/* The real checkbox is invisible, so keyboard focus is drawn on the track. */}

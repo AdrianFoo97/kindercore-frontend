@@ -13,6 +13,7 @@
 - Every change works at phone width; Back goes where the person came from.
 - Buttons stay disabled until the form is valid; never silently change what the user typed.
 - No "what this page is" subtitle under a title.
+- No advice or policy lines on form fields — a label, at most a short placeholder, and real errors (user, 2026-12-23; §7).
 - Icon buttons side by side each have their own real box on touch, 44 × 44 with no overlap: the invisible touch area (`main.tsx`) lets the later button take the earlier one's taps.
 - Never hide a filter or picker because it has 0–1 choices — show it (one choice: still pickable; none: disabled) with a visible reason (user, 2026-12-06; §6).
 
@@ -71,6 +72,17 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 - Spacing steps only: **2 · 4 · 8 · 12 · 16 · 24 · 32 · 48**. Tight within a group (4–8), generous between groups (24–32).
 - Phone side gutters **16 px** (`.m-pad`); admin pages `24px 32px 48px`, content max-width ~900 px (Settings pages get
   their spacing and 1040 px column from `SettingsLayout` / `.settings-frame` — never set your own).
+- **A form fits a 13-inch laptop** (user, 2026-12-23): on desktop a whole form page — title, every field, Save — shows
+  **without scrolling in a 1280 × 720 viewport** (a 1280 × 800 screen less the browser's bars; the app's 50 px top bar
+  included). Check it with `screenshot.cjs <page> --width 1280 --height 720`, with the most fields the form can show.
+  How: the card goes up to **960 wide** (no 680 cap; 960 = the settings column at 1280); **from 1200 px, two columns**
+  where fields or groups pair naturally (column gap 48, aligned at the top; a pair inside a column gap 16); below 1200
+  and on a phone, one column. Text areas grow to ~6 rows, then scroll inside. Save / Cancel stay at the form's foot.
+  A long list of rows (e.g. Set RM values) may scroll; a form's own fields may not. A page that is **one column of rows**,
+  each a name with its box at the right (Set RM values), stays **680** — width only helps a form with two columns.
+- **One back row per screen** below 1024 px (where `SettingsLayout` draws its "‹ Settings · Earning rules" bar): a settings
+  page with its own back row ("‹ Earning rules", 44 high, `useGoBack`) draws it whenever that bar would show, and calls
+  `useOwnBackRow(true)` (`settings/settingsBackRow.ts`) so the bar goes. Never two back rows stacked.
 - Radius: controls 8 px · cards 12 px (staff app 16 px) · pills 999 px.
 - **Hairlines over boxes**; shadows only on things that float (menus, sheets, the "+" button, tooltips).
 - **No hover lift** — no `translateY`, no growing shadow. Hover = tint / background / border.
@@ -83,7 +95,7 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | Confirm a hard-to-undo action | `ConfirmDialog` | Verb button ("Withdraw"), exactly "Cancel" — never `window.confirm()`. `message` may hold a field (a reason): `disabled` keeps the button off until it's valid, with the reason under the field; Return in a text box is a new line, never the confirm. **One exception to "Cancel"** — when the action itself is a cancel, the dismiss button would sit beside its twin: cancelling a school event reads "Keep event" / **"Cancel event"** (red, `cancelLabel="Keep event"`), cancelling a reward "Keep reward" / "Cancel reward". While it saves, `loading` disables both buttons and the confirm says what's happening: `loadingLabel` ("Cancelling…"; default "Working…"). A field in `message` takes the focus on open (a ref + `focus()`), not the dismiss button. A failure that isn't "already done elsewhere" keeps the dialog open with what was typed and a red line under the field |
 | Delete something | `DeleteDialog` / `useDeleteDialog()` | Destructive red, not the default. Title `Delete “Name”?` + one line of consequence, button "Delete". Any dependency → the *blocked* state: title `Can’t delete “Name”`, no Delete. Look up dependencies before opening it; the button that opens it reads "Checking…" (disabled) meanwhile, and the pop-up it sits in closes only once the answer is in. A refusal with no list (e.g. the last category) passes `blocked: true` + `blockedHint` — never a made-up "1 category" row. **Blocked because it's on timetables** (`places` + `intro` + `blockedAction`; rows from `pages/planner/plannedWhere.ts` `deletePlaces` / `deleteHint` — BR-PLAN-34; BR-LIST-22/26 reuse it): intro "It’s planned on these timetables:", rows `Published “Term 2”` · `Scheduled “Term 3” · 1 Jan` · `Working copy` · `Draft “Term 2 v2”` with the count right-aligned ("12 times", tabular), in that order, grouped under branch names (headings only when more than one branch; the branch on screen first); the first 5 rows, then "Show all 14". The hint says how to clear them. When one place can be fixed from where you are (the editor's own week), `blockedAction` makes that jump the filled button ("Show in this week") with "Close" beside it; otherwise "Close" alone. **A removal that needs a reason** (built 2026-12-18 — Staff points → a history row's Remove…, `hr/points/StaffPointsPage.tsx` `RemoveDialog`): the component form `<DeleteDialog>` (not the hook — the reason is state), a labelled reason textarea in `extra`, `confirmDisabled` keeping the confirm off until it's filled (a reason past its limit is kept as typed, red, and also keeps it off), `actionLabel` "Remove". While it's off, the line under the field says why — grey `faCircleInfo` "Add a reason. Aisyah sees it." (just "Aisyah sees it." once filled) — and the reason field takes the focus on open. A refusal from the server is an error toast and the dialog stays open. Blocked (`blocked` + `blockedHint`) leaves `extra` out |
 | A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Escape closes the innermost thing: an open list inside it (`SearchSelect`, `MultiSearchSelect`, a menu) calls `preventDefault()` on its Escape so only the list closes, never the half-filled form. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog — built as a quiet line (12 px, `role="status"`; Confirm event, §6): desktop the footer's leading slot (not shown with `destructive`), phone the strip under the header / tabs, which a `problemText` takes while there is one. The amber warning form of §6 (BR-PLAN-36) is *not in the code yet*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6. `secondary` may be `disabled` (shown, `#64748b`, no fade; the reason in `problemText`) and carry an `id`: **when the primary turns off while focused, move focus to what's left** — e.g. Review request's RULE_OFF focuses "Decline…" by that id — never let it fall to the page |
-| "Saved" / "Request withdrawn" | `useToast().showToast(message, type, link, action)` | Under 4 words; anything needing action is a banner, not a toast. `type` (`ToastType`): `success` (default; dark `#0f172a`, `faCircleCheck` `#4ade80`) · `error` (red `#b91c1c`, `faCircleXmark`, `role="alert"`) · **`info`** (built 2026-12-17, FB-106; dark, `faCircleInfo` `#cbd5e1`, `role="status"`) — a heads-up with nothing to celebrate, e.g. what opening a saved timetable left out or found ("3 blocks are on Aisyah, who has left."). An info toast may run past 4 words, but only when something on screen keeps saying it (the Planner's red chip); 5 s, with its ✕ |
+| "Saved" / "Nomination withdrawn" | `useToast().showToast(message, type, link, action)` | Under 4 words; anything needing action is a banner, not a toast. `type` (`ToastType`): `success` (default; dark `#0f172a`, `faCircleCheck` `#4ade80`) · `error` (red `#b91c1c`, `faCircleXmark`, `role="alert"`) · **`info`** (built 2026-12-17, FB-106; dark, `faCircleInfo` `#cbd5e1`, `role="status"`) — a heads-up with nothing to celebrate, e.g. what opening a saved timetable left out or found ("3 blocks are on Aisyah, who has left."). An info toast may run past 4 words, but only when something on screen keeps saying it (the Planner's red chip); 5 s, with its ✕ |
 | Loading | `LoadingSpinner` | Page / section / `inline` |
 | A long list that grows as you scroll | `LoadMoreSentinel` (`components/common/LoadMoreSentinel.tsx`, `onReach`) at the end of the rows — the Notices board, Past notices, the SOP library | Fires 200 px before the end; give it `key={count}` so it fires again if the new rows still don't fill the screen. No "Load more" button, no spinner when the rows are already loaded. Only under the rows — never under an error card |
 | An event's date (month over day) | `schoolEvents/EventDateTile.tsx` (`day`, `size` 36 / 44, `tone`) — Home's Coming up (44) and the board / Past notices rows (36) | `upcoming` `#f1f5f9`, month 11 px 800 `#475569`, day 800 `#0f172a` · `today` `#f5f3ff`, both violet · `off` (cancelled) white, `1px #e2e8f0`, `#64748b`, the day struck through · `ended` the same outline, not struck. `aria-hidden` — the row says the date in words |
@@ -106,7 +118,9 @@ Pay surfaces may add gold accents — and show **real money only** (no points or
 | A row's actions in an admin table or list (Staff points: a staff row's Grant / Deduct, a history row's Correct / Remove, the person page's ⋯) | `components/common/RowMenu.tsx` (built 2026-12-18; `label`, `items: RowMenuEntry[]` — `{ icon, label, onClick, disabledReason?, disabledNote?, danger? }` or `'separator'`; `title?`; *in 1.257.0, on the test site, not in production:* `busy?`). Older row menus (`teachers/ActionMenu.tsx`, `onboarding/ActionMenu.tsx`) adopt it when touched | ⋯ button `faEllipsis` 14 `#64748b`, 28 × 28 (44 × 44 on a phone), radius 6, hover / open `#f1f5f9`, `aria-label` names the row ("Actions for Aisyah binti Rahman"), `title` "Actions", `aria-haspopup="menu"`. **Desktop:** a popover 220 wide, under the ⋯ right-aligned (flips above near the screen's foot), white, `1px #e2e8f0`, radius 10, the floating shadow; it closes on a click outside, Escape (focus back to the ⋯) and on scroll. Items 34 high, `padding: 0 16px`, icon-to-verb 8, FA icon 12 + verb 13 / 500 `#334155`, "…" when it opens a dialog, hover `#f8fafc` (only under `@media (hover: hover)`, one shared stylesheet for every menu on the page); the destructive one red `#b91c1c`, last, after a separator. Opening focuses the first item (even a disabled one, so its reason is read); ↑ / ↓ move round the items. **Phone:** an action sheet from the bottom — `title` (when given) as a first 13 px `#64748b` line naming the row ("Redeemed: Coffee voucher"; the sheet sits away from the row it came from), items 48 high, `padding: 0 24px`, 16 px, then a separate "Cancel" (48, bordered). **A disabled item stays in the list** (`#94a3b8`, `aria-disabled`, `cursor: default`, nothing happens) and its reason is **one 12 px `#64748b` line at the menu's foot** under a hairline (a phone has no tooltip), and the item's `title`; different reasons join in one line, each once. When the reason names a page the viewer may open, `disabledNote` is the same words with that page as a link (the foot line uses it; `title` keeps the plain `disabledReason`) — e.g. "… cancel the reward in [Rewards to deliver]." Put the ⋯ on **every** row of a table so the column lines up — items that don't apply to a row are disabled with the reason, never missing. The row's own click (open the person) stops at the ⋯ cell. **`busy`** (*in 1.257.0, on the test site, not in production*; first use: Delete… in Settings → Earning rules and Rewards, §5): while something picked in it is being checked, the ⋯ takes no presses (`aria-disabled`, `cursor: default`), the caller's `label` says what ("Checking Coffee voucher…"), and after about 300 ms (`useDelayedFlag`) `faSpinner` turns in place of the dots, same box |
 | A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
 | Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch — *breaks the 0–1 choices rule (§6); fix when touched*. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
-| Photos on a form / record | `AttachmentPicker` / `PrivateAttachments` | Private files fetched with the login |
+| Add photos / videos / documents on a form (Facilities, purchase requests, nominations) | `components/common/AttachmentPicker.tsx` (`files`, `onChange`, `rules: AttachmentRules`, `theme`, `disabled`) | Tiles 84 × 84, radius 12, 8 apart; the **Add** tile 1 px dashed `#cbd5e1`, `faCamera` 18 accent, "Add" (`aria-label` "Add photos or a video"; when the rules take PDFs — nominations only, *agreed 2026-12-23, not built*: `faPaperclip` 18 and "Add photos, a video or a document"; staff notices pass `addLabel` "Add photos or documents"), one tap = the phone's own chooser (camera, library, files); at `max` the Add tile goes and the hint says so. A picked tile shows the photo (cover), **a document** (PDF) as `#f1f5f9` with `faFilePdf` 22 `#475569` (not red — red means a problem; as notices) 14 from the top over its name 11 / 600 `#334155`, centred, 2 lines then "…", padding 0 6 (`aria-label` "Open “Report.pdf”", the full name in the viewer; its ⊗ "Remove document 1"), or the video's first frame with a bottom-left chip `faPlay` + its length ("0:24"; its size when the length can't be read); a tap opens it in `PrivateFileViewer` from the local copy. **Remove ⊗**: a 24 px circle `rgba(15,23,42,.7)` + `faXmark` 11 white, centred in a **44 × 44 box (28 desktop) inside the tile's top-right corner** — never overlapping the next tile; `aria-label` "Remove photo 1" / "Remove the video" (never the phone's file name); focus then goes to the next ⊗, or Add. **No hint under the tiles** (§7 "No advice lines"; `AttachmentRules.hint` goes — Facilities and Purchases drop theirs when touched). **A pick keeps its good files** and refuses only the bad ones: one red line each under the tiles (13 / 600 `#b91c1c`, `role="alert"`, at most 3, then "and 2 more weren’t added."), cleared on the next pick or remove. An async `prepare(file)` (shrink a photo, read a video's length) shows the tile at once as `#f1f5f9`, `faSpinner` 16 `#64748b` after 250 ms, its ⊗ working. *Agreed 2026-12-23 for nominations (ADR 0054), not built: today's picker has a 24 px ⊗ with no larger box, refuses the whole pick, a 1.5 px dash and a hint line — Facilities and Purchases inherit the fix* |
+| Show a record's private photos / videos / documents (facility issues, purchase requests, nominations, moments) | `components/common/PrivateAttachments.tsx` (`files: PrivateFile[]`, `cacheKey`, `load`) | Thumbnails 64, radius 10, **8** apart, 8 above (built: 6 / 10 — align when touched). A photo loads at once; a video is a `#0f172a` tile with `faPlay` and its size, loaded only when opened; **a document** (`kind: 'pdf'`, *agreed 2026-12-23, not built*) is a `#f1f5f9` tile, `faFilePdf` 18 `#475569` over its name 11 / 600 `#475569`, 2 lines then "…", loaded only when opened, `aria-label` "Open the document “Report.pdf”". On a moment's 48 thumbnail (and the record's 40) a document is `faFilePdf` 16 alone. Failed: `faCircleExclamation` `#64748b` (never a tooltip-only `#94a3b8` icon). **A file that's gone** (`{ id, kind, gone: true }`; *agreed, not built*): stays in its slot, not a button — `#f8fafc`, 1 px dashed `#cbd5e1`, "No longer available" 11 / 600 `#64748b`, 2 lines, centred. Never who removed it or why |
+| Open a private photo / video / document | `PrivateFileViewer` (same file; *upgrade agreed 2026-12-23, not built*: `files`, `index`, `caption?: { title, sub }`, `onRemove?`, `allowDownload` — default true, **false for points files**) | **Phone: full screen** — `#000` over the top bar and tab bar, page scroll locked, safe areas: a 44 bar under the notch with × at the left (`aria-label` "Close"), "1 of 3" centred 15 / 600 white, the take-down bin at the right; the media fitted; at the foot (16 above the home bar) the caption 15 / 600 white over 13 `#cbd5e1`, ‹ › 44 either side. Swipe left / right moves too. **Desktop: a lightbox** — `rgba(2,6,23,.9)`, a click outside closes; caption top-left (14 / 600 white over 13 `#cbd5e1` "21 Dec · 1 of 3"), top 16 sides 24; top-right [`faTrashCan` "Remove…"] (×) 44; media max `calc(100vw - 176px)` × `calc(100vh - 176px)`, radius 8; ‹ › 44 glass circles (`rgba(255,255,255,.15)`) at mid-height. ‹ › only with 2+ files; at an end the arrow stays, off (35 %, `cursor: default`); ← → keys; a video stops when left; reduced motion = swap, no slide. Focus to × on open, trapped, back to the thumbnail on close; **Escape is handled on the viewer and stopped** — it never also closes a `FormModal` under it. Middle states: loading → nothing for 250 ms, then `faSpinner` + "Loading photo…" / "Loading video (12.4 MB)…" 14 `#e2e8f0`; failed → `faCircleExclamation` + "Couldn’t load this photo." + "Retry" (white outline, 36); **gone** → `faImage` / `faVideo` 32 `#94a3b8` + "This photo is no longer available." 15 `#e2e8f0`, no Retry, still counted in "1 of 3"; can't play (HEVC on a desktop browser) → "This video can’t play in this browser. Try it on your phone." (+ "Download" only where `allowDownload`). **A document** (*agreed 2026-12-23, not built*): **desktop** — the PDF in an `<iframe>` of its blob (`application/pdf`, the browser's own reader, scrollable, white) filling the media box; **phone** — an inline PDF doesn't render reliably (Android Chrome shows nothing; iOS shows page 1), so a centred card: `faFilePdf` 40 `#e2e8f0`, the name 15 / 600 white (wraps, never cut), "PDF · 1.2 MB" 13 `#cbd5e1`, 16 below **"Open document"** (white outline, 44) — opens the blob in the browser's own reader (a new tab). The browser's reader has its own save button; that's accepted (BR-PTS-229: nothing promised about downloading). Loading "Loading document (1.2 MB)…"; failed "Couldn’t load this document." + Retry; gone `faFilePdf` 32 + "This document is no longer available.". Its own `ConfirmDialog` (take-down) sits **above** it (today both are z 1100). Built today: one file, a 0.9 overlay on a phone, no Retry, no gone state, "Loading…" at once |
 | A private file shown inline, in place (the student's greeting clip, `components/students/GreetingClip.tsx`) | `usePrivateFileUrl` (same file; returns `url`, `isError`, `reason` — the server's words only for an `ApiError`, `code`, `retry`) | In the slot the file takes: nothing for 250 ms (`useDelayedFlag`), then `faSpinner` + "Loading greeting…" 12 px `#64748b`; failed → `faCircleExclamation` + the reason, 12 px `#b91c1c`. `FILE_MISSING` ("This file is no longer on the server.") gets no Retry — name the fix that's on screen ("Regenerate to make a new one."); any other failure "Couldn’t load the greeting." + a Retry text button. Older inline uses (`StepPhoto`, `AiPosterSheet`) show "Loading photo…" at once and a grey reason — align when touched |
 | Staff-app page chrome | `TeacherTopBar` (title + back), `TeacherMobileNav` (tabs), `TeacherFab` (main "+") | New staff page → add to `TEACHER_SURFACE` (App.tsx), `TEACHER_PATH` (TeacherMobileNav) and a title in `teacherTopBar()` |
 | A note before acting (Settings) | `SettingsNote` | Only caveats — never a "what this page is" subtitle |
@@ -693,18 +707,14 @@ with a class, never your own override:
     each "Not set" links to that reward's form.
   - *Form* (`PointsItemPage` + `PointsItemForm`): a settings detail page ("Earning rules" / "Rewards" as the parent link, "‹ Rewards"
     44 on a phone, `useGoBack`). Title "Add earning rule" / "Edit earning rule" / "Add reward" / "Edit reward"; no
-    breadcrumb, eyebrow or subtitle; the form card at most 680 wide. Button "Add rule" / "Add reward", editing "Save"; saved →
+    breadcrumb, eyebrow or subtitle; the form card at most 960 wide (§3 "A form fits a 13-inch laptop"; was 680). Button "Add rule" / "Add reward", editing "Save"; saved →
     back where they came from, toast "Rule added" / "Reward added" / "Saved". Editing: the form shows only once the item is
     in; failed → "Couldn’t load this reward. Retry"; gone → "This reward was deleted." + "Back to Rewards" — never a blank
     form that could save over it.
-    **Child-safety hint** (BR-PTS-41), rule form only, Add and Edit: the 12 px `#64748b` hint between the "Activity" label and
-    its box, where the choice of what to reward is made: "Don’t reward having no incidents, complaints or sick days. It stops
-    people reporting. Reward reporting and training instead." Always shown; never an amber note or a tooltip.
-    **On / off**: `FormSwitch` titled "Active" — the title never changes (a screen reader says on / off after it), the hint does:
-    "Staff can see it." / "Inactive: staff don’t see it and it can’t be picked when granting points." (reward: "Inactive: staff
-    don’t see it in the catalogue."). A failed save keeps the form and toasts "Couldn’t save the rule." / "…the reward."
+    **Child-safety line** (BR-PTS-41) and **Active**: see "The earning rule and reward form, redesigned" below (the line
+    is removed, Q44; Active loses its hints). A failed save keeps the form and toasts "Couldn’t save the rule." / "…the reward."
     An empty name keeps the button off and says why in the grey line under the box, as RM value does: "Enter the activity." /
-    "Enter the reward’s name.". A field's hint and that line sit outside its `<label>`, tied to the box by `aria-describedby`, so
+    "Enter the reward’s name.". Every line under a box sits outside its `<label>`, tied to the box by `aria-describedby`, so
     a screen reader names the box "Activity" and then reads them.
   - *Delete*: rule "Points already granted for it stay."; reward "Rewards already redeemed keep their name, cost and
     value.". Failed: the dialog stays open, toast "Couldn’t delete the rule." / "…the reward."
@@ -727,7 +737,7 @@ with a class, never your own override:
     it wait for the reply. Failed → it goes back, toast "Couldn’t switch off Coffee voucher." ("… switch on …"); gone (404) → toast "This
     reward was deleted." and the list loads fresh.
   - *Something is waiting* **[S]**: while a row is off, `faCircleInfo` 12 `#475569` as the last line under its name, `role="status"`: "2 already
-    redeemed still need delivering." / "3 requests can’t be approved while it’s off." (with FB-115). It stays as long as it's true, so it isn't a
+    redeemed still need delivering." / "3 nominations can’t be approved while it’s off." (with FB-115; self-nominations counted too, BR-PTS-260). It stays as long as it's true, so it isn't a
     toast. No link, and nothing while the row is on.
   - *⋯ menu*: Edit · — · (rewards) **Mark as in stock · Mark as limited · Mark as out of stock**, the current one off with "Already in stock."
     etc. · — · Delete… . Saves only `{ stock }`, toast "Stock updated"; failed "Couldn’t update the stock.". While a change to
@@ -737,12 +747,12 @@ with a class, never your own override:
     up-to-date list after the page opens, so nothing moves under the pointer; coming back from a form sorts again. No band, headings to sort, search or pages.
   - *Rows* (phone, and any screen under 1200): `padding: 12px 4px 12px 16px`. Line 1, `flex-wrap`: tile 36 · name 15/600 (`flex: 1 1 8em`, wraps) · switch · ⋯, the last two
     in one no-wrap group, so very large text drops them under the name. Then, full width from the name's left edge, 4 apart but with no gap above the first one: description
-    13, 2 lines → the facts 13 `#475569` tabular → the values line (none: "No core value" 13 `#64748b`, without the heart) → "Staff can request it" → the waiting line. Facts, each item `nowrap`: "50 pts · Given 17
+    13, 2 lines → the facts 13 `#475569` tabular → the values line (none: "No core value" 13 `#64748b`, without the heart) → the nominations line ("Nominate a colleague (3 a month) · Themselves (once a month)", §5 "Nominate") → the waiting line. Facts, each item `nowrap`: "50 pts · Given 17
     times · last 17 Dec" / "100 pts · RM 15.50 · Redeemed 6 times · last 17 Dec · Limited"; unused "… · Never given". In stock isn't said.
   - *Notes* (`SettingsNote`). Above the card: no RM value (amber) — several: today's words + **"Set values"** → the page below; one: today's "Set
     value" → its form. **Under the card**, 24 below it, in an always-present `role="status"`: everything off (info): "Every rule is off, so staff see no ways to
     earn." / "Every reward is off, so the staff catalogue is empty." Never above: the last switch would push the rows down under the pointer.
-  - **Set RM values** `/settings/rewards/rm-values` **[S]** (a page like the forms: parent link "Rewards", title "Set RM values", 680 wide). 13 `#475569`
+  - **Set RM values** `/settings/rewards/rm-values` **[S]** (a page like the forms: parent link "Rewards", title "Set RM values", **680 wide** — one column of rows, so more width would only lengthen the trip from a name to its box, §3). 13 `#475569`
     above the card: "Used from now on. Past redemptions keep what was recorded. Staff never see these values." One card, a row for each reward with none,
     on or off, in the list's order: name 14/600 over "4,000 pts · 2-night staycation, RM 800 value" 12 `#64748b` (off: "Off · …") · RM box 144 at the right
     (phone: full width under the name, 44 / 16), `aria-label` "RM value for Weekend getaway". Same checks and colours as the form's RM value, under the
@@ -750,40 +760,122 @@ with a class, never your own override:
     "Fix the values marked above."; "Saving…" locks the boxes. All saved or none: failed → toast "Couldn’t save the values.", everything typed kept. Done → back to
     Rewards, toast "Values saved". One already set by someone else, or deleted: stay, and an info note on top says "Coffee voucher already has RM 15.00, so
     yours wasn’t saved." / "Tea was deleted."; the rest are saved and leave the list. None left: "Every reward has an RM value." + "Back to Rewards".
-  - *Form order*: **name → description → points → core values [S] → icon → switches** / **name → description → cost and RM value side by side → stock →
-    icon → Active**. Name first and focused on Add, the icon last of the fields. Description 2 rows, grows. Icons in a row of 44 × 44 buttons, 8 apart,
-    wrapping; each `aria-label` a word ("Coffee cup"), never the stored key. Name over 191 characters, or description over 2,000 (rule) / 191 (reward): red
-    "Use 191 characters or fewer." under the box and Save off, nothing cut (`tooLongText`, as the HR points forms). Switches: "Active", then "Staff can request it for a colleague" **[S, FB-115]**.
-  - *Points and cost*: **empty on Add** (a filled-in 50 gets saved by accident), grey "Enter the points." (both, from `pointsProblem`); red only for a wrong one. Hint, to compare with: "Other rules
-    give 30 to 500 points." / "Other rewards cost 100 to 4,000 points." — lowest and highest of the others that are on; fewer than two → no such hint.
-    The number is left-aligned, as RM value is. From 768 up the box is half the form's width (Points alone, Cost beside RM value); on a phone, full width.
+  - *Form order and layout*: superseded by "The earning rule and reward form, redesigned" below (the icon moves beside the name; three groups). Still true:
+    name focused on Add; description 2 rows, grows; name over 191 characters, or description over 2,000 (rule) / 191 (reward): red
+    "Use 191 characters or fewer." under the box and Save off, nothing cut (`tooLongText`, as the HR points forms).
+  - *Points and cost*: **empty on Add** (a filled-in 50 gets saved by accident), grey "Enter the points." (both, from `pointsProblem`); red only for a wrong one.
+    **No "Other rules give 30 to 500 points." / "Other rewards cost …" line** (removed 2026-12-23, §7 "No advice lines"; not a placeholder either — a
+    placeholder goes the moment the box is focused, `main.tsx`). The number is left-aligned, as RM value is.
   - *Save* on Edit sends **only what changed**, so it can't undo a switch or stock change made in the list meanwhile; nothing changed → no request, "Saved".
     A newer copy of the list arriving meanwhile updates the fields not touched here; what was typed stays.
-    Active off with something waiting: its hint adds that line.
   - *Delete* (`DeleteDialog`) **[S]**: unused "Nobody has been given points for this." / "Nobody has redeemed this." Used: "Given 12 times. Those
-    points stay, with this name." / "Redeemed 5 times. Those keep their name, cost and value; 2 still need delivering." + (FB-115) "3 waiting requests can then only be declined." + while
+    points stay, with this name." / "Redeemed 5 times. Those keep their name, cost and value; 2 still need delivering." + (FB-115) "3 waiting nominations can then only be declined." + while
     it's on, "To stop using it but keep its record here, switch it off instead."
     The latest numbers are fetched first; meanwhile the row's ⋯ is `busy` (§4) and Delete… on the other rows is off with "Checking Coffee voucher…" (just "Checking…" if its name is gone). Can't be
     fetched → no question, toast "Couldn’t check the reward. Try again." ("… the rule …"). Gone by then → toast "This reward was deleted." and the list loads
     fresh. The list left meanwhile → nothing. Today's words (the 1.253.0 *Delete* above) only for an older server, whose reply has no usage.
   - *Left out*: figure cards, RM per point, charts, sorting, search, a preview of the staff page (user, 2026-12-20: "not needed in settings").
+- **The earning rule and reward form, redesigned** (user, 2026-12-23: "Improve or redesign this page" of Edit earning rule;
+  *agreed, not built*; `settings/points/PointsItemForm.tsx` + `PointsFields.tsx`, both kinds). Supersedes the form's layout,
+  hints and limit look in the bullets above and in §5 "Nominate"; their behaviour (what's checked, sent, kept) stays.
+  Page frame, title, states and Save logic unchanged.
+  - *Three groups, by whitespace only* — no headings, no new boxes or lines: 16 between fields in a group, **32 between
+    groups**; card padding 24 (16 phone). (1) **What**: icon + name, description. (2) **Worth**: Points granted | Core values
+    (rule); Cost | RM value (reward). (3) **Who** — whether and how it's available: Active, then (rule) Nominations;
+    (reward) Stock, then Active. Then the foot, full width under everything (hairline `#eceef2`, 16 above; Cancel · Save at
+    the right; phone: the two as equal halves, 44, Save on the right). Buttons stay at the end of the form — never sticky,
+    never also in the header — and **show without scrolling at 1280 × 720** (§3 "A form fits a 13-inch laptop").
+  - **Two columns from 1200 px wide** (user, 2026-12-23: the whole form fits a 13" laptop; checked at 1280 × 720 — the one
+    column with both limits on put Save below the fold). Card **960 wide at most** (at 1280 the settings column is
+    1280 − 240 − 80 = 960, so it fills it). Inside the card one grid, `minmax(0,1fr) minmax(0,1fr)`, column gap **48**,
+    aligned at the top, no line between: **left** = groups 1 and 2 (What, Worth), **right** = group 3 (Who). 768–1199: one
+    column, the groups in order (Points | Core values still side by side). Phone: one column as below. Worst case at
+    1280 × 720 (both limits on, each with a problem line, 3+ core values): the card ends ≈ 640 — Save stays on screen.
+    **Description** grows to 6 rows then scrolls inside (`max-height: calc(9em + 18px)`, `overflow-y: auto`), so a long
+    one can't push Save down.
+    ```
+    Earning rules
+    Edit earning rule
+    ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
+    │ Activity                                    (●) Active                                      │
+    │ [★] [Strong appraisal                  ]                                               24   │
+    │                                     16      Nominations                                     │
+    │ Description                                 (●) Staff can nominate a colleague              │
+    │ [Recognised when your appraisal meets  ]        Limit  [A set number|No limit]              │
+    │ [the performance bar.                  ]        [ 3 ]  times a month for each colleague     │
+    │                                     32                                                 16   │
+    │ Points granted   Core values (optional)     ( ) Staff can nominate themselves               │
+    │ [200         ]   [Kindness and 2 oth… ▾]                                                    │
+    │                  Kindness · Respect · Teamwork                                              │
+    │ ─────────────────────────────────────────────────────────────────────────────────────────── │
+    │                                                                         [Cancel]  [Save]    │
+    └─────────────────────────────────────────────────────────────────────────────────────────────┘
+    Reward, right column: Stock [In stock ▾] (240 wide), 24, (●) Active.
+    Phone (switch trailing):            Staff can nominate a colleague   (●)
+                                        Limit
+                                        [   A set number   |   No limit   ]
+                                        [ 3 ]  times a month for each colleague
+                                        Staff can nominate themselves    ( )
+    ```
+  - *Icon* — no longer a row of tiles: a **button leading the name's box**, same row, 8 apart; the label ("Activity" /
+    "Reward name") above the row, `htmlFor` the box. 36 × 36 (44 phone), radius 8, the list's tile look — `#eef2ff`, icon
+    16 `#5a67d8` — plus `1px #e2e8f0`, hover border `#cbd5e1`, focus `2px solid #5a67d8` offset 2; `aria-label` "Icon: Star",
+    `title` "Change icon", `aria-haspopup="listbox"`, `aria-expanded`. It opens **the core value icon picker** (§5 "Core value
+    icons" → *Picker*: desktop popover, tiles 36; phone bottom sheet titled "Icon for this rule" / "Icon for this reward",
+    Cancel only, tiles 44), 5 a row (9 icons: 5 + 4), the caption under the grid = the focused tile's label, else the
+    chosen one's (the words in `RULE_ICON_OPTIONS` / `REWARD_ICON_OPTIONS`); no "has this icon too" line. One picker for
+    both: lift the grid out of `company/CoreValueIconPicker.tsx` into `components/common/` taking `options` and `perRow`.
+    Tab order: icon button, then the name.
+  - *Lines under fields* (§7 "No advice lines"). **Gone**: Description's "Staff see this under the name…" (both kinds),
+    Points' "Other rules give … points." / "Other rewards cost … points.", Cost's "What staff spend.", RM value's "Staff never
+    see this.", Core values' "Staff see these with the rule.", Active's "Staff can see it." and "Inactive: staff don’t see
+    it…" (the switch already says on / off), the limits' "Turn on to set a limit.". **Stay** — each a reason or a fact about
+    this item, not advice: the problem lines (grey "Enter the activity." / "Enter the points." / "Enter the limit.", the red
+    ones), the core values' off states, the reward's "2 already redeemed still need delivering." as Active's hint while it's
+    off with some waiting, RM value's amber "No RM value yet. Other changes still save.", and "No one can nominate for this
+    rule while it’s inactive." under Nominations. Placeholders stay ("Complete a mission", "Given when a mission is approved").
+  - *Child-safety line* (BR-PTS-41) — **removed** (user, 2026-12-23, Q44: "Remove it"). The rule form shows no line about
+    what not to reward; nothing replaces it (`SAFETY_HINT` goes). The child-safety rule is the approvers' (Review's reminder).
+  - *Points | Core values*: from 768 up one grid, gap 16, aligned at the top — `160px minmax(0,1fr)` in the two-column
+    layout (a 3-digit number needs no more), `minmax(0,1fr) minmax(0,1fr)` in one column; Core values' names line (3+ picked)
+    under its own box. Phone: one column, full width. Reward: Cost | RM value the same way (`160px` for Cost); Stock moves to
+    the Who group (a select, 240 wide; phone full width).
+  - *Who*: `FormSwitch` "Active", no hint (reward: the waiting line only). 24 below, "Nominations" 13/600 `#334155` (+ the
+    inactive line 4 below it); 8 to the colleague switch; 16 between the two blocks.
+  - **A limit shows only while its switch is on** (replaces "never hidden"). The switch is the visible control and says the
+    state; a limit under an off switch set nothing and read wrong ("No limit" beside a grey "1 time a month for each
+    colleague"). §6's never-hide is for a control that vanishes because of data; this follows the person's own choice, as
+    iOS Settings reveals a switch's options. On → the row appears under the switch at once (or a 150 ms opacity fade; none
+    under reduced motion); focus stays on the switch; the switch has `aria-controls` = the row's id while it's shown. Off →
+    the row goes; what was typed is kept for this form, the saved limit is what stays stored.
+  - *The limit*, desktop: under the switch's title (`padding-left: 48` = track 36 + gap 12), 8 below it, items centred,
+    8 between: line 1 "Limit" 13/500 `#475569` · `Segmented` `fit`, `height={32}` (36 outer) "A set number · No limit";
+    8 below, line 2 (only with "A set number") box 64 × 36 (`pointsInput`, `inputMode="numeric"`, tabular) · unit 13
+    `#475569` "time a month" / "times a month" (+ " for each colleague"). Always two lines, never left to wrap (the right
+    column is ≈ 430 wide). **"No limit" → line 2 goes** (not greyed); the number typed comes back with "A set number". Its
+    problem line under line 2, same indent. Phone: no indent; "Limit" 13/600
+    `#475569`, 4, the `Segmented` full width, 44; 8; box 64 × 44 (16 px) + the unit 15 `#475569`, wrapping beside it.
+    Names: radiogroup `aria-label` "Limit for nominating a colleague" / "Limit for nominating themselves"; box `aria-label`
+    "Times a month for each colleague" / "Times a month for themselves", `aria-describedby` its problem line.
 - **Core values on earning rules** (user, 2026-12-20: "it should be able to bind to the core values of the company" · "Core
   values should repace catgegory"; *the rule form, the list, How to earn and the Company question are in 1.257.0, on the test site, not in production; Grant points, the notification, Point history and Staff points history are in 1.258.0, on test, not in production*; BR-PTS-152 to 163, ADR 0044). Several per rule, optional, from the list in Settings → Company
   (an admin edits it; HR only picks). **Category goes** — field, column and `RULE_CATEGORY_META`; existing rules start with
   none. Names always in the Settings → Company order, joined " · " (the dot stays with the name before it).
   - *Rule form*: "Core values (optional)" (Category goes; its place in the form is in "Earning rules and Rewards, redesigned"): `MultiSearchSelect` in the form's `Field`, at
     the form's box size (36 / 13, phone 44 / 16), accent indigo, with its `compact`, `disabled` and `describedBy` props. Placeholder
-    "Choose core values", "No core values match.", hint "Staff see these with the rule.". 3 or more picked → all the names
+    "Choose core values", "No core values match.", **no hint** (the old "Staff see these with the rule." goes, 2026-12-23). 3 or more picked → all the names
     under the box, 12 `#475569` (the closed box says "Kindness and 2 others"). Off states, always in place: "Loading…" ·
     "Couldn’t load the core values." + Retry (picks kept, the rest still saves) · none set up: grey `faCircleInfo` "No core
     values yet. An admin adds them in Settings → Company." (an admin: "Add them in **Settings → Company**", new tab). A
-    picked one removed meanwhile: red "“Kindness” was removed from the core values. Choose again." Later on/off settings of
-    a rule sit with "Active" at the foot, 16 apart.
+    picked one removed meanwhile: red "“Kindness” was removed from the core values. Choose again." From 768 up it sits beside
+    Points granted, half the width ("The earning rule and reward form, redesigned").
   - *Earning rules list*: **Core values** column 200: the first two names, then "+1 more" (`title` and screen
     reader: all); none → "No core value" `#64748b`, plain, never amber. Rows (under 1200): a line of its own with every name.
-  - **The values line** (one shared component; phone list and every staff row): `faHeart` 11 `#64748b` · 8 · names 13
+  - **The values line** (`CoreValuesLine`; phone list and every staff row): `faHeart` 11 `#64748b` · 8 · names 13
     `#475569`, 4 above, wrapping under the names, never cut (names can be 191 characters: `overflow-wrap: anywhere`);
-    screen reader "Core values: …". No values → nothing, no gap. How to earn: under the description. Point history: between
+    screen reader "Core values: …". No values → nothing, no gap. *With value icons (agreed 2026-12-23, not built):* each
+    name gets its own icon instead of the one heart — icon 11 `#64748b`, 4, name; 12 between values and **no " · "** (the
+    icons separate them); a value wraps as a unit except a long name, which wraps inside itself. Takes `{ name, icon }[]`. How to earn: under the description. Point history: between
     the label and the date. Staff points history: first line under What, 12.
   - *How to earn* (`TeacherEarnPointsPage.tsx`, *in 1.257.0, on the test site, not in production*): one `card`, a row per rule, 12 above and below, hairline between. Tile 36 at the top left ·
     12 · line 1, at least 36 high so it's level with the tile: name 15/700 (`flex: 1 1 8em`, wraps) and "+500 pts" 15/800 tabular at the right, on one baseline
@@ -808,50 +900,100 @@ with a class, never your own override:
     are the server's (its 409 to the first save); Cancel goes back to the unsaved list with nothing lost.
     The Company tab left while either list is saving, and the save fails for any reason (also because the question can't be asked any more) → toast "Couldn’t
     save the core values." / "Couldn’t save the missions."
-- **Points requests for a colleague** (user, 2026-12-20: "allow user to set whether other staff can request to grant points
-  to other staff … it needs to be approved by its superivosr"; BR-PTS-164 to 182, 205, 206, ADR 0045 — the layout and words here
-  are the designer's). A request is a suggestion; Approve is an ordinary grant. *Piece 5, asking (the rule switch, How to earn,
+  - **Core value icons** (user, 2026-12-23: "allow user to choose icon for core value"; *agreed, not built*). Each value
+    `{ id, name, icon }`, `icon` a key from one fixed set; none or unknown → `heart` (so every value today shows the heart).
+    - *The set* (`constants/coreValueIcons.ts`, key · Font Awesome solid · label = what the picture is, never a value's
+      name), 20 in 4 rows of 5, each a meaning group, no headings:
+      `heart` faHeart "Heart" · `hand-heart` faHandHoldingHeart "Hand holding a heart" · `child` faHandsHoldingChild "Hands
+      holding a child" · `helping-hand` faHandshakeAngle "Helping hand" · `dove` faDove "Dove" /
+      `people` faPeopleGroup "Group of people" · `handshake` faHandshake "Handshake" · `speech` faComments "Speech bubbles" ·
+      `ear` faEarListen "Listening ear" · `globe` faEarthAsia "Globe" /
+      `gem` faGem "Gem" · `scales` faScaleBalanced "Scales" · `anchor` faAnchor "Anchor" · `compass` faCompass
+      "Compass" · `target` faBullseye "Target" /
+      `seedling` faSeedling "Seedling" · `book` faBookOpen "Open book" · `bulb` faLightbulb "Light bulb" · `palette`
+      faPalette "Palette" · `smile` faFaceSmile "Smile".
+      **Never** shield, star, medal, trophy, crown, lock, ring or check (that's rank, skill badges and status, §5 "My strengths").
+    - *Editor* (this card; admin look): each row grip · **icon button** · name · pencil · ×. The button 28 × 28 (44 × 44
+      phone), radius 6, no border, icon 14 `#475569`, hover `#f1f5f9`, focus `2px solid #5a67d8` offset 2, `aria-label`
+      "Change the icon for Kindness", `aria-haspopup`, `title` "Change icon"; off while saving (`cursor: default`). Not an
+      admin: the icon alone, not a button. The add row: icon button · box · Add — it starts on the first icon of the set no
+      value has (all used → `heart`), `aria-label` "Icon for the new core value"; Add takes it.
+    - *Picker*: desktop a popover under the button (flips up when there's no room), white, `1px #e2e8f0`, radius 8,
+      static shadow `0 4px 16px rgba(15,23,42,.12)`, padding 12: tiles 36 × 36 radius 6, 4 apart, 8 between the 4 rows
+      (220 wide). Phone a bottom sheet "Icon for Kindness" ("Icon for the new core value"), tiles 44, 8 apart, 12 between
+      rows (252 wide), Cancel only. Tile: icon 16 `#475569`, hover `#f1f5f9`; chosen `#eef2ff` + `2px solid #5a67d8`, icon
+      `#5a67d8`. Under the grid, 8 above, 12 `#64748b`: the focused tile's label (else the chosen one's), and when another
+      value has it, "Integrity has this icon too." — allowed, never blocked. `role="listbox"` (labelled "Icon for
+      Kindness"), tiles `role="option"` + `aria-selected` + `aria-label` "Hand holding a heart"; opens with focus on the
+      chosen tile; arrows move (left / right 1, up / down 5), Home / End; Return / Space / a click chooses and closes;
+      Escape, Tab or a click outside closes with no change; focus back to the icon button.
+    - A chosen icon is a change like a rename: the row shows it at once, Save / Cancel appear, nothing is stored until Save.
+    - *Where it shows* — always beside the value's name, never alone, never coloured by value: Known for tile (18, violet
+      tile); Also recognised for rows (14 `#64748b`); Home "Known for" row (13 `#7c3aed`); Leaderboard (11 `#64748b`);
+      `CoreValuesLine` — How to earn, Point history, the Nominate form, the timeline (11 `#64748b`). **Not** in admin tables,
+      the staff record, the rule form's picker, the Grant points hint or notifications (names only). A value no longer
+      in the list (on a moment or a strength) shows the heart. The icon comes from today's list by id, as the name does.
+- **Nominate — points requests for a colleague or for yourself** (user, 2026-12-20: "allow user to set whether other staff can request to grant points
+  to other staff … it needs to be approved by its superivosr"; BR-PTS-164 to 182, 205, 206, ADR 0045; for yourself 2026-12-23,
+  BR-PTS-243 to 260, ADR 0055 — the layout and words here are the designer's). A nomination is a suggestion; Approve is an ordinary grant. *Piece 5, asking (the rule switch, How to earn,
   the form, My requests): built in 1.261.0, not released; what the 2026-12-21 review changed is marked (review) and still to
   build. Piece 6, deciding (To approve, Review, after approval, bells): built in 1.263.0, not released.*
-  - *Rule form*: `FormSwitch` **"Staff can request it for a colleague"** right after "Active", 16 apart, off at first. Hint on:
-    "Someone who can grant that person points approves each one." · off: "Only those who grant points can give it." · Active
-    off: "Can’t be requested while the rule is inactive." (the switch still works). *List*: a rule that allows it has "Staff
-    can request it" 12 `#64748b` as the last line under its name, phone rows and desktop table, inactive ones too; the others
-    say nothing.
-  - *The request limit* (BR-PTS-220 to 226, user 2026-12-21; replaces once a month; ADR 0049; *built in 1.262.0, not released; review 2026-12-21*). In the rule form,
-    under the switch, 16 apart, a `Field` **"Request limit"**, hint "The most times one person may ask for the same colleague
-    under this rule, each month." Box `pointsInput`, 96 wide (phone 120), numeric, tabular, then "times a month" 13 `#475569`
-    beside it, 8 apart. Starts at 1. Problem line as "Points granted": empty → grey "Enter the limit."; not whole → red "Use a
-    whole number."; outside → red "Use 1 to 31." — what's typed stays, Save off. Requests switched off → the box is off
-    (`#f8fafc`, `#64748b`, `cursor: default`) with the rule's saved value, and the hint becomes "Turn on requests to set a
-    limit."; an off field never holds Save off: switching requests off puts the saved value back in the box (and the limit
-    isn't sent), switching on again lets it be changed. Rule inactive: the field still works, as the switch does.
-    *List*: the line becomes "Staff can request it · once a month" / "… · 10 times a month".
-    *No limit* (Q39, the user 2026-12-21: "Allow no limit"): under the hint, a `Segmented` **"A set number · No limit"** (max
-    280, 36; phone full width, 44; the Planner's "Any number / A set number" pattern), then the box and "times a month", 8
-    apart. A new rule starts on **"A set number", 1**; a saved no-limit rule opens on "No limit" with 1 in the box.
-    "No limit" → the box is off (as above) and **keeps what was typed**, greyed, without its problem line; the hint becomes
-    "No limit is set."; the number isn't checked or sent, so it never holds Save off. Back to "A set number" → the same number,
-    editable, its problem line back if it has one. Nothing typed is cleared while the form is open. Saved with No limit → no
-    number is kept (reopened, the box shows 1).
-    *Requests switched off*: the `Segmented` and the box are both off and show the **saved** choice (No limit, or the saved
-    number), hint "Turn on requests to set a limit."; nothing in them is sent or holds Save off; switching on again (same form)
-    brings back what was typed before (as built: nothing typed is lost). The `Segmented` and the box are 8 apart, inside the
-    `Field` (its own gap is 4).
-    No limit elsewhere: list "Staff can request it · no limit"; the request form shows no count line, no at-limit line, and no
+  **The name on screen is "Nominate"** (user, 2026-12-23, asked which name; BR-PTS-227, 256; *agreed, not built*): what staff
+  send is a **nomination**, the verb is **nominate**, for a colleague or for themselves — on the staff app **and** the admin
+  screens (rule form, To approve, Review, history, bells), so one act has one word. **Screen words only**: code, routes,
+  query keys, API codes and data keep "request" (`rewards/requests/new`, `POINTS_REQUESTED`, `['points-hr', 'requests']`…).
+  Never "request points", "points request" or "suggest" on screen any more; the words below are already the new ones.
+  The server's sentences that reach the screen (the limit refusal, "any other refusal") must say "nominate" too — a backend copy change.
+  - *Rule form* (*the two switches agreed 2026-12-23, not built*; ADR 0055 `staffCanRequestSelf`, `selfRequestLimit`; the user
+    asked where the "nominate yourself" setting is): the **Nominations** group after "Active" — its layout, and **each limit
+    shown only while its switch is on**, are in "The earning rule and reward form, redesigned" (2026-12-23; replaces the
+    earlier "limit never hidden, greyed with 'Turn on to set a limit.'"). Both switches off at first, both limits start on
+    "A set number", 1. The unit follows the number: "time a month" at 1, "times a month" otherwise; the colleague one ends
+    "for each colleague". **No hint lines under the switches or the limit** (§7 "No advice lines on form fields"; BR-PTS-261):
+    "Someone who can grant that person points approves each one.", "Only those who grant points can give it." and the
+    limit's "The most times one person may ask…" go. What stays: Active off → one line under the "Nominations" label,
+    12 `#64748b`: "No one can nominate for this rule while it’s inactive." (the switches still work).
+    *List*: the last line under the rule's name, 12 `#64748b`, phone rows and desktop table, inactive ones too, one line:
+    "Nominate a colleague (3 a month) · Themselves (once a month)"; one on → just that part ("Nominate a colleague (no
+    limit)" / "Nominate themselves (once a month)"); none → nothing.
+  - *The limit* (BR-PTS-220 to 226, user 2026-12-21; replaces once a month; ADR 0049; *built in 1.262.0, not released; review 2026-12-21*;
+    the self limit, BR-PTS-244, behaves the same; *renamed 2026-12-23*: the label "Request limit" becomes **"Limit"**, its hint
+    goes; *2026-12-23*: the "Turn on to set a limit." reason goes too — the limit now shows only while its switch is on).
+    Layout and sizes: "The earning rule and reward form, redesigned". Behaviour: starts at 1. Problem line as "Points granted":
+    empty → grey "Enter the limit."; not whole → red "Use a whole number."; outside → red "Use 1 to 31." — what's typed stays,
+    Save off. A switch off → its limit isn't checked, sent or holding Save off, and the **saved** limit is what stays stored
+    (`withSavedLimit`); switching on again in the same form brings back what was typed. Rule inactive: the field still works,
+    as the switch does.
+    *List*: see the rule form's *List* above ("once a month" / "3 a month" / "no limit").
+    *No limit* (Q39, the user 2026-12-21: "Allow no limit"): a `Segmented` **"A set number · No limit"** (the Planner's "Any
+    number / A set number" pattern). A new rule starts on **"A set number", 1**; a saved no-limit rule opens on "No limit".
+    "No limit" → the number isn't checked or sent, so it never holds Save off, and what was typed is kept for "A set number"
+    (its problem line back with it). Nothing typed is cleared while the form is open. Saved with No limit → no number is
+    kept (reopened and switched to "A set number", the box shows 1).
+    No limit elsewhere: the list says "(no limit)"; the Nominate form shows no count line, no at-limit line, and no
     rule is ever off for the limit; the approver's "How often" row stays.
   - *How to earn*: one `card` of two rows between the title and the rules, 24 above and below; min 56, tile 36 · label 15/700 · `›`:
-    **"Request points for a colleague"** `faHandHoldingHeart` · **"My requests"** `faListCheck`, with "2 waiting" 13 `#64748b`
-    before the `›` (none at 0). Always there. No rule allows it, loading or failed → the first row stays white: its tile takes
-    `offStyle`'s grey, its label `#64748b`, no `›`, `role="link"` `aria-disabled`, and under its label 13 `#64748b`, tied by `aria-describedby`: "No earning rule can be requested yet." /
-    "Loading…" / "Couldn’t load the earning rules." My requests stays on. **The rule rows show nothing about requests** (the
-    form's For list offers only those that allow it). The form is also a Home tile ("Request points", Around school, §5
-    "Home's shortcut tiles"; *agreed 2026-12-23, not built*). My requests is reached only from here (and later from its
+    **"Nominate"** `faHandHoldingHeart` · **"My nominations"** `faListCheck`, with "2 waiting" 13 `#64748b`
+    before the `›` (none at 0). Always there. No rule allows either kind, loading or failed → the first row stays white: its tile takes
+    `offStyle`'s grey, its label `#64748b`, no `›`, `role="link"` `aria-disabled`, and under its label 13 `#64748b`, tied by `aria-describedby`: "No earning rule allows nominations yet." /
+    "Loading…" / "Couldn’t load the earning rules." My nominations stays on. **The rule rows show nothing about nominations** (the
+    form's rule list offers only those that allow it). The form is also a Home tile ("Nominate", Around school, §5
+    "Home's shortcut tiles"; *agreed 2026-12-23, not built*). My nominations is reached only from here (and later from its
     bells, and after sending), not from the Rewards hub. Viewers and the preview: both rows off, "Only Amelia can use this." in each, and no request call is
     made (the server answers only the owner); opening `rewards/requests/new` or `rewards/requests` directly gives one
     `EmptyCard` "Only Amelia can use this." / "Only Amelia can see this.". Desktop: the same, inside `RewardsFrame`.
-  - *The form* (`rewards/requests/new`, `RewardsFrame` "Request points", top bar "Request Points", back = `useGoBack`, else
+  - *The form* (`rewards/requests/new`, `RewardsFrame` **"Nominate for points"**, top bar **"Nominate for Points"** (the top bar's Title Case), back = `useGoBack`, else
     How to earn): one `card`, padding 16, fields 24 apart, label 13/600 `#334155` 8 above its box, boxes 44 / 16 (desktop 40 / 14, as `SearchSelect`; review).
+    0. **Who** (*agreed 2026-12-23, not built*; BR-PTS-246, ADR 0055), first: a `Segmented` **"Myself · A colleague"** (max 280,
+       36; phone full width, 44), label "Who". Starts on **A colleague** when both can be used; only one usable → that one is
+       chosen. A choice that can't be used stays there, off (`cursor: default`), with its reason under the control, 13
+       `#64748b`, tied by `aria-describedby`: "No earning rule allows nominating yourself yet." · "Nobody can decide points for
+       you at the moment." · "No earning rule allows nominating a colleague yet." Neither usable → both off, the colleague
+       reason shown, Send off. **Myself** removes the Colleague field (not greyed: it doesn't apply) and the rule list becomes
+       the rules that allow it; **What you saw** becomes **What you did**. Changing Who keeps everything typed (the colleague
+       comes back when A colleague is chosen again); a picked rule that doesn't allow the new choice stays picked, red under
+       For "“Love children” can’t be used to nominate yourself. Choose another rule." (/ "… to nominate a colleague."), Send off.
+       Myself has no canGrant line (nobody grants themselves; BR-PTS-248).
     1. **Colleague**: `SearchSelect` "Choose a colleague", "No colleagues match.", A–Z. **Names only**; the hint is used just for two
        people with the same name (their branch, or branch and position). `blocked: 'noDecider'` → listed after the pickable ones,
        off, hint "No one can approve points for them yet" ("Bangsar · No one …" with a same-name hint) — `SearchSelect` needs
@@ -861,31 +1003,69 @@ with a class, never your own override:
        13 `#475569`: "You can grant Aisyah points yourself." + link **"Grant points"** (`/hr/points/:teacherId`, only for those who
        can open Staff points; else "You can grant Aisyah points yourself, in Staff points."), and Send stays off. Nobody to pick:
        the box is off, "No colleagues yet."
-    2. **For**: native `<select>` (`SearchSelect` past 15) "Choose an earning rule", only those that allow it, A–Z, "Love children (20)";
+    2. **For** (the earning rule): native `<select>` (`SearchSelect` past 15) "Choose an earning rule", only those that allow the Who choice, A–Z, "Love children (20)";
        a single one is not picked for them. Under it 13 `#64748b`: "20 points, set by the rule." then the values line.
        *The limit* (from the options: each rule's `limit` and this month's count per colleague and rule; replaces "already
-       requested"): with a colleague and rule picked, a limit above 1 and some used, a third line 13 `#64748b`: "You can ask 7
-       more times this month for Ali under this rule." ("1 more time"; none at 0 used, none for a limit of 1). At the limit,
+       requested"): with a colleague and rule picked, a limit above 1 and some used, a third line 13 `#64748b`: "You can nominate
+       Ali 7 more times this month under this rule." ("1 more time"; none at 0 used, none for a limit of 1). At the limit,
        the info line **takes the place of** the points and values lines (the rule can't be used now; review), `faCircleInfo` 13 `#475569` (a limit, not a mistake — not red), and Send off with no second line: limit 1 "You’ve
-       already asked for Ali under “Help a colleague” in December. You can ask again in January." · higher "You’ve asked for Ali
-       under “Help a colleague” 10 times in December, the most this rule allows. You can ask again in January." (Malaysia's
-       month). Over the limit (it was lowered after they asked, BR-PTS-224): "You’ve asked for Ali under “Help a colleague” 5
-       times in December; this rule now allows 3. You can ask again in January." (the real count, never the limit as the
-       count). With a colleague picked, a rule at its limit for them stays in the list, `disabled`, its label ending " · asked
-       this month" (limit 1) / " · asked 10 of 10 this month" / over it " · asked 5, limit 3"; never hidden. Picking the colleague after the rule keeps the rule
+       already nominated Ali under “Help a colleague” in December. You can nominate again in January." · higher "You’ve nominated Ali
+       under “Help a colleague” 10 times in December, the most this rule allows. You can nominate again in January." (Malaysia's
+       month). Over the limit (it was lowered after they asked, BR-PTS-224): "You’ve nominated Ali under “Help a colleague” 5
+       times in December; this rule now allows 3. You can nominate again in January." (the real count, never the limit as the
+       count). Myself: the same lines with "yourself" for "Ali" ("You can nominate yourself 1 more time this month under this
+       rule.", "You’ve already nominated yourself under “Wrote a reflection” in December. …"), counted on the self limit.
+       With a colleague picked (or Myself), a rule at its limit stays in the list, `disabled`, its label ending " · nominated
+       this month" (limit 1) / " · nominated 10 of 10 this month" / over it " · nominated 5, limit 3"; never hidden. Picking the colleague after the rule keeps the rule
        picked and shows the at-limit line.
-    3. **What you saw**: hint above the box "Describe what your colleague did. Having no incidents, complaints or sick days isn’t a
-       reason. Don’t name a child." (BR-PTS-182); textarea, 4 rows, grows. Past 500 the text stays and the hint turns red "Use 500
-       characters or fewer. This has 512."
-    *Removed (user, 2026-12-23: "remove this"; built on dev, not released):* the two 13 px lines under What you saw — "If it’s
-    approved, ⟨name⟩ will see that you suggested it." and "About a child’s safety? Use the Incident Log." Don't add them back.
-    Then, 16 below the What you saw field, **"Send request"**, filled, 48 full width (desktop 36, its own width, left). While it's off, one grey `faCircleInfo`
-    line above it says the first thing missing: "Choose a colleague." → "Choose an earning rule." → "Write what you saw."; nothing
-    when a line in a field already says why. "Sending…" locks the form. Sent → My requests (replace, so Back goes where the form was opened from — How to earn or Home),
-    toast "Request sent", the new row on top, focus on the title. **Nothing typed is lost on leaving** (review; the app has no in-app route blocker, so no "Leave without sending?"): the
-    colleague, rule and words are kept as a draft for the tab (`sessionStorage`, per person) and are back when the form opens
+    3. **What you saw** (Myself: **What you did**, BR-PTS-255; the same box): textarea, 4 rows, grows; **no hint** (§7 "No advice lines on form fields"). Past 500 the text stays and
+       a red line under the label reads "Use 500 characters or fewer. This has 512." — the only line it ever has.
+    *Removed (user, 2026-12-23; on dev, not released):* "remove this" — the two 13 px lines under What you saw, "If it’s
+    approved, ⟨name⟩ will see that you suggested it." and "About a child’s safety? Use the Incident Log."; then "please don't
+    use this kind of description" — the hint "Describe what your colleague did. Having no incidents, complaints or sick days
+    isn’t a reason. Don’t name a child." Don't add any of them back. The self-request form's **What you did** (BR-PTS-255) has
+    no hint either.
+    4. **Attachments** (*agreed 2026-12-23, not built*; ADR 0054, BR-PTS-228 to 232; **documents** added 2026-12-23, the user
+       "allow attach document as well", BR-PTS-229), 24 below What you saw: label **"Attachments"** (was "Photos or video":
+       a PDF isn't either) 13/600 `#334155` + " Optional" 13/400 `#64748b`; `AttachmentPicker` (§4) labelled by it, with `REQUEST_FILE_RULES`
+       (`requestForm.ts`, mirrored from the server's `pointsRequestFiles.logic.ts` by a parity test): up to 3, 1 of them a video;
+       photos shrunk to 2048 px JPEGs as they're picked (a GIF as it is); a video under 30 s (its length read in the browser; one
+       that can't be read goes on to the size check) and at most 50 MB; **a PDF** at most 10 MB, sent as it is, counted within
+       the 3 (photos and PDFs in any mix). Never more than 3 tiles in a row (3 × 84 + 16 fits 296 at
+       360). **No hint** (user, 2026-12-23): the limits show only as a red line when someone breaks them; at 3 the Add tile goes
+       with nothing said. Refused before sending (the file isn't added; the others and the words stay):
+       | Problem | Words |
+       |---|---|
+       | Wrong kind (Word, Excel, anything else) | "“Notes.docx” isn’t a photo, video or PDF. Use JPG, PNG, WebP, GIF, MP4, MOV, WebM or PDF." |
+       | PDF over 10 MB | "“Report.pdf” is 14 MB. Use one under 10 MB." |
+       | A 4th file | "A nomination takes up to 3 files. “IMG_2203” wasn’t added." |
+       | A 2nd video | "A nomination takes 1 video. “IMG_2201” wasn’t added." |
+       | Video too long | "“IMG_2201” is 45 seconds. Use a clip under 30 seconds." |
+       | Video too big | "“IMG_2201” is 62 MB. Use a clip under 50 MB: shorter, and not 4K." |
+       | Photo can't be opened (a HEIC on desktop Chrome) | "“IMG_2201” couldn’t be opened here. Try a JPG or PNG." |
+       | GIF over 10 MB | "“party.gif” is 14 MB. Use one under 10 MB." |
+
+       **The consent line** (BR-PTS-232 — the one exception to "no advice lines", because the user agreed to it, Q41: "Yes, if
+       consent covers it"), only once a file is added, 8 under the tiles (under any red lines), `faCircleInfo` 12 + 13 `#475569`
+       (a fact, not amber): **"Only show or name children if parents’ consent allows it."** (was "Only show children if
+       parents’ photo consent allows it." — a PDF reflection names children rather than shows them, BR-PTS-257; one line for
+       every mix, not one per kind) — nothing more. Add nothing else to this field.
+       While a file is being got ready, Send is off and its grey line (once the fields are filled) reads "Getting the photos
+       ready…" ("the video"; a PDF needs no getting ready).
+    Then, 16 below the last field, **"Send nomination"**, filled, 48 full width (desktop 36, its own width, left). While it's off, one grey `faCircleInfo`
+    line above it says the first thing missing: "Choose a colleague." → "Choose an earning rule." → "Write what you saw." (Myself: "Write what you did."); nothing
+    when a line in a field already says why. "Sending…" locks the form; with files it reads "Uploading 42%…" then "Saving…"
+    (`sendingLabel(sending, progress, 'Send nomination')`, `sendForm`'s progress) and the ⊗s go. Sent → My nominations (replace, so Back goes where the form was opened from — How to earn or Home),
+    toast "Nomination sent", the new row on top, focus on the title (if the form has been left meanwhile, no navigation — the lists
+    just refresh). **Nothing typed is lost on leaving** (review; the app has no in-app route blocker, so no "Leave without sending?"): the
+    colleague, rule, words **and picked files** are kept as a draft **in memory**, per person (`requestForm.ts` `drafts` — never
+    the browser's storage: the words or photos may show a child, and signing out, a full reload, leaves nothing on a shared
+    tablet; files kept: the main session, 2026-12-23) and are back when the form opens
     again; a colleague or rule no longer listed is dropped (Send's line then says what to choose). Sending clears it. Closing or
-    reloading the tab with words typed gets the browser's own question (`useWarnOnUnload`).
+    reloading the tab with words typed or files picked gets the browser's own question (`useWarnOnUnload`).
+    *Files refused when sent* (all or nothing — no request made, words and files kept): the server's file codes (type, size,
+    count, one video) give the matching line from the table above, red under the tiles; a 413 with no JSON (the host's cap):
+    "The files are too big to send. Use a shorter video." under the tiles; no answer or a 5xx: the "We couldn’t confirm" line below.
     *Refused* — everything typed stays, the options load fresh, a red line is tied to its box and clears when that field changes.
     A line under Colleague is scrolled into view, but the box isn't focused: focusing a `SearchSelect` opens its list over the
     line (and the keyboard on a phone). Focus waits until its target is on screen (review):
@@ -894,61 +1074,83 @@ with a class, never your own override:
     | CAN_GRANT | under Colleague, info | the canGrant line above, shown at once (not only after the reload); Send off; focus the link, if there is one |
     | NO_DECIDER | under Colleague, red | "No one can approve points for Aisyah yet. Choose someone else."; Send off |
     | COLLEAGUE_GONE | under Colleague, red | "Aisyah has left. Choose another colleague."; the box empty |
-    | RULE_OFF | under For, red | "“Love children” can’t be requested any more. Choose another rule."; For empty (none left: off, "No earning rule can be requested now."); focus For |
-    | the limit code (replaces ONCE_A_MONTH) | under For, red | the at-limit words above (the server's are the same); Send off; focus For |
+    | RULE_OFF | under For, red | "“Love children” no longer allows nominations. Choose another rule."; For empty (none left: off, "No earning rule allows nominations now."); focus For |
+    | the limit code (replaces ONCE_A_MONTH) | under For, red | the at-limit words above (the server's must say the same — a backend copy change); Send off; focus For |
     | any other refusal | above Send, red 13, `role="alert"` | the server's words |
-    | no answer or a 5xx | above Send, red 13, `role="alert"` | "We couldn’t confirm the request. Check **My requests** before you send it again."; Send on; My requests loads fresh |
-  - *My requests* (`rewards/requests`, top bar "My Requests", owner only): newest first, 20 then `LoadMoreSentinel`. One `card` of
-    rows, hairlines, `16px 0`: colleague 15/700, pill right (under the name on a phone) → rule · "3 Dec" 13 `#64748b` → what they
+    | no answer or a 5xx | above Send, red 13, `role="alert"` | "We couldn’t confirm the nomination. Check **My nominations** before you send it again."; Send on; My nominations loads fresh |
+  - *My nominations* (`rewards/requests`, `RewardsFrame` and top bar **"My nominations"** / "My Nominations", owner only): newest first, 20 then `LoadMoreSentinel`. One `card` of
+    rows, hairlines, `16px 0`: colleague 15/700 (a nomination for yourself: **"Myself"**, the word picked in Who), pill right (under the name on a phone) → rule · "3 Dec" 13 `#64748b` → what they
     wrote 13 `#475569`, 3 lines, then "Show more" / "Show less". Rows don't open. Points only on an approved row (a waiting one
     could still change).
     | State | Pill | Extra line |
     |---|---|---|
     | Waiting | amber `faClock` "Waiting" | **Withdraw**, `textButton`, 44 (28 desktop) |
-    | Approved | green `faCircleCheck` "Approved" | "Aisyah got 20 points on 5 Dec." |
+    | Approved | green `faCircleCheck` "Approved" | "Aisyah got 20 points on 5 Dec." (Myself: "You got 20 points on 5 Dec.") |
     | Declined | grey `faCircleXmark` "Declined" | "Why: ⟨reason⟩", in full |
     | Withdrawn | grey `faRotateLeft` "Withdrawn" | — |
     | Closed | grey `faUserSlash` "Closed" | "Aisyah has left." |
 
-    Grey = `#f1f5f9` / `#475569`: a no is not an error. **Never who decided.** Withdraw: `ConfirmDialog` "Withdraw this request?" ·
-    "It won’t be decided. You can send it again." · "Keep request" / **"Withdraw"** ("Withdrawing…"), toast "Request withdrawn",
+    Grey = `#f1f5f9` / `#475569`: a no is not an error. **Never who decided.** Withdraw: `ConfirmDialog` "Withdraw this nomination?" ·
+    "It won’t be decided. You can send it again." · "Keep nomination" / **"Withdraw"** ("Withdrawing…"), toast "Nomination withdrawn",
     focus on the title (the button has gone; review).
     Already withdrawn (a second tap) → the same toast; decided meanwhile → the dialog closes, info toast "Already decided", the list
-    loads fresh; gone → info toast "Request not found", the list loads fresh; no answer → the dialog stays, red "Couldn’t withdraw
-    the request. Try again." Loading (after 200 ms) / "Couldn’t load your requests." + Retry. Empty: "No requests yet." + "Points
-    you request for a colleague show here." + "Request points ›"; no rule can be requested → "Request points" stays there, off (`#64748b`, no `›`, `aria-disabled`), with
-    "No earning rule can be requested yet." under it (review; never hidden). "Show more" only when the words are really cut
+    loads fresh; gone → info toast "Nomination not found", the list loads fresh; no answer → the dialog stays, red "Couldn’t withdraw
+    the nomination. Try again." Loading (after 200 ms) / "Couldn’t load your nominations." + Retry. Empty: "No nominations yet." +
+    "Nominations you send show here." + "Nominate ›"; no rule allows either kind → "Nominate" stays there, off (`#64748b`, no `›`, `aria-disabled`), with
+    "No earning rule allows nominations yet." under it (review; never hidden). "Show more" only when the words are really cut
     (measured), not by their length. A decline with no reason has no "Why" line.
+    *Files on a row* (*agreed 2026-12-23, not built*; BR-PTS-233, 242): `PrivateAttachments` (cache key
+    `['points-request-file', requestId]`, `allowDownload` false) 8 under the words / "Show more", before the outcome line — on
+    Waiting, Declined and Closed rows while the request holds them; a gone one is the "No longer available" tile in its slot.
+    **Approved and Withdrawn rows show no files** (after approval they belong to the moment; withdrawn ones the server sends
+    none — the requester removed them themselves). **Myself rows follow the same rule** (Q43 answered (b), 2026-12-23: an approved
+    self-nomination is a moment, so its files move there, BR-PTS-258; it was "keep them on the row", under (a)). With files, the Withdraw message reads "It won’t be decided, and its photos
+    are deleted. You can send it again." (`filesNoun`, below).
+    **The file words** (`filesNoun` / `filesLabel` / `goneText`; *documents added 2026-12-23*): **one kind → its noun**
+    (photo / photos / video / document / documents); **photos and a video → "photos and video"** (as before; one photo:
+    "photo and video"); **any other mix (a document with a photo or video) → "files"**. So "its document", "its files",
+    label "Document" / "Documents" / "Files", "Document no longer available" / "Files no longer available". `filesSummary`
+    counts each kind: "2 photos, 1 document", "1 video, 1 document" (photos, then video, then documents). The word on screen
+    is **document** (the user's word); "PDF" only where the format matters (the refusal line, the tile's "PDF · 1.2 MB").
   - *Staff points gets two views* (piece 6, built in 1.263.0, not released): `SegmentedControl` **Staff · To approve (3)** under the title
     (max 280, 36; phone full width, 44), on both `/hr/points` and `/hr/points/requests` (replace). Anyone who can open Staff
     points sees it. The count is the rows **this reader** can decide (`canDecide`); none at 0. Title and "+ Grant points" stay;
     search, the leaver toggle and the scope line belong to Staff.
   - *To approve* (`GET /points/requests`: waiting ones only, each with `rule {amount, active}` or `rule: null` when deleted,
-    `othersWaiting`, `approvedThisYear {toThem, fromThem}`, `canDecide`, `why`): one table card, oldest first. Requested 112
+    `othersWaiting`, `approvedThisYear {toThem, fromThem}`, `canDecide`, `why`): one table card, oldest first. **Sent** 112 (was "Requested")
     ("1 Dec" over "17 days ago") · Staff 200 (name 13/600, position 12 `#64748b` under it; phone: " · Teacher" 13/400 muted after the name) · For (rule 13 "Love children", then the words 12
-    `#64748b`, 2 lines) · Points 80, right · Suggested by 160 · **"Review"** 88, outline as "Deliver", 28. A rule made inactive
+    `#64748b`, 2 lines) · Points 80, right · **Nominated by** 160 (was "Suggested by"; a nomination for yourself: **"Self-nominated"**
+    13 `#475569` — words, not colour, mark it; BR-PTS-251) · **"Review"** 88, outline as "Deliver", 28. A rule made inactive
     or deleted meanwhile → under the rule 12 `#64748b` "Rule inactive. Only Decline is possible." (deleted: "Rule deleted. Only
     Decline is possible."). Whole-school HR also gets the ones they can't decide, under a 36 px `#f1f5f9` band **"Others
     decide · 12"**, oldest first, their button **"View"**; a line manager sees only their own. Phone: a card of rows: staff
-    15/700 + "20 pts" right → rule 13 → "Mei · 1 Dec · 17 days ago" 13 `#64748b` → words, 2 lines → Review / View, outline,
+    15/700 + "20 pts" right → rule 13 → "Nominated by Mei · 1 Dec · 17 days ago" (self: "Self-nominated · 1 Dec · 17 days ago") 13 `#64748b` → words, 2 lines → Review / View, outline,
     full width, 44. Empty: "Nothing to approve." (above the band when there is one). Loading 200 px; "Couldn’t load the
-    requests." + Retry. **Never any sign of a request about the reader**: no "1 hidden", no different count.
+    nominations." + Retry. **Never any sign of a nomination about the reader** (their own self-nomination included, BR-PTS-248): no "1 hidden", no different count.
+    *A nomination with files* (*agreed 2026-12-23, not built*): in the For cell (phone: after the words) one more line, `faPaperclip` 11 (was `faImage`: a PDF isn't an image) +
+    "2 photos, 1 document" 12 `#64748b` (`filesSummary`; gone files aren't counted; none left → no line). The files themselves
+    only in Review.
     *The bell's link* `?r=⟨id⟩`: listed → To approve chosen, the row tinted (as Rewards to deliver), scrolled to, focus on its
     Review; the pop-up doesn't open by itself. Not listed (decided, withdrawn, closed or not theirs — the page can't tell) → one
-    line above the list, `faCircleInfo` 13 `#475569`: "That request is no longer waiting." Gone once another segment is chosen.
-  - *Review* (`FormModal` 520 "Review request", subtitle "Aisyah · Love children"; sheet on a phone). Read-only rows, label 12 `#64748b` over the value
-    13 (phone 13 over 15): Points "20 points" + the values line → **What Mei saw**, the words in full, `pre-wrap` → Suggested by "Mei · 1
-    Dec" → Also waiting "2 others asked for the same." ("None") → Approved this year "Mei for Aisyah: 2 · Aisyah for Mei: 1" ("None
-    between them") → How often "Mei’s 4th request for Aisyah under this rule in December." ("Mei’s first …", then
+    line above the list, `faCircleInfo` 13 `#475569`: "That nomination is no longer waiting." Gone once another segment is chosen.
+  - *Review* (`FormModal` 520 **"Review nomination"**, subtitle "Aisyah · Love children"; sheet on a phone). Read-only rows, label 12 `#64748b` over the value
+    13 (phone 13 over 15): Points "20 points" + the values line → **What Mei saw**, the words in full, `pre-wrap` → **Nominated by** "Mei · 1
+    Dec" → Also waiting "2 others nominated the same." ("None") → Approved this year "Mei for Aisyah: 2 · Aisyah for Mei: 1" ("None
+    between them") → How often "Mei’s 4th nomination of Aisyah under this rule in December." ("Mei’s first …", then
     2nd, 3rd, 4th … 21st, 22nd … 31st; the month it was sent, never "this month"; request limit, BR-PTS-226). The last three are plain facts: always drawn, never amber. Then 12 `faCircleInfo`: "If this describes an
-    incident, check that it’s in the Incident Log." Notice `faBell` "**Aisyah gets 20 points** and is told Mei suggested it."
+    incident, check that it’s in the Incident Log." Notice `faBell` "**Aisyah gets 20 points** and is told Mei nominated
+    them." (no gender is recorded).
+    *A self-nomination* (*agreed 2026-12-23, not built*; BR-PTS-251): **What Aisyah did** · Nominated by "Self-nominated · 1 Dec"
+    · Also waiting "2 waiting for Aisyah under this rule, 1 of them self-nominated." ("None") · **Given this month** (in place of
+    Approved this year) "Points under this rule 2 times in December." ("None in December") · How often "Aisyah’s 2nd
+    self-nomination under this rule in December." · the same reminder · Notice "**Aisyah gets 20 points.**"
     Foot: Cancel · **"Decline…"** (`secondary`) · **"Approve"** (filled, "Approving…"). Approve sends `{amount}`, the points shown
     (not editable). Toast "Points granted"; the list and count load fresh; focus goes to the next row's Review, or to the
     "To approve" segment when none is left.
-    - *Decline* is a second step in the same pop-up: title "Decline request", the same subtitle; **Reason** (required, textarea, 3 rows,
+    - *Decline* is a second step in the same pop-up: title **"Decline nomination"**, the same subtitle; **Reason** (required, textarea, 3 rows,
       focused, ≤ 500; past it the text stays and the hint turns red "Use 500 characters or fewer. This has 512."), hint "Mei sees
-      this, not who declined. Aisyah isn’t told."; while it's empty one grey line above the button, "Write a reason."; Back
-      (`secondary`; what's typed stays) · **"Decline"** red (`tone`, "Declining…"). Toast "Request declined". Return never approves
+      this, not who declined. Aisyah isn’t told." (self: "Aisyah sees this, not who declined."); while it's empty one grey line above the button, "Write a reason."; Back
+      (`secondary`; what's typed stays) · **"Decline"** red (`tone`, "Declining…"). Toast "Nomination declined". Return never approves
       or declines from a textarea.
     - *Off, with the reason* in `problemText` (info): `rule.active` false "This earning rule is inactive, so it can’t be approved.";
       `rule: null` "This earning rule was deleted, so it can’t be approved." — Decline still works. View only (`canDecide`
@@ -959,25 +1161,46 @@ with a class, never your own override:
       | 409 `RULE_CHANGED` `{rule}` | the new points; red "The points changed to 30. Check before you approve." | Approve stays on |
       | 409 `RULE_OFF` | the "Off, with the reason" words, inactive or deleted picked from the reloaded row (`rule: null` = deleted) | Approve off; focus Decline… |
       | 409 `ALREADY_DECIDED`, `byYou` | nothing extra: the success toast, the pop-up closes | as done |
-      | 409 `ALREADY_DECIDED` | one line + Close: "Priya already approved this on 5 Dec." · "Priya already declined this on 5 Dec." · "Mei withdrew this request." · "Aisyah has left, so this closed." (`decidedByName`, `endedAt`) | the list loads fresh |
+      | 409 `ALREADY_DECIDED` | one line + Close: "Priya already approved this on 5 Dec." · "Priya already declined this on 5 Dec." · "Mei withdrew this nomination." · "Aisyah has left, so this closed." (`decidedByName`, `endedAt`) | the list loads fresh |
       | no answer or a 5xx | red, `role="alert"`, above the foot: "We couldn’t confirm this. Try again. It won’t be granted twice." (Decline: "… It won’t be declined twice.") | buttons on again |
 
       Trying again is safe: a repeat approve or decline answers `ALREADY_DECIDED` and never grants twice. Focus after a
       one-line answer goes back to the row's button, or to the "To approve" segment when the row has gone.
-  - *After approval*: receiver's Point history (`ActivityRow`) — the date line becomes "5 Dec · Suggested by Mei", 13 `RC.muted`;
-    viewers and the preview see the same. Staff points' history — By cell: the approver 13, "Suggested by Mei" 12 `HR.muted` under
-    it (phone: " · Suggested by Mei" after the By name); Mei's words as the locked note (`RowDetails`, `faLock`). The receiver never
+    - *With files* (*agreed 2026-12-23, not built*; BR-PTS-235): a row right after **What Mei saw**, labelled by `filesLabel`
+      ("Photo" · "Photos" · "Video" · "Photos and video" · "Document" · "Documents" · "Files"), value `PrivateAttachments` (64, `allowDownload` false; a gone one as
+      its tile). A thumbnail opens `PrivateFileViewer` **above** the pop-up (Review and View alike), caption "Aisyah · Love
+      children" over "Nominated by Mei · 1 Dec" (self: "Self-nominated · 1 Dec"); its Escape closes only the viewer. The reminder becomes "If the words or photos
+      show an incident, check that it’s in the Incident Log." (`filesNoun` without "the": "the words or document", "the words or files"). The notice, **only when the rule has a
+      core value** (no core value → no moment → nobody sees them; a self-nomination keeps "**Aisyah gets 20 points.**" alone — the files are their own): "**Aisyah gets 20 points**, is told Mei nominated
+      them, and can see the photos."
+  - *Taking a file down* (*agreed 2026-12-23, not built*; BR-PTS-237; ADR 0054): **only inside the viewer**, so HR always looks
+    before removing — from Review / View on To approve, the staff record's Strengths section, and the view-only My strengths and
+    Moments pages. Shown only when the reply says `canRemoveFiles` (whole-school HR, admins); off on a gone file. Desktop: a
+    glass button `faTrashCan` 12 + "Remove…" 13/600 white, 36, left of ×; phone: `faTrashCan` alone, 44, top-right,
+    `aria-label` "Remove this photo" ("… video" / "… document"). `ConfirmDialog` above the viewer: "Remove this photo?" / "Remove this video?" / "Remove this document?" · from To
+    approve "It’s deleted for everyone and can’t be undone. The nomination stays." · from a moment "… The moment stays." · "Cancel"
+    / **"Remove"** red, not the default, "Removing…". Done → toast "Photo removed" / "Video removed" / "Document removed"; the viewer stays on the
+    same slot, now "This photo is no longer available." ("This document …"); refresh the moments, My nominations and `['points-hr', 'requests']`.
+    Already gone → done, same toast. Refused or no answer → the dialog stays, red "Couldn’t remove the photo. Try again." ("the document")
+    Never who removed it or why, anywhere.
+  - *After approval*: receiver's Point history (`ActivityRow`) — the date line becomes "5 Dec · Nominated by Mei", 13 `RC.muted`;
+    viewers and the preview see the same. Staff points' history — By cell: the approver 13, "Nominated by Mei" 12 `HR.muted` under
+    it (phone: " · Nominated by Mei" after the By name); Mei's words as the locked note (`RowDetails`, `faLock`). The receiver never
     sees the words or the approver: the server leaves the request note out of Point history and out of Staff points rows about
-    the reader. A suggester who has left keeps their name.
+    the reader. A nominator who has left keeps their name. **"Nominated by", not "Suggested by"** (decided 2026-12-23): the
+    sender pressed "Nominate" and "Send nomination", so the history names the same act with the same word — two words would
+    read as two different things; "suggested" was only ever the designer's word for it. A self-nomination (BR-PTS-250, 252,
+    253): Point history "5 Dec · Your nomination" (never "Nominated by ⟨own name⟩", never the approver); Staff points' By cell
+    the approver over "Self-nominated", its words as the locked note (they're the person's own, BR-PTS-249).
   - *Bells* (`faHandHoldingHeart`, `#a16207` on `#fefce8` as MY_POINTS; **never what was written, never who decided**). Titles
     are "⟨what⟩: ⟨subject⟩" so a group lists the names (`subjectOf`):
     | Kind | To | Title | Body | Link | Group (one / many) |
     |---|---|---|---|---|---|
-    | POINTS_REQUESTED | the nearest decider (an admin when none) | "Points request: Aisyah" | "Love children · suggested by Mei" | `/hr/points/requests?r=⟨id⟩` | "points request to decide" / "points requests to decide" |
-    | MY_POINTS_REQUEST | the requester | "Request approved: Aisyah" · "Request declined: Aisyah" · "Request closed: Aisyah" | "Love children · 20 points" · "Why: ⟨reason⟩" · "Aisyah has left." | `/teachers/:id/rewards/requests` | "update on your points requests" / "updates on your points requests" (not "…your requests": purchase requests use that) |
-    | MY_POINTS (as today) | the receiver | "You received 20 points" | "Love children · Kindness. Suggested by Mei." | as today | as today |
+    | POINTS_REQUESTED | the nearest decider (an admin when none) | "Nomination: Aisyah" | "Love children · nominated by Mei" (self: "Wrote a reflection · self-nominated") | `/hr/points/requests?r=⟨id⟩` | "nomination to decide" / "nominations to decide" |
+    | MY_POINTS_REQUEST | the requester | "Nomination approved: Aisyah" · "Nomination declined: Aisyah" · "Nomination closed: Aisyah" (self: only "Nomination declined: yourself" — approval is the MY_POINTS bell alone, BR-PTS-253) | "Love children · 20 points" · "Why: ⟨reason⟩" · "Aisyah has left." | `/teachers/:id/rewards/requests` | "update on your nominations" / "updates on your nominations" |
+    | MY_POINTS (as today) | the receiver | "You received 20 points" | "Love children · Kindness. Nominated by Mei." (self: "Wrote a reflection · Teamwork. Your nomination.") | as today | as today |
 
-    `api/refresh.ts`: POINTS_REQUESTED → the To approve list and its count; MY_POINTS_REQUEST → My requests and its waiting count.
+    `api/refresh.ts`: POINTS_REQUESTED → the To approve list and its count; MY_POINTS_REQUEST → My nominations and its waiting count.
   - *320 and 200% text*: names, rules and reasons wrap (`overflow-wrap: anywhere`), pills drop under the name, the facts stay one under another.
 - **The Settings home** (`settings/SettingsHomePage.tsx` `GroupCards`, `settingsColumns.ts`; user, 2026-12-15: "always
   ensure the settings can be arrange such white space can be less" — built 2026-12-15): group cards in columns
@@ -1486,77 +1709,160 @@ with a class, never your own override:
   staff, never a value they haven't been recognised for. Levels: Starter 3 · Role Model 8 · Champion 15, the same for
   every value.
   - **Not a third progress system.** Rank = my role (shield, violet ring, stars, %). Skill badge = what I can do (round
-    medal in the category's colour, lock, 1 / 12). Strength = what others recognise me for: a flat heart tile, a level
+    medal in the category's colour, lock, 1 / 12). Strength = what others recognise me for: a flat violet tile with the value's icon (a heart by default), a level
     word, a count, plain words. So never a ring, medal, star, lock, bar, % or "x / y" on a strength, one colour (violet) for every
     value, and value and level never one phrase ("Love" + a "Champion" pill, not "Love Champion" — a skill badge can be
     called "Wellbeing Champion").
-  - *Home row* in `IdentityHero`, under a hairline (`#eef0f3`; `GOLD.border` on the gold card): 44 high, `faHeart` 13
-    `#7c3aed` · "Known for **Love** · 12 times" 13/600 `#475569` (value 800 `#1e293b`; only the value shortens with "…") ·
+  - *Home row* in `IdentityHero`, under a hairline (`#eef0f3`; `GOLD.border` on the gold card): 44 high, the value's icon
+    (§5 "Core value icons") 13 `#7c3aed` · "Known for **Love** · 12 times" 13/600 `#475569` (value 800 `#1e293b`; only the value shortens with "…") ·
     chevron. **Only with a top value** (user, 2026-12-23: "if not strength, then shouldn't show the text"): none yet,
     loading or failed → no row and no hairline, no placeholder words, no error on Home. `TeacherHomePage` fetches
     `strengthsKey` and passes `top` to `StrengthsRow`; the row may appear a moment after the card — never reserve its height
     (most people have no top value, so a held slot would collapse for them instead). Home is then the only way in, so
     someone below Starter reaches My strengths when their first value reaches 3.
   - *Page* `/teachers/:id/my-strengths` on `RewardsFrame` (one column everywhere): title "My strengths", top bar "My
-    Strengths", `GO_BACK`, Home lit; not inside Rewards. **KNOWN FOR** card (padding 20): tile 44 `faHeart` 18 · value 22/800,
+    Strengths", `GO_BACK`, Home lit; not inside Rewards. **KNOWN FOR** card (padding 20): tile 44 with the value's icon 18 (`#7c3aed` on `#f5f3ff`) · value 22/800,
     wraps · level pill 12/700 `#5b21b6` on `#f5f3ff` + "12 times" 13 — and nothing else. **Never how far to the next level**
     (user, 2026-12-23: "the ... to champoion. i don't think it's needed"; built on dev, not released): no bar, no "3 more to
-    Champion", here or anywhere (`strengthLine`, `api/strengths.ts`). **ALSO RECOGNISED FOR**: name 15/700 over its level 13
+    Champion", here or anywhere (`strengthLine`, `api/strengths.ts`). **ALSO RECOGNISED FOR**: the value's icon 14 `#64748b` (review 2026-12-23: black read heavy beside the violet Known for) in a 16-wide slot, 8 before the name, on its first line (the level line
+    starts under the name, not the icon: indented 24) · name 15/700 over its level 13
     `#64748b` ("Starter"); below Starter no line at all (never an empty line held); "5 times" right 15/800; no bars, no
     chevrons; most first, then the latest. A value since removed from the company's list: last, "Role Model · No longer a
-    core value" (just "No longer a core value" below Starter), never the top one. *(The page's design is being reconsidered
-    with the user, 2026-12-23 — "what the "role model" actually manas".)*
-    **MOMENTS** (20, then `LoadMoreSentinel`): the rule's name 15/600 · the values line · "4 Dec · Suggested by Mei" — never
-    the points, who granted it, or what the colleague wrote. One grant = one row.
+    core value" (just "No longer a core value" below Starter), never the top one.
+    **The levels line** (option B — user, 2026-12-23: "stregnth design follow your reocmmendation", after asking "How to
+    determine starter, role model, champion?"; *built 2026-12-23, not released*): "Levels: Starter at 3 times · Role Model at 8 ·
+    Champion at 15." — 13 `#64748b`, no icon, indented 2 like the eyebrows, 8 under the last values card, 24 above Moments. Shown
+    whenever there's a value (also when all are below Starter); not in the empty state. A fixed key, never "N more to …". The
+    numbers come from the strengths reply's `levels: [{ name, from }]` (the server's `STRENGTH_LEVELS` stays the one copy,
+    ADR 0052) via `levelsLine` in `api/strengths.ts`. When it wraps, it breaks only between the "·" parts (each "Champion at 15"
+    stays whole — never a lone "15." on the second line).
+    **MOMENTS** (option B, *built 2026-12-23, not released*): **the latest 5** (`MOMENTS_PREVIEW`), no sentinel. **"See all 23"** on
+    the heading row, right — 13/700 `#7c3aed`, 44 tall (28 desktop), its word on the eyebrow's baseline and its extra height
+    reaching up into the gap above (the eyebrow stays 24 below the levels line, like every other eyebrow); `aria-label` "See all
+    23 moments"; opens the Moments page through `link()` (a preview stays one). **Only past 5** — with 5 or fewer it would show
+    nothing new (a link, not a filter, so §6's "never hide" doesn't apply). Loading / error ("Couldn’t load moments." + Retry)
+    under the eyebrow; left out at 0.
+    **The moments are a timeline** (user, 2026-12-23, "make it like a timestamp" → picked *Timeline*; *agreed, not built* —
+    replaces the hairline rows; `strengths/MomentRow.tsx`, both pages). One grant = one row. Never the points, who granted it,
+    or what the colleague wrote. Inside the section's white `card`, padding 16 all round, **no hairlines** (the rail groups).
+    ```
+    21 Dec   ●  Owned up honestly                [48]
+    3:45 PM  │  ♥ Integrity
+             │  Nominated by Mei
+             │
+             ●  Owned up honestly
+    10:12 AM │  ♥ Integrity
+             │  Your nomination
+             │
+    17 Dec   ●  Helped a colleague
+    2:30 PM     ♥ Kindness
+    ```
+    - *Columns*: date `4.5em` (in the 13 px font, so it grows with text size) · 12 · rail 8 · 12 · text `1fr` · 12 · the
+      48 thumbnail (only with files). Same at every width (`RewardsFrame` is one column); at 320 px with 200% text the text
+      column wraps by word, never cut (`overflow-wrap: anywhere`).
+    - *Left, the timestamp* (`<time dateTime>`, left-aligned on the card's 16 edge): line 1 the day "21 Dec" 13/700 `#334155`,
+      `line-height: 21px` so it shares the rule name's first line; line 2 the time "3:45 PM" 12 `#64748b` tabular, 4 below in an 18 px line — on the values line's baseline (review 2026-12-23) —
+      Malaysia time, 12-hour, capital AM/PM (`Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kuala_Lumpur', hour:
+      'numeric', minute: '2-digit' })`). **Same day: the day once**, on the day's first row; later rows leave line 1 blank and
+      keep their time on line 2 (screen readers still get "21 Dec, " as `SR_ONLY` text). The year only when not this
+      Malaysian year, and only on My strengths ("21 Dec 2025", "21 Dec" kept together, so it breaks before "2025"); never on the
+      Moments page, whose month heading carries it. No time in the reply (`at` missing) → the day alone, no time line.
+    - *Rail*: a dot 8 × 8 `#7c3aed` per row, centred on line 1 (the page's one accent — it means nothing else, same on
+      every row); the line 2 px `#e2e8f0`, rounded, from a dot's centre to the next one's. It **stops at the last dot**:
+      nothing above the first or below the last (the preview's 5th, a month's last on the Moments page).
+    - *Right*: line 1 the rule's name 15/600 `#0f172a`, line-height 21. Line 2 its values — `CoreValuesLine` at 13, its own 4 above
+      (each value's icon + name, "Core values" below). Line 3, 2 below, 13 `#64748b`, who nominated: "Nominated by Mei";
+      their own nomination (BR-PTS-183, 254 — user, 2026-12-23: "nominate themselves calculated as well") **"Your
+      nomination"** to the owner, **"Self-nominated"** to anyone viewing; a direct grant → no line 3.
+    - *Gaps*: 16 between rows of the same day, 24 between days. Rows themselves aren't tappable — the thumbnail is the only
+      control (48, so ≥ 44). Nothing animates (no drawn line, no fade), so nothing to switch off for reduced motion.
+    - Helpers in `api/strengths.ts`: `momentTime(at)` "3:45 PM", `momentWho(m, isOwner)`; `momentLine` stays for the staff
+      record's phone rows. `fmtDay` decides "this year" by the browser's clock — use the Malaysian year (`malaysiaDay`).
+    - **The time** comes from the grant's `createdAt` (kept to the millisecond, never sent yet): the moments reply gains
+      `at` (ISO). For a nomination it's when it was **approved** — the moment of recognition, the same day `date` holds.
+    **Its files** (BR-PTS-241, 242; ADR 0054; *agreed, not built*) — the moments reply's `files` (`{ id, kind, size, name }` or
+    `{ id, kind, gone: true }`), cache key `['strength-moment-file', teacherId, momentId]`, `allowDownload` false:
+    - a **48 × 48 thumbnail** (radius 8) at the right, its top on line 1's top (timeline), 12 from the text — the row's only button: the first file
+      still there (a photo cover; a video `#0f172a` + white `faPlay` 14); with 2+ files a "+2" badge bottom-right (11/700 white on
+      `rgba(15,23,42,.75)`, 18 high, radius 999), counting gone ones too so it matches "1 of 3"; a document first: `#f1f5f9` + `faFilePdf` 16 `#475569`; loading a plain `#f1f5f9`;
+      failed `#f1f5f9` + `faCircleExclamation` 14 `#64748b` (a tap still opens the viewer, which has Retry). `aria-label` "Open the
+      photos from “Helped a colleague”, 21 Dec, 3:45 PM" (the time tells two same-day rows apart; `filesNoun`, §5 "Nominate": the photo / photos / video / document / documents / photos and video / photo and video / files);
+      focus `2px #7c3aed`, offset 2. Thumbnails load only once on screen (each photo is the full ~1 MB file).
+    - opens `PrivateFileViewer` (§4) at that file, caption the rule's name over "21 Dec, 3:45 PM · Nominated by Mei" (or "Your nomination" / "Self-nominated"); Remove for
+      `canRemoveFiles` (§5 "Taking a file down").
+    - **every file gone** → no thumbnail; a last line, 2 below, 13 `#64748b` (`goneText`): "Photo no longer available" · "Photos no longer
+      available" · "Video no longer available" · "Photos and video no longer available" · "Document no longer available" ·
+      "Documents no longer available" · "Files no longer available". **Some gone** → the row is unchanged;
+      the viewer shows the gone one in its place. Never who or why.
+  - *Moments page* (*built 2026-12-23, not released*) `/teachers/:id/my-strengths/moments`, `strengths/MomentsPage.tsx`:
+    `RewardsFrame` "Moments", top bar "Moments" (`TITLES['my-strengths/moments']`; `TeacherTopBar`'s section test is
+    `tail.startsWith('my-strengths')` → Home lit), `GO_BACK` (no history → Home, as every spoke). Viewers: `ViewOnlyBand`
+    "Viewing Leonie’s moments. From points given. Not an appraisal." (preview "Preview of Leonie’s moments. …"; the name from `strengthsKey`).
+    Grouped by month of the moment's Malaysian date, newest first: `SectionLabel` "December" (this year) / "December 2025"
+    (earlier), one `card` each holding that month's own timeline (its rail ends at the month's last dot; the next month's
+    card starts a new one), days "21 Dec" with no year, 24 between months, no count per month (one grant can be several moments — it would
+    clash with the "times"). 20 rows, then `LoadMoreSentinel` (`key={count}`); a month — and a day, its date not repeated — carries on across the break. Loading
+    `LoadState` "Loading your moments" (viewers "Loading Leonie’s moments"); "Couldn’t load your moments." / "Couldn’t load
+    Leonie’s moments." + Retry; empty "No moments yet." + "When you’re recognised for a core value, it shows here." (viewers
+    "When Leonie is recognised …"; no core values: "Your school hasn’t added its core values.").
   - *States*: no value at Starter → no Known for card, the list is "Recognised for" (each row its name and "1 time" / "2 times" only). A tie →
     the one recognised last, unsaid. Nothing → "Nothing here yet." + "When you’re recognised for a core value, it shows
     here." (no core values set up: "Your school hasn’t added its core values."). Failed "Couldn’t load your strengths." +
     Retry. A level lost with a removed grant: just the new count, no message.
-  - *Leaderboard* (step two): the top value's name only — `faHeart` 11 `#64748b` + 13 `#475569`, under the name on the podium (2
+  - *Leaderboard* (step two): the top value's name only — its icon (§5 "Core value icons"; `faHeart` by default) 11 `#64748b` + 13 `#475569`, under the name on the podium (2
     lines, then "…"), beside the movement in rows and Your place; not on climbers. No count or level; the order never
     changes; none → nothing. Screen reader "Known for Love".
   - *Staff record*: its own **Strengths** section (⋯ menu, `faHeart`, `?tab=strengths`, after Career History), view-only, admin
     look: `faCircleInfo` "From points given. Not an appraisal." always · table Core value · Level · Recognised · then Moments
-    (Date · For · Core values · Suggested by). No bar or "more to". On a phone the Moments are stacked rows, not a sideways
-    table: For 13/600 `#1e293b` · core values 13 `#475569` · "4 Dec · Suggested by Mei" 12 `#64748b`, hairlines between.
+    (Date · For · Core values · Nominated by). No bar or "more to". On a phone the Moments are stacked rows, not a sideways
+    table: For 13/600 `#1e293b` · core values 13 `#475569` · "4 Dec · Nominated by Mei" 12 `#64748b`, hairlines between.
+    **Not a timeline** (*agreed 2026-12-23, not built*): an admin record stays a table to scan. The time joins the date —
+    Date cell "21 Dec, 3:45 PM" (nowrap, tabular; "21 Dec 2025, 3:45 PM" other years), phone "21 Dec, 3:45 PM · Nominated by
+    Mei". Their own nomination: "Self-nominated" (Nominated by cell 13 `#475569`, not the "—" grey). No value icons here.
+    The levels line under the Strengths table, inside its card, 12 `#64748b`, 12 above (*built 2026-12-23, not released*).
+    *Agreed 2026-12-23, not built (with the files):* a 5th Moments column
+    **Files** — a 40 px thumbnail with "+n", or "No longer available" 12 `#64748b` when every file is gone, empty with none; the
+    phone rows become the 2-line moment row (13/600 over 12) with a 44 thumbnail. Remove in the viewer for `canRemoveFiles`.
+    The record keeps all moments, 20 then "Show 20 more" (not the 5 + See all).
     Someone above the person who can't open staff records (a Team Lead without HRMS) opens their My strengths page instead,
     under the band "Viewing Amelia’s strengths. From points given. Not an appraisal." (BR-PTS-195). **Way in:** Staff points →
     the person → ⋯ "See Amelia’s strengths" (`faHeart`, after "See Amelia’s Rewards page") — the record's Strengths section
     for those who may open staff records, the My strengths page for anyone else. Colleagues can't open either. Someone else's
     empty page: "When Amelia is recognised for a core value, it shows here."
 - **Home's shortcut tiles come in two groups** (user, 2026-12-08: HR and operation kept apart; *built, not yet released* —
-  `teacherHome/QuickActions.tsx`; My guide ideas only with the Operation module): **Around school** (Incident Log · Facilities · Request an item · Request points (*agreed 2026-12-23, not built*) · My guide ideas), then **Pay & growth**
+  `teacherHome/QuickActions.tsx`; My guide ideas only with the Operation module): **Around school** (Incident Log · Facilities · Request an item · Nominate (*agreed 2026-12-23, not built*) · My guide ideas), then **Pay & growth**
   (My pay · My appraisal · My training) — the staff's words, not the admin areas' (user, 2026-12-15: were "Operations" /
   "HR"). A new tile joins the group **for what it's about**: something you do about the school day (report, ask for, put
   forward) → Around school; your own pay, appraisal, training, points → Pay & growth. Mostly that's the admin area that
-  runs it (Operation / HRMS); Request points is HRMS-run but about a colleague's day at school, so it's Around school. **A
+  runs it (Operation / HRMS); Nominate is HRMS-run but about the work done at school (a colleague's, or your own), so it's Around school. **A
   tile that needs a module goes last in its group**, so the others keep their places for everyone (as the tab bar). Each
   group: the Home eyebrow as an `<h2>` (`#475569` here — `#64748b` is only 4:1 on the violet wash) over a 4-column grid, the
   same columns in both groups, never 5 (at 360 a tile is 76 wide, its label 68); a fifth tile starts a second row at the
   left, same size — never a scrolling row or smaller tiles. A group with no tiles is left out, heading too. Each group is placed on its own (§5
   "Staff Home order" — today side by side, right under the identity card; built 2026-12-15): `QuickActions` takes `group: 'operations' |
   'hr'` and renders that one `<section aria-labelledby>`; the training query is shared by its key (no second fetch).
-  **Request points is a Home tile** (user, 2026-12-23: "a button at the home is required. otherwise it's too hard to
-  reqeust" — it was Rewards → How to earn → a row; *agreed, not built*; layout and words the designer's):
+  **Nominate is a Home tile** (user, 2026-12-23: "a button at the home is required. otherwise it's too hard to
+  reqeust" — it was Rewards → How to earn → a row; renamed from "Request points" the same day, the user's pick; *agreed, not built*; layout and words the designer's):
   - *Place*: Around school, **after Request an item**, before My guide ideas: Incident Log · Facilities · Request an item ·
-    **Request points** · My guide ideas. Without Operation that's one row of four; with it, My guide ideas starts the second
+    **Nominate** · My guide ideas. Without Operation that's one row of four; with it, My guide ideas starts the second
     row (+112 px; worked out 2026-12-23 from the 390 × 844 screen: Next up then ends about y 726, still above the tab bar
     at about 772 — check it once built).
-  - *Tile*: label **"Request points"** (the form's title; two lines at 360, as "Request an item"), `aria-label` "Request
-    points for a colleague", icon `faHandHoldingHeart` (the How to earn row's), colours Rewards' `#be185d` / `#fdf2f8` — the
+  - *Tile*: label **"Nominate"** (one line; one word, so it never wraps at 360), `aria-label` "Nominate someone for
+    points", icon `faHandHoldingHeart` (the How to earn row's), colours Rewards' `#be185d` / `#fdf2f8` — the
     points family. Opens `/teachers/:id/rewards/requests/new`, the same form as How to earn.
-  - *No badge* — a tile badge means something waits for **you** (My training's trainees). Your own waiting requests wait on
-    someone else; their count stays on How to earn's My requests row.
-  - *When no rule can be requested* (no active rule has "Staff can request it for a colleague"): **the tile is left out**,
+  - *No badge* — a tile badge means something waits for **you** (My training's trainees). Your own waiting nominations wait on
+    someone else; their count stays on How to earn's My nominations row.
+  - *When no rule allows nominations* (no active rule has either "Staff can nominate a colleague" or "Staff can nominate
+    themselves" on, BR-PTS-256): **the tile is left out**,
     like a module-gated tile — a Home shortcut is not a filter or picker (§6 "0–1 choices"), and a greyed tile has no room for
-    its reason. The control itself stays where it lives: How to earn's row, off, with "No earning rule can be requested
+    its reason. The control itself stays where it lives: How to earn's row, off, with "No earning rule allows nominations
     yet." Decided by the `['points-rules']` query (the key `useAskOff` uses, so How to earn and Home share it): shown while
     it loads and if it fails (the form has its own loading and Retry); left out only once loaded with none on. No
     placeholder, no reserved slot.
   - *Someone else's Home* (an admin opening a staff member's Home): the tile shows as it would for them; the form answers
     "Only Adrian can use this." (its existing `EmptyCard`).
   - *Back*: the form is a Rewards spoke — Home stays lit, the top bar's chevron is `GO_BACK`, so Back from the form returns to
-    Home. Sent → My requests (`replace`), whose Back is then Home too. Nothing new to build for this.
+    Home. Sent → My nominations (`replace`), whose Back is then Home too. Nothing new to build for this.
   **Rewards is a Home tile** (user, 2026-12-16, FB-102 — *built 2026-12-16, not yet released*): Pay & growth is My pay ·
   My appraisal · My training · **Rewards** (`faGift`, `#be185d` / `#fdf2f8`) — four tiles, one row. No figure or badge on
   it (no points balance — a tile badge means something waits for you). It shows for every staff member, no module gate
@@ -2254,7 +2560,11 @@ Order: **loading → error → empty → content.**
   another reason the page explains (e.g. the Talent matrix with no form ticked), the controls it empties are disabled
   with no reason line — the empty state says it once. **A Home shortcut tile is not covered** (*designer's call,
   2026-12-23*): a tile to something the school hasn't switched on (a module, no rule allowing requests) is left out of Home;
-  the real control stays on its own page, off, with its reason (Request points, §5 "Home's shortcut tiles"). The reason names the thing: "Only Test Teacher is on this form.", "No
+  the real control stays on its own page, off, with its reason (Nominate, §5 "Home's shortcut tiles"). **Nor is a setting
+  that belongs to a switch** (*designer's call, 2026-12-23*): it shows only while its switch is on, right under it — the
+  switch stays and says the state (the earning rule's nomination limits, §5 "The earning rule and reward form, redesigned";
+  user approved 2026-12-23: "Show only while on").
+  The reason names the thing: "Only Test Teacher is on this form.", "No
   one is on this form yet.", "The school has one branch." — never "No options". A toolbar puts its reasons on **one
   quiet line under it** (`faCircleInfo` + 12 px `#64748b`, sentences in the controls' order, each said once); a form
   field puts it under the field. The control also carries the reason as its `title` (on the wrapper — a disabled
@@ -2282,6 +2592,14 @@ Order: **loading → error → empty → content.**
 - Buttons are verbs ("Publish", "Mark as bought") — not "OK" / "Submit".
 - The user's words: names, classes, months — never ids, enum values or "record".
 - Errors say what happened and what to do ("That photo is over 10 MB.").
+- **No advice lines on form fields** (user, 2026-12-23, of the request form's "Describe what your colleague did. Having no
+  incidents… Don’t name a child.": "please don't use this kind of description"; earlier the same day "remove this" of two other
+  lines there). App-wide: a field shows **its label, at most a short placeholder, and real errors** — never a hint that
+  advises, explains a policy, lists limits or says what to write, above or below it. Limits show only as the red line when
+  broken. The only lines that stay: an error, and a fact the user asked for by name (the points form's consent line, §5).
+  Distinct from §6's reasons: a control that's *off* still says why. Older forms (Facilities' "At least one, up to 4 —
+  photos under 10 MB…", Settings hints) drop theirs when touched. Nor is a placeholder a place for a hint that matters
+  while typing: it's hidden the moment the box takes focus (`main.tsx`).
 - Who did something: "**<Verb> by <name> on <day>**" ("Published by Aisyah on 14 Dec", "Cancelled by Admin on 1 Dec",
   "Last changed by Aisyah on 3 Dec 2026, 10:42 AM") — the name kept by the server at the time, the day in Malaysia time.
 - Naming a menu item in running text: drop its "…" and join levels with → ("set up in the Planner: Details → Tasks.") —

@@ -57,9 +57,10 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) { setOpen(false); setQuery(''); } };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    const close = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) { setOpen(false); setQuery(''); } };
+    // pointerdown, not mousedown: iOS sends no mouse events for a tap on a plain area, so the list would never close.
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
   }, [open]);
   useEffect(() => { setActive(0); }, [query]);
   useEffect(() => {

@@ -5,17 +5,21 @@ import { faCircleCheck, faCircleXmark, faClock, faRotateLeft, faUserSlash } from
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { fetchMyPointsRequests, fetchTeacherPoints, withdrawPointsRequest, type MyPointsRequest, type PointsRequestStatus } from '../../api/points.js';
 import { wasRefused } from '../../api/client.js';
+import { fetchRequestFile, requestFileKey } from '../../api/pointsRequestFiles.js';
 import { ON_RETURN } from '../../api/refresh.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
+import PrivateAttachments from '../../components/common/PrivateAttachments.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { malaysiaDay } from '../../utils/malaysiaDate.js';
 import { PAGE, RC, RewardsFrame, LoadState, EmptyCard, StatusPill, card, fmtDay, fmtPts, onlyOwnerCanUse, textButton, useRewardsViewer } from './rewardsUi.js';
 import { useAskOff } from './useAskOff.js';
+import { withdrawMessage } from './requestFileWords.js';
 
 // My requests (ADR 0045; BR-PTS-172, 173; UI-CONVENTIONS §5): the points the person asked for colleagues, newest first,
-// and where each stands. Never who decided.
+// and where each stands. Never who decided. A row shows its photos and videos only while the request holds them (ADR 0054):
+// approved ones are the moment's, withdrawn ones the server no longer sends.
 
 const GREY = { color: RC.sub, bg: '#f1f5f9' };
 const PILL: Record<PointsRequestStatus, { label: string; icon: IconDefinition; color: string; bg: string }> = {
@@ -31,11 +35,26 @@ const PILL: Record<PointsRequestStatus, { label: string; icon: IconDefinition; c
 export function outcomeLine(r: MyPointsRequest): string | null {
   if (r.status === 'APPROVED') {
     const day = r.endedAt ? ` on ${fmtDay(malaysiaDay(new Date(r.endedAt)))}` : '';
-    return `${r.colleagueName} got ${fmtPts(r.amount ?? 0)} points${day}.`;
+    return `${r.self ? 'You' : r.colleagueName} got ${fmtPts(r.amount ?? 0)} points${day}.`;
   }
   if (r.status === 'DECLINED') return r.reason ? `Why: ${r.reason}` : null;
   if (r.status === 'CLOSED') return `${r.colleagueName} has left.`;
   return null;
+}
+
+/** Statuses whose row may show files: approved ones belong to the moment, withdrawn ones are gone (ADR 0054 E). */
+const SHOWS_FILES: ReadonlySet<PointsRequestStatus> = new Set(['WAITING', 'DECLINED', 'CLOSED']);
+
+/** The name a row opens with: "Myself" for a nomination for yourself, the word picked in Who (ADR 0055). */
+export const rowName = (r: Pick<MyPointsRequest, 'self' | 'colleagueName'>): string => (r.self ? 'Myself' : r.colleagueName);
+
+/**
+ * The files a row shows, the same for a colleague or yourself: on Waiting, Declined and Closed rows, gone ones as tiles.
+ * An approved nomination's files have moved to its moment (BR-PTS-258); a withdrawn one's are deleted.
+ */
+export function rowFiles(r: Pick<MyPointsRequest, 'status' | 'files'>): NonNullable<MyPointsRequest['files']> {
+  if (!r.files) return [];
+  return SHOWS_FILES.has(r.status) ? r.files : [];
 }
 
 /** The page's title, where the focus goes once a row it was on is gone (or after sending). */
@@ -56,14 +75,14 @@ export default function MyRequestsPage() {
 
   const body = () => {
     if (!isOwner) return <EmptyCard>{onlyOwnerCanUse(owner.data?.name, 'see')}</EmptyCard>;
-    if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="your requests" />;
+    if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="your nominations" />;
     if (q.data.length === 0) {
       return (
         <EmptyCard line={<>
-          Points you request for a colleague show here.
+          Nominations you send show here.
           <AskLink to={`/teachers/${id}/rewards/requests/new`} off={askOff} />
         </>}>
-          No requests yet.
+          No nominations yet.
         </EmptyCard>
       );
     }
@@ -78,7 +97,7 @@ export default function MyRequestsPage() {
   };
 
   return (
-    <RewardsFrame title="My requests">
+    <RewardsFrame title="My nominations">
       {body()}
       {withdrawing && <WithdrawDialog teacherId={id} request={withdrawing} onClose={() => setWithdrawing(null)} />}
     </RewardsFrame>
@@ -88,13 +107,13 @@ export default function MyRequestsPage() {
 /** "Request points ›", or — off — the same words greyed, no ›, with why under them (as on How to earn; never hidden). */
 function AskLink({ to, off }: { to: string; off: string | null }) {
   if (off === null) {
-    return <span style={{ display: 'block', marginTop: 8 }}><Link to={to} style={{ ...textButton, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Request points ›</Link></span>;
+    return <span style={{ display: 'block', marginTop: 8 }}><Link to={to} style={{ ...textButton, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Nominate ›</Link></span>;
   }
   return (
     <span style={{ display: 'block', marginTop: 8 }}>
       <span role="link" tabIndex={0} aria-disabled="true" aria-describedby={off ? 'ask-off-why' : undefined}
         style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 15, fontWeight: 700, color: RC.muted, cursor: 'default' }}>
-        Request points
+        Nominate
       </span>
       {off && <span id="ask-off-why" style={{ display: 'block', fontSize: 13, color: RC.muted }}>{off}</span>}
     </span>
@@ -119,14 +138,16 @@ function RequestRow({ r, first, onWithdraw }: { r: MyPointsRequest; first: boole
   }, [r.note, open]);
   const pill = PILL[r.status];
   const outcome = outcomeLine(r);
+  const files = rowFiles(r);
+  const day = fmtDay(malaysiaDay(new Date(r.createdAt)));
   return (
     <li style={{ padding: '16px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
       <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'baseline', gap: isMobile ? 4 : 12 }}>
-        <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: RC.text, overflowWrap: 'anywhere' }}>{r.colleagueName}</span>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: RC.text, overflowWrap: 'anywhere' }}>{rowName(r)}</span>
         <StatusPill label={pill.label} icon={pill.icon} color={pill.color} bg={pill.bg} />
       </div>
       <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: RC.muted, overflowWrap: 'anywhere' }}>
-        {r.ruleLabel} · {fmtDay(malaysiaDay(new Date(r.createdAt)))}
+        {r.ruleLabel} · {day}
       </span>
       <p ref={words} style={{
         margin: '4px 0 0', fontSize: 13, lineHeight: 1.45, color: RC.sub, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
@@ -138,6 +159,10 @@ function RequestRow({ r, first, onWithdraw }: { r: MyPointsRequest; first: boole
         <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} style={{ ...textButton, fontSize: 13, minHeight: isMobile ? 44 : 28 }}>
           {open ? 'Show less' : 'Show more'}
         </button>
+      )}
+      {files.length > 0 && (
+        <PrivateAttachments files={files} cacheKey={requestFileKey(r.id)} load={fileId => fetchRequestFile(r.id, fileId)}
+          allowDownload={false} caption={{ title: `${rowName(r)} · ${r.ruleLabel}`, sub: day }} />
       )}
       {outcome && <span style={{ display: 'block', marginTop: 4, fontSize: 13, lineHeight: 1.45, color: RC.sub, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{outcome}</span>}
       {r.status === 'WAITING' && (
@@ -164,11 +189,11 @@ function WithdrawDialog({ teacherId, request, onClose }: { teacherId: string; re
     setLost(false);
     try {
       await withdrawPointsRequest(teacherId, request.id);
-      showToast('Request withdrawn');
+      showToast('Nomination withdrawn');
     } catch (e) {
       if (!wasRefused(e)) { setLost(true); setBusy(false); return; }
-      if (e.code === 'ALREADY_DECIDED') showToast(e.body?.status === 'WITHDRAWN' ? 'Request withdrawn' : 'Already decided', e.body?.status === 'WITHDRAWN' ? 'success' : 'info');
-      else if (e.status === 404) showToast('Request not found', 'info');
+      if (e.code === 'ALREADY_DECIDED') showToast(e.body?.status === 'WITHDRAWN' ? 'Nomination withdrawn' : 'Already decided', e.body?.status === 'WITHDRAWN' ? 'success' : 'info');
+      else if (e.status === 404) showToast('Nomination not found', 'info');
       else showToast(e.message, 'error');
     }
     // A withdrawn one no longer counts towards once a month, so the form's options change too.
@@ -180,12 +205,12 @@ function WithdrawDialog({ teacherId, request, onClose }: { teacherId: string; re
   };
 
   return (
-    <ConfirmDialog title="Withdraw this request?" accent={RC.accent} destructive
+    <ConfirmDialog title="Withdraw this nomination?" accent={RC.accent} destructive
       message={<>
-        It won’t be decided. You can send it again.
-        {lost && <span role="alert" style={{ display: 'block', marginTop: 8, fontWeight: 600, color: RC.red }}>Couldn’t withdraw the request. Try again.</span>}
+        {withdrawMessage(request.files ?? [])}
+        {lost && <span role="alert" style={{ display: 'block', marginTop: 8, fontWeight: 600, color: RC.red }}>Couldn’t withdraw the nomination. Try again.</span>}
       </>}
-      cancelLabel="Keep request" confirmLabel="Withdraw" loading={busy} loadingLabel="Withdrawing…"
+      cancelLabel="Keep nomination" confirmLabel="Withdraw" loading={busy} loadingLabel="Withdrawing…"
       onCancel={() => { if (!busy) onClose(); }} onConfirm={() => { void withdraw(); }} />
   );
 }

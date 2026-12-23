@@ -79,8 +79,15 @@ export interface CompanyBranch {
   closeMinute?: number | null;
 }
 
-/** One of the company's core values; `id` never changes, so earning rules stay linked through a rename. */
-export interface CoreValue { id: string; name: string }
+/**
+ * One of the company's core values; `id` never changes, so earning rules stay linked through a rename. `icon` is a key of
+ * `constants/coreValueIcons.ts` as stored: missing on a value saved before icons, and possibly one since taken out of the
+ * set; both show the heart (`iconFor`).
+ */
+export interface CoreValue { id: string; name: string; icon?: string }
+
+/** A value as a screen draws it: its name and icon key (the server looks the icon up by id, ADR 0056). */
+export interface ShownCoreValue { name: string; icon?: string | null }
 
 export interface Settings {
   whatsapp_template: string;

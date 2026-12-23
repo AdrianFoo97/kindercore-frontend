@@ -34,7 +34,8 @@ export const NOTIFICATION_REFRESHES: Record<string, QueryKey[]> = {
   MY_REPORT_UPDATE: [['my-incidents'], ['my-facility-issues']],
   APPRAISAL_SIGN_OFF: [['appraisal-tasks'], ['teacher-appraisals']],
   MY_APPRAISAL_READY: [['appraisal-tasks'], ['teacher-appraisals']],
-  MY_POINTS: [['points-teacher'], ['points-tx'], ['points-standings']],
+  // Also My nominations and the moments: approving your own nomination sends only this bell (ADR 0055).
+  MY_POINTS: [['points-teacher'], ['points-tx'], ['points-standings'], ['points-requests'], ['points-strengths']],
   // A colleague's points request (ADR 0045): the To approve list and its count; the asker's My requests and its count.
   POINTS_REQUESTED: [['points-hr', 'requests']],
   MY_POINTS_REQUEST: [['points-requests'], ['points-request-options']],

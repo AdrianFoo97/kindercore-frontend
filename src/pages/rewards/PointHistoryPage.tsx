@@ -34,7 +34,7 @@ export default function PointHistoryPage() {
     return (
       <>
         <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
-          {q.data.slice(0, count).map((t, i) => <ActivityRow key={t.id} t={t} first={i === 0} />)}
+          {q.data.slice(0, count).map((t, i) => <ActivityRow key={t.id} t={t} first={i === 0} isOwner={isOwner} />)}
         </ul>
         {q.data.length > count && <LoadMoreSentinel key={count} onReach={() => setCount(c => c + PAGE)} />}
       </>
@@ -48,7 +48,7 @@ export default function PointHistoryPage() {
   );
 }
 
-function ActivityRow({ t, first }: { t: PointTransaction; first: boolean }) {
+function ActivityRow({ t, first, isOwner }: { t: PointTransaction; first: boolean; isOwner: boolean }) {
   const word = LEDGER_KIND_WORD[t.kind];
   const plus = t.delta > 0;
   // Green only for points earned — a cancelled reward's points back is neutral (BR-PTS-9).
@@ -56,9 +56,9 @@ function ActivityRow({ t, first }: { t: PointTransaction; first: boolean }) {
     <li style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: RC.text }}>{word ? `${word}: ${t.label}` : t.label}</span>
-        <CoreValuesLine names={(t.coreValues ?? []).map(v => v.name)} />
+        <CoreValuesLine values={t.coreValues ?? []} />
         {/* From a colleague's request: who suggested it (ADR 0045); never who approved it or what was written. */}
-        <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{fmtDay(t.date)}{t.suggestedByName ? ` · Suggested by ${t.suggestedByName}` : ''}</span>
+        <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{fmtDay(t.date)}{t.selfRequested ? (isOwner ? ' · Your nomination' : ' · Self-nominated') : t.suggestedByName ? ` · Nominated by ${t.suggestedByName}` : ''}</span>
       </div>
       <span style={{ fontSize: 15, fontWeight: 800, color: t.kind === 'earned' ? RC.green : RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
         {plus ? '+' : '−'}{fmtPts(Math.abs(t.delta))}
