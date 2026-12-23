@@ -27,6 +27,7 @@ import MissionDetailPopup from './career/MissionDetailPopup.js';
 import { useMissionTargets } from '../hooks/useMissionTargets.js';
 import IdentityHero from './teacherHome/IdentityHero.js';
 import StrengthsRow from './teacherHome/StrengthsRow.js';
+import { fetchStrengths, strengthsKey } from '../api/strengths.js';
 import { fetchTeacherAppraisals } from '../api/teacher-appraisals.js';
 import { latestScore } from './appraisals/scoreBands.js';
 import { useIsHighPerformer } from './teacherHome/useHighPerformer.js';
@@ -131,6 +132,9 @@ export default function TeacherHomePage() {
     queryFn: () => fetchTeacherCareer(id!),
     enabled: !!id,
   });
+  // My strengths' row under the identity card shows only once they have a top value; none yet, loading or a failure → no row.
+  const { data: strengths } = useQuery({ queryKey: strengthsKey(id!), queryFn: () => fetchStrengths(id!), enabled: !!id });
+  const topStrength = strengths?.top ?? null;
   // Current Focus opens a quest's details right here, over a blurred Home — no tab switch.
   const [openMissionId, setOpenMissionId] = useState<string | null>(null);
   const openMission = career?.missions.find(m => m.id === openMissionId) ?? null;
@@ -254,7 +258,7 @@ export default function TeacherHomePage() {
           } : null}
           topPerformer={latestAppraisal != null && isHighPerformer(latestAppraisal)}
           to={id ? `/teachers/${id}/my-career` : undefined}
-          footer={id ? <StrengthsRow teacherId={id} /> : undefined} />
+          footer={id && topStrength ? <StrengthsRow teacherId={id} top={topStrength} /> : undefined} />
 
         {/* Order (user, 2026-12-15): the shortcut tiles first, Next up straight under them so both are on a phone's first
             screen, then to-dos, news and events — every card hides when it has nothing. */}

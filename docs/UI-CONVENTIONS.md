@@ -1476,9 +1476,10 @@ with a class, never your own override:
   `faChevronRight` (13 px, `#94a3b8`, `aria-hidden`) centred at the right; nothing tappable inside it. Pressed:
   `filter: brightness(0.97)` (no lift, no scale); keyboard focus: `2px solid #7c3aed`, offset 2. Its `aria-label` names the
   destination first ("My career: Leonie, Supervisor, 0% to Shadow Principal").
-  **Exception: the identity card holds two links** (My strengths, below; *built 2026-12-22, not released* — `IdentityHero` `footer` + `teacherHome/StrengthsRow.tsx`) — the top part
+  **Exception: the identity card holds two links once the person has a top value** (My strengths, below; *built 2026-12-22, not released* — `IdentityHero` `footer` + `teacherHome/StrengthsRow.tsx`) — the top part
   opens My Career, the row under the hairline opens My strengths. Two sibling links, never one inside the other; each has
-  its own pressed and focus look, chevron and `aria-label`. Any other Home card stays one link.
+  its own pressed and focus look, chevron and `aria-label`. With no top value the card is the one My Career link. Any other
+  Home card stays one link.
 - **My strengths** (user, 2026-12-20: "motivate the staff by showing their most core value demonstrated"; *built
   2026-12-22, not released; reviewed* — `strengths/MyStrengthsPage.tsx`, `strengths/StaffStrengthsSection.tsx`; BR-PTS-183 to 199; needs Core values on earning rules). Counts times recognised per core value — never points, never a ranking of
   staff, never a value they haven't been recognised for. Levels: Starter 3 · Role Model 8 · Champion 15, the same for
@@ -1490,8 +1491,11 @@ with a class, never your own override:
     called "Wellbeing Champion").
   - *Home row* in `IdentityHero`, under a hairline (`#eef0f3`; `GOLD.border` on the gold card): 44 high, `faHeart` 13
     `#7c3aed` · "Known for **Love** · 12 times" 13/600 `#475569` (value 800 `#1e293b`; only the value shortens with "…") ·
-    chevron. No current value at Starter yet: "Your strengths will show here" `#64748b`. Loading: no words, height kept.
-    Failed: "My strengths", still a link — no error on Home.
+    chevron. **Only with a top value** (user, 2026-12-23: "if not strength, then shouldn't show the text"): none yet,
+    loading or failed → no row and no hairline, no placeholder words, no error on Home. `TeacherHomePage` fetches
+    `strengthsKey` and passes `top` to `StrengthsRow`; the row may appear a moment after the card — never reserve its height
+    (most people have no top value, so a held slot would collapse for them instead). Home is then the only way in, so
+    someone below Starter reaches My strengths when their first value reaches 3.
   - *Page* `/teachers/:id/my-strengths` on `RewardsFrame` (one column everywhere): title "My strengths", top bar "My
     Strengths", `GO_BACK`, Home lit; not inside Rewards. **KNOWN FOR** card (padding 20): tile 44 `faHeart` 18 · value 22/800,
     wraps · level pill 12/700 `#5b21b6` on `#f5f3ff` + "12 times" 13 · bar 8 (`#7c3aed` on `#ede9fe`, count ÷ next level) · "3

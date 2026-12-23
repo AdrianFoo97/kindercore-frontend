@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { Strength } from '../../api/strengths.js';
 
 // My strengths (FB-116; ADR 0052; points-rewards.md BR-PTS-183 to 199; UI-CONVENTIONS §5 "My strengths"): the staff app's
 // own page, the Home row that leads to it, and the staff record's view-only Strengths section. Only the strengths requests
@@ -109,22 +110,11 @@ describe('My strengths — the person’s own page', () => {
 });
 
 describe('My strengths — the Home row', () => {
-  it('reads “Known for Love · 12 times” and opens My strengths', async () => {
-    wrap(<StrengthsRow teacherId="t-1" />);
-    const link = await screen.findByRole('link', { name: 'My strengths: known for Love, 12 times' });
+  it('reads “Known for Love · 12 times” and opens My strengths', () => {
+    wrap(<StrengthsRow teacherId="t-1" top={LOVE as Strength} />);
+    const link = screen.getByRole('link', { name: 'My strengths: known for Love, 12 times' });
     expect(link.getAttribute('href')).toBe('/teachers/t-1/my-strengths');
     expect(link.textContent).toBe('Known for Love · 12 times');
-  });
-
-  it('says their strengths will show here with nothing yet, and on a failure is still the link — never an error on Home', async () => {
-    api.strengths = { ...STRENGTHS, top: null, values: [] };
-    const first = wrap(<StrengthsRow teacherId="t-1" />);
-    expect(await screen.findByText('Your strengths will show here')).toBeTruthy();
-    first.unmount();
-    api.fails = true;
-    wrap(<StrengthsRow teacherId="t-1" />);
-    await waitFor(() => expect(screen.getByRole('link', { name: 'My strengths' }).textContent).toBe('My strengths'));
-    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 
