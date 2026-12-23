@@ -3,7 +3,7 @@ import {
   faBug, faBullhorn, faCalendarCheck, faCartShopping, faChalkboardUser, faChartLine, faChartPie, faClipboardCheck,
   faCalendarWeek, faClipboardList, faCoins, faFileLines, faGears, faGift, faIdCard, faInbox, faLightbulb, faListCheck,
   faMoneyBillTrendUp, faReceipt, faScrewdriverWrench, faStar, faTableCells, faTriangleExclamation, faUserPlus, faUsers,
-  faAward, faBoxOpen,
+  faAward, faBoxOpen, faNotesMedical,
 } from '@fortawesome/free-solid-svg-icons';
 import { MODULES, type ModuleKey, type ViewKey } from '../../constants/authModules.js';
 
@@ -47,6 +47,7 @@ export const MANAGER_AREA_GROUPS: ManagerAreaGroup[] = [
   { heading: 'Compensation & Benefits', areas: [
     { label: 'Staff Points', path: '/hr/points', icon: faAward, module: MODULES.HR, anyView: ['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF'] },
     { label: 'Rewards to Deliver', path: '/hr/rewards', icon: faBoxOpen, module: MODULES.HR, view: 'HR_SEE_ALL_STAFF' },
+    { label: 'Medical Claims', path: '/hr/medical-claims', icon: faNotesMedical, module: MODULES.HR, view: 'HR_SEE_PAY' },
   ] },
   { heading: 'Recruitment & Hiring', areas: [
     { label: 'Recruitment', path: '/hr/candidates', icon: faUserPlus, module: MODULES.HR, view: 'HR_SEE_ALL_STAFF' },

@@ -63,6 +63,16 @@ interface Props {
    * leading slot, so the buttons never move. Phone: the strip under the header, while no problem takes it.
    */
   notice?: React.ReactNode;
+  /**
+   * A block-style notice of what Save will cause (the §6 amber box, e.g. "3 Music lessons fall outside 8 AM–10 AM."),
+   * full width just above the footer — `notice` keeps the leading slot (e.g. "Saved"). Phone: under the header strip.
+   */
+  noticeAbove?: React.ReactNode;
+  /**
+   * A question asked in place of the buttons (e.g. "Unsaved changes to Aisyah. [Keep editing] [Discard] [Save]" — never a
+   * second dialog). Desktop: replaces the footer's contents. Phone: the strip under the header, before any problem.
+   */
+  footer?: React.ReactNode;
 }
 
 export interface FormModalTab { key: string; label: string; problem?: boolean; content: React.ReactNode }
@@ -71,7 +81,7 @@ const SWIPE_CLOSE_PX = 90;
 const INDIGO = '#5a67d8';
 const DANGER = '#b91c1c';
 
-export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice }: Props) {
+export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice, noticeAbove, footer }: Props) {
   const { isMobile } = useIsMobile();
   const [dragY, setDragY] = useState(0);
   const dragStart = useRef<number | null>(null);
@@ -120,7 +130,9 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
   const problemColor = info ? '#64748b' : DANGER;
   const problemRole = info ? undefined : 'alert';
   // Phone, and pop-ups without tabs: a strip under the header (outside the scroll), only while there's a problem.
-  const problemLine = problemText ? (
+  const problemLine = isMobile && footer ? (
+    <div style={{ padding: '12px 16px 0' }}>{footer}</div>
+  ) : problemText ? (
     <div role={problemRole} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: isMobile ? '12px 16px 0' : '8px 24px 0', fontSize: 12, color: problemColor }}>{problemContent}</div>
   ) : isMobile && notice ? (
     <div role="status" style={{ padding: '12px 16px 0', fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>
@@ -177,6 +189,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
             </div>
           )}
           {problemLine}
+          {noticeAbove && <div role="status" style={{ padding: '12px 16px 0' }}>{noticeAbove}</div>}
           <div style={{ padding: '16px 16px 24px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', flex: tabs ? 1 : undefined }}>
             {subtitle && <div style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>{subtitle}</div>}
             {body}
@@ -216,15 +229,20 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
         ) : (
           <div style={{ padding: 24, overflowY: 'auto' }}>{children}</div>
         )}
+        {noticeAbove && <div role="status" style={{ padding: '12px 24px' }}>{noticeAbove}</div>}
         {/* With a destructive button holding the footer's leading spot, a notice gets its own line just above it. */}
-        {notice && destructive && <div role="status" style={{ padding: '8px 24px', borderTop: '1px solid #e2e8f0', fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>}
+        {notice && destructive && !footer && <div role="status" style={{ padding: '8px 24px', borderTop: '1px solid #e2e8f0', fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>}
         {/* macOS: Cancel leading, main action trailing (the Return-key default). */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, padding: '16px 24px', borderTop: '1px solid #e2e8f0', background: '#fafbfc' }}>
-          {notice && !destructive && <div role="status" style={{ marginRight: 'auto', flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>}
-          {destructive && <button type="button" onClick={destructive.onClick} disabled={destructive.disabled} style={{ ...modalBtn.cancel, border: 'none', background: 'none', color: DANGER, padding: '8px 8px', marginRight: 'auto', ...(destructive.disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}>{destructive.label}</button>}
-          <button type="button" onClick={requestClose} style={modalBtn.cancel}>{cancelText}</button>
-          {secondary && <button type="button" id={secondary.id} onClick={secondary.onClick} disabled={secondary.disabled} style={{ ...modalBtn.cancel, ...(destructive ? {} : { marginLeft: 'auto' }), ...(secondary.disabled ? { color: '#64748b', cursor: 'default' } : {}) }}>{secondary.label}</button>}
-          {primaryButton}
+          {footer ?? (
+            <>
+              {notice && !destructive && <div role="status" style={{ marginRight: 'auto', flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>}
+              {destructive && <button type="button" onClick={destructive.onClick} disabled={destructive.disabled} style={{ ...modalBtn.cancel, border: 'none', background: 'none', color: DANGER, padding: '8px 8px', marginRight: 'auto', ...(destructive.disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}>{destructive.label}</button>}
+              <button type="button" onClick={requestClose} style={modalBtn.cancel}>{cancelText}</button>
+              {secondary && <button type="button" id={secondary.id} onClick={secondary.onClick} disabled={secondary.disabled} style={{ ...modalBtn.cancel, ...(destructive ? {} : { marginLeft: 'auto' }), ...(secondary.disabled ? { color: '#64748b', cursor: 'default' } : {}) }}>{secondary.label}</button>}
+              {primaryButton}
+            </>
+          )}
         </div>
       </div>
     </div>

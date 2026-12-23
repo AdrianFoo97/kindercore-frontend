@@ -103,6 +103,22 @@ function howOften(task: Pick<PlannerTask, 'timesPerWeek' | 'timesPerDay' | 'days
   return { perDay: task.timesPerDay ?? 1, days: Math.min(task.timesPerWeek ?? daysAllowed, daysAllowed) };
 }
 
+type Span = Pick<ScheduleBlock, 'startMinute' | 'durationMinutes'>;
+
+/**
+ * The most PEOPLE on `others` (same day) at one moment during `b` (BR-PLAN-11 — a block with teachers added counts
+ * each). "N at the same time" is at one moment, so a chain (12:00, 12:45, 1:30 for an hour each) is 2 at once, never 3.
+ * The server's copy: rules.logic.ts `mostAtOnce`.
+ */
+export function mostAtOnce(b: Span, others: (Span & Pick<ScheduleBlock, 'teacherId' | 'assignedTeacherIds'>)[]): number {
+  const end = b.startMinute + b.durationMinutes;
+  const during = others.filter(o => o.startMinute < end && b.startMinute < o.startMinute + o.durationMinutes);
+  const moments = [b.startMinute, ...during.map(o => o.startMinute).filter(m => m > b.startMinute)];
+  return Math.max(0, ...moments.map(m => during
+    .filter(o => o.startMinute <= m && m < o.startMinute + o.durationMinutes)
+    .reduce((people, o) => people + teachersOn(o).length, 0)));
+}
+
 /** Why this task can't go on this day, or be planned again — or null. */
 export function taskProblem(task: PlannerTask | undefined, b: Pick<ScheduleBlock, 'id' | 'dayOfWeek' | 'teacherId' | 'assignedTeacherIds' | 'branchId'>, others: ScheduleBlock[], teachers: Teacher[]): string | null {
   if (!task) return null;
@@ -114,9 +130,9 @@ export function taskProblem(task: PlannerTask | undefined, b: Pick<ScheduleBlock
     return `${task.name} is only between ${windows.map(w => `${clock(w.start)}–${clock(w.end)}`).join(' or ')}.`;
   }
   if (task.maxAtOnce && at.startMinute != null && at.durationMinutes != null) {
-    const end = at.startMinute + at.durationMinutes;
-    const atOnce = others.filter(o => o.id !== b.id && o.taskId === task.id && (o.branchId ?? null) === (b.branchId ?? null) && o.dayOfWeek === b.dayOfWeek && o.startMinute < end && at.startMinute! < o.startMinute + o.durationMinutes).length;
-    if (atOnce >= task.maxAtOnce) return `Only ${task.maxAtOnce} can have ${task.name} at the same time.`;
+    const same = others.filter(o => o.id !== b.id && o.taskId === task.id && (o.branchId ?? null) === (b.branchId ?? null) && o.dayOfWeek === b.dayOfWeek);
+    const atOnce = mostAtOnce({ startMinute: at.startMinute, durationMinutes: at.durationMinutes }, same);
+    if (atOnce + teachersOn(b).length > task.maxAtOnce) return `Only ${task.maxAtOnce} can have ${task.name} at the same time.`;
   }
   // The lunch task's own counts are ignored: each teacher's parts are its blocks (ADR 0053; lunchPlacementProblem).
   if (task.isLunch) return null;

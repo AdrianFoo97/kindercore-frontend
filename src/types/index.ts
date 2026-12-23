@@ -458,6 +458,9 @@ export interface PlannerSubject {
   maxPerDay?: number | null;
   /** Preferred days per class (class id → 0 = Monday … 4 = Friday): Auto-plan tries them first; never a rule (FB-121). */
   classPreferredDays?: Record<string, number[]> | null;
+  /** Its allowed time (FB-135, ADR 0058): one window for every class and day, minutes from midnight; both null = any time. A hard rule. */
+  allowedStartMinute?: number | null;
+  allowedEndMinute?: number | null;
   /** The branch it's taught at. */
   branchId?: string | null;
   createdAt: string;

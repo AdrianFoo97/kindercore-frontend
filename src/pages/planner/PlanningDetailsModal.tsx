@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -12,11 +12,15 @@ import { inBranch, useBranch } from '../branches/useBranch.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { hoursLabel, lunchOf } from '../../utils/lunchBreak.js';
 import { ApiError } from '../../api/client.js';
-import { C, DURATION_OPTIONS, selectStyle } from './plannerStyle.js';
+import { C, lengthChoicesWith, lengthLabel, selectStyle } from './plannerStyle.js';
+import SubjectPeriodFields, { OutsideNotice, useOutsideCount } from './SubjectPeriodFields.js';
+import { classesTaking, saveAnyway, type SubjectPeriod } from './subjectPeriod.js';
 import { clock } from './timeline.js';
 import Segmented, { DaysPicker } from './Segmented.js';
 import TitlePicker from './TitlePicker.js';
 import ClassLessonsRows from './ClassLessonsRows.js';
+import { untilScreenHasSaved } from './keepOpen.js';
+import { LOCK_WHILE_SAVING, useKeepOpenSave } from './useKeepOpenSave.js';
 import {
   MAX_LESSONS_A_WEEK, MAX_PER_DAY, classDetails, classIssue, classPatch, subjectDetails, subjectIssue, subjectPatch, teacherDetails, teacherIssue, teacherPatch, timeChoices, weeklyTotal,
   type ClassDetails, type DetailsKind, type SubjectDetails, type TeacherDetails, workingHoursLine, lunchChoice, lunchLengthLine, splitLabel } from './planningDetails.js';
@@ -26,11 +30,14 @@ import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 // Operations Planner → Details menu: a teacher's, subject's or class's planning
 // details, edited in place. The picker IS the title ("Subject / Maths ⌄"); while
 // there are unsaved changes it waits, saying so. A problem shows under the
-// field it's about, and Save stays off until it's fixed.
+// field it's about, and Save stays off until it's fixed. Save keeps the pop-up
+// open on the same item (BR-PLAN-125); Close asks first while something is unsaved.
 
 const label: React.CSSProperties = { display: 'block', marginBottom: 8, fontSize: 13, fontWeight: 600, color: '#334155' };
 const hint: React.CSSProperties = { fontSize: 12, color: C.muted };
 const DESKTOP_H = 36; // control height (desktop); 44 on a phone
+/** No subject open (Teachers / Classes): nothing to count outside. */
+const NO_PERIOD: SubjectPeriod = { only: false, start: null, end: null };
 /** A subject row that isn't one of their branch's choices (ticked by id, not by name). */
 const STRAY = 'stray:';
 const NOUN: Record<DetailsKind, string> = { teacher: 'teacher', subject: 'subject', class: 'class' };
@@ -68,15 +75,15 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   const subject = kind === 'subject' ? subjects.find(s => s.id === id) : undefined;
   const cls = kind === 'class' ? classes.find(c => c.id === id) : undefined;
 
-  const [td, setTd] = useState<TeacherDetails | null>(() => (teacher ? teacherDetails(teacher) : null));
-  const [sd, setSd] = useState<SubjectDetails | null>(() => (subject ? subjectDetails(subject) : null));
-  const [cd, setCd] = useState<ClassDetails | null>(() => (cls ? classDetails(cls) : null));
-  const pick = (next: string) => {
-    setId(next);
-    if (kind === 'teacher') { const t = teachers.find(x => x.id === next); setTd(t ? teacherDetails(t) : null); }
-    if (kind === 'subject') { const s = subjects.find(x => x.id === next); setSd(s ? subjectDetails(s) : null); }
-    if (kind === 'class') { const c = classes.find(x => x.id === next); setCd(c ? classDetails(c) : null); }
-  };
+  // Only the planner's own changes are kept (null = none): the form otherwise shows the saved copy, so after a Save it
+  // shows what the server stored (it tidies values, e.g. preferred days), never the draft that was sent.
+  const [tdDraft, setTd] = useState<TeacherDetails | null>(null);
+  const [sdDraft, setSd] = useState<SubjectDetails | null>(null);
+  const [cdDraft, setCd] = useState<ClassDetails | null>(null);
+  const td = tdDraft ?? (teacher ? teacherDetails(teacher) : null);
+  const sd = sdDraft ?? (subject ? subjectDetails(subject) : null);
+  const cd = cdDraft ?? (cls ? classDetails(cls) : null);
+  const dropDrafts = () => { setTd(null); setSd(null); setCd(null); };
 
   // The teacher's choices: subjects by name and classes at the branches they work at.
   const theirBranches = useMemo(() => teacher?.branchIds ?? [], [teacher]);
@@ -113,26 +120,55 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   /** The problem, shown under its field once something has been changed. */
   const errorFor = (field: string) => (dirty && issue?.field === field ? <div role="alert" style={{ marginTop: 6, fontSize: 12, color: '#b91c1c' }}>{issue.message}</div> : null);
 
+  // The item shown now — a save's answer drops only the draft of the item it saved.
+  const shownId = useRef(id);
+  useEffect(() => { shownId.current = id; }, [id]);
   const save = useMutation({
-    mutationFn: () => (kind === 'teacher' ? updateTeacher(id, patch) : kind === 'subject' ? updateSubject(id, patch) : updateClassroom(id, patch)) as Promise<unknown>,
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: [KEY[kind]] }); showToast('Saved'); onClose(); },
+    mutationFn: (savedId: string) => (kind === 'teacher' ? updateTeacher(savedId, patch) : kind === 'subject' ? updateSubject(savedId, patch) : updateClassroom(savedId, patch)) as Promise<unknown>,
+    // Stays open (BR-PLAN-125): once the list has the server's copy, the form shows it and says "Saved". If the list
+    // didn't come in time, the draft (what was saved) stays until it does.
+    onSuccess: async (_answer, savedId) => {
+      const caughtUp = await untilScreenHasSaved(qc.invalidateQueries({ queryKey: [KEY[kind]] }));
+      if (savedId !== shownId.current) return;
+      if (caughtUp) dropDrafts();
+      setSaveProblem(null);
+      keep.done();
+    },
     onError: e => {
+      keep.failed();
       // A refused split: the server's words above the footer, and the options redraw from the fresh length.
       if (e instanceof ApiError && e.status === 400 && 'lunchParts' in patch) { setSaveProblem(e.message); void qc.invalidateQueries({ queryKey: [KEY.teacher] }); return; }
       showToast(e instanceof Error && e.message ? e.message : 'Couldn’t save that. Try again.', 'error');
     },
   });
 
+  // A changed allowed time: how many planned lessons it puts outside (BR-PLAN-121 (1)) — said above the footer, and Save
+  // then reads "Save anyway" (it still saves and stays open). Until the count answers, Save reads "Checking…" and is off.
+  const outside = useOutsideCount(kind === 'subject' ? subject : null, sd?.period ?? NO_PERIOD, sd?.length ?? null);
+  const outsideAfterSave = kind === 'subject' && !!subject && !!sd && saveAnyway(outside);
+
+  // Nothing changed: nothing is sent, and it's saved all the same.
+  const startSave = () => { if (dirty) save.mutate(id); else keep.done(); };
+  const keep = useKeepOpenSave({ dirty, name: list.find(o => o.id === id)?.name ?? '', onClose, save: startSave, canSave: !(dirty && issue) && !outside.checking, busy: save.isPending });
+  const pick = (next: string) => { setId(next); dropDrafts(); setSaveProblem(null); keep.clearNote(); };
+  const discard = () => { dropDrafts(); setSaveProblem(null); };
+
+
   const noun = NOUN[kind];
   // The picker is the title (TitlePicker — the one copy for the Planner's edit pop-ups).
-  const header = <TitlePicker noun={noun} value={id} options={list} onPick={pick} locked={dirty} />;
+  const header = <TitlePicker noun={noun} value={id} options={list} onPick={pick} locked={dirty || save.isPending} onDiscard={dirty ? discard : undefined} saving={save.isPending} />;
 
   return (
-    <FormModal title={TITLE[kind]} header={list.length ? header : undefined} onClose={onClose} width={480} problemText={saveProblem ?? undefined}
-      primary={{ label: save.isPending ? 'Saving…' : 'Save', busy: save.isPending, onClick: () => (dirty ? save.mutate() : onClose()), disabled: dirty && !!issue, hint: dirty ? issue?.message : undefined }}>
+    <FormModal title={TITLE[kind]} header={list.length ? header : undefined} onClose={keep.requestClose} cancelLabel="Close" width={480} problemText={saveProblem ?? undefined}
+      notice={keep.notice} footer={keep.footer}
+      noticeAbove={outsideAfterSave ? <OutsideNotice {...outside} subjectName={subject!.name} period={sd!.period} /> : undefined}
+      // Nothing to edit at this branch: Close only.
+      primary={list.length ? { label: save.isPending ? 'Saving…' : outside.checking ? 'Checking…' : outsideAfterSave ? 'Save anyway' : 'Save', busy: save.isPending, onClick: keep.primaryClick, disabled: (dirty && !!issue) || outside.checking, hint: dirty ? issue?.message : undefined } : undefined}>
       {!list.length ? (
         <p style={{ margin: 0, fontSize: 14, color: C.muted }}>No {noun === 'class' ? 'classes' : `${noun}s`} at this branch yet — add them in Settings → Timetable.</p>
       ) : (
+        // Locked while saving: an edit made then would be lost when the saved copy replaces the draft.
+        <fieldset disabled={save.isPending} style={LOCK_WHILE_SAVING}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           {kind === 'teacher' && td && (
             <>
@@ -214,7 +250,7 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
                   <span style={label}>Lesson length</span>
                   <select value={sd.length ?? ''} onChange={e => setSd({ ...sd, length: e.target.value ? Number(e.target.value) : null })} style={{ ...selectStyle, height: H }}>
                     <option value="">Not set</option>
-                    {DURATION_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    {lengthChoicesWith(sd.length).map(m => <option key={m} value={m}>{lengthLabel(m)}</option>)}
                   </select>
                 </label>
                 <label style={{ flex: 1 }}>
@@ -224,6 +260,8 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
                   </select>
                 </label>
               </div>
+              <SubjectPeriodFields value={sd.period} onChange={period => setSd({ ...sd, period })} lessonMinutes={sd.length} subjectName={subject!.name}
+                branchClasses={classes} subjectClasses={classesTaking(classes, sd.perClass)} />
               <ClassLessonsRows classes={classes} perClass={sd.perClass} max={MAX_LESSONS_A_WEEK} total={weeklyTotal(sd, classes)} errorFor={errorFor}
                 onLessons={(cid, v) => setSd({ ...sd, perClass: { ...sd.perClass, [cid]: v } })}
                 preferred={sd.preferred} onPreferred={preferred => setSd({ ...sd, preferred })} />
@@ -237,6 +275,7 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
             </>
           )}
         </div>
+        </fieldset>
       )}
     </FormModal>
   );

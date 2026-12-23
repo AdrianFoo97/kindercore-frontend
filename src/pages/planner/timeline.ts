@@ -24,8 +24,8 @@ export const DAY_END = 21 * 60;
 export const RANGE_MARGIN = 60;
 /** When nothing shown has hours set. */
 const DEFAULT_RANGE = { start: 7 * 60, end: 17 * 60 };
-/** Drops snap to the half hour. */
-export const SNAP_MINUTES = 30;
+/** Drops snap to the quarter hour (BR-PLAN-112; ADR 0057) — how blocks are placed, never a rule a block can break. */
+export const SNAP_MINUTES = 15;
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
 export type ViewMode = 'classroom' | 'teacher' | 'task';
@@ -66,12 +66,21 @@ export function visibleRange(lanes: Lane[], classes: Classroom[], teachers: Teac
 /** Where a minute sits across the shown hours, as a % of their width. */
 export const pctOf = (minute: number, r: TimeRange = FULL_DAY) => ((minute - r.start) / (r.end - r.start)) * 100;
 
-/** The minute under `x` px of a `width` px day, snapped, so a block of `duration` still ends by the end of the shown hours. */
+/** The quarter hour under `x` px of a `width` px day (a chip dropped there), so a block of `duration` still ends by the end of the shown hours. */
 export function minuteAt(x: number, width: number, duration: number, r: TimeRange = FULL_DAY): number {
-  const raw = r.start + (Math.max(0, Math.min(width, x)) / Math.max(1, width)) * (r.end - r.start);
-  const snapped = Math.floor(raw / SNAP_MINUTES) * SNAP_MINUTES;
-  return Math.max(r.start, Math.min(snapped, r.end - duration));
+  return withinRange(Math.floor(rawMinuteAt(x, width, r) / SNAP_MINUTES) * SNAP_MINUTES, duration, r);
 }
+
+/**
+ * The quarter hour NEAREST to `x` — for a block dragged by its grab offset (`x` = where its start would be), so a nudge
+ * smaller than half a step leaves it where it was instead of jumping a quarter back (AC-PLAN-142).
+ */
+export function nearestMinuteAt(x: number, width: number, duration: number, r: TimeRange = FULL_DAY): number {
+  return withinRange(Math.round(rawMinuteAt(x, width, r) / SNAP_MINUTES) * SNAP_MINUTES, duration, r);
+}
+
+const rawMinuteAt = (x: number, width: number, r: TimeRange) => r.start + (Math.max(0, Math.min(width, x)) / Math.max(1, width)) * (r.end - r.start);
+const withinRange = (minute: number, duration: number, r: TimeRange) => Math.max(r.start, Math.min(minute, r.end - duration));
 
 /**
  * The class / teacher name column: as wide as the longest name needs, never wider than LANE_LABEL_MAX (longer names get "…").

@@ -51,7 +51,16 @@ export interface BoardEvent {
   changed: boolean; changedFrom: { firstDay: string; lastDay: string; startMinute: number | null; endMinute: number | null; place: string | null } | null;
   reason: string | null;
 }
-export type BoardItem = BoardNotice | BoardNews | BoardEvent;
+/**
+ * A booked school visit (BR-NB-88..95; ADR 0060): only its Malaysian day and start time, and how many visits start then —
+ * nothing about the family, and no category (its look is the row's own). Never pinned or waiting, and `seen` is always
+ * true (never unread); `id` is only a list key.
+ */
+export interface BoardVisit {
+  type: 'VISIT'; id: string; day: string; startMinute: number; count: number;
+  pinned: false; waiting: false; seen: boolean;
+}
+export type BoardItem = BoardNotice | BoardNews | BoardEvent | BoardVisit;
 
 export interface PastNotice {
   type: 'NOTICE'; id: string; title: string; preview: string; at: string;

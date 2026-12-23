@@ -95,7 +95,7 @@ as RM — §5 "Team pools on Pay").
 |---|---|---|
 | Confirm a hard-to-undo action | `ConfirmDialog` | Verb button ("Withdraw"), exactly "Cancel" — never `window.confirm()`. `message` may hold a field (a reason): `disabled` keeps the button off until it's valid, with the reason under the field; Return in a text box is a new line, never the confirm. **One exception to "Cancel"** — when the action itself is a cancel, the dismiss button would sit beside its twin: cancelling a school event reads "Keep event" / **"Cancel event"** (red, `cancelLabel="Keep event"`), cancelling a reward "Keep reward" / "Cancel reward". While it saves, `loading` disables both buttons and the confirm says what's happening: `loadingLabel` ("Cancelling…"; default "Working…"). A field in `message` takes the focus on open (a ref + `focus()`), not the dismiss button. A failure that isn't "already done elsewhere" keeps the dialog open with what was typed and a red line under the field |
 | Delete something | `DeleteDialog` / `useDeleteDialog()` | Destructive red, not the default. Title `Delete “Name”?` + one line of consequence, button "Delete". Any dependency → the *blocked* state: title `Can’t delete “Name”`, no Delete. Look up dependencies before opening it; the button that opens it reads "Checking…" (disabled) meanwhile, and the pop-up it sits in closes only once the answer is in. A refusal with no list (e.g. the last category) passes `blocked: true` + `blockedHint` — never a made-up "1 category" row. **Blocked because it's on timetables** (`places` + `intro` + `blockedAction`; rows from `pages/planner/plannedWhere.ts` `deletePlaces` / `deleteHint` — BR-PLAN-34; BR-LIST-22/26 reuse it): intro "It’s planned on these timetables:", rows `Published “Term 2”` · `Scheduled “Term 3” · 1 Jan` · `Working copy` · `Draft “Term 2 v2”` with the count right-aligned ("12 times", tabular), in that order, grouped under branch names (headings only when more than one branch; the branch on screen first); the first 5 rows, then "Show all 14". The hint says how to clear them. When one place can be fixed from where you are (the editor's own week), `blockedAction` makes that jump the filled button ("Show in this week") with "Close" beside it; otherwise "Close" alone. **A removal that needs a reason** (built 2026-12-18 — Staff points → a history row's Remove…, `hr/points/StaffPointsPage.tsx` `RemoveDialog`): the component form `<DeleteDialog>` (not the hook — the reason is state), a labelled reason textarea in `extra`, `confirmDisabled` keeping the confirm off until it's filled (a reason past its limit is kept as typed, red, and also keeps it off), `actionLabel` "Remove". While it's off, the line under the field says why — grey `faCircleInfo` "Add a reason. Aisyah sees it." (just "Aisyah sees it." once filled) — and the reason field takes the focus on open. A refusal from the server is an error toast and the dialog stays open. Blocked (`blocked` + `blockedHint`) leaves `extra` out |
-| A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Escape closes the innermost thing: an open list inside it (`SearchSelect`, `MultiSearchSelect`, a menu) calls `preventDefault()` on its Escape so only the list closes, never the half-filled form. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog — built as a quiet line (12 px, `role="status"`; Confirm event, §6): desktop the footer's leading slot (not shown with `destructive`), phone the strip under the header / tabs, which a `problemText` takes while there is one. The amber warning form of §6 (BR-PLAN-36) is *not in the code yet*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6. `secondary` may be `disabled` (shown, `#64748b`, no fade; the reason in `problemText`) and carry an `id`: **when the primary turns off while focused, move focus to what's left** — e.g. Review request's RULE_OFF focuses "Decline…" by that id — never let it fall to the page |
+| A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Escape closes the innermost thing: an open list inside it (`SearchSelect`, `MultiSearchSelect`, a menu) calls `preventDefault()` on its Escape so only the list closes, never the half-filled form. Phone: bottom sheet. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`; *becomes "Unsaved changes · Discard" with ‹ › beside the picker when the pop-ups stay open after Save — §5 "Edit pop-ups stay open after Save", not built*) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog — built as a quiet line (12 px, `role="status"`; Confirm event, §6): desktop the footer's leading slot (not shown with `destructive`), phone the strip under the header / tabs, which a `problemText` takes while there is one. The amber warning form of §6 (BR-PLAN-36) is *not in the code yet*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6. `footer` = a question asked in place of the buttons (built 2026-12-23 — the Planner's "Unsaved changes to Aisyah." §5): desktop replaces the footer's contents, phone takes the strip under the header. `secondary` may be `disabled` (shown, `#64748b`, no fade; the reason in `problemText`) and carry an `id`: **when the primary turns off while focused, move focus to what's left** — e.g. Review request's RULE_OFF focuses "Decline…" by that id — never let it fall to the page |
 | "Saved" / "Nomination withdrawn" | `useToast().showToast(message, type, link, action)` | Under 4 words; anything needing action is a banner, not a toast. `type` (`ToastType`): `success` (default; dark `#0f172a`, `faCircleCheck` `#4ade80`) · `error` (red `#b91c1c`, `faCircleXmark`, `role="alert"`) · **`info`** (built 2026-12-17, FB-106; dark, `faCircleInfo` `#cbd5e1`, `role="status"`) — a heads-up with nothing to celebrate, e.g. what opening a saved timetable left out or found ("3 blocks are on Aisyah, who has left."). An info toast may run past 4 words, but only when something on screen keeps saying it (the Planner's red chip); 5 s, with its ✕ |
 | Loading | `LoadingSpinner` | Page / section / `inline` |
 | A long list that grows as you scroll | `LoadMoreSentinel` (`components/common/LoadMoreSentinel.tsx`, `onReach`) at the end of the rows — the Notices board, Past notices, the SOP library | Fires 200 px before the end; give it `key={count}` so it fires again if the new rows still don't fill the screen. No "Load more" button, no spinner when the rows are already loaded. Only under the rows — never under an error card |
@@ -1603,6 +1603,31 @@ with a class, never your own override:
   **Ended** (Past notices, or an event that ended while the board stayed open past midnight): tile `ended`, the line
   "Ended Sat 13 Dec" (600 `#64748b`), no countdown. Screen readers hear "Event." and the full date. The Events filter shows
   events and Events notices; empty: "No events or notices in Events."
+  *Booked school visits on the board* (user, 2026-12-23: "if there's a 'confirmed' enquiry, show it in the notice board" →
+  leads at "Appt Confirmed", **date and time only**; BR-NB-88 to 95, ADR 0060; *built 2026-12-23, not released;
+  reviewed from code — no booked lead on dev — `staffNotices/VisitRow.tsx`, `noticeDisplay.ts` `boardGroups` / `inLatest`*). A visit tells staff a family is
+  coming; it is a calendar fact, not a notice — nothing to open, read or confirm.
+  - *Where:* their own group **"School visits"**, after Pinned and before Latest (the board's order: what asks something of
+    you, then what's coming, then the feed) — one card, hairline rows, **soonest first**, at **every branch** (BR-NB-91 — leads have no branch yet), from
+    the day it's booked until the visit's day has passed (gone the next morning). Always all of them (a few a week; never
+    paged). With To confirm / Pinned absent it's the first group, so the Drafts / Past notices links sit on its heading line.
+    Visits never go to Past notices. **Shown only on the unfiltered board** — a category filter leaves them out, and
+    "School visits" isn't a filter option; nothing on Home. *As built, BR-NB-93's built-in category "School visits"
+    (`faDoorOpen`, "Built in", name and colour editable) is listed in Settings → Notice categories, but its name, icon and
+    colour show nowhere on the board (date tile, fixed group heading) — a setting that changes nothing. Designer's
+    recommendation: leave it out of the Settings list (or let its name be the group heading); BA to settle.*
+  - *Row* (the event row's frame — `EventRow` beside it in `NoticeParts.tsx`): the 16 px dot gutter stays **empty** (no
+    unread state, nothing in the Notices badge — a visit is looked at, not read), the **36 px date tile** (`EventDateTile`,
+    `upcoming`; `today` violet on the day), title **"School visit"** 15 / 600 `#334155`, one 13 px line as an event's:
+    countdown 700 ("In 3 days" `#64748b`; "Today" / "Tomorrow" accent / `#64748b`) · "Thu, 10:00 AM" `#64748b`. **No
+    chevron, not a link, no ⋯, no ack** (a row with nothing to open, as school news). Two visits at the same day and time:
+    one row, "2 school visits". A visit with no time: "Thu" alone. Screen readers: "School visit, Thursday 8 January,
+    10:00 AM, in 3 days."
+  - Never a child's or parent's name, phone, or the lead's notes — the server sends only the day and time (BA / architect).
+    A visit rescheduled shows its new date and time only (no "Was"; staff weren't committed to the old one).
+  - *States:* visits load with the board (its skeleton, its error card); a board with only visits shows the group and no
+    "No notices yet." card (the board isn't empty); posters keep the "+" for New notice. Same at every width — the board's
+    one column on a phone, its centred column on desktop.
 - **"Was" — what something was before** (built — school events; reuse for any change staff must not miss): the new value in
   full, and under it, 13 px `#64748b`, "Was ~~old value~~" (`<del>`), **one line per fact that changed** (date, time, place) —
   never a separate box. "Was" is a visible word, so it is never strike-through alone, and it is read once (no second
@@ -1724,6 +1749,141 @@ with a class, never your own override:
   - *The top bar's info sheet* (`TeacherTopBar.tsx` `POOL_INFO`, both pages): "This is the team’s pool, not your payout." ·
     "A month shows here once Finance publishes it." · "Your share is worked out at payout." Nothing else — no "How to grow
     the pool" chips (they looked tappable and named nothing staff can act on; removal agreed 2026-12-23).
+- **Medical claims** (user, 2026-12-23: "record their medical claim, there should be a limit set in setting, either monthly,
+  quarterly or yearly"; rules `medical-claims.md` BR-MED-1 to 31 — HR records only, one school limit with an own limit per
+  person, approved **up to what's left**, paid outside payroll, receipt optional, held with **See pay & salaries**;
+  *built 2026-12-23, not released; reviewed 2026-12-24 on desktop 1280 and phone* — `pages/medicalClaims/`: `MedicalClaimsSettingsPage`,
+  `MedicalClaimsPage`, `ClaimsList` (`ClaimsTable` / `ClaimCards` / `useClaimActions`), `ClaimDialogs`,
+  `StaffMedicalClaimsSection`, `TeacherMyMedicalClaimsPage`; words in `claimWords.ts`). Money is `formatMoney` ("RM 40.00"), tabular, right-aligned in columns. A period is
+  named as BR-MED-22 does: "December 2026" · "October to December 2026" · "2026"; in a short summary "this month / this
+  quarter / this year". **The capped words, everywhere** (BR-MED-12): "RM 40.00 of RM 120.00 approved: limit reached."
+  (RM 120.00 = what was claimed). Statuses (BR-MED-15), 12 / 700 pills, 24 high, icon + word: **To pay** amber `#fffbeb` /
+  `#b45309` `faClock` (HR has something to do) · **Paid 10 Oct** green `#ecfdf5` / `#047857` `faCircleCheck` · **Nothing
+  to pay** `#f1f5f9` / `#475569` `faMinus`.
+  - *Settings → Compensation & Benefits → **Medical claims*** (`/settings/medical-claims`, `faNotesMedical`, after Payroll,
+    `SETTINGS_ACCESS` as Payroll; Settings home line "Limit per person, by month, quarter or year."). Title only; one 680
+    card: label "Limit" → `[RM 200.00]` (§5 money input, 160 wide) · label "Period" → `Segmented` **"Monthly · Quarterly
+    · Yearly"** (`fit`; phone full width, 44) — stacked, 16 apart. **No on / off switch**: there are no claims without a
+    limit (BR-MED-4). Never set: the field empty, no period chosen; Save off with the reason in words, grey ("Enter the
+    limit." · "Choose a period."). Save at the card's foot, on whenever valid (unchanged → no request, toast "Saved");
+    "Saving…". A saved change to a limit already in use → `notice`-style quiet line above Save, `faCircleInfo` 12
+    `#64748b`: "Applies to claims recorded from now on. Approved amounts already recorded don’t change." (BR-MED-6 — a
+    must-know consequence, not advice). Load failed: "Couldn’t load this setting." + Retry, never a blank shown as saved.
+  - *HRMS → Compensation & Benefits → **Medical Claims*** (`/hr/medical-claims`, `faNotesMedical`, after Rewards to Deliver;
+    the same tile in `managerAreas.ts`; with `HR_SEE_PAY`; BR-MED-24 — where claims are paid from). Admin list page:
+    ```
+    Medical Claims                                                         [+ Record claim]
+    Status  To pay ▾   Period  All ▾   ·   Branch  All ▾   Staff  All ▾
+    3 claims · Claimed RM 240.00 · Approved RM 200.00 · To pay RM 200.00
+    Staff         Date of visit  Clinic             Claimed    Approved             Status      Receipt  ⋯
+    Aisyah        12 Dec 2026    Klinik Mediviron   RM 60.00   RM 40.00             (o) To pay  [clip]   ⋯
+                                                               Limit reached
+    ```
+    Filter bar (§4 "A filter bar"): **Status** a *choice* ("To pay" default · "Paid" · "Nothing to pay" · "All") ·
+    **Period** of visit (`PillSelect`, "All" + the periods that have claims, newest first) · then the *filters* Branch and
+    **Staff** (*built, re-reviewed 2026-12-24*: `FilterMultiPill` — "Staff  All" / "Staff  Aisyah" / "Staff  2 selected",
+    search, an "All staff" row, clearable; current staff A–Z, then only leavers who have a claim, hint "Left 30 Nov"
+    (`MedicalClaimsPage.tsx` `staffFilterOptions`); the staff list failed → "Couldn’t load the staff." + Retry under the
+    title, the pill off with the same words, Record claim off). Totals line 13 `#64748b`, figures 600 `#0f172a`, tabular —
+    for exactly what's shown. Table (rows 44, hairlines): Staff (name, 600) · Date of visit · Clinic (ellipsis, full in
+    `title`; the note as a 12 `#64748b` second line, one line then "…") · Claimed · Approved — capped: 12 `#64748b` "Limit
+    reached" under it · Status pill · Receipt (`faPaperclip` 13 `#64748b`, + "2" when more than one; 28 × 28 button
+    `aria-label` "Open receipts for Aisyah, 12 Dec" → `PrivateFileViewer`; none → empty; built with the column's heading
+    visually hidden — "Receipt" for screen readers only, so a list with no receipts shows no empty heading) · `RowMenu`
+    (heading "Actions", hidden). Newest visit first.
+    Phone: one card, rows two lines — "Aisyah · Klinik Mediviron" 15 / 600 + Approved right; "12 Dec · Claimed RM 60.00 ·
+    Limit reached" 12 `#64748b` + the pill right; ⋯ 44.
+    - *⋯ menu* (every row): **"Mark as paid…"** (`faCircleCheck`; To pay only) · **"Mark as not paid…"** (Paid only) ·
+      "Edit…" · "History…" (`faClockRotateLeft`) · separator · "Delete…" (red). Items that don't apply stay, disabled,
+      one foot line: paid → "A paid claim can’t change. Mark it as not paid first."; Nothing to pay → "Nothing to pay on
+      this claim." (for Mark as paid). *Built:* Mark as paid / Mark as not paid are one slot that swaps with the status (the
+      one that can't apply is left out, not shown off — a toggle pair, fine); on your own claim every item but History is
+      off, "You can’t record or change your own medical claims." (BR-MED-20).
+    - *Mark as paid* (`FormModal` 400, "Mark as paid", subtitle "Aisyah · RM 40.00"): Date paid (`type="date"`, today,
+      not after today) · Reference (text, 60, placeholder "e.g. a transfer number"). Primary "Mark as paid" ("Saving…");
+      toast "Marked as paid".
+    - *Mark as not paid* (`ConfirmDialog`, the reason pattern of §4 Delete's "A removal that needs a reason"): "Mark
+      Aisyah’s claim from 12 Dec as not paid?" · "It goes back to To pay." · labelled reason textarea, required, focused
+      · button "Mark as not paid" (not red — nothing is destroyed); toast "Marked as not paid".
+    - *History* (`FormModal` 480, read-only, "Close" only): one line per step, newest first, 13 `#334155` + 12 `#64748b`
+      time — "Recorded by Siti on 12 Dec, 10:42 AM" · "Amount changed by Siti: RM 50.00 → RM 60.00" · "Marked paid by
+      Siti on 20 Dec · paid 20 Dec · ref 88213" · "Marked not paid by Siti: wrong person". §7 "Who did something".
+    - *Delete* → `DeleteDialog` "Delete Aisyah’s claim from 12 Dec?" · "RM 60.00 claimed, RM 40.00 approved. Its receipts
+      are removed." · "Delete"; toast "Claim deleted".
+    - *No limit set yet* (BR-MED-4): an amber `SettingsNote`-style banner under the title, "Set the medical claim limit
+      in Settings first." + "Open Settings" (only for those who may); "Record claim" off (`aria-disabled`, `title` the same
+      words) — never hidden.
+    - *States:* loading → `LoadingSpinner` in the table area after 250 ms, the filter bar drawn; failed → "Couldn’t load
+      the claims." + Retry; **nothing yet** → "No claims yet." + "Record claim"; **filtered to nothing** → "Nothing to
+      pay." (Status To pay alone) or "No claims match these filters." + "Clear filters".
+  - *The staff record* — section **"Medical claims"** (`EditTeacherPage.tsx` `Tab` `medical`, `?tab=medical`,
+    `teachers/ActionMenu.tsx` after Salary, `faNotesMedical`, only with `showPay`; breadcrumb "Teachers / Aisyah / Medical
+    claims"). Top card: the period's figures in one row (label 12 `#64748b` over 15 / 700 `#0f172a`, tabular, 32 apart;
+    phone 2 × 2): **Limit** "RM 200.00 a quarter" · **Used** · **Left** ("None left" `#b45309` 700 at RM 0.00) · **To pay**,
+    the eyebrow above them naming the period ("OCTOBER TO DECEMBER 2026"). Under a hairline, `FormSwitch` **"Own limit"** ·
+    hint "Replaces the school’s RM 200.00 a quarter for Aisyah." (UC-MED-2); on → `[RM ____]` + "a quarter" (13
+    `#64748b`) + its own **Save** (36 / 44, Return saves); switching off saves at once (back to the school's), toast
+    "Saved". RM 0.00 is valid (not covered). Then "Claims" with "Record claim" (outline — the page's filled button stays
+    its Save) and the HR list's table without the Staff column, all periods, newest first, the same ⋯. Empty: "No claims
+    yet." + "Record claim". No limit set: the figures read "No limit set" + "Open Settings"; Record claim off as above.
+  - *Record claim pop-up* (`FormModal` 560, "Record claim" / "Edit claim"; phone full-height sheet; BR-MED-8, 9). From the
+    HR list the first field is **Staff** (`SearchSelect`, the staff the holder can see; leavers while searched, BR-MED-29);
+    from a record it's fixed and the pop-up's `subtitle` names them. Then Date of visit (`type="date"`) and Amount claimed
+    (§5 money input) as a pair on one line on desktop (gap 16) · Clinic (text, 120, placeholder "e.g. Klinik Mediviron")
+    · Receipt (`AttachmentPicker`, photos and PDFs, `max` 3, Add tile "Add a photo or PDF"; optional — no asterisk, no
+    "(optional)") · **"Note to Aisyah"** (textarea, 3 rows, 500; the label says who reads it — BR-MED-8). No hint lines,
+    no diagnosis field. Primary **"Record claim"** ("Recording…") / "Save", off until valid; the reason as `problemText`,
+    grey while missing ("Choose who it’s for." · "Add the date of visit." · "Add the clinic." · "Enter the amount."), red
+    when wrong ("The date of visit can’t be in the future." · "The visit is before Aisyah’s join date, 3 Mar 2025." · "The
+    visit is after Aisyah’s last working day, 31 Dec 2026."). **What it approves** is the `notice` beside the primary,
+    quiet (`faCircleInfo` `#64748b`, 12), for the visit date's period, once person, date and amount are valid: "RM 60.00
+    will be approved." · "RM 40.00 of RM 60.00 will be approved: limit reached." · "RM 0.00 of RM 60.00 will be approved:
+    limit reached. Nothing to pay." Never blocks. Done: closes, toast "Claim recorded" / "Saved"; the server's approved
+    figure is what the row shows (BR-MED-14).
+  - *Staff app* — `/teachers/:id/my-compensation/medical` (`TeacherMyMedicalClaimsPage`; a My Pay spoke: back chevron,
+    Home lit; top bar "Medical Claims" in its siblings' Title Case). **Ways in:** a third row on the Pay hub after Benefits
+    & Perks (`TeacherPayPage.tsx` `spokes`, `faNotesMedical`), summary "RM 80.00 left this quarter" ("None left this
+    quarter"; limit RM 0: "Not covered"; school limit not set: "Not set up yet"); the bell (BR-MED-25); and the Benefits &
+    Perks "Medical benefit" card, which shows the real "RM 200.00 a quarter" with no lock and links here (BR-MED-31; until
+    built it shows no amount). Not *under* Benefits & Perks — that page is gated by appraisal tier; claims aren't.
+    ```
+    ┌──────────────────────────────────┐
+    │ OCTOBER TO DECEMBER 2026         │  eyebrow 12/700 caps #64748b
+    │ RM 80.00 left                    │  30/800 #0f172a, tabular
+    │ of RM 200.00                     │  13/600 #64748b
+    │ ████████████░░░░░░░░             │  used: 8 high, radius 999, #7c3aed on #ede9fe
+    └──────────────────────────────────┘
+    YOUR CLAIMS
+    ┌──────────────────────────────────┐
+    │ Klinik Mediviron       RM 40.00  │  15/700 · approved 15/700 right
+    │ 12 Dec · Claimed RM 60.00        │  13 #64748b
+    │ RM 40.00 of RM 60.00 approved:   │  13 #475569 (only when capped)
+    │ limit reached                    │
+    │ "Panadol and consultation"       │  the note, 13 #334155
+    │ [thumb] [thumb]       To be paid │  receipts 48 (PrivateAttachments) · status
+    └──────────────────────────────────┘
+    ```
+    No word on whether the limit is their own (BR-MED-22); no reference, no who-recorded. The bar is `role="img"`,
+    `aria-label` "RM 120.00 of RM 200.00 used". Status words for staff: **"To be paid"** neutral `#475569` (not amber —
+    staff can't act; HR's "To pay" reads wrong to the person being paid — *designer's wording, BA to note*), "Paid 20 Dec"
+    `#047857` + `faCircleCheck`, "Nothing to pay" `#64748b`. Rows newest visit first, under period eyebrows after the
+    current one; not links (receipts open from their thumbnails). Limit RM 0: the card reads "Not covered" (20 / 800), no
+    bar. School limit not set: "Not set up yet". States: `LoadState` (`rewards/rewardsUi.tsx`) "Couldn’t load your
+    claims." + Retry; nothing yet → the card (the full limit left), then "No claims yet." 15 / 700 + "HR records your
+    claims here." 13 `#64748b`. **Someone else viewing** (*built — a deliberate difference from §5 "A staff-app page seen
+    by someone who isn't its owner"*): the server answers only the person (BR-MED-22), so there is nothing to view —
+    `ViewOnlyBand` alone under the title, no card, no list: "Only Aisyah sees these medical claims here." + **"Open staff
+    record"** (violet 700, to `/teachers/:id?tab=medical`; only with See pay & salaries). The Pay hub row's summary for them:
+    "Only Aisyah sees these" (`TeacherPayPage.tsx` `onlyOwnerSees`).
+  - *Money words* (built, `claimWords.ts:80-90`): "Enter the amount." · "Add the sen, e.g. 15.50." · "Use at most 2
+    decimal places." · "Use numbers only, e.g. 15.00." · "Use more than RM 0.00." — **"sen", the Malaysian word**, is the
+    one to keep; Rewards' "Add the cents, e.g. 15.50." (`api/points.ts:295`) moves to it when touched.
+  - *Built details (re-reviewed 2026-12-24):* the staff record's cards pad 24 on desktop, 16 on a phone
+    (`StaffMedicalClaimsSection.tsx` `edgeOf`), and `ClaimsTable`'s `edge` gives its first and last cells the card's
+    padding, so "Date of visit" lines up with "CLAIMS" and the figures. The phone sheet's trailing button reads "Record"
+    (the title says "Record claim"); the Staff field's placeholder is "Choose staff". Mark as paid: the date paid can't be
+    before the visit — "The date paid can’t be before the visit date.", button off. History times carry the year when it
+    isn't this one ("12 Dec 2025, 10:42 AM").
 - **A Home card that opens a page** (Next up, the identity card, Appraisals): the whole card is one `Link`, with an
   `faChevronRight` (13 px, `#94a3b8`, `aria-hidden`) centred at the right; nothing tappable inside it. Pressed:
   `filter: brightness(0.97)` (no lift, no scale); keyboard focus: `2px solid #7c3aed`, offset 2. Its `aria-label` names the
@@ -2340,6 +2500,146 @@ with a class, never your own override:
       header chip does (`goToNextOf`). Its lessons gone since (Undo, edits): "Show" stays, off (`aria-disabled`, `#f8fafc`,
       `1px #e2e8f0`, `#64748b`, `cursor: default`), and under the row's words 12 `#64748b` "These lessons have changed since."
       (tied by `aria-describedby`). Classes with no preference never appear.
+  - *15-minute steps* (user, 2026-12-23: "allow minimum duration to be 15 mins" → "15-min steps everywhere"; FB-134,
+    BR-PLAN-112 to 116, ADR 0057; *built 2026-12-23, not released; reviewed 2026-12-24 — the grid and forms in the browser,
+    drag, the ghost and the short-block card from code (the screenshot tool can't drag, and dev has no block under 30 min)*).
+    Precision lives in the words, never in more lines.
+    - *As built:* `timeline.ts` `SNAP_MINUTES` 15, `minuteAt` (a chip: the quarter under the pointer) and `nearestMinuteAt`
+      (a moved block: the nearest quarter after its grab offset); `WeekTimeline.tsx` `ghostLabel` (range, or the start alone
+      when it doesn't fit, measured at 12 px + 16 px chrome; the range in `title`); `plannerStyle.ts` `LENGTH_CHOICES` /
+      `lengthChoicesWith` / `lengthLabel` (the one list and label — Details, the task's Length, Settings → Subjects' Default
+      duration and its "1 h" tag, Edit duration); `dropCheck.ts` refuses a block under 15 min ("A block is at least 15 min
+      long.", lunch parts excepted); `timetable/ShortBlockButton.tsx` (`SHORT_BLOCK_MINUTES` 30; a portal card, closes on any
+      tap, scroll or Escape); `exportTimetable.ts` `rowStep` — half-hour rows while every block is on the half hour (old
+      printouts unchanged), quarter-hour rows otherwise. Edit duration and Tasks… Save are on when unchanged.
+      *Review:* a 15-min block on the phone day grid is a 16 px tap target — accepted (the grid's scale is the content; the
+      card is the fallback), but don't shrink it further. **Edit duration** (`planner/EditDurationDialog.tsx`, *built after
+      review*): the new length is checked as a drop is (`dropCheck.ts` `lengthChangeProblem`, blocks left at their length
+      skipped) — the first reason red 12 px under the select (`role="alert"`, the select `aria-invalid`), Save off;
+      unchanged is never refused.
+    - *Grid* (`WeekTimeline.tsx` `gridLines`): unchanged — hour line `#e8edf3`, half-hour `#f1f4f8`, **no quarter lines**
+      (at the default 6 h zoom they'd be ~50 px apart and turn the week into graph paper). Hour labels only on top.
+    - *Snap* (`timeline.ts` `SNAP_MINUTES` 30 → **15**; `minuteAt`): a chip drops on the quarter under the pointer; a dragged
+      block's start rounds to the **nearest** quarter after its grab offset (AC-PLAN-142 — a nudge never jumps 15).
+    - *Drop ghost* (the dashed box, `laneHint`): its label is the exact range, "9:15 AM–10:15 AM". When the ghost is too
+      narrow for that (measure the text; a 15-min ghost is ~50 px), the label is the start alone, "9:15 AM", the range in
+      its `title`. A refused ghost keeps showing the reason, as today.
+    - *A 15-min block on the week*: same block, its name cut with "…"; the leading warning icon (red / amber) comes
+      **before** the name so it's never cut. The hover card says the rest.
+    - *Staff day grid* (`timetable/TeacherTimetablePage.tsx`, `HOUR_PX` 64 → a 15-min block is 16 px; BR-PLAN-116): a
+      block under 30 min draws **one line** — the name, 11 / 600, line-height 14, `padding: 1px 6px`, ellipsis, no time —
+      with its 4 px colour bar. Because the name may be cut and a phone has no hover, **such a block is a button** (school
+      blocks are otherwise inert): pressed `brightness(0.97)`, focus `2px solid #7c3aed` inside (offset −2), and a tap
+      opens the small card at page level (the `QuietFlag` card): name 13 / 700, "9:15–9:30 AM" 12 `#475569`, the class or
+      "Task". `aria-label` "Snack duty, 9:15 to 9:30 AM". Next up shows the full line as today.
+    - *Lengths* — one list, one label (BR-PLAN-113): every length picker (Details → Subjects "Lesson length", the task's
+      "Length", Settings → Subjects "Default duration" — today a hard-coded 30 / 60 / 90 / 120 — and Edit duration) offers
+      **15 min to 4 h in 15s**, labelled by one helper in `plannerStyle.ts` (replacing `DURATION_OPTIONS`, `PlannerPage.tsx`
+      `durationChoices` / `durationLabel` and `dropCheck.ts` `lengthText`): "15 min" · "45 min" · "1 h" · "1 h 15 min" · "4 h"
+      — never "1.5 hours". A saved value off the list stays shown and choosable (BR-PLAN-114).
+    - *Times* — `utils/timeChoices.ts` `TIME_CHOICES` (the one list every hours picker uses, HR's included — AC-PLAN-145,
+      Q43 (a)) goes to **15-minute steps**, 6 AM–9 PM, 61 options, "8:15 AM"; a native select's type-ahead keeps it quick.
+      *Built.* Branch opening hours (`branches/branchHours.ts` `TIME_OPTIONS`) keep their wider **5 AM–11 PM**, in 15-min
+      steps (`OPENING_FROM` / `OPENING_TO`); 1440 (midnight at the day’s end) reads "12 AM" (`timeline.ts` `clock`).
+    - *Edit duration…* (`PlannerPage.tsx` `ConfirmDialog`): drop `disabled` when unchanged — Save unchanged just closes.
+  - *A subject's allowed times* (user, 2026-12-23: "only allowed between 8am–10am" → a **hard rule**, **per subject, for all
+    classes**, one window; FB-135, BR-PLAN-117 to 124, ADR 0058; *built 2026-12-23, not released; reviewed 2026-12-24 — the
+    forms in the browser; drag, the red level, Publish and the 409 dialog from code (no dev subject has an allowed time)*:
+    `planner/SubjectPeriodFields.tsx` (the fields, `useOutsideCount`, `OutsideNotice`), `subjectPeriod.ts` (words, checks),
+    `subjectTimeRefusal.ts` (the 409), `plannerRules.ts` `subjectWindow` / `subjectTimeProblem` / `outsideSubjectTimeIn` /
+    `outsideSubjectTimeReason`). Built extras: both times unset reads "Set both the start and the end time."; a time
+    saved off the list stays choosable (`timeChoicesWith`).
+    - *Where it's set:* the subject form in **both** places — Details → Subjects (`PlanningDetailsModal.tsx`) and Settings →
+      Timetable → Subjects' Edit subject (`TimetableSettingsPage.tsx`) — between the Lesson length / Daily limit row and
+      "Each class", 24 apart. Label **"Allowed times"** (the task's word for the same idea). Control: `Segmented` **"Any time" ·
+      "Only between"** (`fit` on desktop; full width, 44 on a phone). "Only between" shows, 8 below, `[8 AM ▾] to [10 AM ▾]`
+      (selects 36 high, `minWidth` 112 on desktop; `flex: 1`, 44 on a phone; "to" 13 `#64748b`) — shown only while it's
+      chosen. Picking "Only between" starts at the branch's earliest class start and latest class end (nothing is refused
+      until it's narrowed). Back to "Any time" clears both. No hint line.
+    - *Under the times*: the problem, red, Save off (`aria-invalid` on the selects): end not after start → "End after the
+      start time." · shorter than a lesson (BR-PLAN-120, also when the length is raised) → "The allowed time is shorter than
+      one lesson (1 h)." Then, amber 12 `#b45309` `faCircleExclamation` — a must-know caveat, Save stays on — one line per
+      class with no room: "N3 runs 10:30 AM–1 PM, so it can’t have Music then."
+    - *Lessons it would put outside* (BR-PLAN-121 (1); **both forms** — Details → Subjects and Settings → Timetable →
+      Subjects' Edit subject: the server counts the working copy, published and scheduled timetables, ADR 0058; asked only
+      when the window changed and has no problem — while it asks, the primary reads "Checking…", off; Settings' Save
+      tooltip "Checking the timetable…"): the
+      §6 "save with side effects" `notice` (amber box) — bold "3 Music lessons fall outside 8 AM–10 AM." + "They’ll break a
+      rule, and the timetable can’t be published until they’re moved." — and the primary reads **"Save anyway"**. *The BA
+      counts published and scheduled timetables too ("… 3 in the working copy, 2 in Published “Term 2”"); the ADR counts
+      only the open week. Use the ADR's count until 0011's dry run exists; the wording takes the longer form then.*
+      **Where the box sits:** a full-width row above the footer's buttons (as Settings builds it, `padding: 12px 24px 0`) —
+      never squeezed into the footer's leading slot beside Close / Save anyway — built: `FormModal` `noticeAbove` (desktop
+      `12px 24px` above the footer; phone the strip under the header), used by Details' 480 pop-up; the "Saved" note keeps
+      the leading slot. The check
+      failed: "Couldn’t check the timetable. Retry" in the same box, and the button still reads "Save anyway".
+    - *The list* (Settings → Subjects): after the name, 12 `#64748b` "8 AM–10 AM"; nothing for Any time.
+    - *Dragging* a subject chip or a lesson: the time outside its window is greyed in each lane **as closed class hours
+      are** (BR-PLAN-118 — the `closed` band, `rgba(100,116,139,.12)`), not the teacher's red stripes, so it reads as "not
+      open for Music"; the ghost over it is the refused one with the reason. **The reason, word for word everywhere** (ghost,
+      the refused-drop toast, the hover card, Edit duration): **"Music is taught only 8 AM–10 AM."** (`plannerRules.ts`
+      `subjectTimeProblem`, the en dash as `classTimeProblem`'s "N1 runs 8 AM–3 PM.").
+    - *A lesson already outside it*: it breaks a hard rule, so it takes the **red level** of the problems table above —
+      `2px solid #b91c1c` outline, leading `faTriangleExclamation`, the reason as a red line in the hover card, counted in
+      the "N break a rule" chip and stepped to by it — **not** the quiet amber flag (amber means "incomplete" on a block;
+      the lunch flag is amber because it's never refused). **Publish / Schedule** (BR-PLAN-121 (3)): the §5 "refused main
+      action" — `aria-disabled`, reason "3 Music lessons are outside their allowed time — move them to publish"; the
+      server's 409 `OUTSIDE_SUBJECT_TIME` → `ConfirmDialog` "Can’t publish “Term 2” yet" · "Cancel" / "Go to the first".
+      *Built* (`subjectTimeRefusal.ts` `outsideSubjectTimeDialog`, `PlannerPage.tsx`, `home/PlannerHomePage.tsx`): message "3
+      lessons are outside their allowed time. Move them into the allowed time, then publish." (one lesson names its
+      subject: "1 Music lesson is outside its allowed time. …"; Schedule: "… then schedule it."); in the editor "Go to the
+      first" steps to the lesson the server named; on Planner home the button is **"Open in the editor"** and the message
+      ends "Open it in the editor to move them." The Publish-off reason and the dialog share `outsideLessonsText`
+      ("1 Malay lesson is outside its allowed time — move it to publish"). *Seen on dev 2026-12-24:* the Thursday P1
+      lesson with a red outline and the icon before its name, "1 breaks a rule" chip, Publish off — desktop and phone. A lesson both double-booked and outside shows both red lines in its hover card.
+    - *Auto-plan's words* (BR-PLAN-122; the result pop-up's "Couldn’t place" and "Not on the preferred day" rows): "Music
+      is taught only 8 AM–10 AM, and no teacher who may teach it is free then." · "N1 runs 10:30 AM–1 PM, outside Music’s
+      8 AM–10 AM." · preferred day: "N1’s Friday 8 AM–10 AM is already taken."
+    - Planners only (BR-PLAN-123): never on a staff screen or the export.
+  - *Edit pop-ups stay open after Save* (user, 2026-12-23: "allow edit multiple times without closing and reopen the popup"
+    → "Save stays open"; FB-136, BR-PLAN-125 to 128; *built 2026-12-23, not released; reviewed — `planner/useKeepOpenSave.tsx`,
+    `keepOpen.ts`, `TitlePicker.tsx`, `FormModal` `footer`*). Applies to Details → Classes,
+    Subjects, Teachers (`PlanningDetailsModal.tsx`), Tasks… (`EditTaskModal.tsx`) and Staff to plan
+    (`StaffToPlanModal.tsx`). "New task" still closes on "Add task" (toast "Task added"); the placeholder pop-up and Edit
+    duration still close.
+    ```
+    [Aisyah ▾]  ‹ ›                                 ← clean: picker + previous / next
+    [Aisyah]  Unsaved changes · Discard             ← dirty: plain name, the note, "Discard"
+    … form …
+    ✓ Saved                                    [Close]  [Save]
+    Unsaved changes to Aisyah.  [Keep editing] [Don’t save] [Save]   ← Close / ✕ / Escape, while dirty
+    ```
+    - *Save* — the one filled button, on whenever valid, **never closes**. "Saving…", disabled; on success wait for the
+      item's query to refetch (so the form never flashes "Unsaved changes" against stale data), then the `notice` slot shows
+      **`faCircleCheck` `#047857` + "Saved"** (12 / 600, `role="status"`) — desktop the footer's leading edge, phone the
+      strip under the header. No toast (one confirmation, not two). It stays until the next edit or switch — no timer.
+      Unchanged: no request, "Saved" all the same (it is saved). Staff to plan's skipped people: "Saved. Not changed: Kamal
+      (has left)." in the same slot. Failed: stays open, the server's words as `problemText`, as today.
+    - *Close* — the dismiss button reads **"Close"** (phone: the sheet's top-leading word), always. With nothing unsaved it,
+      Escape and a swipe down just close (a click on the backdrop does nothing). **With unsaved changes they ask first, in place** (BR-PLAN-126; never a
+      second dialog — one modal at a time): the footer becomes one line — 13 / 600 `#0f172a` "Unsaved changes to Aisyah."
+      leading, then "Keep editing" (text button) · **"Don’t save"** (outline, `#b91c1c` text — macOS's word; *built as
+      "Discard", which then sits on screen beside the title's "Discard" that does something else — rename*) · "Save" (filled,
+      focused, the Return default); Escape = Keep editing. Phone: the same line replaces the strip under the header, buttons
+      44, wrapping under the sentence (the sheet's top bar keeps Close = Keep editing and Save = save and close). Don’t save
+      closes with nothing saved; Save saves, then closes. Staff to plan names it "Unsaved changes to who’s planned."
+    - *Switching item* — the `TitlePicker` is free once saved. Beside it, 4 after the ▾: **‹ ›** — `faChevronLeft` /
+      `faChevronRight` 12 `#64748b`, 28 × 28 (44 × 44 on a phone), radius 6, hover `#f1f5f9`, `aria-label` / `title`
+      "Previous class" / "Next class" (the noun follows); at an end the arrow stays, off (`#94a3b8`, `cursor: default`).
+      They step through the picker's own order. Not on Staff to plan (no picker).
+    - *Unsaved changes* — the picker and ‹ › lock (as today), and "Save or cancel to switch class" becomes **"Unsaved
+      changes · Discard"** (12 `#64748b`; "Discard" a text button 12 / 600 accent, 28 high, 44 on a phone): it puts the saved
+      values back and unlocks, no question (the planner pressed it). Desktop on the title's line, phone under it. The links
+      that close this pop-up ("Edit teacher", "Choose who’s planned", "Mark one in Tasks…") show only while nothing is unsaved.
+    - *Tasks… after "Delete task"* (BR-PLAN-127): opens on the next task by name, with "Task deleted" in the Saved slot;
+      after the last one, it closes with the toast "Task deleted". **Delete task is off while there are unsaved changes**
+      (`destructive.disabled`; the title's "Unsaved changes · Discard" is the reason) — the delete closes the pop-up, so it
+      would lose them silently. **A delete that doesn't happen** — Cancel on the confirm, or the "Can’t delete" dialog closed
+      — **opens Tasks… again on that task**, same tab (the planner never chose to leave); "Show in this week" doesn't.
+    - *The saved copy* — after a save the form shows the server's copy, never the draft that was sent: write the save's
+      answer into the query cache (`setQueryData`) where the API returns the row, so it shows at once; the refetch is then
+      background. Waiting at most 5 s (`untilScreenHasSaved`) is only the fallback: past it, **keep the draft on screen**
+      and say "Saved" only once the copy arrives — never show the old values under "Saved".
   - *Who changed a timetable's status* (Planner home, `planner/home/PlannerHomePage.tsx`; BR-PLAN-59 — *agreed
     2026-12-14, not built*): no new line and no new style — it is the **first segment of the row's existing meta line**
     (12 px `#64748b`; 13 px on the Published card), capitalised, then the line as before after " · ". "<Verb> by <name>
@@ -2694,6 +2994,9 @@ Order: **loading → error → empty → content.**
 - **Settings** (`/settings/*`) — config set once, rarely changed (thresholds, templates, catalogs, year rollover). Add the page
   to `pages/settings/settingsNav.ts` (group, description, keywords, `alsoAt`) and route it inside the `SettingsLayout` block in
   `App.tsx`. Earning rules and the reward catalog are templates → Settings; *granting* and *fulfilling* → HRMS.
+  **Medical claims** (*built 2026-12-23, not released*): the limit is Settings → Compensation & Benefits → Medical claims;
+  claims are recorded and paid in HRMS → Compensation & Benefits → Medical Claims (`/hr/medical-claims`) and on the staff
+  record (`?tab=medical`), never in Settings; staff read theirs as a My Pay spoke (§5 "Medical claims").
   The Operations group ends with **Event stages** (`/settings/event-stages`, `faBarsProgress`, after How-to guides;
   `SETTINGS_ACCESS['event-stages'] = only('OPERATION', 'OPERATION_EVENTS_MANAGE')` — planners and Admins; trackers don't see
   it).

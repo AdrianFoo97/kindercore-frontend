@@ -12,6 +12,7 @@ import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { useSignedInUser } from '../../utils/signedInUser.js';
 import TeacherFab, { TEACHER_FAB_CLEARANCE } from '../../components/common/TeacherFab.js';
 import PersonalTaskSheet, { type SheetTarget } from './PersonalTaskSheet.js';
+import ShortBlockButton, { SHORT_BLOCK_MINUTES } from './ShortBlockButton.js';
 import FormModal from '../../components/common/FormModal.js';
 import { outsideHours } from './personalTaskForm.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
@@ -309,37 +310,46 @@ function DayGrid({ items, day, hours, work, offLabel, notice, focus }: {
           {items.map((it, i) => {
             const { lane, lanes: of } = lanes[i];
             const short = it.durationMinutes < 45;
-            const tiny = it.durationMinutes < 20; // e.g. 15 min: one small line, never taller than its time
+            // Under 30 min (a 15-min block is 16 px): one line, the name only — its time is one tap away (BR-PLAN-116).
+            const tiny = it.durationMinutes < SHORT_BLOCK_MINUTES;
             const time = timeRange(it.startMinute, it.durationMinutes);
-            const pad = tiny ? '0 8px' : short ? '2px 8px' : '6px 8px';
+            const pad = tiny ? '1px 6px' : short ? '2px 8px' : '6px 8px';
+            const body = tiny ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <div style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 600, lineHeight: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.title}</div>
+                <ClashMark clashes={it.clashes} outside={it.outside} whose={it.whose ?? 'your'} />
+              </div>
+            ) : short ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: '20px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <b style={{ fontWeight: 800 }}>{it.title}</b><span style={{ color: C.text }}>, {time}{it.sub ? ` · ${it.sub}` : ''}</span>
+                </div>
+                <ClashMark clashes={it.clashes} outside={it.outside} whose={it.whose ?? 'your'} />
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <div style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 800, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.title}</div>
+                  <ClashMark clashes={it.clashes} outside={it.outside} whose={it.whose ?? 'your'} />
+                </div>
+                <div style={{ marginTop: 2, fontSize: 13, color: C.text, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {time}{it.sub && <span style={{ fontStyle: it.subMuted ? 'italic' : 'normal' }}> · {it.sub}</span>}
+                </div>
+              </>
+            );
+            // A short school block is a button (school blocks are otherwise inert); a personal task opens its sheet as ever.
+            const shortButton = tiny && !it.onOpen;
             return (
               <li key={i} style={{
                 position: 'absolute', top: y(it.startMinute) + 1, height: Math.max(y(it.startMinute + it.durationMinutes) - y(it.startMinute) - 2, 12),
                 left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)`,
-                boxSizing: 'border-box', padding: it.onOpen ? 0 : pad, overflow: 'hidden',
+                boxSizing: 'border-box', padding: it.onOpen || shortButton ? 0 : pad, overflow: 'hidden',
                 ...(it.kind === 'personal' ? PERSONAL_BLOCK : { background: blockFill(it.color, it.kind === 'task'), borderLeft: `4px solid ${it.color}` }),
                 borderRadius: 8, color: C.strong,
               }}>
-                <Tappable onOpen={it.onOpen} padding={pad}>
-                {short ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <div style={{ flex: 1, minWidth: 0, fontSize: tiny ? 12 : 13, lineHeight: tiny ? '14px' : '20px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      <b style={{ fontWeight: 800 }}>{it.title}</b><span style={{ color: C.text }}>, {time}{it.sub ? ` · ${it.sub}` : ''}</span>
-                    </div>
-                    <ClashMark clashes={it.clashes} outside={it.outside} whose={it.whose ?? 'your'} />
-                  </div>
-                ) : (
-                  <>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <div style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 800, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.title}</div>
-                      <ClashMark clashes={it.clashes} outside={it.outside} whose={it.whose ?? 'your'} />
-                    </div>
-                    <div style={{ marginTop: 2, fontSize: 13, color: C.text, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {time}{it.sub && <span style={{ fontStyle: it.subMuted ? 'italic' : 'normal' }}> · {it.sub}</span>}
-                    </div>
-                  </>
-                )}
-                </Tappable>
+                {shortButton
+                  ? <ShortBlockButton spoken={`${it.label}, ${time.replace('–', ' to ')}`} name={it.title} time={time} where={it.kind === 'task' ? 'Task' : it.sub} padding={pad}>{body}</ShortBlockButton>
+                  : <Tappable onOpen={it.onOpen} padding={pad}>{body}</Tappable>}
               </li>
             );
           })}
@@ -465,7 +475,7 @@ function Empty({ title, body, action }: { title: string; body?: string; action?:
  * focus ring drawn inside — the block clips anything outside it. !important: they beat the inline styles and the
  * app-wide ring (main.tsx), which sits outside.
  */
-const PTASK_CSS = '@media (hover: hover){.kc-ptask:hover{background:#faf5ff!important}.kc-addtask:hover{background:#6d28d9!important}}.kc-ptask:active{filter:brightness(.97)}.kc-ptask:focus-visible{outline:2px solid #7c3aed!important;outline-offset:-2px!important;border-radius:8px}';
+const PTASK_CSS = '@media (hover: hover){.kc-ptask:hover{background:#faf5ff!important}.kc-addtask:hover{background:#6d28d9!important}}.kc-ptask:active{filter:brightness(.97)}.kc-ptask:focus-visible{outline:2px solid #7c3aed!important;outline-offset:-2px!important;border-radius:8px}.kc-shortblock:active{filter:brightness(.97)}.kc-shortblock:focus-visible{outline:2px solid #7c3aed!important;outline-offset:-2px!important;border-radius:8px}';
 
 /** A personal task opens when tapped: the whole block is the button (its padding moves inside). Other blocks are inert. */
 function Tappable({ onOpen, padding, children }: { onOpen?: () => void; padding: string; children: React.ReactNode }) {

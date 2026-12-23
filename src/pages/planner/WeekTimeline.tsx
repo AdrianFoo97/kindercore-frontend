@@ -4,10 +4,10 @@ import { faCalendarDay, faCircleExclamation, faLock, faMagnifyingGlassMinus, faM
 import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
 import { NOT_PLANNED_FIX, notPlannedMessage, shortReason } from './plannerStaff.js';
 import type { NotPlannedReason } from '../../api/planner.js';
-import { busyTimes, clashesIn, laneProblem, missingIn, teachersOn, type Interval } from './plannerRules.js';
+import { busyTimes, clashesIn, laneProblem, missingIn, outsideSubjectTimeIn, subjectWindow, teachersOn, type Interval } from './plannerRules.js';
 import type { BranchHours } from '../branches/branchHours.js';
 import { hasBranchHours } from '../branches/branchHours.js';
-import { DAYS, DAY_END, DAY_START, NONE_LANE, branchOpenOn, dayShown, mergeSpans, visibleRange, clock, hourMarks, laneLabelWidth, lanesOfBlock, minuteAt, pctOf, stackRows, type Lane, type ViewMode } from './timeline.js';
+import { DAYS, DAY_END, DAY_START, NONE_LANE, branchOpenOn, dayShown, mergeSpans, visibleRange, clock, hourMarks, laneLabelWidth, lanesOfBlock, minuteAt, nearestMinuteAt, pctOf, stackRows, type Lane, type ViewMode } from './timeline.js';
 import QuietFlag from './QuietFlag.js';
 import DayFilter from './DayFilter.js';
 import { DRAG_MIME, type DragItem } from './ResourceBar.js';
@@ -77,6 +77,23 @@ function closedTimes(days: number[] | null | undefined, start: number | null | u
   if (days?.length && !days.includes(day)) return whole;
   if (start == null || end == null) return hoursRequired ? whole : [];
   return [{ from: range.start, to: Math.max(range.start, start) }, { from: Math.min(range.end, end), to: range.end }].filter(i => i.to > i.from);
+}
+
+/** Room the drop ghost's dashed border and padding take beside its label. */
+const GHOST_CHROME_PX = 16;
+/** The drop ghost's words: the exact range ("9:15 AM–10:15 AM"), or its start alone when the range doesn't fit (a 15-min ghost) — the range is then its title. */
+function ghostLabel(minute: number, duration: number, widthPx: number): { text: string; title: string } {
+  const range = `${clock(minute)}–${clock(minute + duration)}`;
+  // Measured at the name column's 12 px (the ghost's 11 px is a little narrower, so a range that fits always fits).
+  return { text: textWidths([range])[0] + GHOST_CHROME_PX <= widthPx ? range : clock(minute), title: range };
+}
+
+/** The subject being dragged — a subject chip, or a lesson — so the time outside its allowed time is greyed (ADR 0058). */
+function draggedSubjectWindow(d: DragItem | null, blocks: ScheduleBlock[], subjects: Map<string, PlannerSubject>): { start: number; end: number } | null {
+  if (d?.type === 'subject') return subjectWindow(subjects.get(d.id));
+  if (d?.type !== 'block') return null;
+  const b = blocks.find(x => x.id === d.id);
+  return b?.subjectId && !b.taskId ? subjectWindow(subjects.get(b.subjectId)) : null;
 }
 
 export interface DropTarget { day: number; laneId: string; minute: number; onBlockId?: string }
@@ -221,6 +238,9 @@ function WeekTimeline(p: Props) {
   const classById = useMemo(() => new Map(p.classrooms.map(c => [c.id, c])), [p.classrooms]);
   // Blocks that are double-booked (e.g. saved before the rules) — marked so they can be moved.
   const clashes = useMemo(() => clashesIn(p.blocks, p.everyBlock, p.teachers), [p.blocks, p.everyBlock, p.teachers]);
+  // Lessons outside their subject's allowed time (set or narrowed since) — they break a rule, marked red (ADR 0058).
+  const outsideTime = useMemo(() => outsideSubjectTimeIn(p.blocks, p.subjects), [p.blocks, p.subjects]);
+  const dragWindow = useMemo(() => draggedSubjectWindow(p.dragging, p.blocks, subjectById), [p.dragging, p.blocks, subjectById]);
   // The rows (day + lane) of the selected blocks — their names light up so it's clear which row you're working in.
   const activeRows = useMemo(() => {
     const rows = new Set<string>(); const days = new Set<number>();
@@ -289,9 +309,10 @@ function WeekTimeline(p: Props) {
   const readDrag = (e: React.DragEvent): DragItem | null => {
     try { return JSON.parse(e.dataTransfer.getData(DRAG_MIME)) as DragItem; } catch { return p.dragging; }
   };
-  const minuteFromEvent = (e: React.DragEvent, duration: number, grab = 0) => {
+  /** A chip lands on the quarter under the pointer; a block moved by its grab point, on the nearest quarter (AC-PLAN-142). */
+  const minuteFromEvent = (e: React.DragEvent, duration: number, grab: number | null = null) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    return minuteAt(e.clientX - rect.left - grab, rect.width, duration, range);
+    return grab == null ? minuteAt(e.clientX - rect.left, rect.width, duration, range) : nearestMinuteAt(e.clientX - rect.left - grab, rect.width, duration, range);
   };
 
   return (
@@ -361,7 +382,7 @@ function WeekTimeline(p: Props) {
                 : [];
               const closed = mergeSpans([...branchClosed, ...(cls ? closedTimes(cls.daysOfWeek, cls.startMinute, cls.endMinute, day, range, false)
                 : owner ? closedTimes(owner.workDays, owner.workStartMinute, owner.workEndMinute, day, range, true)
-                : [])]);
+                : []), ...(dragWindow ? closedTimes(null, dragWindow.start, dragWindow.end, day, range, false) : [])]);
               // Where the dragged teacher can't go in this lane.
               let blocked: Interval[] = [];
               if (dragTeacher && (lane.kind !== 'teacher' || lane.id === dragTeacher.teacher.id)) {
@@ -369,6 +390,7 @@ function WeekTimeline(p: Props) {
                 blocked = whole ? [{ from: range.start, to: range.end, reason: whole }] : busyTimes(dragTeacher.teacher, day, p.everyBlock, p.branchId, range.start, range.end, dragTeacher.excludeBlockId);
               }
               const laneHint = hint && hint.day === day && hint.laneId === lane.id ? hint : null;
+              const ghost = laneHint ? ghostLabel(laneHint.minute, laneHint.duration, (laneHint.duration / 60) * hourPx) : null;
               return (
                 <div key={lane.id} style={{ display: 'flex', borderBottom: `1px solid #f1f5f9` }}>
                   {/* The name cell: the row's select button, and beside it (never inside it) the quiet lunch flag. */}
@@ -392,7 +414,7 @@ function WeekTimeline(p: Props) {
                     onDragOver={e => {
                       const d = p.dragging; if (!d) { e.preventDefault(); return; }
                       const duration = durationOf(d);
-                      const minute = minuteFromEvent(e, duration, d.type === 'block' ? d.grabOffset : 0);
+                      const minute = minuteFromEvent(e, duration, d.type === 'block' ? d.grabOffset : null);
                       const reason = reasonAt(day, lane, minute);
                       // Not accepting the drag (no preventDefault) is what makes the browser show the "can't drop" cursor.
                       if (!reason) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
@@ -402,7 +424,7 @@ function WeekTimeline(p: Props) {
                       e.preventDefault();
                       const d = readDrag(e); setHint(null); if (!d) return;
                       const duration = durationOf(d);
-                      const minute = minuteFromEvent(e, duration, d.type === 'block' ? d.grabOffset : 0);
+                      const minute = minuteFromEvent(e, duration, d.type === 'block' ? d.grabOffset : null);
                       const refused = reasonFor(d, day, lane, minute);
                       if (refused) { p.onRefused(refused); return; }
                       p.onDrop(d, { day, laneId: lane.id, minute });
@@ -415,13 +437,13 @@ function WeekTimeline(p: Props) {
                     {blocked.map((b, i) => (
                       <div key={`b${i}`} title={b.reason} style={{ position: 'absolute', top: 0, bottom: 0, left: `${pctOf(Math.max(range.start, b.from), range)}%`, width: `${pctOf(Math.min(range.end, b.to), range) - pctOf(Math.max(range.start, b.from), range)}%`, background: 'repeating-linear-gradient(45deg, rgba(239,68,68,0.10) 0 6px, rgba(239,68,68,0.20) 6px 12px)', zIndex: 2 }} />
                     ))}
-                    {laneHint && (
-                      <div title={laneHint.reason ?? undefined} style={{
+                    {laneHint && ghost && (
+                      <div title={laneHint.reason ?? ghost.title} style={{
                         position: 'absolute', top: 2, height: rowH - 4, left: `${pctOf(laneHint.minute, range)}%`, width: `${pctOf(laneHint.minute + laneHint.duration, range) - pctOf(laneHint.minute, range)}%`, zIndex: 4, pointerEvents: 'none',
                         borderRadius: 6, border: `2px dashed ${laneHint.reason ? '#dc2626' : C.primary}`, background: laneHint.reason ? 'rgba(220,38,38,0.08)' : hexToRgba(C.primary, 0.08),
                         display: 'flex', alignItems: 'center', padding: '0 6px', fontSize: 11, fontWeight: 600, color: laneHint.reason ? '#b91c1c' : C.primary, overflow: 'hidden', whiteSpace: 'nowrap',
                       }}>
-                        {laneHint.reason ?? `${clock(laneHint.minute)}–${clock(laneHint.minute + laneHint.duration)}`}
+                        {laneHint.reason ?? ghost.text}
                       </div>
                     )}
                     {laneBlocks.map(b => {
@@ -433,7 +455,9 @@ function WeekTimeline(p: Props) {
                       const left = pctOf(b.startMinute, range);
                       const width = pctOf(b.startMinute + b.durationMinutes, range) - left;
                       const selected = p.selectedIds.includes(b.id);
-                      const clash = clashes.get(b.id);
+                      // A broken rule: a double-booking, or (ADR 0058) a lesson outside its subject's allowed time — both red.
+                      const outside = outsideTime.get(b.id);
+                      const clash = clashes.get(b.id) ?? outside;
                       const off = p.notPlanned?.get(b.id);
                       const offText = off ? `${notPlannedMessage(off.name, off.reason)} ${NOT_PLANNED_FIX}` : null;
                       const missing = missingIn(b);
@@ -491,7 +515,7 @@ function WeekTimeline(p: Props) {
                               teachers: people, className: b.classroom?.name ?? null,
                               when: `${DAYS[b.dayOfWeek]} · ${clock(b.startMinute)}–${clock(b.startMinute + b.durationMinutes)}`,
                               notes: [b.isLocked && 'Locked — Auto-plan keeps it', b.notes].filter(Boolean).join(' — ') || null, color, preferred,
-                              problems: [offText && { tone: 'red' as const, text: offText }, clash && { tone: 'red' as const, text: clash }, missing && { tone: 'amber' as const, text: missing }].filter(x => !!x) as { tone: 'red' | 'amber'; text: string }[],
+                              problems: [offText && { tone: 'red' as const, text: offText }, clash && { tone: 'red' as const, text: clash }, outside && outside !== clash && { tone: 'red' as const, text: outside }, missing && { tone: 'amber' as const, text: missing }].filter(x => !!x) as { tone: 'red' | 'amber'; text: string }[],
                               // Task view: how much time each teacher on it spends on this task — each day and the week.
                               taskTime: p.view === 'task' && b.taskId ? teachersOn(b).map(id => {
                                 const t = taskTimeFor(id, b.taskId!, p.everyBlock);

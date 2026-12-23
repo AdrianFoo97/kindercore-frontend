@@ -24,8 +24,14 @@ export const reorderTaskCategories = (orderedIds: string[]) =>
 export const deleteTaskCategory = (id: string, moveTo?: string) =>
   apiFetch<{ moved: number }>(`/api/planner/task-categories/${id}${moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : ''}`, { method: 'DELETE' });
 
-/** After a category or task change: everything that shows a task's category or colour (ARCHITECTURE §8). */
-export const invalidateTaskData = (qc: QueryClient) => Promise.all(
-  [TASK_CATEGORIES_KEY, ['planner-tasks'], ['planner-blocks'], ['staff-timetable'], ['class-timetable'], ['saved-timetables']]
-    .map(queryKey => qc.invalidateQueries({ queryKey: [...queryKey] })),
-);
+const TASK_LIST_KEY = ['planner-tasks'] as const;
+/** Everything that shows a task's category or colour (ARCHITECTURE §8) — the task list among them. */
+const TASK_DATA_KEYS = [TASK_CATEGORIES_KEY, TASK_LIST_KEY, ['planner-blocks'], ['staff-timetable'], ['class-timetable'], ['saved-timetables']] as const;
+const refreshTaskKeys = (qc: QueryClient) => TASK_DATA_KEYS.map(queryKey => ({ queryKey, done: qc.invalidateQueries({ queryKey: [...queryKey] }) }));
+
+/** After a category or task change: refreshes everything that shows a task, resolving once all of it is in. */
+export const invalidateTaskData = (qc: QueryClient) => Promise.all(refreshTaskKeys(qc).map(r => r.done));
+
+/** The same refresh, resolving once the task list itself is in — the rest refreshes behind it (a pop-up that stays open
+ * after Save waits only for what it shows). */
+export const invalidateTaskDataForList = (qc: QueryClient) => refreshTaskKeys(qc).find(r => r.queryKey === TASK_LIST_KEY)!.done;

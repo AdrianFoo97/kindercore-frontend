@@ -46,7 +46,8 @@ export default function NoticeCategoryModal({ category, categories, iconGroups, 
   const tone = categoryTone(draft.color);
   const used = category?.noticeCount ?? 0;
   // What New students may change is the page's call (it sends only name and colour for it).
-  const save = () => onSave({ ...draft });
+  // Unchanged: Save just closes (house rule — never off because nothing changed).
+  const save = () => (category && !dirty ? onClose() : onSave({ ...draft }));
   // The icon grid is one tab stop (the chosen icon); the arrow keys, Home and End move the choice (ARIA radio group).
   const tabStop = icons.includes(draft.icon) ? draft.icon : icons[0];
   const onIconKey = (e: React.KeyboardEvent, name: string) => {
@@ -64,7 +65,7 @@ export default function NoticeCategoryModal({ category, categories, iconGroups, 
     <FormModal title={category ? 'Edit category' : 'New category'} onClose={onClose} width={560}
       primary={{
         label: busy ? 'Saving…' : category ? 'Save' : 'Add category', busy, onClick: save,
-        disabled: !!problem || (!!category && !dirty), hint: problem ?? (category && !dirty ? 'Nothing changed yet' : undefined),
+        disabled: !!problem, hint: problem ?? undefined,
       }}
       destructive={category && onDelete ? { label: 'Delete category', onClick: onDelete } : undefined}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

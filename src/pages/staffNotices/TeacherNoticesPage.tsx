@@ -23,13 +23,16 @@ import { scrollParent } from '../../utils/scrollParent.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { HeadingLine, NoticeGroups, NoticeSkeleton, STAFF_THEME as T, StateCard, TextLink } from './NoticeParts.js';
 import { NEWS_SHOW_DAYS_DEFAULT } from '../../api/schoolNews.js';
-import { BOARD_STEP, countKeeping, countToReach, emptyCategoryLabel, filterBoard, hiddenWaitingLabel, visibleBoard } from './noticeDisplay.js';
+import {
+  BOARD_STEP, countKeeping, countToReach, emptyCategoryLabel, filterBoard, hiddenWaitingLabel, inLatest, visibleBoard,
+} from './noticeDisplay.js';
 import { useShownRows } from './useShownRows.js';
 
 // Staff app → Notices (a tab): what management has posted for you, and the school news (requirement
-// staff-noticeboard.md; design spec A). Groups: To confirm, Pinned, Latest. A school-news post counts as seen once it's
-// shown here — its dot shows for this visit (the board answers with the state from before it), the seen call goes after
-// drawing, and only the tab badge refreshes. Posters get "New notice", Drafts and the counts.
+// staff-noticeboard.md; design spec A). Groups: To confirm, Pinned, School visits (unfiltered board only), Latest. A
+// school-news post counts as seen once it's shown here — its dot shows for this visit (the board answers with the state
+// from before it), the seen call goes after drawing, and only the tab badge refreshes. Posters get "New notice", Drafts
+// and the counts.
 
 export default function TeacherNoticesPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -130,7 +133,7 @@ export default function TeacherNoticesPage() {
 
   // A refresh that adds rows above never pulls a drawn row off the screen: when the rows change, the count grows to keep
   // the last one drawn. Only on a change of rows — a count put back to 15 (fresh entry, new filter) stays at 15.
-  const latestIds = shown.filter(i => !i.waiting && !i.pinned).map(i => i.id).join(',');
+  const latestIds = shown.filter(inLatest).map(i => i.id).join(',');
   const prevIds = useRef(latestIds);
   useEffect(() => {
     const ids = latestIds ? latestIds.split(',') : [];

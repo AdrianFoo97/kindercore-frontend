@@ -3,11 +3,12 @@ import ReactDOM from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faEllipsisVertical, faRightFromBracket, faPenToSquare, faListCheck, faCalendarDays, faBriefcase, faCoins, faStar, faHeart,
+  faNotesMedical,
 } from '@fortawesome/free-solid-svg-icons';
 import { TP_C } from './tokens.js';
 
 /** The staff record's sections besides Personal (Edit) — each opens the record on that section. */
-export type RecordSection = 'operations' | 'career' | 'strengths' | 'salary' | 'appraisals';
+export type RecordSection = 'operations' | 'career' | 'strengths' | 'salary' | 'medical' | 'appraisals';
 
 interface ActionMenuProps {
   onEdit: () => void;
@@ -36,6 +37,8 @@ export function ActionMenu({
     { key: 'career', label: 'Career History', icon: faBriefcase },
     { key: 'strengths', label: 'Strengths', icon: faHeart },
     ...(showPay ? [{ key: 'salary' as RecordSection, label: 'Salary', icon: faCoins }] : []),
+    // Medical claims come with "See pay & salaries" (BR-MED-20).
+    ...(showPay ? [{ key: 'medical' as RecordSection, label: 'Medical claims', icon: faNotesMedical }] : []),
     { key: 'appraisals', label: 'Appraisals', icon: faStar },
   ];
   const [open, setOpen] = useState(false);

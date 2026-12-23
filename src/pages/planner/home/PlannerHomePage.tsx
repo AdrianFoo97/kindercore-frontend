@@ -9,6 +9,7 @@ import {
 import { loadSavedTimetable, replaceBlocks, unpublishTimetable, type SavedTimetable } from '../../../api/planner.js';
 import { leftOutNotice } from '../plannedWhere.js';
 import { notPlannedRefusal, notPlannedToast } from '../plannerStaff.js';
+import { outsideSubjectTimeDialog } from '../subjectTimeRefusal.js';
 import ConfirmDialog from '../../../components/common/ConfirmDialog.js';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import { useToast } from '../../../components/common/Toast.js';
@@ -252,7 +253,11 @@ export default function PlannerHomePage() {
             const target = publishing; setPublishing(null);
             const r = await data.publish(target.id, at);
             if (r === true) showToast(at ? publishesOn(at.toISOString()) : 'Published');
-            else if (r) {
+            else if (r && 'outsideTime' in r) {
+              // Lessons outside their subject's allowed time (BR-PLAN-121 (3)) — offer the editor to move them.
+              const d = outsideSubjectTimeDialog(r.outsideTime, { name: target.name, scheduling: !!at, inEditor: false, subjects: data.allSubjects });
+              setConfirm({ title: d.title, message: d.message, label: 'Open in the editor', onConfirm: () => openTimetable(target) });
+            } else if (r && 'notPlanned' in r) {
               // Blocks on someone who isn't planned — say who, and offer the editor to move them.
               const d = notPlannedRefusal(r.notPlanned, { name: target.name, scheduling: !!at, inEditor: false });
               setConfirm({ title: d.title, message: d.message, label: 'Open in the editor', onConfirm: () => openTimetable(target) });

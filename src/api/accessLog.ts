@@ -2,7 +2,7 @@ import { apiFetch } from './client.js';
 
 // Admin → Access Log: who opened pay, finance, appraisal and applicant records.
 
-export type AccessArea = 'FINANCE' | 'PAYROLL' | 'STAFF_PAY' | 'APPRAISALS' | 'APPLICANTS';
+export type AccessArea = 'FINANCE' | 'PAYROLL' | 'STAFF_PAY' | 'APPRAISALS' | 'APPLICANTS' | 'MEDICAL';
 
 export interface AccessLogEntry {
   id: string;

@@ -165,7 +165,7 @@ describe('Planner — the lunch break task (FB-126; ADR 0053; BR-PLAN-104)', () 
 });
 
 describe('Planner — Tasks… (editing a task)', () => {
-  it('opens on Basics with the task picker as the title and Delete task; Save is on, and with nothing changed it just closes', () => {
+  it('opens on Basics with the task picker as the title and Delete task; Save is on, and with nothing changed it sends nothing, says “Saved” and stays open (AC-PLAN-159)', () => {
     const { props } = editExisting(gate);
     expect(screen.getByRole('dialog', { name: 'Edit task' })).toBeTruthy();
     expect(tab('Basics').getAttribute('aria-selected')).toBe('true');
@@ -175,16 +175,24 @@ describe('Planner — Tasks… (editing a task)', () => {
     expect(button('Save').disabled).toBe(false);
     expect(button('Save').title).toBe('');
     fireEvent.click(button('Save'));
-    expect(props.onClose).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Saved')).toBeTruthy();
+    expect(props.onClose).not.toHaveBeenCalled();
     expect(props.onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Edit task' })).toBeTruthy();
   });
 
-  it('once something changes, Save turns on and the picker waits — “Save or cancel to switch task”', () => {
+  it('once something changes, the picker and Delete task wait — “Unsaved changes · Discard” — and Discard puts the saved values back', () => {
     editExisting(gate);
     fireEvent.change(screen.getByRole('combobox', { name: 'Length' }), { target: { value: '30' } }); // was 1 hour
     expect(button('Save').disabled).toBe(false);
     expect((screen.getByRole('combobox', { name: 'Task' }) as HTMLSelectElement).disabled).toBe(true);
-    expect(screen.getByText('Save or cancel to switch task')).toBeTruthy();
+    expect(screen.getByText(/Unsaved changes ·/)).toBeTruthy();
+    // Delete would close the pop-up and lose the change, so it's off until saved or discarded.
+    expect(button('Delete task').disabled).toBe(true);
+    fireEvent.click(button('Discard'));
+    expect((screen.getByRole('combobox', { name: 'Length' }) as HTMLSelectElement).value).toBe('60');
+    expect((screen.getByRole('combobox', { name: 'Task' }) as HTMLSelectElement).disabled).toBe(false);
+    expect(button('Delete task').disabled).toBe(false);
   });
 
   it('while Delete checks where the task is planned, the button says “Checking…” and can’t be pressed again, and the task picker waits', () => {
@@ -380,16 +388,39 @@ describe('Planner pop-ups — the choice controls', () => {
     expect(onDays).toHaveBeenLastCalledWith([2]);
   });
 
-  it('the title picker shows the item’s name and switches on a pick; while there are changes it’s locked and says so', () => {
+  it('the title picker shows the item’s name and switches on a pick; while there are changes it’s locked and says so, with Discard', () => {
     const onPick = vi.fn();
+    const onDiscard = vi.fn();
     const { rerender } = render(<TitlePicker noun="task" value="gate" options={[{ id: 'gate', name: 'Gate duty' }, { id: 'lunch', name: 'Lunch' }]} onPick={onPick} locked={false} />);
     const select = screen.getByRole('combobox', { name: 'Task' }) as HTMLSelectElement;
     expect(select.parentElement!.textContent).toContain('Gate duty');
     fireEvent.change(select, { target: { value: 'lunch' } });
     expect(onPick).toHaveBeenCalledWith('lunch');
-    expect(screen.queryByText(/Save or cancel/)).toBeNull();
-    rerender(<TitlePicker noun="task" value="gate" options={[{ id: 'gate', name: 'Gate duty' }, { id: 'lunch', name: 'Lunch' }]} onPick={onPick} locked />);
+    expect(screen.queryByText(/Unsaved changes/)).toBeNull();
+    rerender(<TitlePicker noun="task" value="gate" options={[{ id: 'gate', name: 'Gate duty' }, { id: 'lunch', name: 'Lunch' }]} onPick={onPick} locked onDiscard={onDiscard} />);
     expect(select.disabled).toBe(true);
-    expect(screen.getByText('Save or cancel to switch task')).toBeTruthy();
+    expect(screen.getByText(/Unsaved changes ·/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    // While saving, Discard waits.
+    rerender(<TitlePicker noun="task" value="gate" options={[{ id: 'gate', name: 'Gate duty' }, { id: 'lunch', name: 'Lunch' }]} onPick={onPick} locked onDiscard={onDiscard} saving />);
+    expect((screen.getByRole('button', { name: 'Discard' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('‹ › step to the previous and next item in the picker’s order, off at each end and while locked', () => {
+    const onPick = vi.fn();
+    const options = [{ id: 'gate', name: 'Gate duty' }, { id: 'lunch', name: 'Lunch' }, { id: 'snack', name: 'Snack duty' }];
+    const { rerender } = render(<TitlePicker noun="task" value="gate" options={options} onPick={onPick} locked={false} />);
+    const prev = () => screen.getByRole('button', { name: 'Previous task' }) as HTMLButtonElement;
+    const next = () => screen.getByRole('button', { name: 'Next task' }) as HTMLButtonElement;
+    expect([prev().disabled, next().disabled]).toEqual([true, false]);
+    fireEvent.click(next());
+    expect(onPick).toHaveBeenLastCalledWith('lunch');
+    rerender(<TitlePicker noun="task" value="snack" options={options} onPick={onPick} locked={false} />);
+    expect([prev().disabled, next().disabled]).toEqual([false, true]);
+    fireEvent.click(prev());
+    expect(onPick).toHaveBeenLastCalledWith('lunch');
+    rerender(<TitlePicker noun="task" value="lunch" options={options} onPick={onPick} locked />);
+    expect([prev().disabled, next().disabled]).toEqual([true, true]);
   });
 });

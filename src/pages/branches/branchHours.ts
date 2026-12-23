@@ -3,6 +3,7 @@
 // server refuses it (rules.logic.ts `branchTimeProblems`). Pure, unit-tested.
 
 import { clock } from '../planner/timeline.js';
+import { TIME_STEP_MINUTES } from '../../utils/timeChoices.js';
 
 /** Stored on each branch in the `company_branches` setting. Not set = no branch limit. */
 export interface BranchHours {
@@ -31,8 +32,10 @@ export function branchHoursProblem(b: BranchHours): string | null {
 
 export const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
-/** Opening / closing times offered: every half hour from 5 AM to 11 PM. */
-export const TIME_OPTIONS = Array.from({ length: 37 }, (_, i) => 5 * 60 + i * 30);
+const OPENING_FROM = 5 * 60;
+const OPENING_TO = 23 * 60;
+/** Opening / closing times offered: 5 AM to 11 PM (wider than the Planner's day), every quarter hour (BR-PLAN-112). */
+export const TIME_OPTIONS = Array.from({ length: (OPENING_TO - OPENING_FROM) / TIME_STEP_MINUTES + 1 }, (_, i) => OPENING_FROM + i * TIME_STEP_MINUTES);
 export const NO_HOURS_TEXT = 'No opening hours set — the planner goes by each class’s and teacher’s own hours.';
 
 /** The days stored for this branch: the days set, else every day when only the times are set (never a silent Mon–Fri). */
@@ -57,7 +60,7 @@ export function formatOpeningHours(b: BranchHours | null | undefined): string | 
   return b.openMinute != null && b.closeMinute != null ? `${days} · ${clock(b.openMinute)}–${clock(b.closeMinute)}` : days;
 }
 
-/** Time choices for a select showing `value`: the half hours, plus `value` itself if it's off them — a stored time is never shown as another. */
+/** Time choices for a select showing `value`: the quarter hours, plus `value` itself if it's off them — a stored time is never shown as another. */
 export const timeOptionsFor = (value: number): number[] =>
   TIME_OPTIONS.includes(value) ? TIME_OPTIONS : [...TIME_OPTIONS, value].sort((a, b) => a - b);
 

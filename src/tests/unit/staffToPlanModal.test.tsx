@@ -226,7 +226,7 @@ describe('Staff to plan pop-up — search and “Not planned”', () => {
     expect(document.activeElement).toBe(search());
   });
 
-  it('Return in the search never saves, and Escape clears the search first — only an empty search’s Escape closes', async () => {
+  it('Return in the search never saves, and Escape clears the search first — an empty search’s Escape then asks first about the unsaved tick (AC-PLAN-157)', async () => {
     const { onClose } = show();
     await loaded();
     fireEvent.click(box('Aina'));
@@ -237,30 +237,42 @@ describe('Staff to plan pop-up — search and “Not planned”', () => {
     expect(search().value).toBe('');
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(search(), { key: 'Escape' });
+    expect(await screen.findByText('Unsaved changes to who’s planned.')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Don’t save' }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(api.saveStaffToPlan).not.toHaveBeenCalled();
+  });
+
+  it('with nothing unsaved, an empty search’s Escape closes straight away', async () => {
+    const { onClose } = show();
+    await loaded();
+    fireEvent.keyDown(search(), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('Staff to plan pop-up — saving', () => {
-  it('Save with nothing changed just closes — nothing is sent', async () => {
+  it('Save with nothing changed sends nothing, says “Saved” and stays open (AC-PLAN-160)', async () => {
     const { onClose, onSaved } = show();
     await loaded();
     expect(saveButton().disabled).toBe(false);
     fireEvent.click(saveButton());
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Saved')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
     expect(api.saveStaffToPlan).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it('a tick put back as it was is no change — Save just closes', async () => {
+  it('a tick put back as it was is no change — Save sends nothing and stays open', async () => {
     const { onClose } = show();
     await loaded();
     fireEvent.click(box('Aina'));
     fireEvent.click(box('Aina'));
     expect(screen.queryByText(/won’t be planned/)).toBeNull();
     fireEvent.click(saveButton());
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Saved')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
     expect(api.saveStaffToPlan).not.toHaveBeenCalled();
   });
 
@@ -275,17 +287,22 @@ describe('Staff to plan pop-up — saving', () => {
     expect(screen.getByText('Chong will be planned.')).toBeTruthy();
   });
 
-  it('saves only what changed, says Saved, tells the Planner and closes (AC-PLAN-83, 84)', async () => {
+  it('saves only what changed, says Saved, tells the Planner and stays open (AC-PLAN-83, 84, 160)', async () => {
     const { onClose, onSaved } = show();
     await loaded();
     fireEvent.click(box('Aina'));
     fireEvent.click(box('Chong'));
     expect(screen.getByText('Aina won’t be planned; Chong will.')).toBeTruthy();
     fireEvent.click(saveButton());
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Saved')).toBeTruthy();
     expect(api.saveStaffToPlan).toHaveBeenCalledWith([{ teacherId: 'aina', planned: false }, { teacherId: 'chong', planned: true }]);
     expect(onSaved).toHaveBeenCalledTimes(1);
-    expect(toasts).toEqual([['Saved']]);
+    expect(onClose).not.toHaveBeenCalled();
+    // The ticks are the server's now: nothing unsaved, so Close shuts it without asking.
+    expect(box('Aina').checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(toasts).toEqual([]);
   });
 
   it('locks the search, the pill and every tick while saving, with Save saying “Saving…”', async () => {

@@ -12,6 +12,7 @@ import { allowedToSave, type BranchSubject } from './teacherPlanning.js';
 import { lunchSplitsFor } from './lunchParts.js';
 import { timeChoicesWith } from '../../utils/timeChoices.js';
 import { cleanPreferred, samePreferred, type PreferredDays } from './preferredDays.js';
+import { periodChanged, periodFields, periodOf, periodProblem, type SubjectPeriod } from './subjectPeriod.js';
 
 export type DetailsKind = 'teacher' | 'subject' | 'class';
 
@@ -122,6 +123,8 @@ export interface SubjectDetails {
   perClass: Record<string, string>;
   /** Preferred days for each class (FB-121). */
   preferred: PreferredDays;
+  /** When it may be taught: any time, or one window for every class (FB-135). */
+  period: SubjectPeriod;
 }
 
 export const subjectDetails = (s: PlannerSubject): SubjectDetails => ({
@@ -129,6 +132,7 @@ export const subjectDetails = (s: PlannerSubject): SubjectDetails => ({
   maxPerDay: s.maxPerDay ?? 1,
   perClass: Object.fromEntries(Object.entries(s.classLessons ?? {}).map(([id, n]) => [id, String(n)])),
   preferred: { ...(s.classPreferredDays ?? {}) },
+  period: periodOf(s),
 });
 
 /** A subject's daily limit per class: 1 to this many. */
@@ -145,7 +149,9 @@ export function subjectIssue(d: SubjectDetails, classes: Pick<Classroom, 'id' | 
     if (!Number.isInteger(n) || n < 0) return { field: c.id, message: `${c.name}: use a whole number of lessons.` };
     if (n > MAX_LESSONS_A_WEEK) return { field: c.id, message: `${c.name}: at most ${MAX_LESSONS_A_WEEK} lessons a week.` };
   }
-  return null;
+  // Said under the times by SubjectPeriodFields itself; here it turns Save off.
+  const period = periodProblem(d.period, d.length);
+  return period ? { field: 'period', message: period } : null;
 }
 export const subjectProblem = (d: SubjectDetails, classes: Pick<Classroom, 'id' | 'name'>[]) => subjectIssue(d, classes)?.message ?? null;
 
@@ -174,6 +180,7 @@ export function subjectPatch(s: PlannerSubject, d: SubjectDetails) {
   // A class set to 0 lessons keeps its days; they just do nothing (BR-PLAN-78).
   const preferred = cleanPreferred(d.preferred);
   if (!samePreferred(preferred, s.classPreferredDays)) p.classPreferredDays = preferred;
+  if (periodChanged(s, d.period)) Object.assign(p, periodFields(d.period));
   return p;
 }
 

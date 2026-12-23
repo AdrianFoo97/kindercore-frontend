@@ -8,7 +8,8 @@
 
 import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
 import type { DropPlan } from './dropAction.js';
-import { branchTimeProblem, classTimeProblem, lunchPlacementProblem, slotProblem, teachersOn } from './plannerRules.js';
+import { branchTimeProblem, classTimeProblem, lunchPlacementProblem, slotProblem, subjectTimeProblem, teachersOn } from './plannerRules.js';
+import { MIN_BLOCK_MINUTES, lengthLabel } from './plannerStyle.js';
 import { lunchTaskOf } from './lunchParts.js';
 import type { BranchHours } from '../branches/branchHours.js';
 import { taskProblem } from './taskRules.js';
@@ -27,7 +28,6 @@ export interface CheckCtx {
 }
 
 const NEW_ID = '__new__';
-const lengthText = (m: number) => [Math.floor(m / 60) ? `${Math.floor(m / 60)} h` : '', m % 60 ? `${m % 60} min` : ''].filter(Boolean).join(' ');
 const overlaps = (a: ScheduleBlock, b: ScheduleBlock) =>
   a.dayOfWeek === b.dayOfWeek && a.startMinute < b.startMinute + b.durationMinutes && b.startMinute < a.startMinute + a.durationMinutes;
 
@@ -66,7 +66,12 @@ export function dropProblem(plan: DropPlan, ctx: CheckCtx): string | null {
     const closed = classTimeProblem(cls, b.dayOfWeek, b.startMinute, b.durationMinutes);
     if (closed) return closed;
     const subject = b.subjectId ? ctx.subjects.find(s => s.id === b.subjectId) : undefined;
-    if (subject?.defaultDuration && !b.taskId && b.durationMinutes !== subject.defaultDuration) return `${subject.name} lessons are ${lengthText(subject.defaultDuration)} long.`;
+    // A lesson only inside its subject's allowed time (ADR 0058) — a placing rule, so it's checked on every drop.
+    const outside = b.taskId ? null : subjectTimeProblem(subject, b.startMinute, b.durationMinutes);
+    if (outside) return outside;
+    if (subject?.defaultDuration && !b.taskId && b.durationMinutes !== subject.defaultDuration) return `${subject.name} lessons are ${lengthLabel(subject.defaultDuration)} long.`;
+    // The shortest block (ADR 0057); the lunch task's parts keep HR's split.
+    if (b.durationMinutes < MIN_BLOCK_MINUTES && !(b.taskId && b.taskId === lunchTaskOf(ctx.tasks)?.id)) return `A block is at least ${MIN_BLOCK_MINUTES} min long.`;
     // A class has a subject at most its "most per day" (default once) in one day.
     const perDay = subject?.maxPerDay ?? 1;
     if (subject && b.classroomId && !b.taskId && others.filter(o => o.branchId === b.branchId && o.classroomId === b.classroomId && o.subjectId === b.subjectId && o.dayOfWeek === b.dayOfWeek).length >= perDay) {
@@ -93,6 +98,19 @@ export function dropProblem(plan: DropPlan, ctx: CheckCtx): string | null {
       const problem = slotProblem(t, { day: b.dayOfWeek, start: b.startMinute, duration: b.durationMinutes, classId: b.classroomId, subjectId: b.subjectId, countsAsWork: task?.usesWorkTime !== false }, others, ctx.branchId, ctx.dayStart, ctx.dayEnd);
       if (problem) return problem;
     }
+  }
+  return null;
+}
+
+/**
+ * Edit duration: the first rule a block would break at `minutes` (each changed block at the new length, the rest of the
+ * week as it is), or null — a block already that long isn't checked, so an unchanged Save just closes.
+ */
+export function lengthChangeProblem(blocks: Pick<ScheduleBlock, 'id' | 'durationMinutes'>[], minutes: number, ctx: CheckCtx): string | null {
+  for (const b of blocks) {
+    if (b.durationMinutes === minutes) continue;
+    const problem = dropProblem({ kind: 'update', id: b.id, data: { durationMinutes: minutes } }, ctx);
+    if (problem) return problem;
   }
   return null;
 }

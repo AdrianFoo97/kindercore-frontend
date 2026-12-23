@@ -7,7 +7,6 @@ import { fetchStaffToPlan, saveStaffToPlan, type StaffToPlanPerson } from '../..
 import { ON_RETURN } from '../../api/refresh.js';
 import FormModal from '../../components/common/FormModal.js';
 import { SearchBar, type SearchBarHandle } from '../../components/common/SearchBar.js';
-import { useToast } from '../../components/common/Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import type { ScheduleBlock } from '../../types/index.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
@@ -15,6 +14,8 @@ import { SR_ONLY } from '../../utils/srOnly.js';
 import { ListLoading } from '../settings/orderedList/ReorderControls.js';
 import { lastDayText } from './plannerStaff.js';
 import { C } from './plannerStyle.js';
+import { untilScreenHasSaved } from './keepOpen.js';
+import { useKeepOpenSave } from './useKeepOpenSave.js';
 import { matchesStaff, noBranchLine, personLine, saveNotice, staffAtBranch, type StaffEdits } from './staffToPlan.js';
 
 // Details → Staff to plan (BR-PLAN-64–69, 75; ADR 0041): who the Planner plans, person by person — one tick each, the
@@ -39,7 +40,6 @@ export default function StaffToPlanModal({ blocks, showBranches, branchId, branc
   onOpenStaffRecords?: () => void;
 }) {
   const qc = useQueryClient();
-  const { showToast } = useToast();
   const { isMobile } = useIsMobile();
   const today = todayInMalaysia();
   const q = useQuery({ queryKey: STAFF_TO_PLAN_QUERY, queryFn: fetchStaffToPlan, ...ON_RETURN });
@@ -55,7 +55,6 @@ export default function StaffToPlanModal({ blocks, showBranches, branchId, branc
   // "Not planned" shows the people unticked when it was switched on (or the search last changed) — ticking a row
   // never makes it vanish.
   const [offOnly, setOffOnly] = useState<Set<string> | null>(null);
-  const [skippedLine, setSkippedLine] = useState<string | null>(null);
 
   const isPlanned = (p: StaffToPlanPerson) => edits.get(p.id) ?? p.planned;
   const changes = everyone.filter(p => edits.has(p.id) && edits.get(p.id) !== p.planned).map(p => ({ teacherId: p.id, planned: edits.get(p.id)! }));
@@ -72,21 +71,18 @@ export default function StaffToPlanModal({ blocks, showBranches, branchId, branc
     onSuccess: async answer => {
       qc.setQueryData(STAFF_TO_PLAN_QUERY, { people: answer.people });
       // Wait for the Planner's own list, so a block never shows "isn't available any more" before its real reason.
-      await qc.invalidateQueries({ queryKey: ['planner-staff'] });
+      await untilScreenHasSaved(qc.invalidateQueries({ queryKey: ['planner-staff'] }));
       setEdits(new Map());
       onSaved?.();
-      if (answer.skipped.length) {
-        setSkippedLine(`Saved. Not changed: ${answer.skipped.map(s => `${s.name} (${s.reason === 'left' ? 'has left' : 'no longer available'})`).join(', ')}.`);
-        return;
-      }
-      showToast('Saved');
-      onClose();
+      // Stays open (BR-PLAN-125); someone skipped is named in the Saved slot (BR-PLAN-75).
+      keep.done(answer.skipped.length
+        ? `Saved. Not changed: ${answer.skipped.map(s => `${s.name} (${s.reason === 'left' ? 'has left' : 'no longer available'})`).join(', ')}.`
+        : 'Saved');
     },
-    onError: () => { void q.refetch(); },
+    onError: () => { keep.failed(); void q.refetch(); },
   });
 
   const toggle = (p: StaffToPlanPerson) => {
-    setSkippedLine(null);
     setEdits(e => {
       const next = new Map(e);
       const planned = !isPlanned(p);
@@ -95,7 +91,9 @@ export default function StaffToPlanModal({ blocks, showBranches, branchId, branc
     });
   };
   const onSearch = (v: string) => { setSearch(v); if (offOnly) setOffOnly(offNow()); };
-  const onSave = () => { if (save.isPending) return; if (changes.length) save.mutate(); else onClose(); };
+  // Nothing changed: nothing is sent, and it's saved all the same.
+  const onSave = () => { if (save.isPending) return; if (changes.length) save.mutate(); else keep.done(); };
+  const keep = useKeepOpenSave({ dirty: changes.length > 0, name: 'who’s planned', onClose, save: onSave, canSave: !!q.data, busy: save.isPending });
 
   const notice = q.data ? saveNotice(changes, everyone, blocks) : null;
   const failed = save.error ? (save.error instanceof ApiError && save.error.message ? save.error.message : 'Couldn’t save who’s planned. Try again.') : null;
@@ -128,9 +126,9 @@ export default function StaffToPlanModal({ blocks, showBranches, branchId, branc
     : null;
 
   return (
-    <FormModal title="Staff to plan" subtitle={showBranches && branchName ? branchName : undefined} onClose={onClose} width={560}
-      primary={{ label: save.isPending ? 'Saving…' : 'Save', busy: save.isPending, disabled: !loadedOk, hint: !loadedOk ? 'Wait for the list to load' : undefined, onClick: onSave }}
-      problemText={failed ?? undefined} notice={skippedLine ?? notice ?? undefined}>
+    <FormModal title="Staff to plan" subtitle={showBranches && branchName ? branchName : undefined} onClose={keep.requestClose} cancelLabel="Close" width={560}
+      primary={{ label: save.isPending ? 'Saving…' : 'Save', busy: save.isPending, disabled: !loadedOk, hint: !loadedOk ? 'Wait for the list to load' : undefined, onClick: keep.primaryClick }}
+      problemText={failed ?? undefined} notice={keep.notice ?? notice ?? undefined} footer={keep.footer}>
       <style>{`@media (hover: hover) { .stp-list:not(:disabled) .stp-row:hover { background: #f8fafc; } }`}</style>
       {/* One fieldset, so the search and the pill lock with the list while saving. */}
       <fieldset disabled={save.isPending} className="stp-list" style={{ margin: 0, padding: 0, minInlineSize: 0, border: 'none' }}>
@@ -161,7 +159,7 @@ export default function StaffToPlanModal({ blocks, showBranches, branchId, branc
                 <button type="button" onClick={() => void q.refetch()} style={link}>Retry</button>
               </p>
             ) : people.length === 0 ? (
-              <p style={{ margin: 0, fontSize: 13, color: C.muted }}>{showBranches && branchName ? `No staff at ${branchName} yet.` : 'No staff yet.'}{onOpenStaffRecords && <>{' '}
+              <p style={{ margin: 0, fontSize: 13, color: C.muted }}>{showBranches && branchName ? `No staff at ${branchName} yet.` : 'No staff yet.'}{onOpenStaffRecords && changes.length === 0 && <>{' '}
                 <button type="button" onClick={onOpenStaffRecords} style={link}>Open staff records</button></>}
               </p>
             ) : shown.length === 0 ? (
@@ -188,7 +186,8 @@ export default function StaffToPlanModal({ blocks, showBranches, branchId, branc
           {loadedOk && noBranchText && (
             <p style={{ margin: '12px 0 0', fontSize: 12, color: C.muted }}>
               {noBranchText}
-              {onOpenStaffRecords && <>{' '}<button type="button" onClick={onOpenStaffRecords} style={{ ...link, fontSize: 12, padding: 0, minHeight: 0, verticalAlign: 'baseline' }}>Open staff records</button></>}
+              {/* Only with nothing unsaved — it leaves the Planner without asking. */}
+              {onOpenStaffRecords && changes.length === 0 && <>{' '}<button type="button" onClick={onOpenStaffRecords} style={{ ...link, fontSize: 12, padding: 0, minHeight: 0, verticalAlign: 'baseline' }}>Open staff records</button></>}
             </p>
           )}
         </div>

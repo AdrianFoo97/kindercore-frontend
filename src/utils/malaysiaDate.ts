@@ -9,3 +9,9 @@ export const malaysiaDay = (at: Date): string => new Date(at.getTime() + MALAYSI
 
 /** Today in Malaysia, 'YYYY-MM-DD'. */
 export const todayInMalaysia = (): string => malaysiaDay(new Date());
+
+/** The Malaysian clock time of an instant: hour 0–23 and minute. */
+export const malaysiaClock = (at: Date): { hour: number; minute: number } => {
+  const local = new Date(at.getTime() + MALAYSIA_OFFSET_MS);
+  return { hour: local.getUTCHours(), minute: local.getUTCMinutes() };
+};

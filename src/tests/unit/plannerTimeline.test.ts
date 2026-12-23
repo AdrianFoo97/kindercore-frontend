@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { busyTimes, classTimeProblem, clashesIn, missingIn, slotProblem } from '../../pages/planner/plannerRules';
-import { DAY_END, DAY_START, LANE_LABEL_MAX, LANE_LABEL_MIN, NONE_LANE, clock, laneLabelWidth, lanesFor, toggleFilter, visibleRange, lanesOfBlock, minuteAt, pctOf, stackRows } from '../../pages/planner/timeline';
+import { DAY_END, DAY_START, LANE_LABEL_MAX, LANE_LABEL_MIN, NONE_LANE, clock, laneLabelWidth, lanesFor, toggleFilter, visibleRange, lanesOfBlock, minuteAt, nearestMinuteAt, pctOf, SNAP_MINUTES, stackRows } from '../../pages/planner/timeline';
 import type { Classroom, ScheduleBlock, Teacher } from '../../types/index';
 
 // Operations Planner — the rules shown while dragging, and the week laid out as day rows with time across.
@@ -77,13 +77,20 @@ describe('Planner — the week as rows', () => {
     expect([0, 540, 720, 870, 1439, 1440].map(clock)).toEqual(['12 AM', '9 AM', '12 PM', '2:30 PM', '11:59 PM', '12 AM']);
   });
 
-  it('places time across the day and snaps a drop to the half hour, keeping the block inside the day', () => {
+  it('places time across the day and snaps a drop to the quarter hour, keeping the block inside the day', () => {
     expect(pctOf(DAY_START)).toBe(0);
     expect(pctOf(DAY_END)).toBe(100);
     const day = { start: 7 * 60, end: 18 * 60 }; // 7 AM–6 PM shown
     const width = 1100; // 11 hours → 100 px an hour
     expect(pctOf(8 * 60, day)).toBe(100 / 11);
-    expect(minuteAt(140, width, 60, day)).toBe(8 * 60); // 8:24 → snaps down to 8:00
+    expect(SNAP_MINUTES).toBe(15);
+    expect(minuteAt(140, width, 60, day)).toBe(8 * 60 + 15); // 8:24 → snaps down to 8:15
+    // AC-PLAN-142: dropped at about 9:20 → 9:15; dragged by its start to about 10:40 → the nearest quarter, 10:45, never 10:40.
+    expect(minuteAt(233, width, 15, day)).toBe(9 * 60 + 15);
+    expect(nearestMinuteAt(366, width, 15, day)).toBe(10 * 60 + 45);
+    // A nudge under half a step leaves a dragged block where it was.
+    expect(nearestMinuteAt(207, width, 15, day)).toBe(9 * 60);
+    expect(nearestMinuteAt(width, width, 60, day)).toBe(day.end - 60);
     expect(minuteAt(width, width, 60, day)).toBe(day.end - 60);
     expect(minuteAt(-20, width, 30, day)).toBe(day.start);
   });

@@ -12,10 +12,13 @@ import { Teacher, Classroom, PlannerSubject } from '../../types/index.js';
 import { inBranch, useBranch } from '../branches/useBranch.js';
 import BranchPicker from '../branches/BranchPicker.js';
 import CopyBranchDialog from '../branches/CopyBranchDialog.js';
-import { TIME_CHOICES } from '../../utils/timeChoices.js';
+import { timeChoicesWith } from '../../utils/timeChoices.js';
 import ClassLessonsRows from '../planner/ClassLessonsRows.js';
 import { MAX_LESSONS_A_WEEK, subjectIssue, weeklyTotal } from '../planner/planningDetails.js';
 import { cleanPreferred, daysShort, samePreferred, type PreferredDays } from '../planner/preferredDays.js';
+import { lengthChoicesWith, lengthLabel } from '../planner/plannerStyle.js';
+import SubjectPeriodFields, { OutsideNotice, useOutsideCount } from '../planner/SubjectPeriodFields.js';
+import { classesTaking, periodFields, periodOf, periodText, saveAnyway, type SubjectPeriod } from '../planner/subjectPeriod.js';
 
 const C = {
   primary: '#5a67d8', primaryLight: '#eef0fa', card: '#fff', text: '#1e293b',
@@ -69,6 +72,8 @@ export default function TimetableSettingsPage() {
   const [classLessonsMap, setClassLessonsMap] = useState<Record<string, string>>({});
   /** Preferred days for each class (FB-121). */
   const [classPreferred, setClassPreferred] = useState<PreferredDays>({});
+  /** The subject's allowed time (FB-135): "Any time", or one window for every class. */
+  const [period, setPeriod] = useState<SubjectPeriod>(() => periodOf(null));
   const [classStartMinute, setClassStartMinute] = useState<number | ''>('');
   const [classEndMinute, setClassEndMinute] = useState<number | ''>('');
   const [classDays, setClassDays] = useState<number[]>([0, 1, 2, 3, 4]);
@@ -76,7 +81,7 @@ export default function TimetableSettingsPage() {
   const reset = () => {
     setName(''); setColor(PRESET_COLORS[0]); setCapacity('');
     setDefaultDuration('60'); setClassLessonsMap({}); setClassPreferred({}); setMaxPerDay('1');
-    setEditingId(null);
+    setPeriod(periodOf(null)); setEditingId(null);
     setClassStartMinute(''); setClassEndMinute(''); setClassDays([0, 1, 2, 3, 4]);
     setFormOpen(false);
   };
@@ -97,6 +102,7 @@ export default function TimetableSettingsPage() {
       setClassLessonsMap(m);
     } else setClassLessonsMap({});
     setClassPreferred({ ...((item as PlannerSubject).classPreferredDays ?? {}) });
+    setPeriod(periodOf(item as PlannerSubject));
     setClassStartMinute(item.startMinute ?? ''); setClassEndMinute(item.endMinute ?? '');
     setClassDays(item.daysOfWeek || [0, 1, 2, 3, 4]);
     setFormOpen(true);
@@ -125,10 +131,18 @@ export default function TimetableSettingsPage() {
   /** A subject's "weekly lessons per class" lists only its own branch's classes. */
   const branchClasses = activeClasses.filter((c: any) => inBranch(c, branchId));
 
-  /** A subject's typed lessons a week that can't be saved, shown under its class (kept as typed, never changed). */
-  const lessonsIssue = resourceType === 'subjects'
-    ? subjectIssue({ length: null, maxPerDay: 1, perClass: classLessonsMap, preferred: classPreferred }, branchClasses) : null;
-  const saveOff = !name.trim() ? `Give the ${singular.toLowerCase()} a name.` : lessonsIssue?.message ?? null;
+  const lessonMinutes = defaultDuration ? Number(defaultDuration) : null;
+  /** The subject as the form has it — for its checks (the daily limit isn't one of them). */
+  const draft = { length: lessonMinutes, maxPerDay: 1, perClass: classLessonsMap, preferred: classPreferred, period };
+  /** What can't be saved, kept as typed: a class's lessons a week (shown under the class) or the allowed time (under the times). */
+  const subjectProblemNow = resourceType === 'subjects' ? subjectIssue(draft, branchClasses) : null;
+  /**
+   * Lessons a changed window would put outside it (BR-PLAN-121 (1)) — the notice above Save, which then reads "Save
+   * anyway". Until the count answers, Save reads "Checking…" and is off.
+   */
+  const editingSubject = resourceType === 'subjects' && editingId ? subjects.find(s => s.id === editingId) : null;
+  const outside = useOutsideCount(editingSubject, period, lessonMinutes);
+  const saveOff = !name.trim() ? `Give the ${singular.toLowerCase()} a name.` : subjectProblemNow?.message ?? (outside.checking ? 'Checking the timetable…' : null);
 
   const handleSave = () => {
     if (saveOff) return;
@@ -146,7 +160,7 @@ export default function TimetableSettingsPage() {
       const preferred = cleanPreferred(classPreferred);
       const before = subjects.find(s => s.id === editingId)?.classPreferredDays;
       const prefData = samePreferred(preferred, before) ? {} : { classPreferredDays: preferred };
-      editingId ? updateSubjectMut.mutate({ id: editingId, data: { name: name.trim(), color, defaultDuration: dd ?? null, classLessons: clData, maxPerDay: mpd, ...prefData } }) : createSubjectMut.mutate({ name: name.trim(), color, defaultDuration: dd, classLessons: clData ?? undefined, maxPerDay: mpd, branchId, ...prefData });
+      editingId ? updateSubjectMut.mutate({ id: editingId, data: { name: name.trim(), color, defaultDuration: dd ?? null, classLessons: clData, maxPerDay: mpd, ...prefData, ...periodFields(period) } }) : createSubjectMut.mutate({ name: name.trim(), color, defaultDuration: dd, classLessons: clData ?? undefined, maxPerDay: mpd, branchId, ...prefData, ...periodFields(period) });
     }
   };
 
@@ -167,7 +181,6 @@ export default function TimetableSettingsPage() {
     setDeleteConfirm(null);
   };
 
-  const timeSlots = TIME_CHOICES;
   const hasColor = resourceType !== 'classes';
 
   // Build teacher detail info
@@ -260,14 +273,14 @@ export default function TimetableSettingsPage() {
                   <label style={{ ...lbl, fontSize: 10 }}>Start</label>
                   <select style={{ ...inp, padding: '7px 8px', fontSize: 12 }} value={classStartMinute} onChange={e => setClassStartMinute(e.target.value ? Number(e.target.value) : '')}>
                     <option value="">--</option>
-                    {timeSlots.map(m => <option key={m} value={m}>{minutesToTime(m)}</option>)}
+                    {timeChoicesWith(classStartMinute === '' ? null : classStartMinute).map(m => <option key={m} value={m}>{minutesToTime(m)}</option>)}
                   </select>
                 </div>
                 <div style={{ width: 120 }}>
                   <label style={{ ...lbl, fontSize: 10 }}>End</label>
                   <select style={{ ...inp, padding: '7px 8px', fontSize: 12 }} value={classEndMinute} onChange={e => setClassEndMinute(e.target.value ? Number(e.target.value) : '')}>
                     <option value="">--</option>
-                    {timeSlots.map(m => <option key={m} value={m}>{minutesToTime(m)}</option>)}
+                    {timeChoicesWith(classEndMinute === '' ? null : classEndMinute).map(m => <option key={m} value={m}>{minutesToTime(m)}</option>)}
                   </select>
                 </div>
                 <div>
@@ -287,10 +300,7 @@ export default function TimetableSettingsPage() {
                 <div style={{ width: 160 }}>
                   <label style={lbl}>Default Duration</label>
                   <select style={{ ...inp, padding: '10px 12px' }} value={defaultDuration} onChange={e => setDefaultDuration(e.target.value)}>
-                    <option value="30">30 min</option>
-                    <option value="60">1 hour</option>
-                    <option value="90">1.5 hours</option>
-                    <option value="120">2 hours</option>
+                    {lengthChoicesWith(lessonMinutes).map(m => <option key={m} value={m}>{lengthLabel(m)}</option>)}
                   </select>
                 </div>
                 <div style={{ width: 200 }}>
@@ -301,16 +311,25 @@ export default function TimetableSettingsPage() {
                   </select>
                 </div>
               </div>
+              <div style={{ marginTop: 8, marginBottom: 24 }}>
+                <SubjectPeriodFields value={period} onChange={setPeriod} lessonMinutes={lessonMinutes} subjectName={name.trim()}
+                  branchClasses={branchClasses} subjectClasses={classesTaking(branchClasses, classLessonsMap)} labelStyle={lbl} />
+              </div>
               <ClassLessonsRows classes={branchClasses} perClass={classLessonsMap} max={MAX_LESSONS_A_WEEK}
-                total={weeklyTotal({ length: defaultDuration ? Number(defaultDuration) : null, maxPerDay: 1, perClass: classLessonsMap, preferred: classPreferred }, branchClasses)}
+                total={weeklyTotal(draft, branchClasses)}
                 onLessons={(cid, v) => setClassLessonsMap(p => ({ ...p, [cid]: v }))}
                 preferred={classPreferred} onPreferred={setClassPreferred}
-                errorFor={cid => lessonsIssue?.field === cid ? <div role="alert" style={{ marginTop: 4, fontSize: 12, color: '#b91c1c' }}>{lessonsIssue.message}</div> : null} />
+                errorFor={cid => subjectProblemNow?.field === cid ? <div role="alert" style={{ marginTop: 4, fontSize: 12, color: '#b91c1c' }}>{subjectProblemNow.message}</div> : null} />
             </>
           )}
 
 
           </div>
+          {resourceType === 'subjects' && (outside.count || outside.failed) ? (
+            <div style={{ padding: '12px 24px 0' }}>
+              <OutsideNotice {...outside} subjectName={name.trim()} period={period} />
+            </div>
+          ) : null}
           {/* Actions */}
           <div style={{ padding: '16px 24px', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <button onClick={reset} style={{ padding: '9px 20px', fontSize: 13, fontWeight: 600, borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.text, cursor: 'pointer' }}
@@ -319,7 +338,7 @@ export default function TimetableSettingsPage() {
             </button>
             <button onClick={handleSave} disabled={!!saveOff} title={saveOff ?? undefined} style={{ padding: '9px 24px', fontSize: 13, fontWeight: 600, borderRadius: 8, border: 'none', background: C.primary, color: '#fff', cursor: saveOff ? 'default' : 'pointer', opacity: saveOff ? 0.6 : 1 }}
               onMouseEnter={e => { if (!saveOff) e.currentTarget.style.background = '#4c51bf'; }} onMouseLeave={e => (e.currentTarget.style.background = C.primary)}>
-              {editingId ? 'Save Changes' : `Add ${singular}`}
+              {editingId ? (outside.checking ? 'Checking…' : saveAnyway(outside) ? 'Save anyway' : 'Save Changes') : `Add ${singular}`}
             </button>
           </div>
         </div>
@@ -348,7 +367,10 @@ export default function TimetableSettingsPage() {
 
             {/* Name + details */}
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{item.name}</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>
+                {item.name}
+                {resourceType === 'subjects' && periodText(item) && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 400, color: '#64748b' }}>{periodText(item)}</span>}
+              </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 3 }}>
                 {/* Teacher details */}
                 {resourceType === 'teachers' && (
@@ -382,7 +404,7 @@ export default function TimetableSettingsPage() {
                 {/* Subject details */}
                 {resourceType === 'subjects' && (
                   <>
-                    {item.defaultDuration && <span style={{ fontSize: 10, color: C.muted, background: '#f1f5f9', padding: '1px 6px', borderRadius: 4 }}>{item.defaultDuration}m</span>}
+                    {item.defaultDuration && <span style={{ fontSize: 10, color: C.muted, background: '#f1f5f9', padding: '1px 6px', borderRadius: 4 }}>{lengthLabel(item.defaultDuration)}</span>}
                     {item.classLessons && Object.entries(item.classLessons as Record<string, number>).map(([cid, count]) => {
                       const c = classrooms.find((x: any) => x.id === cid);
                       const days = (item as PlannerSubject).classPreferredDays?.[cid];

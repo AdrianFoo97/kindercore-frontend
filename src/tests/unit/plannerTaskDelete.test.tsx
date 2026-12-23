@@ -53,12 +53,12 @@ vi.mock('../../hooks/usePermissions.js', () => ({
 vi.mock('../../pages/planner/useAutoSave.js', () => ({
   useAutoSave: () => ({ state: 'idle', dirty: false, saveNow: async () => true, rebaseline: () => {}, startFrom: () => '' }),
 }));
-const data = vi.hoisted(() => ({ blocks: [] as unknown[] }));
+const data = vi.hoisted(() => ({ blocks: [] as unknown[], tasks: [] as unknown[] }));
 vi.mock('../../pages/planner/usePlannerData.js', () => ({
   PLANNER_WEEK: '2000-01-03',
   usePlannerData: () => ({
     loading: false, loadError: false, blocksFetching: false, savedFetching: false, savedLoaded: true,
-    blocks: data.blocks, everyBlock: data.blocks, teachers: [], allTeachers: [], placeholders: [], classrooms: [], subjects: [], tasks: [LUNCH, GATE],
+    blocks: data.blocks, everyBlock: data.blocks, teachers: [], allTeachers: [], placeholders: [], classrooms: [], subjects: [], tasks: data.tasks,
     savedTimetables: [], rawTeachers: [], allSubjects: [], allClassrooms: [], lunchDefault: 0,
     create: () => {}, update: () => {}, together: async () => {}, remove: () => {}, bulk: async () => {}, clearAll: async () => true,
     canUndo: false, canRedo: false, undo: () => {}, redo: () => {}, autoPlan: async () => null, autoPlanning: false,
@@ -89,6 +89,7 @@ const editorOpen = () => screen.queryByRole('dialog', { name: 'Edit task' }) !==
 
 beforeEach(() => {
   data.blocks = [];
+  data.tasks = [LUNCH, GATE];
   for (const f of Object.values(fake)) f.mockReset();
   fake.deleteTask.mockResolvedValue(undefined);
   fake.invalidateTaskData.mockResolvedValue([]);
@@ -157,7 +158,7 @@ describe('Planner — deleting a task that is planned somewhere', () => {
 });
 
 describe('Planner — deleting a task planned nowhere', () => {
-  it('asks to confirm — “Past timetables keep its name.” when a past one used it — then deletes it for good and refreshes the tasks (AC-PLAN-31, 39)', async () => {
+  it('asks to confirm — “Past timetables keep its name.” when a past one used it — then deletes it for good, refreshes the tasks and opens Tasks… on the next task, saying “Task deleted” (AC-PLAN-31, 39, 159)', async () => {
     fake.fetchTaskPlannedWhere.mockResolvedValue({ taskName: 'Lunch duty', usedInPast: true, places: [] });
     page();
     pressDelete();
@@ -166,19 +167,34 @@ describe('Planner — deleting a task planned nowhere', () => {
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('It’s deleted for good. Past timetables keep its name.')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // The pop-up opens again on the next task by name, Gate duty, with "Task deleted" in its Saved slot — no toast.
+    const editor = await screen.findByRole('dialog', { name: 'Edit task' });
     expect(fake.deleteTask).toHaveBeenCalledWith('lunch');
     expect(fake.invalidateTaskData).toHaveBeenCalled();
-    expect(fake.showToast).toHaveBeenCalledWith('Task deleted');
+    expect(within(editor).getByText('Task deleted')).toBeTruthy();
+    expect((within(editor).getByRole('combobox', { name: 'Task' }) as HTMLSelectElement).value).toBe('gate');
+    expect(fake.showToast).not.toHaveBeenCalledWith('Task deleted');
   });
 
-  it('just says “It’s deleted for good.” when no past timetable used it — Cancel deletes nothing', async () => {
+  it('deleting the last task closes Tasks… and says “Task deleted” (AC-PLAN-159)', async () => {
+    data.tasks = [LUNCH];
+    fake.fetchTaskPlannedWhere.mockResolvedValue({ taskName: 'Lunch duty', usedInPast: false, places: [] });
+    page();
+    pressDelete();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(fake.showToast).toHaveBeenCalledWith('Task deleted'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(editorOpen()).toBe(false);
+  });
+
+  it('just says “It’s deleted for good.” when no past timetable used it — Cancel deletes nothing and goes back to the task', async () => {
     fake.fetchTaskPlannedWhere.mockResolvedValue({ taskName: 'Lunch duty', usedInPast: false, places: [] });
     page();
     pressDelete();
     expect(await screen.findByText('It’s deleted for good.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    const editor = await screen.findByRole('dialog', { name: 'Edit task' });
+    expect((within(editor).getByRole('combobox', { name: 'Task' }) as HTMLSelectElement).value).toBe('lunch');
     expect(fake.deleteTask).not.toHaveBeenCalled();
   });
 

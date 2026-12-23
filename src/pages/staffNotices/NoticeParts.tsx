@@ -15,6 +15,7 @@ import { SR_ONLY } from '../../utils/srOnly.js';
 import { isSafeExternalUrl } from '../../utils/externalLink.js';
 import { boardGroups, dateLabel, whenLabel } from './noticeDisplay.js';
 import EventRow from '../schoolEvents/EventRow.js';
+import VisitRow from './VisitRow.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import NewsBody from './NewsBody.js';
 
@@ -117,7 +118,7 @@ export function SchoolNewsRow({ n, t, divider, onHide, highlight }: { n: BoardNe
   );
 }
 
-/** The board's groups: To confirm, Pinned, Latest — each a card of rows. */
+/** The board's groups: To confirm, Pinned, School visits, Latest — each a card of rows. */
 export function NoticeGroups({ items, t, onOpen, onOpenEvent, onHideNews, highlightNews, headerEnd }: {
   items: BoardItem[]; t: NoticeTheme; onOpen: (id: string) => void; onHideNews?: (n: BoardNews) => void; highlightNews?: string | null;
   /** Opens a school event (its own page under Notices). */
@@ -136,7 +137,9 @@ export function NoticeGroups({ items, t, onOpen, onOpenEvent, onHideNews, highli
               ? <NoticeRow key={i.id} n={i} t={t} divider={k > 0} onOpen={() => onOpen(i.id)} />
               : i.type === 'EVENT'
                 ? <EventRow key={i.id} e={i} t={t} divider={k > 0} onOpen={() => onOpenEvent(i.id)} />
-                : <SchoolNewsRow key={i.id} n={i} t={t} divider={k > 0} highlight={highlightNews === i.id} onHide={onHideNews ? () => onHideNews(i) : undefined} />)}
+                : i.type === 'VISIT'
+                  ? <VisitRow key={i.id} v={i} t={t} divider={k > 0} />
+                  : <SchoolNewsRow key={i.id} n={i} t={t} divider={k > 0} highlight={highlightNews === i.id} onHide={onHideNews ? () => onHideNews(i) : undefined} />)}
           </div>
         </section>
       ))}

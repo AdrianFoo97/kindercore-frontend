@@ -73,6 +73,7 @@ const TITLES: Record<string, string> = {
   'my-compensation/appraisal': 'My Appraisal',
   'my-compensation/pools': 'Profit Sharing Pool',
   'my-compensation/annual-bonus': 'Annual Bonus',
+  'my-compensation/medical': 'Medical Claims',
   'rewards': 'Rewards',
   'rewards/earn': 'How to Earn Points',
   'rewards/catalog': 'Rewards Catalogue',

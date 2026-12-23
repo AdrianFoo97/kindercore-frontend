@@ -72,14 +72,14 @@ beforeEach(() => {
 });
 
 describe('Planner — opening Staff to plan (AC-PLAN-84)', () => {
-  it('opens from Details → Staff to plan…, and Cancel closes it', async () => {
+  it('opens from Details → Staff to plan…, and Close closes it', async () => {
     page();
     expect(popUp()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Staff to plan…' }));
     expect(popUp()).toBeTruthy();
     expect(await screen.findByText('1 of 1 planned')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(popUp()).toBeNull();
   });
 
@@ -103,7 +103,7 @@ describe('Planner — opening Staff to plan (AC-PLAN-84)', () => {
     page('/tools/operations-planner/edit?open=staff-to-plan');
     expect(popUp()).toBeTruthy();
     await waitFor(() => expect(address()).toBe('/tools/operations-planner/edit'));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(popUp()).toBeNull();
   });
 

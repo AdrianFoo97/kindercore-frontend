@@ -30,12 +30,23 @@ export const TASK_CATEGORIES: Array<{ value: string; label: string }> = [
 ];
 
 
-export const DURATION_OPTIONS = [
-  { value: 30, label: '30 min' },
-  { value: 60, label: '1 hour' },
-  { value: 90, label: '1.5 hours' },
-  { value: 120, label: '2 hours' },
-];
+// ── Lengths (BR-PLAN-113; ADR 0057): the one list every lesson / task / block length picker offers ──
+
+/** The shortest block, the step between lengths, and the longest lesson or task (the server's MIN / MAX_BLOCK_MINUTES). */
+export const MIN_BLOCK_MINUTES = 15;
+export const LENGTH_STEP_MINUTES = 15;
+export const MAX_BLOCK_MINUTES = 240;
+
+/** 15 min to 4 h, every 15 minutes. */
+export const LENGTH_CHOICES: readonly number[] = Array.from({ length: (MAX_BLOCK_MINUTES - MIN_BLOCK_MINUTES) / LENGTH_STEP_MINUTES + 1 }, (_, i) => MIN_BLOCK_MINUTES + i * LENGTH_STEP_MINUTES);
+
+/** The choices plus `current` when it's saved off the list (a 20-minute lunch part, a 5-hour lesson) — kept, never rounded (BR-PLAN-114). */
+export function lengthChoicesWith(current: number | null | undefined): number[] {
+  return current == null || LENGTH_CHOICES.includes(current) ? [...LENGTH_CHOICES] : [...LENGTH_CHOICES, current].sort((a, b) => a - b);
+}
+
+/** "15 min", "1 h", "1 h 15 min", "4 h" — how every length is written (never "1.5 hours"). */
+export const lengthLabel = (m: number): string => [Math.floor(m / 60) ? `${Math.floor(m / 60)} h` : '', m % 60 ? `${m % 60} min` : ''].filter(Boolean).join(' ');
 
 export function minutesToTime(minutes: number): string {
   const h = Math.floor(minutes / 60);

@@ -22,6 +22,7 @@ import { useToast } from '../../components/common/Toast.js';
 import { useDeleteDialog } from '../../components/common/DeleteDialog.js';
 import { AppraisalTab } from '../appraisals/AppraisalTab.js';
 import { StaffStrengthsSection } from '../strengths/StaffStrengthsSection.js';
+import StaffMedicalClaimsSection from '../medicalClaims/StaffMedicalClaimsSection.js';
 import { useBranch } from '../branches/useBranch.js';
 import { TIME_CHOICES } from '../../utils/timeChoices.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
@@ -66,8 +67,8 @@ function randomUnusedHexColor(usedColors: string[]): string {
   return randomHexColor();
 }
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-type Tab = 'personal' | 'operations' | 'career' | 'strengths' | 'salary' | 'appraisals';
-const SECTION_LABELS: Record<Tab, string> = { personal: 'Personal', operations: 'Operations', career: 'Career History', strengths: 'Strengths', salary: 'Salary', appraisals: 'Appraisals' };
+type Tab = 'personal' | 'operations' | 'career' | 'strengths' | 'salary' | 'medical' | 'appraisals';
+const SECTION_LABELS: Record<Tab, string> = { personal: 'Personal', operations: 'Operations', career: 'Career History', strengths: 'Strengths', salary: 'Salary', medical: 'Medical claims', appraisals: 'Appraisals' };
 
 
 function minutesToTime(m: number): string {
@@ -123,7 +124,7 @@ export default function EditTeacherPage() {
   // Operations). Switching section keeps unsaved edits: it's the same page, only the address changes.
   const [searchParams, setSearchParams] = useSearchParams();
   const asked = searchParams.get('tab') as Tab | null;
-  const tab: Tab = asked && asked in SECTION_LABELS && !(asked === 'salary' && !seesPay) && !((asked === 'appraisals' || asked === 'strengths') && isNew) ? asked : 'personal';
+  const tab: Tab = asked && asked in SECTION_LABELS && !((asked === 'salary' || asked === 'medical') && !seesPay) && !((asked === 'appraisals' || asked === 'strengths' || asked === 'medical') && isNew) ? asked : 'personal';
   const setTab = (t: Tab) => setSearchParams(t === 'personal' ? {} : { tab: t });
   const show = (t: Tab) => (isNew ? t === 'personal' || t === 'operations' : tab === t);
   const [name, setName] = useState('');
@@ -1253,6 +1254,7 @@ export default function EditTeacherPage() {
             )}
 
             {show('strengths') && id && <StaffStrengthsSection teacherId={id} />}
+            {show('medical') && id && <StaffMedicalClaimsSection teacherId={id} />}
 
             {show('appraisals') && id && <AppraisalTab teacherId={id} />}
 

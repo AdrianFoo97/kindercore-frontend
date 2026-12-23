@@ -158,7 +158,12 @@ describe('Settings → Notice categories — editing', () => {
     expect(within(dialog()).getByText('Fixed for school news.')).toBeTruthy();
     expect(within(dialog()).queryByRole('switch')).toBeNull();
     expect(within(dialog()).queryByRole('button', { name: 'Delete category' })).toBeNull();
-    expect(button('Save').disabled).toBe(true);
+    // Save is on with nothing changed (never off just because nothing changed): pressing it closes, sending nothing.
+    expect(button('Save').disabled).toBe(false);
+    fireEvent.click(button('Save'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.updateNoticeCategory).not.toHaveBeenCalled();
+    await openEdit('New students');
     fireEvent.change(nameBox(), { target: { value: 'New friends' } });
     fireEvent.click(screen.getByRole('button', { name: 'Change colour' }));
     fireEvent.click(button('Save'));

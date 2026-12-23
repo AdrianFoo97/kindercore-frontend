@@ -111,14 +111,15 @@ describe('Branch opening hours — how they read in the list', () => {
     expect(formatOpeningHours(undefined)).toBeNull();
   });
 
-  it('offers times every half hour from 5 AM to 11 PM — plus a stored time off that grid (7:15), never shown as another', () => {
+  it('offers times every quarter hour from 5 AM to 11 PM (73 of them) — plus a stored time off that grid (7:50), never shown as another', () => {
     expect(TIME_OPTIONS[0]).toBe(300);
     expect(TIME_OPTIONS[TIME_OPTIONS.length - 1]).toBe(1380);
-    expect(TIME_OPTIONS.every((t, i) => i === 0 || t - TIME_OPTIONS[i - 1] === 30)).toBe(true);
-    expect(timeOptionsFor(420)).toEqual(TIME_OPTIONS);
-    const offGrid = timeOptionsFor(435);
-    expect(offGrid).toContain(435);
+    expect(TIME_OPTIONS).toHaveLength(73);
+    expect(TIME_OPTIONS.every((t, i) => i === 0 || t - TIME_OPTIONS[i - 1] === 15)).toBe(true);
+    expect(timeOptionsFor(435)).toEqual(TIME_OPTIONS); // 7:15 is on the grid now
+    const offGrid = timeOptionsFor(470);
+    expect(offGrid).toContain(470);
     expect(offGrid).toHaveLength(TIME_OPTIONS.length + 1);
-    expect(offGrid.slice(offGrid.indexOf(435) - 1, offGrid.indexOf(435) + 2)).toEqual([420, 435, 450]); // in time order
+    expect(offGrid.slice(offGrid.indexOf(470) - 1, offGrid.indexOf(470) + 2)).toEqual([465, 470, 480]); // in time order
   });
 });

@@ -76,12 +76,18 @@ export function fetchSubjects() {
   return apiFetch<PlannerSubject[]>('/api/planner/subjects');
 }
 
-export function createSubject(data: { name: string; branchId?: string | null; color: string; lessonsPerWeek?: number; defaultDuration?: number; classLessons?: Record<string, number>; maxPerDay?: number | null; classPreferredDays?: Record<string, number[]> | null }) {
+export function createSubject(data: { name: string; branchId?: string | null; color: string; lessonsPerWeek?: number; defaultDuration?: number; classLessons?: Record<string, number>; maxPerDay?: number | null; classPreferredDays?: Record<string, number[]> | null; allowedStartMinute?: number | null; allowedEndMinute?: number | null }) {
   return apiFetch<PlannerSubject>('/api/planner/subjects', { method: 'POST', body: JSON.stringify(data) });
 }
 
-export function updateSubject(id: string, data: Partial<{ name: string; color: string; lessonsPerWeek: number | null; defaultDuration: number | null; classLessons: Record<string, number> | null; maxPerDay: number | null; classPreferredDays: Record<string, number[]> | null }>) {
+export function updateSubject(id: string, data: Partial<{ name: string; color: string; lessonsPerWeek: number | null; defaultDuration: number | null; classLessons: Record<string, number> | null; maxPerDay: number | null; classPreferredDays: Record<string, number[]> | null; allowedStartMinute: number | null; allowedEndMinute: number | null }>) {
   return apiFetch<PlannerSubject>(`/api/planner/subjects/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+}
+
+/** How many planned lessons of a subject a new allowed time would put outside it (ADR 0058): the working copy, published and scheduled. */
+export interface PeriodCheck { count: number; workingCopy: number; published: number; scheduled: number }
+export function checkSubjectPeriod(id: string, start: number | null, end: number | null) {
+  return apiFetch<PeriodCheck>(`/api/planner/subjects/${id}/period-check`, { method: 'POST', body: JSON.stringify({ start, end }) });
 }
 
 export function deleteSubject(id: string) {
@@ -156,7 +162,7 @@ export function replaceBlocks(weekDate: string, branchId: string, blocks: BlockD
 }
 
 /** Why a preferred day wasn't used (ADR 0048). */
-export type MissCode = 'CLASS_DAY_OFF' | 'BRANCH_CLOSED' | 'TIME_TAKEN' | 'NO_TEACHER_WORKS' | 'NO_TEACHER_FREE' | 'FOR_OTHER_LESSONS';
+export type MissCode = 'CLASS_DAY_OFF' | 'BRANCH_CLOSED' | 'SUBJECT_TIME' | 'TIME_TAKEN' | 'NO_TEACHER_WORKS' | 'NO_TEACHER_FREE' | 'FOR_OTHER_LESSONS';
 /** A class and subject Auto-plan put off the class's preferred days (FB-121). */
 export interface MissedPreference {
   classId: string; className: string; subjectId: string; subjectName: string;
@@ -164,6 +170,8 @@ export interface MissedPreference {
   reasons: { day: number; code: MissCode }[];
   /** Those lessons — "Show" selects them (an id may be gone after Undo or another run). */
   blockIds: string[];
+  /** The subject's allowed time, when it has one — a SUBJECT_TIME reason names it (ADR 0058). */
+  allowedTime?: { start: number; end: number };
 }
 
 export interface AutoPlanResult {
@@ -178,7 +186,7 @@ export interface AutoPlanResult {
   completed?: number;
   /** How much of each class's week is planned now. */
   load: { classId: string; className: string; plannedMinutes: number; openMinutes: number; noSubjects: boolean }[];
-  unplaced: { classId: string; className: string; subjectId: string; subjectName: string; missing: number; code?: 'NO_TEACHER_ALLOWED' | 'NO_FREE_TIME'; reason: string }[];
+  unplaced: { classId: string; className: string; subjectId: string; subjectName: string; missing: number; code?: 'NO_TEACHER_ALLOWED' | 'NO_FREE_TIME' | 'SUBJECT_TIME'; reason: string }[];
   /**
    * Teachers' days where not every lunch part could be placed (FB-126; ADR 0053): placed of parts, each `partMinutes`
    * long, and the first rule in the way. Absent from older servers. Rest-break warnings aren't here: the browser works

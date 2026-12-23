@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowUpRightFromSquare, faChevronDown, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
 import FormModal from '../../components/common/FormModal.js';
 import { FormRow, FormSwitch } from '../../components/common/FormRow.js';
 import TitlePicker from './TitlePicker.js';
+import { LOCK_WHILE_SAVING, useKeepOpenSave } from './useKeepOpenSave.js';
 import { clock } from './timeline.js';
-import { C, DURATION_OPTIONS, inputStyle, selectStyle } from './plannerStyle.js';
+import { C, inputStyle, lengthChoicesWith, lengthLabel, selectStyle } from './plannerStyle.js';
 import type { TaskCategory } from '../../types/index.js';
 import { MAX_TASKS_PER_DAY, taskBody, taskFormIssue, taskTabOf, type TaskBody, type TaskForm, type TaskTab } from './taskRules.js';
 import { DEFAULT_TASK_ICON, TASK_ICONS } from './taskIcons.js';
 import Segmented, { DaysPicker } from './Segmented.js';
-import { TIME_CHOICES } from '../../utils/timeChoices.js';
+import { timeChoicesWith } from '../../utils/timeChoices.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 // Operations Planner → set up a task: Details → Tasks… edits one (its picker is the title), Details → New task… adds one
@@ -18,24 +19,32 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 // Three tabs so it isn't too much at a glance: Basics (what it is), When (days, times, how many at once) and Planning (how often, and whether Auto-plan plans it).
 // A new task is valid from Basics alone (any day, any time, any number). Settings that do nothing are hidden: "for
 // each teacher / the branch" and "Include in Auto-plan" only matter with a set number (BR-PLAN-46) — kept as they
-// are while hidden, never changed. Built on FormModal: Return saves from any tab, Escape cancels (or just closes the
-// icon list), Save waits with the reason in words (and a red mark on the tab that holds the problem).
+// are while hidden, never changed. Built on FormModal: Return saves from any tab, Escape closes (or just closes the
+// icon list), Save waits with the reason in words (and a red mark on the tab that holds the problem). Editing stays open
+// after Save, on the same task (BR-PLAN-125 to 127, `useKeepOpenSave`).
 
 /** At most this many windows (the server allows the same). */
 const MAX_WINDOWS = 5;
 const TABS: { key: TaskTab; label: string }[] = [{ key: 'basics', label: 'Basics' }, { key: 'when', label: 'When' }, { key: 'often', label: 'Planning' }];
 const errorStyle: React.CSSProperties = { marginTop: 6, fontSize: 12, color: '#b91c1c' };
 
-export default function EditTaskModal({ task, categories, canManageCategories, onClose, onSave, onDelete, deleteBusy, picker, tab: initialTab = 'basics', onTabChange, lunchTaskName }: {
+/** The form's values: the task's fields and "times a day" as typed — for the task they belong to (no id = a new task). */
+interface TaskDraft { id?: string; f: TaskForm; perDayText: string }
+const draftOf = (task: { id?: string } & TaskForm): TaskDraft => ({ id: task.id, f: task, perDayText: String(task.timesPerDay ?? 1) });
+
+export default function EditTaskModal({ task, categories, canManageCategories, onClose, onSave, onDelete, deleteBusy, picker, tab: initialTab = 'basics', onTabChange, lunchTaskName, savedNote = null }: {
   /** No id → a new task. */
   task: { id?: string } & TaskForm;
   onClose: () => void;
-  /** Resolves when saved (the pop-up shows "Saving…" until then). */
   /** The school's task categories (Settings → Task categories), in order. */
   categories: TaskCategory[];
   /** May open Settings → Task categories (the "Manage categories" link shows only then). */
   canManageCategories: boolean;
-  /** The request body (named fields only; a task sends no colour — it shows its category's, BR-TCAT-8). */
+  /**
+   * Sends the request body (named fields only; a task sends no colour — it shows its category's, BR-TCAT-8). The pop-up
+   * shows "Saving…" until it settles. Editing: resolves once the task list holds the server's copy — `false` when it
+   * didn't come in time (the draft is kept until it does) — and rejects when refused (the caller has said why).
+   */
   onSave: (body: TaskBody) => Promise<unknown>;
   /** Delete — the caller confirms it (DeleteDialog). */
   onDelete?: () => void;
@@ -48,11 +57,21 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
   /** The tab to open on — the caller keeps it, so switching task stays on the same tab (e.g. to compare two tasks' When). */
   tab?: TaskTab;
   onTabChange?: (tab: TaskTab) => void;
+  /** Said in the Saved slot on opening — "Task deleted" when a delete moved the pop-up to the next task (BR-PLAN-127). */
+  savedNote?: string | null;
 }) {
   const { isMobile } = useIsMobile();
   const isNew = !task.id;
-  const [f, setF] = useState<TaskForm>(task);
-  const [perDayText, setPerDayText] = useState(String(task.timesPerDay ?? 1));
+  // Editing keeps only the planner's own changes, for the task they were made on (null = none): otherwise the form shows
+  // the saved copy, so after a Save — or a switch — it shows the server's values, never the draft that was sent.
+  // A new task is all draft.
+  const saved = draftOf(task);
+  const [draft, setDraft] = useState<TaskDraft | null>(() => (isNew ? saved : null));
+  const own = draft && draft.id === task.id ? draft : null;
+  const { f, perDayText } = own ?? saved;
+  const edit = (change: (d: TaskDraft) => TaskDraft) => setDraft(d => change(d && d.id === task.id ? d : draftOf(task)));
+  const setF = (change: (prev: TaskForm) => TaskForm) => edit(d => ({ ...d, f: change(d.f) }));
+  const setPerDayText = (text: string) => edit(d => ({ ...d, perDayText: text }));
   const [tab, setTabState] = useState<TaskTab>(initialTab);
   const setTab = (t: TaskTab) => { setTabState(t); onTabChange?.(t); };
   // A new break doesn't count as working time — until the setting is changed by hand.
@@ -66,8 +85,7 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
     const first = categories[0];
     setF(prev => ({ ...prev, categoryId: first.id, ...(workTouched ? {} : { usesWorkTime: first.newTasksUseWorkTime }) }));
   }, [isNew, f.categoryId, categories, workTouched]);
-  const [initial] = useState(() => JSON.stringify({ f: task, perDayText: String(task.timesPerDay ?? 1) }));
-  const dirty = JSON.stringify({ f, perDayText }) !== initial;
+  const dirty = !!own && JSON.stringify(own) !== JSON.stringify(saved);
 
   const issue = taskFormIssue(f, perDayText);
   const problem = issue?.message ?? null;
@@ -85,19 +103,39 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
   const field: React.CSSProperties = { height: isMobile ? 44 : 36, fontSize: isMobile ? 16 : 14 };
   const save = async () => {
     if (problem || busy) return;
+    // Editing with nothing changed: nothing is sent, and it's saved all the same (BR-PLAN-125).
+    if (!isNew && !dirty) { keep.done(); return; }
+    const savedId = task.id;
     setBusy(true);
+    let ok = false, caughtUp = true;
     try {
-      await onSave(taskBody(f, Number(perDayText)));
-    } finally { setBusy(false); }
+      caughtUp = (await onSave(taskBody(f, Number(perDayText)))) !== false;
+      ok = true;
+    } catch { /* the caller has said why */ } finally { setBusy(false); }
+    // A new task's pop-up is closed by the caller ("Add task" still closes, BR-PLAN-128).
+    if (isNew) return;
+    if (!ok) { keep.failed(); return; }
+    // Only the task that was saved (the form is locked while saving, so it's the one shown).
+    if (savedId !== shownTaskId.current) return;
+    // The task list holds the server's copy: show it, and say "Saved". If it didn't come in time, the draft (what was
+    // saved) stays until it does.
+    if (caughtUp) setDraft(d => (d && d.id === savedId ? null : d));
+    setNameTouched(false);
+    keep.done();
   };
+  const shownTaskId = useRef(task.id);
+  useEffect(() => { shownTaskId.current = task.id; }, [task.id]);
+  const keep = useKeepOpenSave({ dirty, name: task.name, onClose, save: () => void save(), canSave: !problem, busy, initialNote: savedNote });
+  const pick = (id: string) => { setDraft(null); setNameTouched(false); setIconsOpen(false); keep.clearNote(); picker?.onPick(id); };
+  const discard = () => { setDraft(null); setNameTouched(false); };
   const perDay = Number(perDayText);
   // The "That's N a week." summary shows whenever its own sentence is valid (whatever else is still missing).
   const oftenOk = f.days.length > 0 && Number.isInteger(perDay) && perDay >= 1 && perDay <= MAX_TASKS_PER_DAY && (!f.daysAWeek || f.daysAWeek <= f.days.length);
   const weekly = perDay * (f.daysAWeek || f.days.length);
 
   // Edit: the task picker is the title (TitlePicker). New task: a plain title — creating is its own pop-up (Details → New task…).
-  // Locked while unsaved — and while a delete is checking, so the dialog can't open for a task no longer shown.
-  const header = picker && !isNew ? <TitlePicker noun="task" value={task.id!} options={picker.tasks} onPick={picker.onPick} locked={dirty || !!deleteBusy} /> : undefined;
+  // Locked while unsaved or saving — and while a delete is checking, so the dialog can't open for a task no longer shown.
+  const header = picker && !isNew ? <TitlePicker noun="task" value={task.id!} options={picker.tasks} onPick={pick} locked={dirty || busy || !!deleteBusy} onDiscard={dirty ? discard : undefined} saving={busy} /> : undefined;
 
   // Label-left rows on desktop (UI-CONVENTIONS §5 "a settings pop-up made of one-control rows"); labels above on a phone.
   const selectW: React.CSSProperties = isMobile ? { width: '100%' } : { width: 'auto', minWidth: 120 };
@@ -166,7 +204,7 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
             ? <span style={{ display: 'block', fontSize: 13, color: C.muted, lineHeight: isMobile ? undefined : '36px' }}>Set per teacher</span>
             : (
               <select id="task-length" style={{ ...selectStyle, ...field, ...selectW }} value={f.defaultDuration} onChange={e => set({ defaultDuration: Number(e.target.value) })}>
-                {DURATION_OPTIONS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+                {lengthChoicesWith(f.defaultDuration).map(m => <option key={m} value={m}>{lengthLabel(m)}</option>)}
               </select>
             )}
         </FormRow>
@@ -198,11 +236,11 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
           {f.timeWindows.map((w, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               <select aria-label="From" value={w.start} onChange={e => set({ timeWindows: f.timeWindows.map((x, j) => (j === i ? { ...x, start: Number(e.target.value) } : x)) })} style={{ ...selectStyle, ...field, ...(isMobile ? { flex: 1 } : { width: 'auto', minWidth: 112 }) }}>
-                {TIME_CHOICES.map(t => <option key={t} value={t}>{clock(t)}</option>)}
+                {timeChoicesWith(w.start).map(t => <option key={t} value={t}>{clock(t)}</option>)}
               </select>
               <span style={{ fontSize: 13, color: C.muted }}>to</span>
               <select aria-label="To" value={w.end} onChange={e => set({ timeWindows: f.timeWindows.map((x, j) => (j === i ? { ...x, end: Number(e.target.value) } : x)) })} style={{ ...selectStyle, ...field, ...(isMobile ? { flex: 1 } : { width: 'auto', minWidth: 112 }) }}>
-                {TIME_CHOICES.map(t => <option key={t} value={t}>{clock(t)}</option>)}
+                {timeChoicesWith(w.end).map(t => <option key={t} value={t}>{clock(t)}</option>)}
               </select>
               <button type="button" aria-label="Remove this time window" title="Remove" onClick={() => set({ timeWindows: f.timeWindows.filter((_, j) => j !== i) })}
                 style={{ width: isMobile ? 44 : 32, height: isMobile ? 44 : 32, flexShrink: 0, border: 'none', background: 'none', color: C.muted, cursor: 'pointer', borderRadius: 6 }}><FontAwesomeIcon icon={faXmark} /></button>
@@ -288,12 +326,16 @@ export default function EditTaskModal({ task, categories, canManageCategories, o
   };
 
   return (
-    <FormModal title={isNew ? 'New task' : 'Edit task'} onClose={onClose} width={560} header={header}
-      tabs={{ items: TABS.map(t => ({ ...t, content: panes[t.key], problem: problemTab === t.key && t.key !== tab && !nameNotYet })), value: tab, onChange: k => setTab(k as TaskTab) }}
-      problemText={problemText} problemTone={nameNotYet ? 'info' : 'error'} notice={lunchNotice}
-      // Save is on whenever the task is valid; with nothing changed it just closes.
-      primary={{ label: busy ? 'Saving…' : isNew ? 'Add task' : 'Save', busy, onClick: () => { if (!isNew && !dirty) onClose(); else void save(); }, disabled: !!problem, hint: problem ?? undefined }}
-      destructive={onDelete ? { label: deleteBusy ? 'Checking…' : 'Delete task', onClick: onDelete, disabled: deleteBusy } : undefined} />
+    // Editing stays open after Save, and Close asks first while something is unsaved (BR-PLAN-125, 126); a new task
+    // closes on "Add task", and Cancel just closes (BR-PLAN-128).
+    <FormModal title={isNew ? 'New task' : 'Edit task'} onClose={isNew ? onClose : keep.requestClose} cancelLabel={isNew ? undefined : 'Close'} width={560} header={header}
+      // Each pane locked while saving: an edit made then would be lost when the saved copy replaces the draft.
+      tabs={{ items: TABS.map(t => ({ ...t, content: <fieldset disabled={busy} style={LOCK_WHILE_SAVING}>{panes[t.key]}</fieldset>, problem: problemTab === t.key && t.key !== tab && !nameNotYet })), value: tab, onChange: k => setTab(k as TaskTab) }}
+      problemText={problemText} problemTone={nameNotYet ? 'info' : 'error'} notice={isNew ? lunchNotice : keep.notice ?? lunchNotice} footer={isNew ? undefined : keep.footer}
+      // Save is on whenever the task is valid, also with nothing changed.
+      primary={{ label: busy ? 'Saving…' : isNew ? 'Add task' : 'Save', busy, onClick: isNew ? () => void save() : keep.primaryClick, disabled: !!problem, hint: problem ?? undefined }}
+      // Off while something is unsaved: the delete confirm closes this pop-up, which would lose the changes.
+      destructive={onDelete ? { label: deleteBusy ? 'Checking…' : 'Delete task', onClick: onDelete, disabled: deleteBusy || busy || dirty } : undefined} />
   );
 }
 

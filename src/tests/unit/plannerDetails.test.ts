@@ -190,9 +190,9 @@ describe('Planner — Details: subject and class', () => {
     expect(classProblem({ ...d, days: [] })).toBe('Pick at least one day.');
     expect(classProblem({ ...d, start: null })).toBe('Set the class’s start and end time.');
     expect(classProblem(d)).toBeNull();
-    // Times offered: 6 AM to 9 PM every half hour (the one list every hours picker uses); an off-grid time already set slots in, in order
+    // Times offered: 6 AM to 9 PM every quarter hour (the one list every hours picker uses); an off-grid time already set slots in, in order
     const grid = timeChoices(null);
-    expect([grid.length, grid[0], grid[grid.length - 1]]).toEqual([31, 360, 1260]);
-    expect(timeChoices(495).slice(4, 7)).toEqual([480, 495, 510]);
+    expect([grid.length, grid[0], grid[grid.length - 1]]).toEqual([61, 360, 1260]);
+    expect(timeChoices(470).slice(7, 10)).toEqual([465, 470, 480]);
   });
 });

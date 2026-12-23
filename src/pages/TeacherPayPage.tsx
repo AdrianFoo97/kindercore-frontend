@@ -1,8 +1,9 @@
 import { useParams, Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faChevronRight, faSackDollar,
-  faMedal, faReceipt, faArrowTrendUp, faStar,
+  faMedal, faReceipt, faArrowTrendUp, faStar, faNotesMedical,
 } from '@fortawesome/free-solid-svg-icons';
 import { uploadUrl } from '../api/upload.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
@@ -17,6 +18,9 @@ import TierCard from './teacherPay/tier/TierCard.js';
 import { tierFor } from './teacherPay/tier/payTier.js';
 import { teacherPageBg } from '../components/common/teacherPageBg.js';
 import { SHOW_TEACHER_POOLS_ON_PAY } from '../config/releaseFlags.js';
+import { fetchMyClaims, myMedicalKey } from '../api/medicalClaims.js';
+import { leftSummary, onlyOwnerSees } from './medicalClaims/claimWords.js';
+import { useRewardsViewer } from './rewards/rewardsUi.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // NEW teacher-facing compensation experience — a gamified, mobile-first
@@ -79,6 +83,10 @@ export default function TeacherPayPage() {
   const { id } = useParams<{ id: string }>();
   const { isMobile } = useIsMobile();
   const { teacher, teacherSalary } = useCompensationData(id);
+  // Medical claims (FB-137): what's left this period — only the person's own (the server answers no one else).
+  // The owner, and not the Settings preview (?preview=1) — as My Pay → Medical Claims decides it.
+  const { isOwner } = useRewardsViewer(id);
+  const medical = useQuery({ queryKey: myMedicalKey(id ?? ''), queryFn: () => fetchMyClaims(id!), enabled: isOwner });
 
   // Real appraisal scale + the two configurable thresholds (from the
   // Compensation Settings). The tier bar is drawn against THESE, not
@@ -112,6 +120,12 @@ export default function TeacherPayPage() {
           ? 'Standard benefits active · top tier locked'
           : `Locked — reach ${benefitRules.minimumAppraisalForEligibility} appraisal`,
       to: `/teachers/${id}/my-compensation/benefits`,
+    },
+    {
+      icon: faNotesMedical,
+      title: 'Medical Claims',
+      summary: !isOwner ? onlyOwnerSees(teacher?.name) : medical.data ? leftSummary(medical.data.current) : medical.isError ? 'Couldn’t load what’s left' : '\u00a0',
+      to: `/teachers/${id}/my-compensation/medical`,
     },
     // No "My Appraisal" row (user, 2026-12-01): it opens from Home's "My appraisal" tile — one way in, not two.
   ];

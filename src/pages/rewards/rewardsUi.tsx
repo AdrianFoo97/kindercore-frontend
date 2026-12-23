@@ -182,7 +182,7 @@ export const VIEW_ONLY_BAND_ID = 'rewards-view-only';
  * ("past rewards" → "Viewing Amelia's past rewards.").
  */
 export function ViewOnlyBand({ name, preview, item = false, text, what }: {
-  name: string | null | undefined; preview: boolean; item?: boolean; text?: string; what?: string;
+  name: string | null | undefined; preview: boolean; item?: boolean; text?: ReactNode; what?: string;
 }) {
   const whose = name ? `${name}’s` : 'someone else’s';
   return (

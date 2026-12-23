@@ -72,6 +72,10 @@ export const TABLE_NOTES: Record<string, { domain: Domain; about: string }> = {
   AllowanceType: { domain: 'Pay & allowances', about: 'A kind of allowance (can be grouped under a parent type).' },
   TeacherAllowance: { domain: 'Pay & allowances', about: 'An allowance amount a specific teacher receives.' },
   LevelIncentive: { domain: 'Pay & allowances', about: 'Incentive amounts per position level.' },
+  MedicalClaim: { domain: 'Pay & allowances', about: 'A staff member’s medical claim, recorded by HR: date of visit, clinic, amount claimed and what was approved against their limit for the period (fixed when saved), and when it was paid — outside payroll. Amounts in sen. No diagnosis is kept.' },
+  MedicalClaimFile: { domain: 'Pay & allowances', about: 'A receipt (photo or PDF) on a medical claim — up to 3, private, opened only by the staff member and HR with pay access. Removed with the claim.' },
+  MedicalClaimLimit: { domain: 'Pay & allowances', about: 'A staff member’s own medical claim limit, replacing the school’s (Settings → Medical claims) with the school’s period. 0 = not covered.' },
+  MedicalClaimHistory: { domain: 'Pay & allowances', about: 'Every step of a medical claim (recorded, edited, paid, not paid, deleted) and every change to the school’s or a person’s limit: before, after, reason and who. Never changed; outlives a deleted claim.' },
 
   // Career & appraisals
   CareerRecord: { domain: 'Career & appraisals', about: 'A teacher\'s position history — each move, promotion or start date.' },
@@ -128,7 +132,7 @@ export const TABLE_NOTES: Record<string, { domain: Domain; about: string }> = {
   PersonalTask: { domain: 'Planner & timetable', about: 'A staff member’s own plan on their Timetable (prep, marking, a call) — a weekday and a time, every week, inside their working hours. Only they change it; the people above them in the reporting line can see it. Never part of the school timetable or the planner. Deleted when the person leaves.' },
   ScheduleBlock: { domain: 'Planner & timetable', about: 'A block on the timetable — who teaches what, where, when — at one branch (branchId). The server refuses one that breaks a teacher’s rules or double-books a teacher (across branches) or class.' },
   Classroom: { domain: 'Planner & timetable', about: 'A class timetable blocks can be placed in — at one branch (branchId → Settings → Company → Branches).' },
-  Subject: { domain: 'Planner & timetable', about: 'A subject that can be scheduled — at one branch (branchId), with weekly lessons per class of that branch.' },
+  Subject: { domain: 'Planner & timetable', about: 'A subject that can be scheduled — at one branch (branchId), with weekly lessons per class of that branch, and an optional allowed time (allowedStartMinute–allowedEndMinute, minutes of the day) its lessons must sit inside.' },
   SavedTimetable: { domain: 'Planner & timetable', about: 'A saved snapshot of one branch’s timetable (branchId); loading it replaces only that branch’s week.' },
   PurchaseRequest: { domain: 'Planner & timetable', about: 'Something staff asked to be bought (item, how many, what for). Sits on the weekly Shopping List until ticked Bought (optional cost + receipt photo) or Not buying (with a reason the requester sees).' },
   FacilityIssue: { domain: 'Planner & timetable', about: 'Something broken or unsafe in the building (door, leak, aircon…) reported by staff, moved Open → In progress → Resolved in Operation → Facilities, with a note the reporter sees.' },

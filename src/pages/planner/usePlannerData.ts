@@ -11,6 +11,7 @@ import { fetchSettings } from '../../api/settings.js';
 import { defaultLunch, lunchOf } from '../../utils/lunchBreak.js';
 import { ON_RETURN } from '../../api/refresh.js';
 import { notPlannedIn, notPlannedRefusalOf, plannedTeachers } from './plannerStaff.js';
+import { outsideSubjectTimeRefusalOf, type OutsideSubjectTimeRefused } from './subjectTimeRefusal.js';
 import { changesBetween, isEmpty, renamed, snapshotKey, snapshotOf, type Snapshot } from './undoHistory.js';
 
 // Operations Planner — all of its data in one place: the branch's blocks
@@ -209,13 +210,19 @@ export function usePlannerData(branchId: string | null, onError: (message: strin
     // mutateAsync, not mutate(…, { onSuccess }): React Query drops per-call callbacks once the page has gone, and the
     // save made on leaving the editor must still resolve (so the Planner home learns the working copy is saved).
     save: (name: string, id?: string): Promise<{ id: string; name: string; status: TimetableStatus } | null> => save.mutateAsync({ name, id }).catch(() => null),
-    /** Publish now, or schedule for `at`. A NOT_PLANNED refusal comes back (for its dialog) rather than as a toast. */
-    publish: async (id: string, at?: Date | null): Promise<true | false | { notPlanned: NotPlanned }> => {
+    /**
+     * Publish now, or schedule for `at`. A NOT_PLANNED or OUTSIDE_SUBJECT_TIME refusal comes back (for its dialog) rather
+     * than as a toast.
+     */
+    publish: async (id: string, at?: Date | null): Promise<true | false | { notPlanned: NotPlanned } | { outsideTime: OutsideSubjectTimeRefused }> => {
       try { await publishTimetable(id, at); await qc.invalidateQueries({ queryKey: ['saved-timetables', branchId] }); return true; }
       catch (e) {
         const refused = notPlannedRefusalOf(e);
         // Fresh reasons first, so the markers and "Go to the first" have the blocks the server named.
         if (refused) { await qc.invalidateQueries({ queryKey: ['planner-staff'] }); return { notPlanned: refused }; }
+        // Fresh subjects first — the allowed time may have changed in Settings — so the markers match the server's count.
+        const outside = outsideSubjectTimeRefusalOf(e);
+        if (outside) { await qc.invalidateQueries({ queryKey: ['planner-subjects'] }); return { outsideTime: outside }; }
         fail(e); return false;
       }
     },

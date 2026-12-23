@@ -9,18 +9,26 @@ import { teachersOn } from './plannerRules.js';
 //   • a sheet per teacher — what they teach and where ("Math (N1)");
 //   • a sheet of tasks.
 
-/** Rows are half-hour slots. */
-const SLOT_MINUTES = 30;
+/** Rows are half-hour slots — quarter-hour ones on a sheet with a block off the half hour, so none is missed (BR-PLAN-116). */
+const HALF_HOUR = 30;
+const QUARTER_HOUR = 15;
+
+/** The sheet's row step: half hours while every start and end is on one (today's printouts stay as they are), else quarter hours. */
+export function rowStep(blocks: Pick<ScheduleBlock, 'startMinute' | 'durationMinutes'>[]): number {
+  return blocks.every(b => b.startMinute % HALF_HOUR === 0 && (b.startMinute + b.durationMinutes) % HALF_HOUR === 0) ? HALF_HOUR : QUARTER_HOUR;
+}
 
 /** What a block says in a cell — differs by who the sheet is for. */
 type CellText = (b: ScheduleBlock) => string;
 
 /** One sheet: time down the side, days across, each cell what's on then. */
 export function timetableRows(blocks: ScheduleBlock[], text: CellText): string[][] {
-  const minTime = blocks.length ? Math.min(...blocks.map(b => b.startMinute)) : DAY_START;
+  const step = rowStep(blocks);
+  // From the step just before the first block (a 12:20 lunch part starts a row at 12:15).
+  const minTime = blocks.length ? Math.floor(Math.min(...blocks.map(b => b.startMinute)) / step) * step : DAY_START;
   const maxTime = blocks.length ? Math.max(...blocks.map(b => b.startMinute + b.durationMinutes)) : DAY_END;
   const rows: string[][] = [['Time', ...DAYS]];
-  for (let t = minTime; t < maxTime; t += SLOT_MINUTES) {
+  for (let t = minTime; t < maxTime; t += step) {
     const row = [clock(t)];
     for (let d = 0; d < DAYS.length; d++) {
       row.push(blocks.filter(b => b.dayOfWeek === d && b.startMinute <= t && t < b.startMinute + b.durationMinutes).map(text).filter(Boolean).join(' | '));

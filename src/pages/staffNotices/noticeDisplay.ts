@@ -52,18 +52,29 @@ export function dateTimeLabel(iso: string, now = new Date()): string {
   return `${dateLabel(local.toISOString().slice(0, 10), now)}, ${time}`;
 }
 
-/** The board in groups (BR-NB-11): waiting for my confirmation, pinned, then the rest — headed only when needed. */
-export function boardGroups(items: BoardItem[]): { key: 'confirm' | 'pinned' | 'latest'; label: string; items: BoardItem[] }[] {
+/** In the Latest group — the feed that's paged (BR-NB-63): not waiting, not pinned, not a booked school visit. */
+export const inLatest = (i: BoardItem): boolean => !i.waiting && !i.pinned && i.type !== 'VISIT';
+
+/**
+ * The board in groups (BR-NB-11): waiting for my confirmation, pinned, booked school visits (soonest first, as the server
+ * sends them — design: "School visits"), then the rest — Latest headed only when another group is there.
+ */
+export function boardGroups(items: BoardItem[]): { key: 'confirm' | 'pinned' | 'visits' | 'latest'; label: string; items: BoardItem[] }[] {
   const confirm = items.filter(i => i.waiting);
   const pinned = items.filter(i => !i.waiting && i.pinned);
-  const latest = items.filter(i => !i.waiting && !i.pinned);
+  const visits = items.filter(i => i.type === 'VISIT');
+  const latest = items.filter(inLatest);
   const groups = [
     { key: 'confirm' as const, label: 'To confirm', items: confirm },
     { key: 'pinned' as const, label: 'Pinned', items: pinned },
-    { key: 'latest' as const, label: confirm.length || pinned.length ? 'Latest' : '', items: latest },
+    { key: 'visits' as const, label: 'School visits', items: visits },
+    { key: 'latest' as const, label: confirm.length || pinned.length || visits.length ? 'Latest' : '', items: latest },
   ];
   return groups.filter(g => g.items.length);
 }
+
+/** A visit row's title: "School visit", or "2 school visits" when two start at the same time. */
+export const visitTitle = (count: number): string => (count > 1 ? `${count} school visits` : 'School visit');
 
 /** Why the form can't be posted / saved yet — the first reason, word for word as the server says it — or null. */
 /** A reason the form can't be sent: something still `missing` (said in grey) or `wrong` as it stands (said in red). */
@@ -145,11 +156,12 @@ export function startsWithLabel(c: Pick<NoticeCategory, 'name' | 'newNoticesAskC
 
 /**
  * The board with a category chosen (BR-NB-57/58): only what's in it, in the same order (the groups re-form from it), and
- * how many waiting for this person's confirmation are left out. No category = everything, nothing left out.
+ * how many waiting for this person's confirmation are left out. No category = everything, nothing left out. Booked school
+ * visits show only on the unfiltered board (design: "School visits").
  */
 export function filterBoard(items: BoardItem[], categoryId: string | null): { shown: BoardItem[]; hiddenWaiting: number } {
   if (!categoryId) return { shown: items, hiddenWaiting: 0 };
-  const shown = items.filter(i => i.category.id === categoryId);
+  const shown = items.filter(i => i.type !== 'VISIT' && i.category.id === categoryId);
   return { shown, hiddenWaiting: items.filter(i => i.waiting && i.category.id !== categoryId).length };
 }
 
@@ -157,13 +169,14 @@ export function filterBoard(items: BoardItem[], categoryId: string | null): { sh
 export const BOARD_STEP = 15;
 
 /**
- * What the board draws (BR-NB-63): all of To confirm and Pinned, and the first `latestCount` of Latest — in board order.
- * `latestTotal` is how many Latest rows there are, shown or not. Give it the filtered board (the limit counts after it).
+ * What the board draws (BR-NB-63): all of To confirm, Pinned and School visits, and the first `latestCount` of Latest —
+ * in board order. `latestTotal` is how many Latest rows there are, shown or not. Give it the filtered board (the limit
+ * counts after it).
  */
 export function visibleBoard(items: BoardItem[], latestCount: number): { visible: BoardItem[]; latestTotal: number } {
-  const latest = items.filter(i => !i.waiting && !i.pinned);
+  const latest = items.filter(inLatest);
   const drawn = new Set(latest.slice(0, latestCount));
-  return { visible: items.filter(i => i.waiting || i.pinned || drawn.has(i)), latestTotal: latest.length };
+  return { visible: items.filter(i => !inLatest(i) || drawn.has(i)), latestTotal: latest.length };
 }
 
 /**
@@ -178,7 +191,7 @@ export function countKeeping(latestIds: string[], lastDrawn: string | null, coun
 
 /** The Latest count that reaches the row with this id — whole steps, at least one — or one step if it isn't in Latest. */
 export function countToReach(items: BoardItem[], id: string, step = BOARD_STEP): number {
-  const at = items.filter(i => !i.waiting && !i.pinned).findIndex(i => i.id === id);
+  const at = items.filter(inLatest).findIndex(i => i.id === id);
   return at < 0 ? step : Math.max(step, Math.ceil((at + 1) / step) * step);
 }
 

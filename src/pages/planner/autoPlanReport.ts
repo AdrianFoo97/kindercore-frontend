@@ -1,5 +1,6 @@
 import type { AutoPlanResult, MissCode, MissedPreference } from '../../api/planner.js';
 import { dayList } from './preferredDays.js';
+import { clock } from './timeline.js';
 
 // What Auto-plan says after a run (FB-121 piece 2; BR-PLAN-84; ADR 0048; UI-CONVENTIONS §5 "Preferred days for a
 // subject", piece 2). The server sends codes; the words are here. Pure, unit-tested.
@@ -67,6 +68,10 @@ export function missedWhy(m: MissedPreference): string[] {
       case 'CLASS_DAY_OFF': return `${m.className} doesn’t run on ${onEvery}.`;
       case 'BRANCH_CLOSED': return `The branch is closed on ${onEvery}.`;
       case 'TIME_TAKEN': return `${m.className}’s ${on} ${days.length === 1 ? 'is' : 'are'} already taken by other lessons or tasks.`;
+      // The class's time inside the subject's allowed time is taken (ADR 0058): "N1’s Friday 8 AM–10 AM is already taken."
+      case 'SUBJECT_TIME': return m.allowedTime
+        ? `${m.className}’s ${on} ${clock(m.allowedTime.start)}–${clock(m.allowedTime.end)} ${days.length === 1 ? 'is' : 'are'} already taken.`
+        : `${m.className}’s ${on} ${days.length === 1 ? 'is' : 'are'} already taken by other lessons or tasks.`;
       case 'NO_TEACHER_WORKS': return `No teacher who may teach ${m.subjectName} works on ${onEvery}.`;
       case 'NO_TEACHER_FREE': return `No teacher who may teach ${m.subjectName} is free then on ${dayList(days, undefined, 'or')}.`;
       case 'FOR_OTHER_LESSONS': return `Using ${on} would have left other lessons unplaced.`;

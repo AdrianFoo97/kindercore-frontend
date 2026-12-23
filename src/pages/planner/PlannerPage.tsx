@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { TASK_CATEGORIES_KEY, fetchTaskCategories, invalidateTaskData } from '../../api/taskCategories.js';
+import { TASK_CATEGORIES_KEY, fetchTaskCategories, invalidateTaskData, invalidateTaskDataForList } from '../../api/taskCategories.js';
 import { useCanOpenSettingsPath } from '../settings/useSettingsAccess.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { createPlaceholder, deletePlaceholder, replacePlaceholder, updatePlaceholder, createTask, deleteTask, updateBlock, deleteBlock, updateTask, swapBlocks, fetchTaskPlannedWhere, type PlannedPlace, type SavedTimetable } from '../../api/planner.js';
@@ -14,8 +14,10 @@ import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useBranch } from '../branches/useBranch.js';
 import { PLANNER_WEEK, usePlannerData } from './usePlannerData.js';
-import { dayShown, lanesFor, lanesOfBlock, toggleFilter, type ViewMode } from './timeline.js';
-import { missingIn, teachersOn } from './plannerRules.js';
+import { FULL_DAY, dayShown, lanesFor, lanesOfBlock, toggleFilter, type ViewMode } from './timeline.js';
+import EditDurationDialog from './EditDurationDialog.js';
+import { missingIn, outsideSubjectTimeIn, outsideSubjectTimeReason, teachersOn } from './plannerRules.js';
+import { outsideSubjectTimeDialog, type OutsideFirst } from './subjectTimeRefusal.js';
 import { laneFlagsOf, lunchFlagsFor, restRows as restRowsOf } from './lunchFlags.js';
 import BlockMenu from './BlockMenu.js';
 import { bulkChanges, durationChanges, type BulkAction } from './bulkActions.js';
@@ -29,6 +31,7 @@ import { usePermissions } from '../../hooks/usePermissions.js';
 import { MODULES } from '../../constants/authModules.js';
 import PlanningDetailsModal from './PlanningDetailsModal.js';
 import StaffToPlanModal from './StaffToPlanModal.js';
+import { nextAfterRemoval, untilScreenHasSaved } from './keepOpen.js';
 import type { DetailsKind } from './planningDetails.js';
 import PlaceholderModal from './PlaceholderModal.js';
 import { taskForm, type TaskTab } from './taskRules.js';
@@ -84,11 +87,14 @@ export default function PlannerPage() {
   const [reportOpen, setReportOpen] = useState(false);
   const closeReport = () => { setReport(null); setReportOpen(false); };
   const [params, setParams] = useSearchParams();
-  /** The task pop-up: an existing task to edit, or 'new'. */
-  const [editTask, setEditTask] = useState<PlannerTask | 'new' | null>(null);
+  /** The task pop-up: the id of the task being edited, or 'new'. An id, never a copy: the pop-up stays open after Save and
+   * always shows the task list's copy (the server's). */
+  const [editTask, setEditTask] = useState<string | 'new' | null>(null);
   /** The task pop-up's tab — kept while switching task (e.g. to compare two tasks' When); Basics each time it opens. */
   const [taskTab, setTaskTab] = useState<TaskTab>('basics');
-  const openTask = (t: PlannerTask | 'new') => { setTaskTab('basics'); setEditTask(t); };
+  /** Said in the task pop-up's Saved slot when it opens — "Task deleted" after a delete moved it to the next task. */
+  const [taskNote, setTaskNote] = useState<string | null>(null);
+  const openTask = (id: string | 'new') => { setTaskTab('basics'); setTaskNote(null); setEditTask(id); };
   /** The placeholder-teacher pop-up: one to edit (by id), or 'new'. */
   const [editPlaceholder, setEditPlaceholder] = useState<string | 'new' | null>(null);
 
@@ -205,20 +211,35 @@ export default function PlannerPage() {
     setParams(next, { replace: true });
   }, [params, setParams]);
   /** Details → Tasks…: edit the tasks, starting on the first (the menu item is off while there are none). */
-  const openTasks = () => { if (data.tasks[0]) openTask(data.tasks[0]); };
+  const openTasks = () => { if (data.tasks[0]) openTask(data.tasks[0].id); };
+  const taskInEditor = editTask && editTask !== 'new' ? data.tasks.find(t => t.id === editTask) : undefined;
+  // The task open in Tasks… was deleted elsewhere (another tab, a colleague): close it and say so, rather than vanish.
+  const taskGone = !!editTask && editTask !== 'new' && data.tasksLoaded && !taskInEditor;
+  useEffect(() => {
+    if (!taskGone) return;
+    setEditTask(null);
+    showToast('That task was deleted.');
+  }, [taskGone, showToast]);
   const { confirm: confirmDelete } = useDeleteDialog();
 
   // Delete a task (BR-PLAN-34): the server says where it's planned first — the editor waits ("Checking…"), then closes
   // and the dialog opens refused (with where) or as a normal confirm. One pop-up at a time.
   const [deleteChecking, setDeleteChecking] = useState(false);
-  const refuseTaskDelete = (t: PlannerTask, places: PlannedPlace[]) => void confirmDelete({
-    entityType: 'Task', entityName: t.name, title: `Can’t delete “${t.name}”`, intro: 'It’s planned on these timetables:',
-    places: deletePlaces(places, branchId), blockedHint: deleteHint(places),
-    // The one jump: this branch's working copy — its blocks shown By task, this task only, every day.
-    blockedAction: places.some(p => p.kind === 'working' && p.branchId === branchId)
-      ? { label: 'Show in this week', onClick: () => { setView('task'); setShown([t.id]); setShownDays([]); } } : undefined,
-    onConfirm: () => {},
-  });
+  /** Back to Tasks… on the task the delete was for, on the tab it was on — the delete didn't happen. */
+  const reopenTask = (t: PlannerTask) => { setTaskNote(null); setEditTask(t.id); };
+  const refuseTaskDelete = async (t: PlannerTask, places: PlannedPlace[]) => {
+    let showedWhere = false;
+    await confirmDelete({
+      entityType: 'Task', entityName: t.name, title: `Can’t delete “${t.name}”`, intro: 'It’s planned on these timetables:',
+      places: deletePlaces(places, branchId), blockedHint: deleteHint(places),
+      // The one jump: this branch's working copy — its blocks shown By task, this task only, every day.
+      blockedAction: places.some(p => p.kind === 'working' && p.branchId === branchId)
+        ? { label: 'Show in this week', onClick: () => { showedWhere = true; setView('task'); setShown([t.id]); setShownDays([]); } } : undefined,
+      onConfirm: () => {},
+    });
+    // Closed: back to the task — unless the planner went to see where it's planned.
+    if (!showedWhere) reopenTask(t);
+  };
   const askDeleteTask = async (t: PlannerTask) => {
     setDeleteChecking(true);
     let places: PlannedPlace[], usedInPast = false;
@@ -230,21 +251,27 @@ export default function PlannerPage() {
     }
     finally { setDeleteChecking(false); }
     setEditTask(null);
-    if (places.length) { refuseTaskDelete(t, places); return; }
-    void confirmDelete({
+    if (places.length) { void refuseTaskDelete(t, places); return; }
+    // Once deleted, Tasks… opens again on the next task, saying so — or, with none left, stays closed (BR-PLAN-127).
+    const next = nextAfterRemoval(data.tasks, t.id);
+    const deleted = await confirmDelete({
       entityType: 'Task', entityName: t.name, title: `Delete “${t.name}”?`,
       consequence: usedInPast ? 'It’s deleted for good. Past timetables keep its name.' : 'It’s deleted for good.',
       onConfirm: async () => {
-        try { await deleteTask(t.id); await invalidateTaskData(qc); showToast('Task deleted'); }
+        try { await deleteTask(t.id); await invalidateTaskData(qc); }
         catch (e) {
           // Someone planned it meanwhile: say where, instead of a generic error.
           const where = e instanceof ApiError && e.status === 409 ? (e.body?.places as PlannedPlace[] | undefined) : undefined;
-          if (where?.length) refuseTaskDelete(t, where); else showToast('Couldn’t delete that task.', 'error');
+          if (where?.length) void refuseTaskDelete(t, where); else showToast('Couldn’t delete that task.', 'error');
           // Rethrow: DeleteDialog keeps the dialog open when onConfirm throws — the blocked options above replace it in place.
           throw e;
         }
       },
     });
+    // Cancelled: back to the task, on the same tab.
+    if (!deleted) { reopenTask(t); return; }
+    // Opened only once the dialog has gone — one pop-up at a time.
+    if (next) { setTaskNote('Task deleted'); setEditTask(next.id); } else showToast('Task deleted');
   };
 
   /** Every block shown in this view (its rows and days, with the filters applied) — Ctrl+A / Edit → Select all shown. */
@@ -274,8 +301,10 @@ export default function PlannerPage() {
     return (a: ScheduleBlock, b: ScheduleBlock) => a.dayOfWeek - b.dayOfWeek || a.startMinute - b.startMinute || rowOf(a) - rowOf(b);
   }, [data.classrooms]);
   const incomplete = useMemo(() => data.blocks.filter(b => missingIn(b)).sort(walkOrder), [data.blocks, walkOrder]);
-  // ── Blocks on someone who isn't planned (left / position unticked): they stop Publish; the red chip goes to each ──
-  const broken = useMemo(() => data.blocks.filter(b => data.notPlanned.byBlock.has(b.id)).sort(walkOrder), [data.blocks, data.notPlanned, walkOrder]);
+  // ── Blocks that break a rule — on someone who isn't planned (left / position unticked), or a lesson outside its
+  // subject's allowed time (BR-PLAN-121; never moved): they stop Publish; the red chip goes to each ──
+  const outsideTime = useMemo(() => outsideSubjectTimeIn(data.blocks, data.subjects), [data.blocks, data.subjects]);
+  const broken = useMemo(() => data.blocks.filter(b => data.notPlanned.byBlock.has(b.id) || outsideTime.has(b.id)).sort(walkOrder), [data.blocks, data.notPlanned, outsideTime, walkOrder]);
   /** Select the next block of `list` (or its first) and bring it into view — By class, or By task for a block with no class. */
   const goToNextOf = (list: ScheduleBlock[], first = false) => {
     if (!list.length) return;
@@ -311,6 +340,14 @@ export default function PlannerPage() {
   // A dialog's action runs later — through a ref, so it sees the list as it is then (not when the dialog opened).
   const goToFirstBrokenRef = useRef(() => goToNextOf(broken, true));
   goToFirstBrokenRef.current = () => goToNextOf(broken, true);
+  /** "Go to the first" after an OUTSIDE_SUBJECT_TIME refusal: the lesson the server named, else the first outside here. */
+  const goToFirstOutsideRef = useRef((_first: OutsideFirst | null) => {});
+  goToFirstOutsideRef.current = first => {
+    const here = broken.filter(b => outsideTime.has(b.id));
+    const named = first && here.find(b => b.dayOfWeek === first.dayOfWeek && b.startMinute === first.startMinute
+      && b.subjectId === first.subjectId && (b.classroomId ?? null) === first.classroomId);
+    goToNextOf(named ? [named] : here.length ? here : broken, true);
+  };
 
   /** Task view opens on the first task (A–Z) — one task at a time is easiest to read; All shows every task. */
   const firstTask = () => { const t = [...data.tasks].sort((x, y) => x.name.localeCompare(y.name))[0]; return t ? [t.id] : []; };
@@ -378,7 +415,7 @@ export default function PlannerPage() {
         saveState={autoSave.state} onRetrySave={() => void autoSave.saveNow()}
         branchUnpublished={data.savedLoaded && !data.savedTimetables.some(t => t.status === 'published')}
         incomplete={incomplete.length} onNextIncomplete={goToNextIncomplete}
-        broken={broken.length} onNextBroken={goToNextBroken} publishBlocked={publishBlockedReason(data.notPlanned.summary)}
+        broken={broken.length} onNextBroken={goToNextBroken} publishBlocked={publishBlockedReason(data.notPlanned.summary) ?? outsideSubjectTimeReason(outsideTime, data.blocks, data.subjects)}
         view={view} onView={v => { setView(v); setShown(v === 'task' ? firstTask() : []); }}
         filters={filters} shown={shown} onFilter={id => setShown(s => toggleFilter(s, id))}
         showUnassigned={showUnassigned} onShowUnassigned={on => { setShowUnassigned(on); try { localStorage.setItem(UNASSIGNED_KEY, on ? 'on' : 'off'); } catch { /* fine */ } }}
@@ -472,7 +509,11 @@ export default function PlannerPage() {
             const { id, name } = publishing; setPublishing(null);
             const r = await data.publish(id, at);
             if (r === true) showToast(at ? publishesOn(at.toISOString()) : 'Published');
-            else if (r) {
+            else if (r && 'outsideTime' in r) {
+              // Lessons outside their subject's allowed time (BR-PLAN-121 (3)).
+              const d = outsideSubjectTimeDialog(r.outsideTime, { name, scheduling: !!at, inEditor: true, subjects: data.allSubjects });
+              setConfirm({ title: d.title, message: d.message, label: 'Go to the first', onConfirm: () => goToFirstOutsideRef.current(r.outsideTime.first) });
+            } else if (r && 'notPlanned' in r) {
               const d = notPlannedRefusal(r.notPlanned, { name, scheduling: !!at, inEditor: true });
               setConfirm({ title: d.title, message: d.message, label: 'Go to the first', onConfirm: () => goToFirstBrokenRef.current() });
             }
@@ -503,17 +544,10 @@ export default function PlannerPage() {
           onSaved={() => setPruneShown(true)} />
       )}
       {lengthOf && (
-        <ConfirmDialog title={lengthOf.blocks.length > 1 ? `Edit duration of ${lengthOf.blocks.length} blocks` : 'Edit duration'} confirmLabel="Save" disabled={lengthOf.blocks.every(b => b.durationMinutes === lengthOf.minutes)}
-          message={
-            <>
-              <label htmlFor="block-length" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}>Duration</label>
-              <select id="block-length" autoFocus value={lengthOf.minutes} onChange={e => setLengthOf({ ...lengthOf, minutes: Number(e.target.value) })}
-                style={{ width: '100%', minHeight: 36, padding: '6px 10px', fontSize: 14, border: '1px solid #cbd5e1', borderRadius: 8, fontFamily: 'inherit', background: '#fff' }}>
-                {durationChoices(lengthOf.blocks[0].durationMinutes).map(m => <option key={m} value={m}>{durationLabel(m)}</option>)}
-              </select>
-            </>
-          }
-          onConfirm={() => { void data.bulk(durationChanges(lengthOf.blocks, lengthOf.minutes)); setLengthOf(null); }}
+        <EditDurationDialog blocks={lengthOf.blocks} minutes={lengthOf.minutes} onMinutes={minutes => setLengthOf({ ...lengthOf, minutes })}
+          check={{ every: data.everyBlock, teachers: data.allTeachers, classes: data.classrooms, subjects: data.subjects,
+            tasks: data.tasksLoaded === false ? undefined : data.tasks, branchId: branchId ?? null, branch, dayStart: FULL_DAY.start, dayEnd: FULL_DAY.end }}
+          onSave={() => { void data.bulk(durationChanges(lengthOf.blocks, lengthOf.minutes)); setLengthOf(null); }}
           onCancel={() => setLengthOf(null)} />
       )}
       {editPlaceholder && branchId && (
@@ -547,22 +581,30 @@ export default function PlannerPage() {
           }}
         />
       )}
-      {editTask && (
+      {(editTask === 'new' || taskInEditor) && (
+        // Switching task keeps the same pop-up (no remount — the sheet doesn't slide up again, focus stays on ‹ ›);
+        // the pop-up resets its form to the task shown.
         <EditTaskModal
-          key={editTask === 'new' ? 'new' : editTask.id}
-          task={editTask === 'new' ? taskForm(null, taskCategories[0]) : { id: editTask.id, ...taskForm(editTask) }}
+          key={editTask === 'new' ? 'new' : 'edit'}
+          task={taskInEditor ? { id: taskInEditor.id, ...taskForm(taskInEditor) } : taskForm(null, taskCategories[0])}
           categories={taskCategories} canManageCategories={canManageCategories}
-          picker={{ tasks: data.tasks, onPick: id => setEditTask(data.tasks.find(t => t.id === id) ?? null) }}
-          tab={taskTab} onTabChange={setTaskTab}
+          picker={{ tasks: data.tasks, onPick: setEditTask }}
+          tab={taskTab} onTabChange={setTaskTab} savedNote={taskNote}
           onClose={() => setEditTask(null)}
-          onSave={body => {
-            const done = () => { void invalidateTaskData(qc); showToast(editTask === 'new' ? 'Task added' : 'Saved'); setEditTask(null); };
-            return editTask === 'new'
-              ? createTask(body).then(done).catch(() => showToast('Couldn’t add that task.', 'error'))
-              : updateTask(editTask.id, body).then(done).catch(() => showToast('Couldn’t save that task.', 'error'));
-          }}
+          onSave={body => (taskInEditor
+            // Editing stays open (BR-PLAN-125): resolves once the task list holds the server's copy; rejects when refused.
+            // The answer is the saved task, in the list's own shape: it goes into the list at once, so the form shows
+            // it even when the refetch is slow (which still runs, for what other tasks and blocks show).
+            ? updateTask(taskInEditor.id, body).then(saved => {
+              qc.setQueryData<PlannerTask[]>(['planner-tasks'], list => list?.map(x => (x.id === saved.id ? saved : x)));
+              return untilScreenHasSaved(invalidateTaskDataForList(qc)).then(() => true);
+            })
+              .catch(e => { showToast('Couldn’t save that task.', 'error'); throw e; })
+            // "Add task" still closes (BR-PLAN-128).
+            : createTask(body).then(() => { void invalidateTaskData(qc); showToast('Task added'); setEditTask(null); })
+              .catch(() => showToast('Couldn’t add that task.', 'error')))}
           deleteBusy={deleteChecking}
-          onDelete={editTask === 'new' ? undefined : () => void askDeleteTask(editTask)}
+          onDelete={taskInEditor ? () => void askDeleteTask(taskInEditor) : undefined}
         />
       )}
       <BlockHoverCard />
@@ -570,9 +612,4 @@ export default function PlannerPage() {
   );
 }
 
-/** Block lengths offered: every 15 minutes up to 4 hours (plus its current length). */
-const DURATION_STEP = 15;
-const MAX_BLOCK_MINUTES = 240;
-const durationChoices = (current: number) => [...new Set([...Array.from({ length: MAX_BLOCK_MINUTES / DURATION_STEP }, (_, i) => (i + 1) * DURATION_STEP), current])].sort((a, b) => a - b);
-const durationLabel = (m: number) => [Math.floor(m / 60) ? `${Math.floor(m / 60)} h` : '', m % 60 ? `${m % 60} min` : ''].filter(Boolean).join(' ');
 

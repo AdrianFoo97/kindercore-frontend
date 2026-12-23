@@ -1,4 +1,4 @@
-import type { Classroom, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
+import type { Classroom, PlannerSubject, PlannerTask, ScheduleBlock, Teacher } from '../../types/index.js';
 import { lunchPartsOf, lunchShape } from './lunchParts.js';
 import type { BranchHours } from '../branches/branchHours.js';
 
@@ -10,7 +10,7 @@ import type { BranchHours } from '../branches/branchHours.js';
 export interface Interval { from: number; to: number; reason: string }
 
 const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const hhmm = (m: number) => { const h = Math.floor(m / 60), mm = m % 60, h12 = h % 12 === 0 ? 12 : h % 12; return `${h12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+const hhmm = (m: number) => { const h = Math.floor(m / 60), mm = m % 60, h12 = h % 12 === 0 ? 12 : h % 12; return `${h12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${h < 12 || h === 24 ? 'AM' : 'PM'}`; }; // 1440 = midnight at the day's end: "12 AM"
 
 /** Every teacher on a block (the main one and any added to a task). */
 export const teachersOn = (b: Pick<ScheduleBlock, 'teacherId' | 'assignedTeacherIds'>): string[] =>
@@ -43,6 +43,54 @@ export function classTimeProblem(cls: Pick<Classroom, 'name' | 'startMinute' | '
   if (cls.daysOfWeek?.length && !cls.daysOfWeek.includes(day)) return `${cls.name} doesn’t meet on ${DAY[day] ?? 'that day'}.`;
   if (cls.startMinute != null && cls.endMinute != null && (start < cls.startMinute || start + duration > cls.endMinute)) return `${cls.name} runs ${hhmm(cls.startMinute)}–${hhmm(cls.endMinute)}.`;
   return null;
+}
+
+// ── A subject's allowed time (FB-135; ADR 0058) — the server's subjectTimeProblems, same words ──────────────────────
+
+type SubjectTime = Pick<PlannerSubject, 'name' | 'allowedStartMinute' | 'allowedEndMinute'>;
+
+/** The subject's allowed time, or null when it may be taught at any time. */
+export function subjectWindow(s: Pick<PlannerSubject, 'allowedStartMinute' | 'allowedEndMinute'> | null | undefined): { start: number; end: number } | null {
+  return s && s.allowedStartMinute != null && s.allowedEndMinute != null ? { start: s.allowedStartMinute, end: s.allowedEndMinute } : null;
+}
+
+/** "Music is taught only 8 AM–10 AM." when a lesson from `start` for `duration` isn't inside its subject's allowed time, else null. */
+export function subjectTimeProblem(subject: SubjectTime | null | undefined, start: number, duration: number): string | null {
+  const w = subjectWindow(subject);
+  if (!subject || !w) return null;
+  return start < w.start || start + duration > w.end ? `${subject.name} is taught only ${hhmm(w.start)}–${hhmm(w.end)}.` : null;
+}
+
+/**
+ * Lessons already outside their subject's allowed time: block id → the reason. They break a rule (red, counted in the
+ * "N break a rule" chip, Publish off) but are never moved or refused on undo (BR-PLAN-121). Tasks never count.
+ */
+export function outsideSubjectTimeIn(blocks: Pick<ScheduleBlock, 'id' | 'subjectId' | 'taskId' | 'startMinute' | 'durationMinutes'>[], subjects: PlannerSubject[]): Map<string, string> {
+  const byId = new Map(subjects.map(s => [s.id, s]));
+  const out = new Map<string, string>();
+  for (const b of blocks) {
+    if (!b.subjectId || b.taskId) continue;
+    const reason = subjectTimeProblem(byId.get(b.subjectId), b.startMinute, b.durationMinutes);
+    if (reason) out.set(b.id, reason);
+  }
+  return out;
+}
+
+/**
+ * "3 Music lessons are outside their allowed time" — the subject named when they all share one. The one copy of these
+ * words for the Publish-off reason and the refused-publish dialog (subjectTimeRefusal.ts).
+ */
+export function outsideLessonsText(count: number, subjectIds: readonly (string | null)[], subjects: Pick<PlannerSubject, 'id' | 'name'>[]): string {
+  const ids = new Set(subjectIds);
+  const one = ids.size === 1 ? subjects.find(s => s.id === [...ids][0])?.name : undefined;
+  return `${count} ${one ? `${one} ` : ''}${count === 1 ? 'lesson is' : 'lessons are'} outside ${count === 1 ? 'its' : 'their'} allowed time`;
+}
+
+/** Why Publish is off while lessons are outside their allowed time: "3 Music lessons are outside their allowed time — move them to publish". */
+export function outsideSubjectTimeReason(outside: Map<string, string>, blocks: Pick<ScheduleBlock, 'id' | 'subjectId'>[], subjects: Pick<PlannerSubject, 'id' | 'name'>[]): string | null {
+  if (!outside.size) return null;
+  const n = outside.size;
+  return `${outsideLessonsText(n, blocks.filter(b => outside.has(b.id)).map(b => b.subjectId), subjects)} — move ${n === 1 ? 'it' : 'them'} to publish`;
 }
 
 /** Why this teacher can't be in this lane at all (branch, class) — or null. */
