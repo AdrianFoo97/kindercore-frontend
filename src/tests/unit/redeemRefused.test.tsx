@@ -117,7 +117,7 @@ const toasts = () => api.toast.mock.calls.map(c => [c[0], c[1]]);
 const cardText = (label: string) => screen.getByRole('button', { name: `Redeem ${label}` }).closest('li')!.textContent;
 const cardOrder = () => screen.getAllByRole('button', { name: /^Redeem / }).map(b => b.getAttribute('aria-label') ?? b.textContent);
 
-const CANT_KNOW = 'We couldn’t confirm this. Check Waiting to receive on Rewards before you try again.';
+const CANT_KNOW = 'We couldn’t confirm this. Check Pending rewards on Rewards before you try again.';
 const SOLD_OUT = 'It has just sold out. Nothing was spent.';
 
 beforeEach(() => {
@@ -233,7 +233,7 @@ describe('A redeem that comes back after they left the page (AC-PTS-244)', () =>
       await goOn();
       expect(toasts(), `${from.name}, ${refused ? 'refused' : 'unsure'}`).toEqual([[refused
         ? `Couldn’t redeem Tea. ${SOLD_OUT}`
-        : 'We couldn’t confirm Tea. Check Waiting to receive on Rewards before you try again.', 'error']]);
+        : 'We couldn’t confirm Tea. Check Pending rewards on Rewards before you try again.', 'error']]);
       expect([here(), question(), alerts()]).toEqual([from.back, null, []]);
       cleanup(); api.toast.mockClear(); api.catalog = [PEN, TEA];
     }
@@ -293,7 +293,7 @@ describe('The question after a refusal (AC-PTS-247)', () => {
     await settle();
     expect([cardText('Tea')!.includes('Sold out'), alerts()]).toEqual([false, [SOLD_OUT]]);
     await goBack();
-    fireEvent.click(screen.getByRole('link', { name: 'Catalogue' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Browse rewards' }));
     await redeemButton(CARD);
     expect(alerts()).toEqual([]);
   });

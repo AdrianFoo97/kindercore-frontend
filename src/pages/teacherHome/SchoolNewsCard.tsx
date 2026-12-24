@@ -1,22 +1,17 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type CSSProperties } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faEyeSlash } from '@fortawesome/free-solid-svg-icons';
-import { SCHOOL_NEWS_KEY, fetchSchoolNews, hideSchoolNews, type SchoolNewsPost } from '../../api/schoolNews.js';
-import { usePermissions } from '../../hooks/usePermissions.js';
-import { MODULES } from '../../constants/authModules.js';
-import ConfirmDialog from '../../components/common/ConfirmDialog.js';
-import { useToast } from '../../components/common/Toast.js';
-import { STAFF_NOTICES_KEY } from '../../api/staffNotices.js';
+import { faXmark } from '@fortawesome/free-solid-svg-icons';
+import { Link } from 'react-router-dom';
+import { SCHOOL_NEWS_KEY, fetchSchoolNews } from '../../api/schoolNews.js';
 import WelcomeTile, { ON_TINT } from '../staffNotices/WelcomeTile.js';
 import NewsBody from '../staffNotices/NewsBody.js';
 import { categoryTone } from '../staffNotices/CategoryTile.js';
 import { CALM } from '../../api/refresh.js';
 
-// Home → "School news": a new child is joining — for everyone to celebrate.
-// Only the class and start date (never the child's name). Hidden when there's
-// nothing recent. Whoever runs enrolment (Students) can hide a post for everyone. "See all" opens the Notices tab on New students,
+// Home → "School news", a compact banner above Next class (user, 2026-12-24): a new child is joining — for everyone to celebrate.
+// Shows the newest post from the last 3 days only; × hides it for this person on this device (others still see it).
+// Only the class and start date (never the child's name). Hiding a post for everyone is on the Notices board. "See all" opens the Notices tab on New students,
 // which shows every post still showing (and counts it seen there — not here, BR-NB-39).
 // Dressed as a welcome (UI-CONVENTIONS §5): the card tinted in the New students colour, each tile wearing a heart. Home
 // doesn't know what's been read, so the heart doesn't pop here (only on the board's unread rows).
@@ -25,62 +20,57 @@ const C = { strong: '#0f172a', text: '#334155', accent: '#7c3aed' };
 /** If the New students category is ever missing: the staff app's violet and the children icon. */
 const FALLBACK = { color: C.accent, icon: 'faChildren' };
 
-const ago = (iso: string): string => {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / (24 * 60 * 60 * 1000));
-  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago`;
-};
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** News older than this leaves Home (it stays on the Notices board). */
+const SHOW_DAYS = 3;
+const dismissKey = (teacherId: string) => `kc.homeNewsDismissed.${teacherId}`;
+function readDismissed(teacherId: string): string[] {
+  try { const v = JSON.parse(localStorage.getItem(dismissKey(teacherId)) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; }
+}
+function saveDismissed(teacherId: string, ids: string[]): void {
+  try { localStorage.setItem(dismissKey(teacherId), JSON.stringify(ids.slice(-50))); } catch { /* not remembered — hidden for this visit only */ }
+}
 
-export function SchoolNewsCard({ sectionLabelStyle, noticesHref }: { sectionLabelStyle: React.CSSProperties; noticesHref?: string }) {
-  const qc = useQueryClient();
-  const { showToast } = useToast();
-  const { hasModule } = usePermissions();
-  const canHide = hasModule(MODULES.STUDENTS);
+export function SchoolNewsCard({ teacherId, noticesHref }: { teacherId: string; noticesHref?: string }) {
   const { data: posts = [] } = useQuery({ queryKey: SCHOOL_NEWS_KEY, queryFn: fetchSchoolNews, retry: false, ...CALM });
-  const [hiding, setHiding] = useState<SchoolNewsPost | null>(null);
-  const hide = useMutation({
-    mutationFn: (p: SchoolNewsPost) => hideSchoolNews(p.id),
-    onSuccess: () => { setHiding(null); void qc.invalidateQueries({ queryKey: SCHOOL_NEWS_KEY }); void qc.invalidateQueries({ queryKey: STAFF_NOTICES_KEY }); showToast('Hidden for everyone'); },
-    onError: (e: Error) => showToast(e.message || 'Couldn’t hide it', 'error'),
-  });
-  if (posts.length === 0) return null;
-  // Every post is in the one built-in category, so the card takes its colour from the first.
-  const look = posts[0].category ?? FALLBACK;
+  const [dismissed, setDismissed] = useState<string[]>(() => readDismissed(teacherId));
+  const recent = posts
+    .filter(p => Date.now() - new Date(p.postedAt).getTime() < SHOW_DAYS * DAY_MS && !dismissed.includes(p.id))
+    .sort((a, b) => b.postedAt.localeCompare(a.postedAt));
+  if (recent.length === 0) return null;
+  const p = recent[0];
+  const look = p.category ?? FALLBACK;
   const tone = categoryTone(look.color);
+  const dismiss = () => { const next = [...dismissed, p.id]; setDismissed(next); saveDismissed(teacherId, next); };
+  const iconBtn: CSSProperties = {
+    width: 44, height: 44, flexShrink: 0, margin: '-8px -10px -8px -4px', display: 'flex', alignItems: 'center', justifyContent: 'center',
+    border: 'none', background: 'none', color: ON_TINT, cursor: 'pointer', borderRadius: 12, fontSize: 15,
+  };
 
   return (
-    <>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h2 style={sectionLabelStyle}>School news</h2>
-        {noticesHref && (
-          <Link to={seeAllHref(noticesHref, posts[0]?.category?.id)} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 4px', marginTop: -14, fontSize: 13, fontWeight: 700, color: C.accent, textDecoration: 'none' }}>See all</Link>
-        )}
+    <section aria-label="School news" style={{ marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px', background: tone.tint, border: `1px solid ${tone.tintBorder}`, borderRadius: 16 }}>
+        <WelcomeTile color={look.color} icon={look.icon} size={36} />
+        <Link to={noticesHref ? seeAllHref(noticesHref, p.category?.id) : '#'} aria-label={`${p.title}. Open school news`}
+          style={{ flex: 1, minWidth: 0, textDecoration: 'none', color: 'inherit', pointerEvents: noticesHref ? 'auto' : 'none' }}>
+          <span style={{ display: 'block', fontSize: 14, fontWeight: 800, color: C.strong, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.title}</span>
+          <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', marginTop: 2, fontSize: 13, color: C.text, lineHeight: 1.35 }}>
+            <NewsBody body={withoutStartDate(p.body)} />
+          </span>
+        </Link>
+        <button type="button" onClick={dismiss} aria-label="Dismiss this news" title="Dismiss" style={iconBtn}>
+          <FontAwesomeIcon icon={faXmark} />
+        </button>
       </div>
-      <ul style={{ listStyle: 'none', margin: '0 0 24px', padding: 0, background: tone.tint, border: `1px solid ${tone.tintBorder}`, borderRadius: 16, overflow: 'hidden' }}>
-        {posts.map((p, i) => (
-          <li key={p.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '16px 8px 16px 16px', borderTop: i ? `1px solid ${tone.tintBorder}` : 'none' }}>
-            <WelcomeTile color={look.color} icon={look.icon} size={44} />
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: 15, fontWeight: 800, color: C.strong, lineHeight: 1.35 }}>{p.title}</span>
-              <span style={{ display: 'block', marginTop: 4, fontSize: 14, color: C.text, lineHeight: 1.45 }}><NewsBody body={p.body} /></span>
-              <span style={{ display: 'block', marginTop: 4, fontSize: 12, fontWeight: 700, color: ON_TINT }}>{ago(p.postedAt)}</span>
-            </span>
-            {canHide && (
-              <button type="button" onClick={() => setHiding(p)} aria-label="Hide this news for everyone" title="Hide for everyone" style={{
-                width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                border: 'none', background: 'none', color: ON_TINT, cursor: 'pointer', borderRadius: 12, fontSize: 14,
-              }}>
-                <FontAwesomeIcon icon={faEyeSlash} />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {hiding && (
-        <ConfirmDialog title="Hide this news for everyone?" message="It comes off Home and Notices for every staff member." confirmLabel="Hide" destructive
-          loading={hide.isPending} onConfirm={() => hide.mutate(hiding)} onCancel={() => setHiding(null)} />
-      )}
-    </>
+    </section>
   );
+}
+
+/** Home leaves out the start date ("Starts Wed 23 Dec. ") — the month's total is what celebrates (user, 2026-12-24).
+ *  The Notices board keeps the full text. Falls back to the whole body if nothing else is left. */
+export function withoutStartDate(body: string): string {
+  const rest = body.replace(/^Start(?:s|ed) [^.]*\.\s*/, '');
+  return rest.trim() === '' ? body : rest;
 }
 
 /** "See all": the board filtered to New students (Home shows only the newest post) — the plain board when there's no category. */

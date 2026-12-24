@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
 
 // Planner → Details → Teachers: subjects, classes and how the lunch is split. Working days, hours and the lunch length
-// are HR's (FB-124, FB-126; ADR 0053): shown read-only with "Set by HR on their staff record.", and "Edit teacher" only for
-// someone who may change that record. The server call is faked (no server in frontend tests); the pop-up runs for real.
+// are HR's (FB-124, FB-126; ADR 0053): shown read-only in a "From their staff record" list (BR-PLAN-96), with an Edit
+// link only for someone who may change that record (BR-PLAN-98). Links out of the pop-up ask first while something is
+// unsaved (BR-PLAN-127; AC-PLAN-163). The server call is faked (no server in frontend tests); the pop-up runs for real.
 
 const api = vi.hoisted(() => ({ updateTeacher: vi.fn(async (_id: string, _patch: unknown) => ({})) }));
 vi.mock('../../api/planner.js', async orig => ({ ...(await orig<typeof import('../../api/planner.js')>()), ...api }));
@@ -20,57 +21,107 @@ const amy = {
 } as unknown as Teacher;
 const math = { id: 'math-a', name: 'Math', color: '#ef4444', branchId: 'a' } as unknown as PlannerSubject;
 const n1 = { id: 'n1', name: 'N1', isActive: true, branchId: 'a' } as unknown as Classroom;
-const show = (canEditRecord: boolean, lastDays?: Record<string, string>, onOpenStaffToPlan: () => void = () => {}, over: Partial<Teacher> = {}, more: { lunchTaskMarked?: boolean; onOpenTasks?: () => void } = {}) => render(
-  <QueryClientProvider client={new QueryClient()}>
-    <MemoryRouter>
-      <PlanningDetailsModal kind="teacher" teachers={[{ ...amy, canEditRecord, ...over } as Teacher]} subjects={[math]} classes={[n1]} allSubjects={[math]} allClasses={[n1]} lunchDefault={60}
-        onClose={() => {}} onOpenStaffToPlan={onOpenStaffToPlan} lastDays={lastDays} {...more} />
-    </MemoryRouter>
-  </QueryClientProvider>,
-);
+/** Where the app is now — a link out of the pop-up moves it. */
+function Where() { const l = useLocation(); return <output data-testid="where">{l.pathname + l.search}</output>; }
+const where = () => screen.getByTestId('where').textContent;
+let client: QueryClient;
+const show = (canEditRecord: boolean, lastDays?: Record<string, string>, over: Partial<Teacher> = {}, more: { lunchTaskMarked?: boolean; onOpenTasks?: () => void } = {}) => {
+  client = new QueryClient();
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/planner']}>
+        <PlanningDetailsModal kind="teacher" teachers={[{ ...amy, canEditRecord, ...over } as Teacher]} subjects={[math]} classes={[n1]} allSubjects={[math]} allClasses={[n1]} lunchDefault={60}
+          onClose={() => {}} lastDays={lastDays} {...more} />
+        <Where />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
 const split = () => screen.getByRole('radiogroup', { name: 'Plan lunch as' });
 const choices = () => [...split().querySelectorAll('[role=radio]')].map(b => [b.textContent, b.getAttribute('aria-checked')]);
 const pickSplit = (text: string) => fireEvent.click(screen.getByRole('radio', { name: text }));
+/** "From their staff record": each row's name and value. */
+const facts = () => [...document.querySelectorAll('dl dt')].map(dt => [dt.textContent, dt.nextElementSibling!.textContent!.trim()]);
+/** The question a link out of the pop-up asks while something is unsaved. */
+const question = () => screen.getByText('Unsaved changes to Amy.').parentElement!;
 
 beforeEach(() => { api.updateTeacher.mockReset(); api.updateTeacher.mockImplementation(async () => ({})); });
 
 describe('Planner — Details: the teacher pop-up', () => {
-  it('asks for subjects, then classes, then shows their hours and lunch length before the split — and never asks for working days, hours or a lunch length', () => {
+  it('shows “From their staff record” — Works, Lunch, To plan — before the lunch split, the subjects and the classes, and never asks for working days, hours or a lunch length (BR-PLAN-96; AC-PLAN-121)', () => {
     const { container } = show(true);
+    expect(facts()).toEqual([['Works', 'Mon to Fri, 8 AM to 5 PM'], ['Lunch', '60 min (default)'], ['To plan', '8 h a day']]);
     const text = container.ownerDocument.body.textContent!;
     const at = (s: string) => text.indexOf(s);
-    expect(at('Subjects they can teach')).toBeGreaterThanOrEqual(0);
+    expect(at('From their staff record')).toBeGreaterThanOrEqual(0);
+    expect(at('From their staff record')).toBeLessThan(at('Plan lunch as'));
+    expect(at('Plan lunch as')).toBeLessThan(at('Subjects they can teach'));
     expect(at('Subjects they can teach')).toBeLessThan(at('Classes they can teach'));
-    expect(at('Classes they can teach')).toBeLessThan(at('Works Mon to Fri, 8 AM to 5 PM'));
-    expect(at('Works Mon to Fri')).toBeLessThan(at('Lunch break: 60 min (the school’s default)'));
-    expect(at('Lunch break: 60 min')).toBeLessThan(at('Set by HR on their staff record.'));
-    expect(at('Set by HR on their staff record.')).toBeLessThan(at('Plan lunch as'));
+    expect(text).not.toMatch(/Set by HR/);
     expect(screen.queryByRole('group', { name: /days/i })).toBeNull();
     expect(screen.queryByRole('combobox', { name: /start|end|from|until|lunch/i })).toBeNull();
     expect(screen.queryByRole('textbox', { name: /lunch/i })).toBeNull();
   });
 
-  it('links to Edit teacher only for someone who may change the staff record, and only while nothing is unsaved', () => {
-    show(true);
-    expect(screen.getByRole('link', { name: 'Edit teacher' }).getAttribute('href')).toBe('/teachers/amy?tab=operations'); // the tab with working days and hours
-    pickSplit('2 × 30 min'); // an unsaved change
-    expect(screen.queryByRole('link', { name: 'Edit teacher' })).toBeNull(); // leaving now would lose it
+  it('reads Lunch “45 min” for a length of their own, and “None” with no lunch break — and nothing to split then (AC-PLAN-121, 125)', () => {
+    const { unmount } = show(true, undefined, { lunchBreakMinutes: 45 });
+    expect(facts()).toEqual([['Works', 'Mon to Fri, 8 AM to 5 PM'], ['Lunch', '45 min'], ['To plan', '8 h 15 min a day']]);
+    unmount();
+    show(true, undefined, { lunchBreakMinutes: 0 });
+    expect(facts()).toEqual([['Works', 'Mon to Fri, 8 AM to 5 PM'], ['Lunch', 'None'], ['To plan', '9 h a day']]);
+    expect(screen.queryByText('Plan lunch as')).toBeNull();
   });
 
-  it('without the right to change the staff record it still shows the hours, set by HR, with no link to it', () => {
+  it('has an Edit link to their staff record’s working hours for someone who may change the record, and with nothing unsaved it goes straight there (BR-PLAN-98; AC-PLAN-163)', () => {
+    show(true);
+    const edit = screen.getByRole('link', { name: 'Edit' });
+    expect(edit.getAttribute('href')).toBe('/teachers/amy?focus=hours');
+    fireEvent.click(edit);
+    expect(where()).toBe('/teachers/amy?focus=hours');
+    expect(screen.queryByText(/Unsaved changes/)).toBeNull();
+  });
+
+  it('keeps Edit while a change is unsaved, and asks first: Keep editing stays with the change on screen (BR-PLAN-127; AC-PLAN-163)', () => {
+    show(true);
+    pickSplit('2 × 30 min'); // an unsaved change
+    fireEvent.click(screen.getByRole('link', { name: 'Edit' }));
+    expect(where()).toBe('/planner');
+    fireEvent.click(within(question()).getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByText('Unsaved changes to Amy.')).toBeNull();
+    expect(where()).toBe('/planner');
+    expect(screen.getByRole('radio', { name: '2 × 30 min' }).getAttribute('aria-checked')).toBe('true');
+    expect(api.updateTeacher).not.toHaveBeenCalled();
+  });
+
+  it('on “Don’t save” goes to the staff record with nothing saved (AC-PLAN-163)', () => {
+    show(true);
+    pickSplit('2 × 30 min');
+    fireEvent.click(screen.getByRole('link', { name: 'Edit' }));
+    fireEvent.click(within(question()).getByRole('button', { name: 'Don’t save' }));
+    expect(where()).toBe('/teachers/amy?focus=hours');
+    expect(api.updateTeacher).not.toHaveBeenCalled();
+  });
+
+  it('on Save saves the change first, then goes to the staff record (AC-PLAN-163)', async () => {
+    show(true);
+    pickSplit('2 × 30 min');
+    fireEvent.click(screen.getByRole('link', { name: 'Edit' }));
+    fireEvent.click(within(question()).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(where()).toBe('/teachers/amy?focus=hours'));
+    expect(api.updateTeacher).toHaveBeenCalledWith('amy', { lunchParts: 2 });
+  });
+
+  it('without the right to change the staff record it still shows their hours, with no Edit link', () => {
     show(false);
-    expect(screen.getByText('Works Mon to Fri, 8 AM to 5 PM')).toBeTruthy();
-    expect(screen.getByText('Set by HR on their staff record.')).toBeTruthy();
-    // No link at all: nothing leads to the staff record (Staff to plan is a button in the Planner — every planner may open it).
+    expect(facts()[0]).toEqual(['Works', 'Mon to Fri, 8 AM to 5 PM']);
     expect(screen.queryAllByRole('link')).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Choose who’s planned' })).toBeTruthy();
     expect(split()).toBeTruthy(); // the rest of the pop-up is there
   });
 
-  it('says “No working hours yet” for a teacher without them, with no time to plan', () => {
-    show(true, undefined, undefined, { workStartMinute: null, workEndMinute: null });
+  it('says “No working hours yet” for a teacher without them, with no To plan row', () => {
+    show(true, undefined, { workStartMinute: null, workEndMinute: null });
     expect(screen.getByText('No working hours yet')).toBeTruthy();
-    expect(screen.queryByText(/Time to plan each day/)).toBeNull();
+    expect(facts().map(([k]) => k)).toEqual(['Works', 'Lunch']);
   });
 
   it('saves only the split picked for that teacher — never the lunch length or working hours (AC-PLAN-125, 127)', async () => {
@@ -82,14 +133,14 @@ describe('Planner — Details: the teacher pop-up', () => {
   });
 
   it('offers only one break, saying why, when the length can’t be split — 20 min (AC-PLAN-127)', () => {
-    show(true, undefined, undefined, { lunchBreakMinutes: 20 });
-    expect(screen.getByText('Lunch break: 20 min')).toBeTruthy();
+    show(true, undefined, { lunchBreakMinutes: 20 });
+    expect(facts()[1]).toEqual(['Lunch', '20 min']);
     expect(screen.queryByRole('radiogroup', { name: 'Plan lunch as' })).toBeNull();
-    expect(screen.getByText('Planned as one break — 20 min can’t be split into parts of 15 min or more.')).toBeTruthy();
+    expect(screen.getByText('One break: 20 min can’t be split into parts of 15 min or more.')).toBeTruthy();
   });
 
   it('says a saved split fell back to one break after HR changed the length, until the planner picks (AC-PLAN-128)', () => {
-    show(true, undefined, undefined, { lunchBreakMinutes: 45, lunchParts: 2 });
+    show(true, undefined, { lunchBreakMinutes: 45, lunchParts: 2 });
     expect(choices()).toEqual([['One break', 'true'], ['3 × 15 min', 'false']]);
     expect(screen.getByText('Planned as one break: HR changed the lunch break to 45 min.')).toBeTruthy();
     pickSplit('3 × 15 min');
@@ -109,37 +160,72 @@ describe('Planner — Details: the teacher pop-up', () => {
 
   it('says lunch is kept free but not placed when no task is marked as the lunch break, with a way to Tasks', () => {
     const toTasks = vi.fn();
-    show(true, undefined, undefined, {}, { lunchTaskMarked: false, onOpenTasks: toTasks });
+    show(true, undefined, {}, { lunchTaskMarked: false, onOpenTasks: toTasks });
     expect(screen.getByText(/Lunch is kept free but not placed: no task is marked as the lunch break./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Mark one in Tasks…' }));
     expect(toTasks).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps “Mark one in Tasks…” while a change is unsaved, and asks first — Don’t save then opens Tasks (BR-PLAN-127; AC-PLAN-163)', () => {
+    const toTasks = vi.fn();
+    show(true, undefined, {}, { lunchTaskMarked: false, onOpenTasks: toTasks });
+    pickSplit('2 × 30 min');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark one in Tasks…' }));
+    expect(toTasks).not.toHaveBeenCalled();
+    fireEvent.click(within(question()).getByRole('button', { name: 'Don’t save' }));
+    expect(toTasks).toHaveBeenCalledTimes(1);
+    expect(api.updateTeacher).not.toHaveBeenCalled();
+  });
+
   it('shows the time to plan each day — their hours less HR’s lunch length, whatever the split', () => {
-    show(true, undefined, undefined, { lunchBreakMinutes: 45 });
+    show(true, undefined, { lunchBreakMinutes: 45 });
     // 8:00 AM to 5:00 PM less 45 minutes.
-    expect(screen.getByText('Time to plan each day: 8 h 15 min')).toBeTruthy();
+    expect(facts()[2]).toEqual(['To plan', '8 h 15 min a day']);
     pickSplit('3 × 15 min');
-    expect(screen.getByText('Time to plan each day: 8 h 15 min')).toBeTruthy();
+    expect(facts()[2]).toEqual(['To plan', '8 h 15 min a day']);
+  });
+});
+
+// AC-PLAN-166: a refused save says the server's reason in the pop-up; no answer says "Couldn't save ⟨name⟩. Try again."
+describe('Planner — Details: when a save doesn’t go through (AC-PLAN-166)', () => {
+  it('shows the server’s reason for a refusal in the pop-up, keeps it open with the change on screen, and reloads the list when the teacher is gone or changed (404, 409)', async () => {
+    for (const status of [404, 409]) {
+      api.updateTeacher.mockImplementationOnce(async () => { throw new ApiError(`Refused with ${status}.`, status); });
+      const { unmount } = show(true);
+      const reload = vi.spyOn(client, 'invalidateQueries');
+      pickSplit('2 × 30 min');
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText(`Refused with ${status}.`)).toBeTruthy();
+      expect(reload).toHaveBeenCalledWith({ queryKey: ['planner-teachers'] });
+      expect(screen.getByRole('radio', { name: '2 × 30 min' }).getAttribute('aria-checked')).toBe('true');
+      expect(screen.queryByText(/Couldn’t save/)).toBeNull();
+      unmount();
+    }
+  });
+
+  it('says “Couldn’t save Amy. Try again.” when the server errs (500) or doesn’t answer — the change stays and Save can be pressed again', async () => {
+    for (const failure of [new ApiError('Internal error', 500), new TypeError('Failed to fetch')]) {
+      api.updateTeacher.mockImplementationOnce(async () => { throw failure; });
+      const { unmount } = show(true);
+      pickSplit('2 × 30 min');
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('Couldn’t save Amy. Try again.')).toBeTruthy();
+      expect(screen.queryByText('Internal error')).toBeNull();
+      expect(screen.getByRole('radio', { name: '2 × 30 min' }).getAttribute('aria-checked')).toBe('true');
+      const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+      expect(save.disabled).toBe(false);
+      fireEvent.click(save);
+      await waitFor(() => expect(api.updateTeacher).toHaveBeenLastCalledWith('amy', { lunchParts: 2 }));
+      unmount();
+    }
   });
 });
 
 describe('Planner — Details: who is listed (BR-PLAN-62, 71; ADR 0041)', () => {
-  it('says only planned staff who haven’t left are listed, and “Choose who’s planned” opens Staff to plan in the Planner (AC-PLAN-84)', () => {
-    const open = vi.fn();
-    show(true, undefined, open);
-    expect(screen.getByText(/Only planned staff who haven’t left are listed\./)).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /Staff to plan/ })).toBeNull(); // no new tab any more
-    fireEvent.click(screen.getByRole('button', { name: 'Choose who’s planned' }));
-    expect(open).toHaveBeenCalledTimes(1);
-  });
-
-  it('hides “Choose who’s planned” while a change is unsaved — opening Staff to plan closes this pop-up, which would lose it', () => {
+  it('has no “Choose who’s planned” in Details → Teachers — Staff to plan opens from the Details menu (BR-PLAN-68; AC-PLAN-163)', () => {
     show(true);
-    expect(screen.getByRole('button', { name: 'Choose who’s planned' })).toBeTruthy();
-    pickSplit('2 × 30 min'); // an unsaved change
     expect(screen.queryByRole('button', { name: 'Choose who’s planned' })).toBeNull();
-    expect(screen.getByText(/Only planned staff who haven’t left are listed\./)).toBeTruthy();
+    expect(screen.queryByText(/Only planned staff who haven’t left are listed/)).toBeNull();
   });
 
   it('shows a planned person’s Last Working Day at the top of their details — and nothing for someone not leaving', async () => {
@@ -164,7 +250,7 @@ describe('Planner — Details: subjects and classes no longer at their branches 
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         <PlanningDetailsModal kind="teacher" teachers={[teacher]} subjects={[math, art]} classes={[n1, k1, n2]} allSubjects={[math, art]} allClasses={[n1, k1, n2]}
-          lunchDefault={60} onClose={() => {}} onOpenStaffToPlan={() => {}} />
+          lunchDefault={60} onClose={() => {}} />
       </MemoryRouter>
     </QueryClientProvider>,
   );

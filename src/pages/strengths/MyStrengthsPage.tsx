@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { MOMENTS_PREVIEW, fetchStrengthMoments, fetchStrengths, levelsLine, momentsKey, strengthLine, strengthsKey, timesLabel, type Strength } from '../../api/strengths.js';
+import { MOMENTS_PREVIEW, fetchStrengthMoments, fetchStrengths, momentsKey, strengthLine, strengthsKey, timesLabel, type Strength } from '../../api/strengths.js';
 import { iconFor } from '../../constants/coreValueIcons.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { EmptyCard, LoadState, RC, RewardsFrame, SectionLabel, ViewOnlyBand, card, sectionGap, useRewardsViewer } from '../rewards/rewardsUi.js';
@@ -40,32 +40,30 @@ export default function MyStrengthsPage() {
         {top && <KnownFor s={top} />}
         {others.length > 0 && (
           <section aria-labelledby="strengths-others" style={sectionGap}>
-            <SectionLabel id="strengths-others">{top ? 'Also recognised for' : 'Recognised for'}</SectionLabel>
+            <SectionLabel id="strengths-others">{top ? 'Also shown' : 'Shown'}</SectionLabel>
             <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
               {others.map((s, i) => <ValueRow key={s.id} s={s} first={i === 0} />)}
             </ul>
           </section>
         )}
-        {/* The key to the levels (option B): 8 under the last values card, 24 above Moments. */}
-        {levels.length > 0 && <p style={{ margin: '-16px 2px 24px', fontSize: 13, color: RC.muted }}>{levelsLine(levels)}</p>}
         <Moments teacherId={id} isOwner={isOwner} seeAll={link(`/teachers/${id}/my-strengths/moments`)} />
       </>
     );
   };
 
   return (
-    <RewardsFrame title="My strengths">
+    <RewardsFrame title="My values in action">
       {!isOwner && <ViewOnlyBand name={name} preview={preview} text={`${preview ? 'Preview of' : 'Viewing'} ${name ? `${name}’s` : 'their'} strengths. From points given. Not an appraisal.`} />}
       {body()}
     </RewardsFrame>
   );
 }
 
-/** The value they're known for: its tile, name, level and count. No bar or "more to" (user, 2026-12-23: "i don't think it's needed"). */
+/** The value they're known for: its tile, name and count. No level names, bar or "more to" (user, 2026-12-23 / 24). */
 function KnownFor({ s }: { s: Strength }) {
   return (
     <section aria-labelledby="strengths-top" style={sectionGap}>
-      <SectionLabel id="strengths-top">Known for</SectionLabel>
+      <SectionLabel id="strengths-top">Shown most</SectionLabel>
       <div style={{ ...card, padding: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <span aria-hidden style={{
@@ -77,10 +75,7 @@ function KnownFor({ s }: { s: Strength }) {
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontSize: 22, fontWeight: 800, color: RC.text, letterSpacing: '-0.01em', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{s.name}</span>
             <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-              {s.level && (
-                <span style={{ padding: '2px 8px', borderRadius: 999, background: VIOLET.soft, color: VIOLET.deep, fontSize: 12, fontWeight: 700 }}>{s.level}</span>
-              )}
-              <span style={{ fontSize: 13, color: RC.sub }}>{timesLabel(s.count)}</span>
+              <span style={{ fontSize: 13, color: RC.sub }}>Recognised {timesLabel(s.count)}</span>
             </span>
           </span>
         </div>
@@ -100,9 +95,11 @@ function ValueRow({ s, first }: { s: Strength; first: boolean }) {
           </span>
           <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{s.name}</span>
         </span>
-        {line && <span style={{ display: 'block', marginTop: 2, marginLeft: 24, fontSize: 13, color: RC.muted }}>{line}</span>}
+        {/* "Recognised 4 times", like the top card (user, 2026-12-24). */}
+        <span style={{ display: 'block', marginTop: 2, marginLeft: 24, fontSize: 13, color: RC.sub, fontVariantNumeric: 'tabular-nums' }}>
+          Recognised {timesLabel(s.count)}{line ? ` · ${line}` : ''}
+        </span>
       </span>
-      <span style={{ flexShrink: 0, fontSize: 15, fontWeight: 800, color: RC.text, fontVariantNumeric: 'tabular-nums' }}>{timesLabel(s.count)}</span>
     </li>
   );
 }

@@ -3,15 +3,16 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
-import { fetchMyOnboardingPage, staffOnboardingKeys, tickOwnTask, type DatedTask } from '../../api/staffOnboarding.js';
+import { staffOnboardingKeys, tickOwnTask, type DatedTask } from '../../api/staffOnboarding.js';
 import { needsReload } from '../../components/onboarding/PeriodList.js';
 import ChecklistLinkButton from '../../components/onboarding/ChecklistLinkButton.js';
 import ChecklistStepInfo from '../../components/onboarding/ChecklistStepInfo.js';
 import { useToast } from '../../components/common/Toast.js';
 import { homeCardTasks } from '../staffOnboarding/periods.js';
+import { myOnboardingQuery } from '../staffOnboarding/MyOnboardingPanel.js';
 
 // Teacher Home → "My onboarding" (FB-109; UI-CONVENTIONS §5 "Home card"): only what's due now and unticked when Home
-// opened, earliest due first, Any time last; the rest is "N more later" on My onboarding. A tick saves that one task; a
+// opened, earliest due first, Any time last; the rest is "N more later" on My training → Onboarding. A tick saves that one task; a
 // ticked row stays, ticked, until Home is opened again. Not loaded, no tasks, or complete: no card (most staff have none).
 
 const C = {
@@ -21,11 +22,8 @@ const C = {
 export function MyOnboardingCard({ teacherId, sectionLabelStyle }: { teacherId: string; sectionLabelStyle: React.CSSProperties }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
-  const { data } = useQuery({
-    queryKey: staffOnboardingKeys.mine(teacherId), queryFn: () => fetchMyOnboardingPage(teacherId), retry: false,
-    // What the card lists is settled when Home opens — a refetch on focus would move rows under the finger.
-    refetchOnWindowFocus: false,
-  });
+  // What the card lists is settled when Home opens (no refetch on focus); the same copy My training reads.
+  const { data } = useQuery(myOnboardingQuery(teacherId));
   const [ticked, setTicked] = useState<Map<number, boolean>>(new Map());
   const [gone, setGone] = useState(false);
   const pending = useRef(new Set<number>());
@@ -51,7 +49,7 @@ export function MyOnboardingCard({ teacherId, sectionLabelStyle }: { teacherId: 
       await tickOwnTask(teacherId, { index: t.index, done, stepsKey: data.stepsKey });
       qc.invalidateQueries({ queryKey: staffOnboardingKeys.list, exact: true });
       qc.invalidateQueries({ queryKey: staffOnboardingKeys.person(teacherId) });
-      // Stale for My onboarding, without refetching (and re-sorting) this card.
+      // Stale for My training, without refetching (and re-sorting) this card.
       qc.invalidateQueries({ queryKey: staffOnboardingKeys.mine(teacherId), refetchType: 'none' });
       // The last task of all: the card goes.
       if (all.every(x => next.get(x.index) ?? x.done)) { setGone(true); showToast('All tasks done'); }
@@ -71,7 +69,7 @@ export function MyOnboardingCard({ teacherId, sectionLabelStyle }: { teacherId: 
     <section aria-labelledby="home-onboarding" style={{ marginBottom: 24 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <h2 id="home-onboarding" style={{ ...sectionLabelStyle, margin: '0 2px' }}>My onboarding</h2>
-        <Link to={`/teachers/${teacherId}/my-onboarding`} style={{
+        <Link to={`/teachers/${teacherId}/my-training?tab=onboarding`} style={{
           minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 8px', marginRight: -8,
           fontSize: 13, fontWeight: 700, color: C.accent, textDecoration: 'none',
         }}>

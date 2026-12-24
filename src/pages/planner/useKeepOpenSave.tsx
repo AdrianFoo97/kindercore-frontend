@@ -10,6 +10,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 // nothing unsaved; with unsaved changes they ask first, in place — the footer becomes "Unsaved changes to Aisyah.
 // [Keep editing] [Don’t save] [Save]" (never a second dialog). Escape there = Keep editing; Save saves, then closes;
 // "Don’t save" closes with nothing saved (not "Discard", which in the title puts the saved values back and stays).
+// A link out of the pop-up (`requestLeave`) asks the same question, and goes there instead of closing.
 
 const SAVED_GREEN = '#047857';
 const DANGER = '#b91c1c';
@@ -38,8 +39,11 @@ export function useKeepOpenSave({ dirty, name, onClose, save, canSave, busy, ini
 }) {
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<string | null>(initialNote);
-  // A ref, not state: the save's answer arrives in the closure of the render that started it.
+  // Refs, not state: the save's answer arrives in the closure of the render that started it.
   const closeAfterSave = useRef(false);
+  /** Where the question leads once answered Save or Don't save: closing, or another place (a link in the form). */
+  const leaveTo = useRef<() => void>(onClose);
+  const ask = (then: () => void) => { leaveTo.current = then; setAsking(true); };
   // "Saved" stays until the next edit; the question goes once nothing is unsaved.
   useEffect(() => { if (dirty) setNote(null); else setAsking(false); }, [dirty]);
 
@@ -60,12 +64,17 @@ export function useKeepOpenSave({ dirty, name, onClose, save, canSave, busy, ini
   const keepEditing = () => { closeAfterSave.current = false; setAsking(false); };
   return {
     /** FormModal's `onClose` (Close, Escape, swipe down): asks first while something is unsaved; Escape on the question = keep editing. */
-    requestClose: () => { if (asking) keepEditing(); else if (dirty) setAsking(true); else onClose(); },
+    requestClose: () => { if (asking) keepEditing(); else if (dirty) ask(onClose); else onClose(); },
+    /**
+     * A link out of the pop-up (Edit their record, Mark one in Tasks…): straight there with nothing unsaved; otherwise the
+     * same question as Close first, and `then` once it's answered Save (after saving) or Don't save.
+     */
+    requestLeave: (then: () => void) => { if (dirty) ask(then); else then(); },
     /** FormModal's main action: Save — or, while the question is up, Save and close. */
     primaryClick: asking ? saveAndClose : startSave,
     /** The save went through and the form shows the server's copy: closes when the question asked for it, else says so. */
     done: (text = 'Saved') => {
-      if (closeAfterSave.current) { onClose(); return; }
+      if (closeAfterSave.current) { closeAfterSave.current = false; leaveTo.current(); return; }
       setNote(text);
     },
     /** The save was refused: the pop-up stays open, with its normal footer, so the reason shows. */
@@ -74,7 +83,7 @@ export function useKeepOpenSave({ dirty, name, onClose, save, canSave, busy, ini
     clearNote: () => setNote(null),
     notice: note && !dirty ? <SavedNote text={note} /> : undefined,
     footer: asking
-      ? <UnsavedQuestion name={name} canSave={canSave} busy={busy} onKeep={keepEditing} onDontSave={onClose} onSave={saveAndClose} />
+      ? <UnsavedQuestion name={name} canSave={canSave} busy={busy} onKeep={keepEditing} onDontSave={() => leaveTo.current()} onSave={saveAndClose} />
       : undefined,
   };
 }

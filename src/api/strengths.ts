@@ -60,15 +60,6 @@ export const fetchStrengthMoments = (teacherId: string) => apiFetch<StrengthMome
 /** "1 time", "12 times". */
 export const timesLabel = (n: number) => `${n.toLocaleString('en-MY')} ${n === 1 ? 'time' : 'times'}`;
 
-/** "Levels: Starter at 3 times · Role Model at 8 · Champion at 15." — a fixed key, never how many more to the next. */
-export function levelsLine(levels: readonly { name: string; from: number }[]): string {
-  if (!levels.length) return '';
-  // Each part keeps its words together (non-breaking spaces), so a narrow screen breaks only between parts.
-  const keep = (t: string) => t.replace(/ /g, '\u00a0');
-  const [first, ...rest] = levels;
-  return `Levels: ${[keep(`${first.name} at ${timesLabel(first.from)}`), ...rest.map(l => keep(`${l.name} at ${l.from}`))].join(' · ')}.`;
-}
-
 /**
  * Who nominated it: "Nominated by Mei"; their own nomination "Your nomination" to the owner, "Self-nominated" to anyone
  * viewing (BR-PTS-254); null for a direct grant.
@@ -112,10 +103,9 @@ export function momentLine(m: StrengthMoment, day: string, isOwner = false): str
 /** Moments shown on My strengths before "See all". */
 export const MOMENTS_PREVIEW = 5;
 
-/** "Starter", "Champion", "Role Model · No longer a core value", "" below Starter. Never how many more to the next level
- *  (user, 2026-12-23: "i don't think it's needed"). */
+/** "No longer a core value" for a value the school dropped, else "". No level names (user, 2026-12-24). */
 export function strengthLine(s: Strength): string {
-  return [s.level, s.removed ? 'No longer a core value' : null].filter(Boolean).join(' · ');
+  return s.removed ? 'No longer a core value' : '';
 }
 
 /** "December" this year, "December 2025" before. `thisYear` is the Malaysian year, passed in (never the browser's clock). */

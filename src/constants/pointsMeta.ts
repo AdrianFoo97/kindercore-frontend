@@ -11,7 +11,7 @@ import {
   faRoad, faCalendarCheck, faStar, faGraduationCap, faUserPlus,
   faMugSaucer, faUtensils, faGift, faBriefcaseMedical, faLeaf,
   faBusinessTime, faTrophy, faMedal, faHandshake, faBookOpen,
-  faClock, faHourglassHalf, faCircleCheck, faBan,
+  faClock, faHourglassHalf, faCircleCheck, faBan, faCheckDouble, faCalendarXmark,
 } from '@fortawesome/free-solid-svg-icons';
 
 export const STOCK_LABEL: Record<'in' | 'limited' | 'out', string> = { in: 'In stock', limited: 'Limited', out: 'Out of stock' };
@@ -60,13 +60,24 @@ export const STAFF_REWARD_STATUS: Record<RedemptionStatus, { label: string; colo
   redeemed:  { label: 'Requested',      color: '#b45309', bg: '#fffbeb', icon: faClock },
   pending:   { label: 'Being arranged', color: '#b45309', bg: '#fffbeb', icon: faHourglassHalf },
   delivered: { label: 'Received',       color: '#047857', bg: '#ecfdf5', icon: faCircleCheck },
+  use_requested: { label: 'Waiting for approval to use', color: '#b45309', bg: '#fffbeb', icon: faHourglassHalf },
+  used:      { label: 'Used',           color: '#475569', bg: '#f1f5f9', icon: faCheckDouble },
   cancelled: { label: 'Cancelled',      color: '#b91c1c', bg: '#fef2f2', icon: faBan },
 };
+
+/** A received reward past its last day, never asked to use (worked out from the date, not a status). */
+export const EXPIRED_REWARD = { label: 'Expired', color: '#475569', bg: '#f1f5f9', icon: faCalendarXmark };
 
 /** HR's words for a reward still to deliver (FB-102 F2): both amber (waiting), told apart by word and icon. */
 export const HR_REWARD_STATUS: Record<'redeemed' | 'pending', { label: string; color: string; bg: string; icon: IconDefinition }> = {
   redeemed: { label: 'New',     color: '#b45309', bg: '#fffbeb', icon: faClock },
   pending:  { label: 'Pending', color: '#b45309', bg: '#fffbeb', icon: faHourglassHalf },
+};
+
+/** HR's words for a delivered reward's use: asked (amber, waiting for HR's answer) or used. */
+export const HR_USE_STATUS: Record<'use_requested' | 'used', { label: string; color: string; bg: string; icon: IconDefinition }> = {
+  use_requested: { label: 'Asked to use', color: '#b45309', bg: '#fffbeb', icon: faHourglassHalf },
+  used:          { label: 'Used',         color: '#475569', bg: '#f1f5f9', icon: faCheckDouble },
 };
 
 /** The word a history row leads with when it isn't a grant (a grant just shows its reason). */

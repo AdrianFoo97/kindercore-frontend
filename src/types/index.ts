@@ -418,6 +418,8 @@ export interface Teacher {
   onLeaderboardRefusal?: 'own' | 'notWholeSchool' | null;
   /** The reader may change this person's staff record, working hours included (Planner: "Set working hours", BR-PLAN-98). */
   canEditRecord?: boolean;
+  /** HR readers only: this person is outside the reader's team (name and colour only; nothing of theirs may be changed). */
+  outsideTeam?: boolean;
   overrideProfitShareWeight: boolean;
   customProfitShareWeight: number | null;
   hasEpf: boolean;

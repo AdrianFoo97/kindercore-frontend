@@ -39,13 +39,14 @@ export function daysPhrase(days: number[]): string {
 }
 
 /**
- * "Works Mon to Fri, 8:30 AM to 5:30 PM" — shown in the Planner, never set there (HR's, BR-PLAN-96). Null when they have
- * no working hours yet. `clock` puts minutes into words (passed in so this file stays free of the timeline).
+ * "Mon to Fri, 1 PM to 9 PM" — the value beside "Works" in the Planner's staff-record facts: shown there, never set
+ * (HR's, BR-PLAN-96). Null when they have no working hours yet. `clock` puts minutes into words (passed in so this file
+ * stays free of the timeline).
  */
-export function workingHoursLine(t: Pick<Teacher, 'workDays' | 'workStartMinute' | 'workEndMinute'>, clock: (m: number) => string): string | null {
+export function workingHoursValue(t: Pick<Teacher, 'workDays' | 'workStartMinute' | 'workEndMinute'>, clock: (m: number) => string): string | null {
   if (t.workStartMinute == null || t.workEndMinute == null) return null;
   const days = t.workDays?.length ? daysPhrase(t.workDays) : daysPhrase(WEEKDAYS);
-  return `Works ${days}, ${clock(t.workStartMinute)} to ${clock(t.workEndMinute)}`;
+  return `${days}, ${clock(t.workStartMinute)} to ${clock(t.workEndMinute)}`;
 }
 
 export interface TeacherDetails {
@@ -95,10 +96,10 @@ export function teacherPatch(t: Teacher, d: TeacherDetails, allSubjects: BranchS
 /** "One break", "2 × 30 min", "3 × 20 min". */
 export const splitLabel = (minutes: number, parts: number) => (parts <= 1 ? 'One break' : `${parts} × ${minutes / parts} min`);
 
-/** "Lunch break: 60 min", "… (the school’s default)", "No lunch break". */
-export function lunchLengthLine(plan: { minutes: number; usesDefault: boolean }): string {
-  if (plan.minutes <= 0) return 'No lunch break';
-  return `Lunch break: ${plan.minutes} min${plan.usesDefault ? ' (the school’s default)' : ''}`;
+/** The value beside "Lunch" in the staff-record facts: "45 min", "60 min (default)" (the school’s), "None". */
+export function lunchLengthValue(plan: { minutes: number; usesDefault: boolean }): string {
+  if (plan.minutes <= 0) return 'None';
+  return `${plan.minutes} min${plan.usesDefault ? ' (default)' : ''}`;
 }
 
 /**
@@ -110,7 +111,7 @@ export function lunchChoice(minutes: number, saved: number | null | undefined, p
   const fits = offered.includes(saved ?? 1);
   const chosen = picked ?? (fits ? saved ?? 1 : 1);
   const onlyOne = offered.length === 1
-    ? `Planned as one break — ${minutes} min can’t be split into parts of 15 min or more.` : null;
+    ? `One break: ${minutes} min can’t be split into parts of 15 min or more.` : null;
   return { offered, chosen, onlyOne, fellBack: minutes > 0 && !fits && picked == null };
 }
 
@@ -138,16 +139,37 @@ export const subjectDetails = (s: PlannerSubject): SubjectDetails => ({
 /** A subject's daily limit per class: 1 to this many. */
 export const MAX_PER_DAY = 6;
 
+/** The daily limit's choices, 1 to MAX_PER_DAY — both subject forms offer the same list. */
+export const PER_DAY_CHOICES = Array.from({ length: MAX_PER_DAY }, (_, i) => i + 1);
+/** "1 lesson", "3 lessons" — a choice under "Daily limit per class". */
+export const perDayLabel = (n: number) => `${n} lesson${n > 1 ? 's' : ''}`;
+
 /** Most lessons a week a class can have of one subject. */
 export const MAX_LESSONS_A_WEEK = 20;
 
+type LessonsFault = 'notWhole' | 'tooMany';
+
+/** What's wrong with one class's lessons a week as typed ('' = none, which is fine). */
+function lessonsFault(typed: string | undefined): LessonsFault | null {
+  const v = (typed ?? '').trim();
+  if (v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0) return 'notWhole';
+  return n > MAX_LESSONS_A_WEEK ? 'tooMany' : null;
+}
+
+/** The words under the class's own row, where its name is beside them: "Use a whole number." / "At most 20 a week." */
+export function lessonsRowProblem(typed: string | undefined): string | null {
+  const fault = lessonsFault(typed);
+  if (fault === 'notWhole') return 'Use a whole number.';
+  return fault === 'tooMany' ? `At most ${MAX_LESSONS_A_WEEK} a week.` : null;
+}
+
 export function subjectIssue(d: SubjectDetails, classes: Pick<Classroom, 'id' | 'name'>[]): Issue<string> | null {
   for (const c of classes) {
-    const v = (d.perClass[c.id] ?? '').trim();
-    if (v === '') continue;
-    const n = Number(v);
-    if (!Number.isInteger(n) || n < 0) return { field: c.id, message: `${c.name}: use a whole number of lessons.` };
-    if (n > MAX_LESSONS_A_WEEK) return { field: c.id, message: `${c.name}: at most ${MAX_LESSONS_A_WEEK} lessons a week.` };
+    const fault = lessonsFault(d.perClass[c.id]);
+    if (fault === 'notWhole') return { field: c.id, message: `${c.name}: use a whole number of lessons.` };
+    if (fault === 'tooMany') return { field: c.id, message: `${c.name}: at most ${MAX_LESSONS_A_WEEK} lessons a week.` };
   }
   // Said under the times by SubjectPeriodFields itself; here it turns Save off.
   const period = periodProblem(d.period, d.length);

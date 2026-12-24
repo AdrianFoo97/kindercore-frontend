@@ -47,7 +47,7 @@ const pageData = (over: Partial<StaffOnboardingPageData> = {}): StaffOnboardingP
   teacher: { id: 't-tina', name: 'Tina Tan', positionName: 'Teacher', phone: '0123456789' },
   status: 'onboarding', today: '2027-01-06', dayOne: '2027-01-04', started: true,
   summary: {
-    period: { kind: 'in', key: 'week1' }, nextDue: '2027-01-10',
+    period: { kind: 'week', n: 1 }, nextDue: '2027-01-10',
     overdue: { hr: 0, own: 0 }, done: { hr: 0, own: 0 }, total: { hr: 2, own: 1 },
   },
   groups: GROUPS, stepsKey: { hr: 'hr-key', own: 'own-key' }, update: { hr: null, own: null }, ...over,

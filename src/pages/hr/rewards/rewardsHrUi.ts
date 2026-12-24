@@ -3,9 +3,9 @@ import type { HrRedemption, HrRedemptionView } from '../../../api/points.js';
 // HR's Rewards to deliver (FB-102 F2 §6): the view in the address, how long a reward has waited, the leavers banner,
 // and the copy that waits on an open question. Pure, so it's tested apart from the screen.
 
-/** `?view=delivered|cancelled`; anything else (or nothing) is To deliver. */
+/** `?view=use|delivered|cancelled`; anything else (or nothing) is To deliver. */
 export function parseView(param: string | null): HrRedemptionView {
-  return param === 'delivered' || param === 'cancelled' ? param : 'open';
+  return param === 'use' || param === 'delivered' || param === 'cancelled' ? param : 'open';
 }
 
 /**
@@ -47,6 +47,8 @@ export const personWord = (teacherName: string | null): { who: string; Who: stri
 };
 
 export const OWN_REWARD_LINE = 'Your own reward. Someone else in HR delivers or cancels it.';
+/** Nobody approves or declines their own ask to use a reward. */
+export const OWN_USE = 'You can’t approve or decline your own reward.';
 
 /** The one line shown when someone got there first (a 409 with who and when): "Nur already delivered this on 3 Dec." */
 export function alreadyDoneLine(body: Record<string, unknown> | undefined, fmt: (iso: string) => string): string | null {

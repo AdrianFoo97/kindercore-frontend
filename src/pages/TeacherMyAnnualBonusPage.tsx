@@ -1,10 +1,8 @@
 import { useParams } from 'react-router-dom';
 import { useAnnualBonusSummary } from '../hooks/useAnnualBonusSummary.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
-import { eligibilityLine, staffMonthState } from './profitSharing/publishState.js';
-import { StaffMonthChip } from './profitSharing/StaffMonthChip.js';
+import { PoolDetail } from './profitSharing/PoolDetail.js';
 import { LoadState } from './rewards/rewardsUi.js';
-import { formatMoney } from '../utils/money.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Annual Bonus — this year's TEAM bonus pool as Finance published it: the
@@ -20,21 +18,16 @@ const FONT =
 
 const C = {
   bg: '#f8fafc',
-  card: '#ffffff',
-  cardBorder: '#eceef2',
   text: '#475569',
   textStrong: '#334155',
-  muted: '#64748b',
-  pDeep: '#5b21b6',
 };
 
 export default function TeacherMyAnnualBonusPage() {
   const { id } = useParams<{ id: string }>();
   const {
     year, monthlyPools, poolAmount, hitsCount, elapsedCount,
-    eligibility, isLoading, isError, refetch,
+    eligibility, appraisal, isLoading, isError, refetch,
   } = useAnnualBonusSummary(id);
-  const nothingPublished = elapsedCount === 0;
 
   const pageStyle: React.CSSProperties = {
     paddingTop: TEACHER_CONTENT_TOP,
@@ -64,43 +57,11 @@ export default function TeacherMyAnnualBonusPage() {
         <LoadState loading={isLoading} error={isError} onRetry={refetch} what="the annual bonus" />
 
         {!isLoading && !isError && (
-          <>
-            <div style={{
-              background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 16,
-              padding: 16, boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
-            }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                Team pool so far · {year}
-              </div>
-              {nothingPublished ? (
-                <div style={{ marginTop: 8, fontSize: 15, fontWeight: 700, color: C.text }}>
-                  Nothing published for {year} yet
-                </div>
-              ) : (
-                <>
-                  <div style={{ marginTop: 4, fontSize: 30, fontWeight: 800, color: C.pDeep, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
-                    {formatMoney(poolAmount)}
-                  </div>
-                  <div style={{ marginTop: 4, fontSize: 13, fontWeight: 600, color: C.muted }}>
-                    {hitsCount} of {elapsedCount} published {elapsedCount === 1 ? 'month' : 'months'} hit target
-                  </div>
-                </>
-              )}
-
-              {/* Rows of 4 — a whole year doesn't fit one row on a phone. */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginTop: 16 }}>
-                {monthlyPools.map(m => (
-                  <StaffMonthChip key={m.monthIdx} monthIdx={m.monthIdx} state={staffMonthState(m, year, new Date())} />
-                ))}
-              </div>
-            </div>
-
-            {eligibility && (
-              <p style={{ margin: '16px 4px 0', fontSize: 13, fontWeight: 600, color: C.text }}>
-                {eligibilityLine(eligibility, 'annualBonus')}
-              </p>
-            )}
-          </>
+          <PoolDetail
+            pool="annualBonus" periodLabel={String(year)} periodWord={year === new Date().getFullYear() ? 'this year' : `in ${year}`}
+            year={year} months={monthlyPools} poolAmount={poolAmount} hitsCount={hitsCount} publishedCount={elapsedCount}
+            eligibility={eligibility} appraisal={appraisal}
+          />
         )}
       </div>
     </div>

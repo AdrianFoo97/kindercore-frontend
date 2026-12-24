@@ -179,7 +179,7 @@ export const TeacherRow = memo(function TeacherRow({
           onClick={e => e.stopPropagation()}
           style={{ display: 'inline-flex', gap: 2 }}
         >
-          <ActionMenu
+          <ActionMenu name={t.name}
             onEdit={onEdit}
             onResign={isCurrentlyActive ? onResign : undefined}
             onStartOnboarding={isCurrentlyActive ? onStartOnboarding : undefined}
@@ -252,8 +252,8 @@ export const TeacherCard = memo(function TeacherCard({
         )}
       </div>
       {/* Actions menu — its clicks don't open the teacher. */}
-      <div onClick={e => e.stopPropagation()} style={{ flexShrink: 0, marginRight: -6 }}>
-        <ActionMenu
+      <div onClick={e => e.stopPropagation()} style={{ flexShrink: 0, marginRight: -6, position: 'relative', zIndex: 1 }}>
+        <ActionMenu name={t.name}
           onEdit={onEdit}
           onResign={isCurrentlyActive ? onResign : undefined}
           onStartOnboarding={isCurrentlyActive ? onStartOnboarding : undefined}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { strengthsKey, type Strength, type Strengths } from '../../api/strengths.js';
@@ -63,14 +63,14 @@ async function showHome(settled: 'success' | 'error' | 'pending') {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await screen.findByRole('link', { name: /^My career:/ });
+  await screen.findByRole('region', { name: /^Aisyah/ }); // the identity card, with her name
   await waitFor(() => expect(client.getQueryState(strengthsKey('t-me'))?.status).toBe(settled));
 }
 /** No strengths row of any kind on Home: no link to My strengths, none of its words, no error. */
 function expectNoStrengthsRow() {
   expect(document.querySelector('a[href="/teachers/t-me/my-strengths"]')).toBeNull();
-  expect(screen.queryByRole('link', { name: /My strengths/ })).toBeNull();
-  expect(screen.queryByText(/Your strengths will show here|Known for|My strengths/)).toBeNull();
+  expect(screen.queryByRole('link', { name: /My strengths|My values in action/ })).toBeNull();
+  expect(screen.queryByText(/Your strengths will show here|Known for|Recognised|My strengths/)).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
 }
 
@@ -91,7 +91,8 @@ describe('Staff Home — the strengths row shows only with a top value', () => {
     server.fails = true;
     await showHome('error');
     expectNoStrengthsRow();
-    expect(screen.getByRole('link', { name: /^My career:/ }).getAttribute('href')).toBe('/teachers/t-me/my-career');
+    expect(screen.getByRole('region', { name: /^Aisyah/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'My career' })).toBeTruthy(); // the Pay & growth tile
   });
 
   it('shows no strengths row while their strengths are still loading', async () => {
@@ -100,22 +101,22 @@ describe('Staff Home — the strengths row shows only with a top value', () => {
     expectNoStrengthsRow();
   });
 
-  it('shows “Known for Love · 3 times” under the card, opening My strengths, once Love reaches Starter', async () => {
+  it('shows “Recognised 3 times for Love” inside the card, opening My strengths, once Love reaches Starter', async () => {
     server.answer = strengths(LOVE_3, [LOVE_3, KINDNESS_2]);
     await showHome('success');
-    const row = await screen.findByRole('link', { name: 'My strengths: known for Love, 3 times' });
+    const row = await screen.findByRole('link', { name: 'My values in action: recognised 3 times for Love' });
     expect(row.getAttribute('href')).toBe('/teachers/t-me/my-strengths');
-    expect(row.textContent).toBe('Known for Love · 3 times');
-    // Two sibling links on the card — My career above, My strengths below — never one inside the other.
-    const career = screen.getByRole('link', { name: /^My career:/ });
-    expect(career.contains(row)).toBe(false);
-    expect(career.getAttribute('href')).toBe('/teachers/t-me/my-career');
+    expect(row.textContent).toBe('Recognised 3 times for Love');
+    // The row sits inside the identity card, under it — the card's only link; the card itself opens nothing (user, 2026-12-24).
+    const card = screen.getByRole('region', { name: /^Aisyah/ });
+    expect(card.contains(row)).toBe(true);
+    expect(within(card).getAllByRole('link')).toEqual([row]);
   });
 
   it('draws the top value’s own icon beside its name, hidden from screen readers, and the heart for one no longer in the set (AC-PTS-302, 310)', async () => {
     server.answer = strengths({ ...LOVE_3, icon: 'hand-heart' }, [LOVE_3]);
     await showHome('success');
-    const row = await screen.findByRole('link', { name: 'My strengths: known for Love, 3 times' });
+    const row = await screen.findByRole('link', { name: 'My values in action: recognised 3 times for Love' });
     const icons = [...row.querySelectorAll('svg')].map(s => [s.getAttribute('data-icon'), s.getAttribute('aria-hidden')]);
     expect(icons[0]).toEqual(['hand-holding-heart', 'true']);
   });

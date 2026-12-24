@@ -4,13 +4,12 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ClaimStaffOption, HistoryLine, MedicalClaimList } from '../../api/medicalClaims.js';
 import {
-  amountProblem, approvalText, claimFormProblem, dayText, historyText, hrStatusText, leftSummary, onlyOwnerSees, onlyOwnerSeesClaims, senOf,
-  staffStatusText, visitDateProblem, willApproveText,
+  amountProblem, claimFormProblem, dayText, historyText, hrStatusText, perPeriod, senOf, visitDateProblem, willApproveText,
 } from '../../pages/medicalClaims/claimWords.js';
 import { receiptProblemOf, receiptRules } from '../../pages/medicalClaims/receiptFiles.js';
 
-// Medical claims in the browser (medical-claims.md BR-MED-8 to 33; UI-CONVENTIONS §5 "Medical claims"): the words HR and
-// staff read, why the form's Save is off, the receipt rules, the addresses the screens call (no file extension, so the
+// Medical claims in the browser (medical-claims.md BR-MED-8 to 37; UI-CONVENTIONS §5 "Medical claims"): the words HR
+// reads (claims are for HR only, BR-MED-34), why the form's Save is off, the receipt rules, the addresses the screens call (no file extension, so the
 // Hostinger CDN never caches a private receipt), and the HR list's Staff filter. The server's own rules are proved by
 // the backend's medicalClaims tests.
 
@@ -40,30 +39,16 @@ describe('Medical claims — the words on the screens', () => {
     expect(willApproveText(8000, 12000)).toBe('RM 80.00 will be approved.');
     expect(willApproveText(12000, 8000)).toBe('RM 80.00 of RM 120.00 will be approved: limit reached.');
     expect(willApproveText(5000, 0)).toBe('RM 0.00 of RM 50.00 will be approved: limit reached. Nothing to pay.');
-    expect(approvalText({ amountSen: 12000, approvedSen: 8000, approval: 'LIMIT_REACHED' })).toBe('RM 80.00 of RM 120.00 approved: limit reached.');
-    expect(approvalText({ amountSen: 8000, approvedSen: 8000, approval: 'FULL' })).toBeNull();
   });
 
-  it('gives HR “To pay” and the staff member “To be paid” — both “Paid 20 Dec” once paid', () => {
+  it('gives HR “To pay”, “Paid 20 Dec” once paid, and “Nothing to pay”', () => {
     expect(hrStatusText({ status: 'TO_PAY', paidOn: null }, TODAY)).toBe('To pay');
-    expect(staffStatusText({ status: 'TO_PAY', paidOn: null }, TODAY)).toBe('To be paid');
     expect(hrStatusText({ status: 'PAID', paidOn: '2026-12-20' }, TODAY)).toBe('Paid 20 Dec');
-    expect(staffStatusText({ status: 'PAID', paidOn: '2026-12-20' }, TODAY)).toBe('Paid 20 Dec');
-    expect(staffStatusText({ status: 'NOTHING_TO_PAY', paidOn: null }, TODAY)).toBe('Nothing to pay');
+    expect(hrStatusText({ status: 'NOTHING_TO_PAY', paidOn: null }, TODAY)).toBe('Nothing to pay');
   });
 
-  it('sums up what’s left: “RM 80.00 left this quarter”, “None left this month”, “Not covered”, “Not set up yet”', () => {
-    expect(leftSummary({ period: 'QUARTER', limitSen: 20000, leftSen: 8000 })).toBe('RM 80.00 left this quarter');
-    expect(leftSummary({ period: 'MONTH', limitSen: 20000, leftSen: 0 })).toBe('None left this month');
-    expect(leftSummary({ period: 'YEAR', limitSen: 0, leftSen: 0 })).toBe('Not covered');
-    expect(leftSummary(null)).toBe('Not set up yet');
-  });
-
-  it('tells a manager only the staff member sees their own claims — by first name, never a guessed pronoun', () => {
-    expect(onlyOwnerSees('Aisyah Rahman')).toBe('Only Aisyah sees these');
-    expect(onlyOwnerSees(null)).toBe('Only the staff member sees these');
-    expect(onlyOwnerSeesClaims('  Mei Ling Tan ')).toBe('Only Mei sees these medical claims here.');
-    expect(onlyOwnerSeesClaims('')).toBe('Only the staff member sees these medical claims here.');
+  it('names the period after an amount: “a month”, “a quarter”, “a year”', () => {
+    expect([perPeriod('MONTH'), perPeriod('QUARTER'), perPeriod('YEAR')]).toEqual(['a month', 'a quarter', 'a year']);
   });
 
   it('writes each history step with its Malaysian time — with the year only when it isn’t this year', () => {
@@ -145,14 +130,21 @@ describe('Medical claims — receipts', () => {
 });
 
 describe('Medical claims — the addresses the screens call', () => {
-  it('opens a receipt by claim and file id with no file extension, for HR and for the staff member', async () => {
-    const { fetchHrReceipt, fetchMyReceipt } = await import('../../api/medicalClaims.js');
+  it('opens a receipt by claim and file id with no file extension, through HR’s address only', async () => {
+    const { fetchHrReceipt } = await import('../../api/medicalClaims.js');
     api.fetchPrivateFile.mockResolvedValue(new Blob());
     await fetchHrReceipt('t-a', 'claim-1', 'file-9.jpg');
-    await fetchMyReceipt('t-a', 'claim-1', 'file-9.pdf');
     const urls = api.fetchPrivateFile.mock.calls.map(c => String(c[0]));
     expect(urls[0]).toMatch(/\/api\/medical-claims\/staff\/t-a\/claims\/claim-1\/files\/file-9$/);
-    expect(urls[1]).toMatch(/\/api\/teachers\/t-a\/medical-claims\/claim-1\/files\/file-9$/);
+  });
+
+  it('reads the Benefits card’s school limit, and a person’s own limit for HR, at their addresses — with no staff-app claims address left (BR-MED-34)', async () => {
+    const medical = await import('../../api/medicalClaims.js');
+    api.apiFetch.mockResolvedValue({});
+    await medical.fetchMedicalBenefit();
+    await medical.fetchOwnLimit('t-a');
+    expect(api.apiFetch.mock.calls.map(c => c[0])).toEqual(['/api/medical-claims/benefit', '/api/medical-claims/staff/t-a/limit']);
+    for (const gone of ['fetchMyClaims', 'fetchMyReceipt', 'saveOwnLimit', 'myMedicalKey']) expect(gone in medical, gone).toBe(false);
   });
 
   it('sends each chosen person as its own teacherId, and a delete with the version on screen', async () => {

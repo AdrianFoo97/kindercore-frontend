@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
 import type { DatedTask, MyOnboardingPageData, OnboardingGroup } from '../../api/staffOnboarding.js';
 
 // The joiner's own onboarding (FB-109; ADR 0043; staff-onboarding.md BR-ONB-24 to 26, 35, 38; UI-CONVENTIONS §5 "My
-// onboarding", "Home card"): My onboarding (their own tasks by period, never HR's, never "Mark all done" or "Complete
-// onboarding"; the completed / left states with their name; the all-done band) and the Home card (what's due now and
+// onboarding", "Home card"): My training → Onboarding (MyOnboardingPanel: their own tasks by period, never HR's, never "Mark
+// all done" or "Complete onboarding"; nothing once complete or left — My training drops the segment; the all-done band;
+// a tick kept in the shared cached copy, so switching segment and back keeps it) and the Home card (what's due now and
 // unticked, "N more later", gone on the last tick). Only the server's answers and the message pop-up are faked.
 
 const server = vi.hoisted(() => ({
@@ -29,7 +30,7 @@ vi.mock('../../api/staffOnboarding.js', async orig => ({
 const toasts = vi.hoisted(() => [] as unknown[][]);
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: (...a: unknown[]) => { toasts.push(a); } }) }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: true, isTablet: true, width: 390 }) }));
-const { default: TeacherMyOnboardingPage } = await import('../../pages/staffOnboarding/TeacherMyOnboardingPage.js');
+const { default: MyOnboardingPanel } = await import('../../pages/staffOnboarding/MyOnboardingPanel.js');
 const { MyOnboardingCard } = await import('../../pages/teacherHome/MyOnboardingCard.js');
 
 const task = (name: string, index: number, over: Partial<DatedTask> = {}): DatedTask => ({ task: name, done: false, list: 'own', index, overdue: false, ...over });
@@ -46,11 +47,9 @@ const signedInAs = (teacherId: string) =>
   localStorage.setItem('user', JSON.stringify({ id: `u-${teacherId}`, email: 'x@kindertech.test', name: 'X', role: 'USER', teacherId }));
 
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
-const openPage = () => render(
-  <QueryClientProvider client={client()}>
-    <MemoryRouter initialEntries={['/teachers/t-tina/my-onboarding']}>
-      <Routes><Route path="/teachers/:id/my-onboarding" element={<TeacherMyOnboardingPage />} /></Routes>
-    </MemoryRouter>
+const openPage = (qc = client()) => render(
+  <QueryClientProvider client={qc}>
+    <MemoryRouter><MyOnboardingPanel teacherId="t-tina" /></MemoryRouter>
   </QueryClientProvider>,
 );
 const openCard = () => render(
@@ -71,7 +70,7 @@ beforeEach(() => {
 });
 afterEach(() => localStorage.removeItem('user'));
 
-describe('My onboarding — the joiner’s own page', () => {
+describe('My training → Onboarding — the joiner’s own tasks', () => {
   it('shows their own tasks by period with how many are done — no “Mark all done” or “Complete onboarding”', async () => {
     openPage();
     expect(await screen.findByText('1 of 5 done')).toBeTruthy();
@@ -105,18 +104,28 @@ describe('My onboarding — the joiner’s own page', () => {
     expect(box('Meet your buddy').checked).toBe(false);
   });
 
-  it('says onboarding is complete, or that they’re no longer onboarding — with the name to someone else looking', async () => {
-    for (const [status, own, other] of [['completed', 'Your onboarding is complete.', 'Tina’s onboarding is complete.'], ['left', 'You’re no longer onboarding.', 'Tina is no longer onboarding.']] as const) {
+  it('shows nothing once onboarding is complete, or they’ve left — My training has no Onboarding segment then', async () => {
+    for (const status of ['completed', 'left'] as const) {
       server.page = page(GROUPS, { status });
-      signedInAs('t-tina');
-      const a = openPage();
-      expect(await screen.findByText(own), status).toBeTruthy();
-      a.unmount();
-      signedInAs('t-hope'); // HR opening Tina's page
-      const b = openPage();
-      expect(await screen.findByText(other), status).toBeTruthy();
-      b.unmount();
+      const view = openPage();
+      await waitFor(() => expect(server.fetches).toBeGreaterThan(0));
+      await act(async () => {});
+      expect(view.container.textContent, status).toBe('');
+      view.unmount();
     }
+  });
+
+  it('keeps a tick after switching to another segment and back — the cached copy has it, shown at once, before any reload (MyOnboardingPanel)', async () => {
+    const qc = client();
+    const first = openPage(qc);
+    await screen.findByText('1 of 5 done');
+    await act(async () => { fireEvent.click(box('Meet your buddy')); });
+    expect(screen.getByText('2 of 5 done')).toBeTruthy();
+    first.unmount(); // another segment of My training
+    openPage(qc);
+    // At once, from the cached copy — before any reload could answer (this fake server never stores the tick).
+    expect(screen.getByText('2 of 5 done')).toBeTruthy();
+    expect(box('Meet your buddy').checked).toBe(true);
   });
 });
 
@@ -128,7 +137,7 @@ describe('My onboarding — the Home card (BR-ONB-35)', () => {
     expect(rows).toEqual(['Read the handbookWas due 10 Jan', 'Meet your buddyDue 17 Jan', 'Read the How-To Guides']);
     expect(screen.getByRole('checkbox', { name: 'Read the handbook, overdue, was due 10 January' })).toBeTruthy();
     expect(screen.getByText('1 more later')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'See all' }).getAttribute('href')).toBe('/teachers/t-tina/my-onboarding');
+    expect(screen.getByRole('link', { name: 'See all' }).getAttribute('href')).toBe('/teachers/t-tina/my-training?tab=onboarding');
   });
 
   it('before the start date says nothing is due yet, and when they start', async () => {

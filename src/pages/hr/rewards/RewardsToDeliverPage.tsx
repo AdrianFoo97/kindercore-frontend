@@ -13,7 +13,7 @@ import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { useDelayedFlag } from '../../../hooks/useDelayedFlag.js';
 import { ApiError } from '../../../api/client.js';
 import {
-  POINTS_LIMITS, REDEMPTION_SUMMARY_KEY, cancelRedemption, fetchRedemptionSummary, fetchRedemptions, invalidatePoints, redemptionsKey, updateRedemption,
+  POINTS_LIMITS, REDEMPTION_SUMMARY_KEY, approveRewardUse, cancelRedemption, fetchRedemptionSummary, fetchRedemptions, invalidatePoints, redemptionsKey, updateRedemption,
   type HrRedemption, type HrRedemptionView,
 } from '../../../api/points.js';
 import { HR_REWARD_STATUS, resolveRewardIcon } from '../../../constants/pointsMeta.js';
@@ -24,20 +24,22 @@ import { cancelledDay, deliveredDay, fmtDay } from '../../rewards/rewardsUi.js';
 import { HR, fieldStyle } from '../points/pointsHrUi.js';
 import DeliverRewardModal from './DeliverRewardModal.js';
 import DeliveryDetailsModal from './DeliveryDetailsModal.js';
+import { AskedToUseList, DeclineUseDialog, UseLine } from './AskedToUse.js';
 import {
   CANCEL_REASON_HINT, OWN_REWARD, OWN_REWARD_LINE, alreadyDoneLine, leaverCounts, leaverSentences, parseView, personWord,
 } from './rewardsHrUi.js';
 
 // HRMS → Compensation & Benefits → Rewards to deliver (FB-102 F2 §6): whole-school HR delivers what staff redeemed.
-// To deliver (New and Pending, oldest first), Delivered and Cancelled (newest first, 50 at a time). Nobody delivers or
-// cancels their own (BR-PTS-39). A notification's link (`?r=`) picks its row out.
+// To deliver (New and Pending, oldest first), Asked to use (staff asking to use a received reward, oldest first — approve
+// or decline), Delivered and Cancelled (newest first, 50 at a time). Nobody delivers, cancels, approves or declines their
+// own (BR-PTS-39). A notification's link (`?r=`, with `?view=use` for an ask) picks its row out.
 
 const REASON_MAX = POINTS_LIMITS.reasonMax;
 /** The counter shows this close to the limit. */
 const REASON_COUNT_FROM = REASON_MAX - 50;
 const AMBER = { bg: '#fffbeb', border: '#fde68a', text: '#b45309' } as const;
 
-type Dialog = { kind: 'deliver' | 'details' | 'cancel'; row: HrRedemption } | null;
+type Dialog = { kind: 'deliver' | 'details' | 'cancel' | 'decline'; row: HrRedemption } | null;
 
 export default function RewardsToDeliverPage() {
   const { isMobile } = useIsMobile();
@@ -51,6 +53,7 @@ export default function RewardsToDeliverPage() {
   const [highlight, setHighlight] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [moving, setMoving] = useState<string | null>(null);
+  const [approving, setApproving] = useState<string | null>(null);
 
   const setView = (v: HrRedemptionView) => setParams(p => {
     const next = new URLSearchParams(p);
@@ -61,12 +64,18 @@ export default function RewardsToDeliverPage() {
   const summary = useQuery({ queryKey: REDEMPTION_SUMMARY_KEY, queryFn: fetchRedemptionSummary });
   // The open rows feed the banner on every view, so they always load.
   const open = useQuery({ queryKey: redemptionsKey('open'), queryFn: () => fetchRedemptions('open') });
+  // Asked to use: all of it, like To deliver — fetched while it's the view.
+  const asked = useQuery({ queryKey: redemptionsKey('use'), queryFn: () => fetchRedemptions('use'), enabled: view === 'use' });
+  /** The views that come whole (no pages). */
+  const whole = view === 'open' || view === 'use';
+  const wholeQ = view === 'use' ? asked : open;
+  const pagedView = view === 'cancelled' ? 'cancelled' : 'delivered';
   const paged = useInfiniteQuery({
-    queryKey: redemptionsKey(view === 'open' ? 'delivered' : view),
-    queryFn: ({ pageParam }) => fetchRedemptions(view === 'open' ? 'delivered' : view, pageParam),
+    queryKey: redemptionsKey(pagedView),
+    queryFn: ({ pageParam }) => fetchRedemptions(pagedView, pageParam),
     initialPageParam: 0,
     getNextPageParam: last => last.nextOffset ?? undefined,
-    enabled: view !== 'open',
+    enabled: !whole,
   });
 
   /** After a reward moves: HR's lists, the count, and the person's own Rewards (status) and points (a cancel refunds). Settles once refetched. */
@@ -85,13 +94,13 @@ export default function RewardsToDeliverPage() {
   const highlightRef = useRef<HTMLElement | null>(null);
   // Decided on a list that's fetched since the page opened, or still fresh — a stale cached one may not hold the new
   // reward yet (the bell marks it stale).
-  const settled = (open.isFetchedAfterMount || !open.isStale) && !open.isFetching;
+  const settled = (wholeQ.isFetchedAfterMount || !wholeQ.isStale) && !wholeQ.isFetching;
   useEffect(() => {
-    if (!picked || !open.data || !settled) return;
-    const found = open.data.rows.some(r => r.id === picked);
+    if (!picked || !wholeQ.data || !settled) return;
+    const found = wholeQ.data.rows.some(r => r.id === picked);
     setParams(p => { const next = new URLSearchParams(p); next.delete('r'); return next; }, { replace: true });
     if (found) setHighlight(picked);
-  }, [picked, open.data, settled, setParams]);
+  }, [picked, wholeQ.data, settled, setParams]);
   // Scrolled to once its row is drawn.
   useEffect(() => {
     if (!highlight) return;
@@ -121,6 +130,19 @@ export default function RewardsToDeliverPage() {
     setMoving(null);
   };
 
+  /** Approve an ask to use: final, so the toast names it; someone first → their outcome as info. */
+  const approve = async (row: HrRedemption) => {
+    setApproving(row.id);
+    try {
+      await approveRewardUse(row.id);
+      showToast('Use approved');
+    } catch (e) {
+      showToast(e instanceof ApiError ? e.message : 'Couldn’t approve it. Try again.', e instanceof ApiError && e.status === 409 ? 'info' : 'error');
+    }
+    await refresh(row.teacherId);
+    setApproving(null);
+  };
+
   const menuFor = (row: HrRedemption): RowMenuEntry[] => {
     const own = row.isOwn ? OWN_REWARD : null;
     const { whose } = personWord(row.teacherName);
@@ -133,31 +155,36 @@ export default function RewardsToDeliverPage() {
     ];
   };
 
-  const slowOpen = useDelayedFlag(open.isPending);
+  const slowWhole = useDelayedFlag(wholeQ.isPending);
   const slowPaged = useDelayedFlag(paged.isPending);
   const seen = new Set<string>();
   // Pages are read by offset: a row pushed onto the next page by a colleague's change shows once.
-  const rows = view === 'open' ? open.data?.rows ?? [] : (paged.data?.pages ?? []).flatMap(p => p.rows).filter(r => !seen.has(r.id) && !!seen.add(r.id));
-  const loading = view === 'open' ? open.isPending : paged.isPending;
-  const failed = view === 'open' ? open.isError && !open.data : paged.isError && !paged.data;
+  const rows = whole ? wholeQ.data?.rows ?? [] : (paged.data?.pages ?? []).flatMap(p => p.rows).filter(r => !seen.has(r.id) && !!seen.add(r.id));
+  const loading = whole ? wholeQ.isPending : paged.isPending;
+  const failed = whole ? wholeQ.isError && !wholeQ.data : paged.isError && !paged.data;
   const banner = open.data ? leaverSentences(leaverCounts(open.data.rows)) : [];
 
   const body = () => {
-    if (loading) return <div style={{ minHeight: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(view === 'open' ? slowOpen : slowPaged) && <LoadingSpinner inline />}</div>;
-    if (failed) return <Empty title="Couldn’t load rewards." action={{ label: 'Retry', onClick: () => void (view === 'open' ? open.refetch() : paged.refetch()) }} mobile={isMobile} />;
+    if (loading) return <div style={{ minHeight: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(whole ? slowWhole : slowPaged) && <LoadingSpinner inline />}</div>;
+    if (failed) return <Empty title="Couldn’t load rewards." action={{ label: 'Retry', onClick: () => void (whole ? wholeQ.refetch() : paged.refetch()) }} mobile={isMobile} />;
     if (!rows.length) {
       if (view === 'open') return <Empty title="Nothing to deliver." action={{ label: 'Show delivered', onClick: () => setView('delivered') }} mobile={isMobile} />;
+      if (view === 'use') return <Empty title="Nobody is waiting to use a reward." mobile={isMobile} />;
       return <Empty title={view === 'delivered' ? 'No rewards delivered yet.' : 'No cancelled rewards.'} mobile={isMobile} />;
+    }
+    if (view === 'use') {
+      return <AskedToUseList rows={rows} today={today} highlight={highlight} highlightRef={highlightRef} approving={approving}
+        onApprove={row => void approve(row)} onDecline={row => setDialog({ kind: 'decline', row })} />;
     }
     const props = { rows, view, today, highlight, highlightRef, moving, menuFor, onDeliver: (row: HrRedemption) => setDialog({ kind: 'deliver', row }) };
     return (
       <>
         {isMobile ? <PhoneCards {...props} /> : <RewardsTable {...props} />}
-        {view !== 'open' && paged.hasNextPage && !paged.isFetchNextPageError && (
+        {!whole && paged.hasNextPage && !paged.isFetchNextPageError && (
           <LoadMoreSentinel key={rows.length} onReach={() => { if (!paged.isFetchingNextPage) void paged.fetchNextPage(); }} />
         )}
-        {view !== 'open' && paged.isFetchingNextPage && <div style={{ padding: 12, textAlign: 'center' }}><LoadingSpinner inline /></div>}
-        {view !== 'open' && paged.isFetchNextPageError && (
+        {!whole && paged.isFetchingNextPage && <div style={{ padding: 12, textAlign: 'center' }}><LoadingSpinner inline /></div>}
+        {!whole && paged.isFetchNextPageError && (
           <p style={{ margin: 0, padding: 12, textAlign: 'center', fontSize: 13, color: HR.muted }}>
             Couldn’t load more.{' '}
             <button type="button" onClick={() => void paged.fetchNextPage()} style={{ minHeight: isMobile ? 44 : 28, padding: 0, border: 'none', background: 'none', color: HR.accent, fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>Retry</button>
@@ -168,6 +195,7 @@ export default function RewardsToDeliverPage() {
   };
 
   const toDeliver = summary.data?.toDeliver;
+  const askedToUse = summary.data?.askedToUse;
   return (
     <div style={{ padding: isMobile ? '20px 16px 40px' : '24px 32px 48px', minHeight: '100vh', background: HR.bg }}>
       <div style={{ maxWidth: 1040, margin: '0 auto' }}>
@@ -181,12 +209,16 @@ export default function RewardsToDeliverPage() {
             <span>{banner.map((s, i) => <span key={i}>{i ? ' ' : ''}<strong>{s.bold}</strong>{s.rest}</span>)}</span>
           </div>
         )}
-        <div style={{ margin: '16px 0', maxWidth: isMobile ? undefined : 360 }}>
+        {/* Phone: four views don't fit 390 wide whole — the control scrolls sideways rather than cutting the words. */}
+        <div style={{ margin: isMobile ? '16px -16px' : '16px 0', padding: isMobile ? '0 16px' : undefined, maxWidth: isMobile ? undefined : 520, overflowX: isMobile ? 'auto' : undefined }}>
+          <div style={{ minWidth: isMobile ? 460 : undefined }}>
           <SegmentedControl ariaLabel="Rewards view" value={view} onChange={setView} accent={HR.accentText} segments={[
             { key: 'open', label: 'To deliver', count: toDeliver ? toDeliver : undefined },
+            { key: 'use', label: 'Asked to use', count: askedToUse ? askedToUse : undefined },
             { key: 'delivered', label: 'Delivered' },
             { key: 'cancelled', label: 'Cancelled' },
           ]} />
+          </div>
         </div>
         <div style={{ background: '#fff', border: `1px solid ${HR.border}`, borderRadius: HR.radius, overflow: 'hidden' }}>{body()}</div>
       </div>
@@ -195,6 +227,9 @@ export default function RewardsToDeliverPage() {
         <DeliverRewardModal row={dialog.row} onDone={() => refresh(dialog.row.teacherId)} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'details' && <DeliveryDetailsModal row={dialog.row} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'decline' && (
+        <DeclineUseDialog row={dialog.row} onDone={() => refresh(dialog.row.teacherId)} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === 'cancel' && (
         <CancelRewardDialog row={dialog.row} onDone={() => refresh(dialog.row.teacherId)} onClose={() => setDialog(null)} />
       )}
@@ -365,6 +400,7 @@ function RewardsTable({ rows, view, today, highlight, highlightRef, moving, menu
                       <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: HR.strong }}>{r.label}</span>
                       <span style={{ ...sub, fontVariantNumeric: 'tabular-nums' }}>{r.redemptionCode}</span>
                       {view === 'open' && r.isOwn && <span style={sub}>{OWN_REWARD_LINE}</span>}
+                      {view === 'delivered' && <UseLine r={r} />}
                     </span>
                   </span>
                 </td>
@@ -426,6 +462,7 @@ function PhoneCards({ rows, view, today, highlight, highlightRef, moving, menuFo
               {view === 'open' && <StatusPill r={r} moving={moving === r.id} />}
               <span>{facts.join(' · ')}</span>
             </div>
+            {view === 'delivered' && <UseLine r={r} />}
             {view === 'cancelled' && r.cancelReason && <p style={{ margin: '6px 0 0', fontSize: 13, color: HR.text, overflowWrap: 'anywhere' }}>{r.cancelReason}</p>}
             {view === 'open' && r.isOwn && <p style={{ margin: '6px 0 0', fontSize: 12, color: HR.muted }}>{OWN_REWARD_LINE}</p>}
             {view === 'open' && (

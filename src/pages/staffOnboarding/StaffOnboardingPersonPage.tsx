@@ -21,7 +21,7 @@ import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useGoBack } from '../../hooks/useGoBack.js';
 import { whatsappSendUrl } from '../../utils/whatsapp.js';
 import { firstNameOf } from '../hr/points/pointsHrUi.js';
-import { currentPeriodLabel, leftToComplete, shortDay, updateLine } from './periods.js';
+import { currentPeriodLabel, isUnderway, leftToComplete, shortDay, updateLine } from './periods.js';
 
 // HR → Staff onboarding → one person (FB-109; ADR 0043; UI-CONVENTIONS §5 "Staff onboarding" → "HR's page for one
 // person"): both lists by period, HR's and their own under small headings inside each. A tick saves that one task; a 409
@@ -184,7 +184,7 @@ export default function StaffOnboardingPersonPage() {
   const period = summary.period;
   const meta = [
     d.teacher.positionName,
-    period.kind === 'in' ? `${currentPeriodLabel(period)} · Started ${shortDay(d.dayOne)}` : currentPeriodLabel(period),
+    isUnderway(period) ? `${currentPeriodLabel(period)} · Started ${shortDay(d.dayOne)}` : currentPeriodLabel(period),
   ].filter(Boolean).join(' · ');
   const notReady = leftToComplete(summary);
   const hrEmpty = summary.total.hr === 0;

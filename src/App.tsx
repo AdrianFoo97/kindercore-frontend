@@ -4,6 +4,7 @@ import Navbar from './components/common/Navbar.js';
 import TeacherMobileNav, { teacherNavMatch, TEACHER_NAV_SPACE } from './components/common/TeacherMobileNav.js';
 import TeacherTopBar from './components/common/TeacherTopBar.js';
 import { useIsMobile } from './hooks/useIsMobile.js';
+import { FIRST_ENTRY_STATE } from './hooks/useGoBack.js';
 import { ToastProvider } from './components/common/Toast.js';
 import { DeleteDialogProvider } from './components/common/DeleteDialog.js';
 import LoginPage from './pages/LoginPage.js';
@@ -123,6 +124,7 @@ import TeacherMyAppraisalPage from './pages/TeacherMyAppraisalPage.js';
 import TeacherRewardsPage from './pages/TeacherRewardsPage.js';
 import RewardsAllPage from './pages/rewards/RewardsAllPage.js';
 import RewardsPastPage from './pages/rewards/RewardsPastPage.js';
+import RewardsPendingPage from './pages/rewards/RewardsPendingPage.js';
 import PointHistoryPage from './pages/rewards/PointHistoryPage.js';
 import RequestPointsPage from './pages/rewards/RequestPointsPage.js';
 import MyRequestsPage from './pages/rewards/MyRequestsPage.js';
@@ -156,7 +158,6 @@ import NewStaffPage from './pages/NewStaffPage.js';
 import GuideShareRedirect from './pages/operations/GuideShareRedirect.js';
 import StaffOnboardingPage from './pages/staffOnboarding/StaffOnboardingPage.js';
 import StaffOnboardingPersonPage from './pages/staffOnboarding/StaffOnboardingPersonPage.js';
-import TeacherMyOnboardingPage from './pages/staffOnboarding/TeacherMyOnboardingPage.js';
 import AppraisalsPage from './pages/appraisals/AppraisalsPage.js';
 import AppraisalSchedulePage from './pages/appraisals/AppraisalSchedulePage.js';
 import AppraisalAnalysisPage from './pages/appraisals/analysis/AppraisalAnalysisPage.js';
@@ -188,7 +189,7 @@ import StaffPointsPage from './pages/hr/points/StaffPointsPage.js';
 import RewardsToDeliverPage from './pages/hr/rewards/RewardsToDeliverPage.js';
 import MedicalClaimsPage from './pages/medicalClaims/MedicalClaimsPage.js';
 import MedicalClaimsSettingsPage from './pages/medicalClaims/MedicalClaimsSettingsPage.js';
-import TeacherMyMedicalClaimsPage from './pages/medicalClaims/TeacherMyMedicalClaimsPage.js';
+import PayIncentivesSettingsPage from './pages/payIncentives/PayIncentivesSettingsPage.js';
 import StaffNoticeAdminDetailPage from './pages/staffNotices/StaffNoticeAdminDetailPage.js';
 import PracticeObservationSettingsPage from './pages/settings/PracticeObservationSettingsPage.js';
 import OrgChartPage from './pages/settings/OrgChartPage.js';
@@ -235,6 +236,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 // they read as a focused phone-first app, not a back-office screen.
 // Single source of truth so navbar + footer suppression never drift
 // apart from what TeacherMobileNav itself treats as a teacher route.
+// `my-onboarding` is only a redirect now: kept so its one frame keeps the staff chrome.
 const TEACHER_SURFACE = /\/teachers\/[^/]+\/(home|my-career|my-strengths|my-onboarding|my-compensation|my-training|rewards|leaderboard|career\/missions|settings|incidents|facilities|purchases|timetable|notices)/;
 // Mission Board is shared: the gamified teacher app links here with the
 // phone chrome, but the HR Career Path page (TeacherCareerPage.tsx) also
@@ -410,6 +412,7 @@ export default function App() {
             {/* The default lunch break is HR's now (FB-126) — the old Operations address goes there. */}
             <Route path="/settings/lunch-break" element={<ErrorBoundary><WorkingDaySettingsPage /></ErrorBoundary>} />
             <Route path="/settings/medical-claims" element={<ErrorBoundary><MedicalClaimsSettingsPage /></ErrorBoundary>} />
+            <Route path="/settings/training-qualification" element={<ErrorBoundary><PayIncentivesSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/working-day" element={<Navigate to="/settings/lunch-break" replace />} />
             {/* Staff to plan moved into the Planner (ADR 0041) — the old address opens it there. */}
             <Route path="/settings/staff-to-plan" element={<Navigate to="/tools/operations-planner/edit?open=staff-to-plan" replace />} />
@@ -586,7 +589,8 @@ export default function App() {
           <Route path="/teachers/:id/leaderboard" element={<ErrorBoundary><TeacherLeaderboardPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-strengths" element={<ErrorBoundary><MyStrengthsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-strengths/moments" element={<ErrorBoundary><MomentsPage /></ErrorBoundary>} />
-          <Route path="/teachers/:id/my-onboarding" element={<ErrorBoundary><TeacherMyOnboardingPage /></ErrorBoundary>} />
+          {/* Onboarding is a segment of My training now; old links and bookmarks land there (Back falls back to Home). */}
+          <Route path="/teachers/:id/my-onboarding" element={<Navigate to="../my-training?tab=onboarding" relative="path" replace state={FIRST_ENTRY_STATE} />} />
           <Route path="/teachers/:id/my-career" element={<ErrorBoundary><TeacherMyCareerPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-career/journey" element={<ErrorBoundary><TeacherMyJourneyPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-career/skill-badges" element={<ErrorBoundary><TeacherSkillBadgesPage /></ErrorBoundary>} />
@@ -598,9 +602,11 @@ export default function App() {
           <Route path="/teachers/:id/my-compensation/appraisal" element={<ErrorBoundary><TeacherMyAppraisalPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-compensation/pools" element={<ErrorBoundary><TeacherMyCompensationPoolsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-compensation/annual-bonus" element={<ErrorBoundary><TeacherMyAnnualBonusPage /></ErrorBoundary>} />
-          <Route path="/teachers/:id/my-compensation/medical" element={<ErrorBoundary><TeacherMyMedicalClaimsPage /></ErrorBoundary>} />
+          {/* Medical claims are for HR only now: an old link or bell opens the Pay page (Back falls back to Home). */}
+          <Route path="/teachers/:id/my-compensation/medical" element={<Navigate to=".." relative="path" replace state={FIRST_ENTRY_STATE} />} />
           <Route path="/teachers/:id/rewards" element={<ErrorBoundary><TeacherRewardsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/catalog" element={<ErrorBoundary><RewardsAllPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/rewards/pending" element={<ErrorBoundary><RewardsPendingPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/past" element={<ErrorBoundary><RewardsPastPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/history" element={<ErrorBoundary><PointHistoryPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/catalog/:rewardId" element={<ErrorBoundary><TeacherRewardDetailsPage /></ErrorBoundary>} />

@@ -43,9 +43,6 @@ export const NOTIFICATION_REFRESHES: Record<string, QueryKey[]> = {
   MY_REWARD_DELIVERED: [['points-redemptions'], ['points-teacher'], ['points-tx']],
   // Someone redeemed a reward for whole-school HR to deliver (FB-102 F2).
   REWARD_REDEEMED: [['points-hr', 'redemptions'], ['points-hr', 'redemption-summary']],
-  // HR recorded or paid one of your medical claims (FB-137): My Pay → Medical Claims and the Pay hub's row.
-  MEDICAL_CLAIM_RECORDED: [['medical-claims-mine']],
-  MEDICAL_CLAIM_PAID: [['medical-claims-mine']],
   NEW_STAFF_JOIN: [['staff-joins']],
   ONBOARDING_SELF_DONE: [['staff-onboarding']],
   GUIDE_SUGGESTED: [['sop-revisions']],

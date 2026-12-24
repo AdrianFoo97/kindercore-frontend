@@ -164,7 +164,7 @@ export default function StaffPointsPage() {
       <FontAwesomeIcon icon={faCircleInfo} style={{ marginRight: 6 }} />{grantOff}
       {/* Nobody set above them: whole-school HR keeps staff records, so the fix is one step away. */}
       {refusal === 'noManager' && wholeSchool && (
-        <> <Link to={`/teachers/${teacherId}?tab=operations`} style={{ color: HR.accent, fontWeight: 600 }}>Set who {who} reports to ›</Link></>
+        <> <Link to={`/teachers/${teacherId}?focus=reports-to`} style={{ color: HR.accent, fontWeight: 600 }}>Set who {who} reports to ›</Link></>
       )}
     </p>
   );

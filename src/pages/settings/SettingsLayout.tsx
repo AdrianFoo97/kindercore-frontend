@@ -7,6 +7,8 @@ import { SETTINGS_HOME, groupSections, itemForPath, type SettingsGroup, type Set
 import { C } from './settingsTheme.js';
 import { OwnBackRowContext } from './settingsBackRow.js';
 import { useCanOpenSettingsPath, useSettingsGroups } from './useSettingsAccess.js';
+import { usePermissions } from '../../hooks/usePermissions.js';
+import { AccessCheckFailed } from '../../components/common/AccessCard.js';
 
 const SIDEBAR_WIDTH = 240;
 
@@ -22,12 +24,15 @@ export default function SettingsLayout() {
   const { groups } = useSettingsGroups();
   const current = itemForPath(pathname, groups);
   const { allowed, loading } = useCanOpenSettingsPath(pathname);
+  const { failed } = usePermissions();
   // A page with its own back row ("‹ Earning rules") takes the place of the "‹ Settings" bar (settingsBackRow.ts).
   const [pageHasBackRow, setPageHasBackRow] = useState(false);
 
   if (pathname === SETTINGS_HOME) return <Outlet />;
   // A page outside this person's access roles (the server refuses its data anyway).
   if (loading) return null;
+  // Unknown, not "no access": said in place, so Retry opens this page (RequireModule.tsx).
+  if (failed) return <AccessCheckFailed />;
   if (!allowed) return <Navigate to="/no-access" replace />;
   if (isTablet) {
     return (

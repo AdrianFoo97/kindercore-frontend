@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faCheck, faCopy } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faCalendarXmark, faCheck, faCheckDouble, faCopy, faHourglassHalf } from '@fortawesome/free-solid-svg-icons';
 import { useGoBack } from '../hooks/useGoBack.js';
-import { fetchMyRewards, fetchTeacherPoints } from '../api/points.js';
-import { STAFF_REWARD_STATUS, resolveRewardIcon } from '../constants/pointsMeta.js';
+import { wasRefused } from '../api/client.js';
+import { fetchMyRewards, fetchTeacherPoints, withdrawRewardUse, type RewardRedemption } from '../api/points.js';
+import { EXPIRED_REWARD, STAFF_REWARD_STATUS, resolveRewardIcon } from '../constants/pointsMeta.js';
 import { ON_RETURN } from '../api/refresh.js';
+import { useToast } from '../components/common/Toast.js';
+import UseRewardSheet from './rewards/UseRewardSheet.js';
 import {
-  RC, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, StatusPill, card, primaryButton, fmtPts, fmtDay,
-  useRewardsViewer, cancelledDay,
+  RC, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, VIEW_ONLY_BAND_ID, StatusPill, card, primaryButton, offStyle, textButton,
+  fmtPts, fmtDay, useRewardsViewer, cancelledDay, usedDay,
 } from './rewards/rewardsUi.js';
 
-// A redeemed reward (FB-102; UI-CONVENTIONS §5): where it's at, the voucher code to copy, and how to use it. The top
-// bar's back chevron is the way out — no Done button.
+// A redeemed reward (FB-102; UI-CONVENTIONS §5): where it's at, the voucher code to copy, and how to use it. Once
+// received, its owner taps Use to ask HR (a day and a note, both optional), and may withdraw the ask while it waits. The
+// top bar's back chevron is the way out — no Done button.
 
 export default function TeacherRedeemedRewardPage() {
   const { id = '', redemptionId } = useParams<{ id: string; redemptionId: string }>();
@@ -47,7 +51,7 @@ export default function TeacherRedeemedRewardPage() {
     );
   }
 
-  const status = STAFF_REWARD_STATUS[reward.status];
+  const status = reward.expired ? EXPIRED_REWARD : STAFF_REWARD_STATUS[reward.status];
   // Cancelled: what happened and why, and the points that came back — never a voucher or next steps (BR-PTS-25, 68).
   const cancelled = reward.status === 'cancelled';
   const whose = isOwner ? 'your' : points.data?.name ? `${points.data.name}’s` : 'their';
@@ -97,6 +101,10 @@ export default function TeacherRedeemedRewardPage() {
           </>
         )}
 
+        {!cancelled && (reward.status === 'delivered' || reward.status === 'use_requested' || reward.status === 'used') && (
+          <UseSection teacherId={id} reward={reward} isOwner={isOwner} />
+        )}
+
         {!cancelled && reward.voucherCode && (
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${RC.hairline}` }}>
             <SectionLabel>Voucher code</SectionLabel>
@@ -130,7 +138,7 @@ export default function TeacherRedeemedRewardPage() {
         {!cancelled && reward.instructions && (
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${RC.hairline}` }}>
             {/* Before it arrives the note says what happens next; once received, how to use it. */}
-            <SectionLabel>{reward.status === 'delivered' ? 'How to use it' : 'What happens next'}</SectionLabel>
+            <SectionLabel>{reward.status === 'redeemed' || reward.status === 'pending' ? 'What happens next' : 'How to use it'}</SectionLabel>
             <p style={{ margin: 0, fontSize: 15, color: RC.sub, lineHeight: 1.5, whiteSpace: 'pre-line' }}>{reward.instructions}</p>
           </div>
         )}
@@ -138,5 +146,79 @@ export default function TeacherRedeemedRewardPage() {
         <p style={{ margin: '16px 0 0', fontSize: 12, color: RC.muted }}>Reference {reward.redemptionCode}</p>
       </div>
     </RewardsFrame>
+  );
+}
+
+/** A coloured note with its icon (never colour alone). */
+function Note({ tone, icon, children }: { tone: 'amber' | 'grey' | 'red'; icon: typeof faBan; children: React.ReactNode }) {
+  const c = { amber: ['#fffbeb', '#92400e', '#b45309'], grey: ['#f1f5f9', '#334155', '#475569'], red: ['#fef2f2', '#991b1b', RC.red] }[tone];
+  return (
+    <div style={{ marginTop: 16, padding: '12px 16px', borderRadius: 12, background: c[0], color: c[1], fontSize: 15, lineHeight: 1.5 }}>
+      <FontAwesomeIcon icon={icon} style={{ marginRight: 6, color: c[2] }} />
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Using a received reward: Use (the owner; anyone else sees it off, the band says why), the ask while it waits with
+ * Withdraw, or how it ended — used or expired. A declined ask shows HR's reason until the next one.
+ */
+function UseSection({ teacherId, reward, isOwner }: { teacherId: string; reward: RewardRedemption; isOwner: boolean }) {
+  const qc = useQueryClient();
+  const { showToast } = useToast();
+  const [asking, setAsking] = useState(false);
+  const withdraw = useMutation({
+    mutationFn: () => withdrawRewardUse(teacherId, reward.id),
+    onSuccess: () => showToast('Ask withdrawn'),
+    onError: (e: Error) => showToast(wasRefused(e) ? e.message : `Couldn’t withdraw it. ${e.message}`, 'error'),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['points-redemptions', teacherId] }),
+  });
+
+  if (reward.status === 'used') {
+    return <Note tone="grey" icon={faCheckDouble}><strong>Used on {fmtDay(usedDay(reward))}.</strong></Note>;
+  }
+  if (reward.expired && reward.expiresOn) {
+    return <Note tone="grey" icon={faCalendarXmark}><strong>Expired on {fmtDay(reward.expiresOn)}.</strong></Note>;
+  }
+  if (reward.status === 'use_requested') {
+    return (
+      <>
+        {/* The pill already says it's waiting: the note holds only what they asked for. */}
+        {(reward.useOn || reward.useNote) && (
+          <Note tone="amber" icon={faHourglassHalf}>
+            {reward.useOn && <strong>For {fmtDay(reward.useOn)}.</strong>}
+            {reward.useNote && <span style={{ display: reward.useOn ? 'block' : 'inline', marginTop: 4, whiteSpace: 'pre-line' }}>{reward.useNote}</span>}
+          </Note>
+        )}
+        {isOwner && (
+          <button type="button" onClick={() => withdraw.mutate()} disabled={withdraw.isPending}
+            style={{ ...textButton, marginTop: 8, ...(withdraw.isPending ? { color: RC.muted, cursor: 'default' } : {}) }}>
+            {withdraw.isPending ? 'Withdrawing…' : 'Withdraw'}
+          </button>
+        )}
+      </>
+    );
+  }
+  return (
+    <>
+      {reward.useDeclineReason && (
+        <Note tone="red" icon={faBan}>
+          <strong>{isOwner ? 'Your last ask was declined.' : 'The last ask was declined.'}</strong> {reward.useDeclineReason}
+        </Note>
+      )}
+      <div style={{ marginTop: 16 }}>
+        <button type="button" onClick={() => setAsking(true)} disabled={!isOwner}
+          aria-describedby={isOwner ? undefined : VIEW_ONLY_BAND_ID} style={{ ...primaryButton, ...(isOwner ? {} : offStyle) }}>
+          Use
+        </button>
+        {reward.expiresOn && (
+          <p style={{ margin: '8px 0 0', fontSize: 13, color: RC.muted, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
+            Use by {fmtDay(reward.expiresOn)}
+          </p>
+        )}
+      </div>
+      {asking && <UseRewardSheet teacherId={teacherId} reward={reward} onClose={() => setAsking(false)} />}
+    </>
   );
 }

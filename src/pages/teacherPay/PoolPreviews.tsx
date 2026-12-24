@@ -1,0 +1,73 @@
+import { Link } from 'react-router-dom';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faChevronRight, faCoins, faTrophy, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { useTeamPoolSummary } from '../../hooks/useTeamPoolSummary.js';
+import { useAnnualBonusSummary } from '../../hooks/useAnnualBonusSummary.js';
+import { poolTiming } from './PoolMonthTrack.js';
+import type { PoolMonthStatus } from '../../api/finance.js';
+import { LoadState } from '../rewards/rewardsUi.js';
+
+// The TEAM pools on My Pay (UI-CONVENTIONS §5 "Team pools on Pay"; layout from the user's mock-up, 2026-12-24): a
+// "Team pools" heading, then one card with two rows — Profit sharing (its latest published quarter) and Annual bonus
+// (this year) — each the pool's published total and one link to its page, where the months are shown. Never a personal
+// share — it isn't final until payout. Behind SHOW_TEACHER_POOLS_ON_PAY (the caller checks).
+
+const C = { card: '#ffffff', border: '#eceef2', hairline: '#eef0f3', text: '#0f172a', strong: '#334155', muted: '#64748b', p: '#5a67d8', pSoft: '#eef2ff' };
+
+export default function PoolPreviews({ teacherId }: { teacherId: string }) {
+  const team = useTeamPoolSummary(teacherId);
+  const annual = useAnnualBonusSummary(teacherId);
+  return (
+    <section aria-labelledby="pay-pools">
+      <h2 id="pay-pools" style={{ margin: '0 4px', fontSize: 20, fontWeight: 800, color: C.text, letterSpacing: '-0.01em' }}>Team pools</h2>
+      <p style={{ margin: '4px 4px 12px', fontSize: 13, color: C.muted }}>These totals are shared by the team.</p>
+      {team.isLoading || team.isError ? (
+        <LoadState loading={team.isLoading} error={team.isError} onRetry={team.refetch} what="the pools" />
+      ) : (
+        <ul style={{ listStyle: 'none', margin: 0, padding: '0 16px', background: C.card, border: `1px solid ${C.border}`, borderRadius: 20, boxShadow: '0 1px 2px rgba(15,23,42,0.04)' }}>
+          <PoolRow first to={`/teachers/${teacherId}/my-compensation/pools`} icon={faCoins} title="Profit sharing"
+            period={`Q${team.quarterIdx + 1} ${team.year}`} year={team.year} months={team.monthlyPools}
+            poolAmount={team.poolAmount} publishedCount={team.elapsedCount} />
+          <PoolRow to={`/teachers/${teacherId}/my-compensation/annual-bonus`} icon={faTrophy} title="Annual bonus"
+            period={String(annual.year)} year={annual.year} months={annual.monthlyPools}
+            poolAmount={annual.poolAmount} publishedCount={annual.elapsedCount} />
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** One pool: icon, name, "Q2 2026 · Quarter ended", the published team total (or "Not published yet"), ›. */
+function PoolRow({ to, icon, title, period, year, months, poolAmount, publishedCount, first = false }: {
+  to: string; icon: IconDefinition; title: string; period: string; year: number; months: PoolMonthStatus[];
+  poolAmount: number; publishedCount: number; first?: boolean;
+}) {
+  const { left } = poolTiming(months, year);
+  const status = left > 0 ? 'In progress' : months.length <= 3 ? 'Quarter ended' : 'Year ended';
+  const amount = publishedCount === 0 ? null : `RM ${amountText(poolAmount)}`;
+  return (
+    <li style={{ borderTop: first ? 'none' : `1px solid ${C.hairline}` }}>
+      <Link to={to} aria-label={`${title}, ${period}, ${status}, ${amount ? `team total ${amount}` : 'not published yet'}`} style={{
+        display: 'flex', alignItems: 'center', gap: 14, minHeight: 64, padding: '12px 0', textDecoration: 'none', color: 'inherit',
+      }}>
+        <span aria-hidden style={{ width: 40, height: 40, borderRadius: 12, background: C.pSoft, color: C.p, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17 }}>
+          <FontAwesomeIcon icon={icon} />
+        </span>
+        <span aria-hidden style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontSize: 15, fontWeight: 800, color: C.text }}>{title}</span>
+          <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: C.muted }}>{period} · {status}</span>
+        </span>
+        <span aria-hidden style={{ fontSize: amount ? 15 : 13, fontWeight: amount ? 800 : 600, color: amount ? C.text : C.muted, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+          {amount ?? 'Not published yet'}
+        </span>
+        <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 13, color: C.muted }} />
+      </Link>
+    </li>
+  );
+}
+
+/** Ringgit with thousands separators: whole ringgit when there are no sen. */
+function amountText(rm: number): string {
+  const whole = Number.isInteger(rm);
+  return rm.toLocaleString('en-MY', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 });
+}

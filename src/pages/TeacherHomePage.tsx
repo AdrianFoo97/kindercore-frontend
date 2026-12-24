@@ -1,15 +1,15 @@
-import { useMemo, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useMemo } from 'react';
+import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
-  faChevronRight, faStar, faBullseye, faArrowTrendUp,
+  faChevronRight, faArrowTrendUp,
   faHandHoldingDollar, faTrophy,
 } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { fetchTeachers } from '../api/planner.js';
-import { fetchTeacherCareer, MissionWithProgress } from '../api/career-missions.js';
+import { fetchTeacherCareer } from '../api/career-missions.js';
 import { TEACHER_TOPBAR_SPACE } from '../components/common/TeacherTopBar.js';
 import { MilestoneTrack, remainingLabel, type MonthDotState } from '../components/common/MilestoneTrack.js';
 import { useAnnualBonusSummary } from '../hooks/useAnnualBonusSummary.js';
@@ -21,10 +21,8 @@ import { NextUpCard } from './teacherHome/NextUpCard.js';
 import { ComingUpCard } from './teacherHome/ComingUpCard.js';
 import { QuickActions } from './teacherHome/QuickActions.js';
 import { SHOW_TEACHER_POOLS } from '../config/releaseFlags.js';
-import CurrentFocus from './teacherHome/CurrentFocus.js';
-import { focusMissions } from '../utils/focusMissions.js';
-import MissionDetailPopup from './career/MissionDetailPopup.js';
-import { useMissionTargets } from '../hooks/useMissionTargets.js';
+import CurrentFocus, { nextStep } from './teacherHome/CurrentFocus.js';
+import { HOME_HEADING } from './teacherHome/SectionHeader.js';
 import IdentityHero from './teacherHome/IdentityHero.js';
 import StrengthsRow from './teacherHome/StrengthsRow.js';
 import { fetchStrengths, strengthsKey } from '../api/strengths.js';
@@ -119,7 +117,6 @@ function pickTeamHeadline(hits: number, elapsed: number, pooled: number): {
 
 export default function TeacherHomePage() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const { isMobile } = useIsMobile();
 
   const { data: teachers = [] } = useQuery({
@@ -136,10 +133,6 @@ export default function TeacherHomePage() {
   // My strengths' row under the identity card shows only once they have a top value; none yet, loading or a failure → no row.
   const { data: strengths } = useQuery({ queryKey: strengthsKey(id!), queryFn: () => fetchStrengths(id!), enabled: !!id });
   const topStrength = strengths?.top ?? null;
-  // Current Focus opens a quest's details right here, over a blurred Home — no tab switch.
-  const [openMissionId, setOpenMissionId] = useState<string | null>(null);
-  const openMission = career?.missions.find(m => m.id === openMissionId) ?? null;
-  const { isTargeted, toggle: toggleTarget, canPinMore } = useMissionTargets(id);
 
   const firstName = (teacher?.name ?? career?.teacher?.name ?? '').trim().split(/\s+/)[0];
   const currentRole = career?.currentPosition?.name ?? null;
@@ -154,13 +147,8 @@ export default function TeacherHomePage() {
   const isFinalStage = career?.readiness?.isFinalStage ?? false;
   const mDone = career?.readiness?.missions?.completed ?? 0;
   const mTotal = career?.readiness?.missions?.total ?? 0;
-  // The teacher's pinned quests (isTargeted on their progress rows), unfinished, up to three —
-  // the same list as Career's Active Quests, never an auto-picked suggestion.
-  const focus = focusMissions(career?.missions ?? []);
-  // Distinguishes the two reasons `focus` can be null — genuinely
-  // nothing left to do vs. just nothing pinned yet — so the empty state
-  // doesn't claim "all caught up" when there's plenty open, just unpicked.
-  const hasOpenMissions = (career?.missions ?? []).some(m => m.progress?.status !== 'COMPLETED');
+  // Current focus: the next step toward the next role (its first unfinished required step), linking to My career.
+  const step = nextStep(career?.missions ?? [], career?.nextPosition?.positionId);
   // Level stars — filled = current level within the position, total =
   // the position's maxLevel. Reaching all-filled is the cue to promote.
   const stars = levelStars(career?.teacher?.level, career?.currentPosition?.maxLevel);
@@ -208,22 +196,7 @@ export default function TeacherHomePage() {
     background: teacherPageBg(isMobile, 'hero'),
   };
 
-  const goMissionBoard = () => navigate(`/teachers/${id}/career/missions`);
-  // Current Focus card — Mission Board reads this same `focus` param
-  // back and opens straight into that mission's own detail popup, not
-  // just the Career hub the teacher would then have to hunt through
-  // again. With nothing pinned, goes straight to the board to pick
-  // one (same destination Career's own "Browse missions" CTA uses) —
-  // there's nothing to jump into a detail popup for yet.
-  const goFocusMission = (missionId: string | null) => {
-    if (missionId) setOpenMissionId(missionId);
-    else goMissionBoard();
-  };
-
-  const sectionLabel: React.CSSProperties = {
-    fontSize: 11, fontWeight: 800, color: C.muted,
-    textTransform: 'uppercase', letterSpacing: '0.09em', margin: '0 2px 8px',
-  };
+  const careerHref = `/teachers/${id}/my-career`;
 
   return (
     <div style={pageStyle} data-own-wash>
@@ -250,57 +223,39 @@ export default function TeacherHomePage() {
           </h1>
         )}
 
-        {/* ── Identity hero ────────────────────────────────────── */}
-        {/* Them first: photo in a progress ring toward the next rank, their rank badge worn like a medal. */}
+        {/* One long Home (user's mock-up, 2026-12-24): who they are → what's next today → to-dos → shortcuts → their next
+            step → events → news. Every card hides when it has nothing. */}
+
+        {/* ── Identity: photo in a progress ring, rank badge, strengths and progress to the next role ── */}
         <IdentityHero
           name={isOwnHome(id) && signedIn?.displayName ? signedIn.displayName : firstName} ownPhoto={isOwnHome(id)} avatarColor={myAvatarColor} role={currentRole} stars={stars.filled} badgeUrl={badgeUrl}
-          progress={mTotal > 0 ? {
+          progress={mTotal > 0 || isFinalStage ? {
             pct,
             label: isFinalStage ? 'Top role reached' : mDone >= mTotal ? 'Ready for what’s next' : `${pct}% to ${nextRole ?? 'your next role'}`,
           } : null}
           topPerformer={latestAppraisal != null && isHighPerformer(latestAppraisal)}
-          to={id ? `/teachers/${id}/my-career` : undefined}
           footer={id && topStrength ? <StrengthsRow teacherId={id} top={topStrength} /> : undefined} />
 
-        {/* Order (user, 2026-12-15): the shortcut tiles first, Next up straight under them so both are on a phone's first
-            screen, then to-dos, news and events — every card hides when it has nothing. */}
-
-        {/* Shortcuts: the school's daily work, then their own pay and growth */}
-        {id && <QuickActions teacherId={id} group="operations" sectionLabelStyle={sectionLabel} />}
-        {id && <QuickActions teacherId={id} group="hr" sectionLabelStyle={sectionLabel} />}
+        {/* A new child joining — a slim banner for 3 days, dismissable */}
+        {id && <SchoolNewsCard teacherId={id} noticesHref={`/teachers/${id}/notices`} />}
 
         {/* What's on now / next, from the published timetable — the card used every hour of a school day */}
-        {id && <NextUpCard teacherId={id} sectionLabelStyle={sectionLabel} />}
+        {id && <NextUpCard teacherId={id} />}
 
         {/* To-dos: appraisals waiting for them (score, sign off, read), then onboarding (new joiners only) */}
-        {id && <MyAppraisalTasksCard teacherId={id} sectionLabelStyle={sectionLabel} />}
-        {id && <MyOnboardingCard teacherId={id} sectionLabelStyle={sectionLabel} />}
+        {id && <MyAppraisalTasksCard teacherId={id} sectionLabelStyle={HOME_HEADING} />}
+        {id && <MyOnboardingCard teacherId={id} sectionLabelStyle={HOME_HEADING} />}
 
-        {/* A new child joining — for everyone to celebrate */}
-        <SchoolNewsCard sectionLabelStyle={sectionLabel} noticesHref={id ? `/teachers/${id}/notices` : undefined} />
+        {/* Shortcuts: the school's daily work, then their own pay and growth */}
+        {id && <QuickActions teacherId={id} group="operations" />}
+        {id && <QuickActions teacherId={id} group="hr" />}
+
+        {/* The next step toward their next role */}
+        <CurrentFocus step={step} careerHref={careerHref} />
 
         {/* School events coming up, with a countdown in days */}
-        {id && <ComingUpCard teacherId={id} sectionLabelStyle={sectionLabel} />}
+        {id && <ComingUpCard teacherId={id} />}
 
-        {/* ── Current focus ────────────────────────────────────── */}
-        {/* The next role is said once, here — not under every mission. */}
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-          <h2 style={sectionLabel}>Current focus</h2>
-          {nextRole && <span style={{ margin: '0 2px 8px', fontSize: 12, fontWeight: 600, color: C.muted }}>For {nextRole}</span>}
-        </div>
-        {/* Every pinned quest (up to three) — see utils/focusMissions.ts. */}
-        <div style={{ marginBottom: 24 }}>
-          <CurrentFocus missions={focus} hasOpenMissions={hasOpenMissions} palette={C} onOpen={goFocusMission} />
-          {openMission && (
-            <MissionDetailPopup
-              mission={openMission}
-              onClose={() => setOpenMissionId(null)}
-              isTargeted={isTargeted(openMission.id)}
-              onToggleTarget={() => toggleTarget(openMission.id)}
-              canPinMore={canPinMore}
-            />
-          )}
-        </div>
 
         {/* ── Team this month (team pool preview) ──────────────── */}
         {/* Collective lane — sits next to the personal "This month"
@@ -313,7 +268,7 @@ export default function TeacherHomePage() {
           const remaining = 3 - teamStats.elapsed;
           return (
             <>
-              <h2 style={sectionLabel}>Profit Sharing Pool</h2>
+              <h2 style={HOME_HEADING}>Profit sharing pool</h2>
               <Link
                 to={`/teachers/${id}/my-compensation/pools`}
                 style={{
@@ -379,7 +334,7 @@ export default function TeacherHomePage() {
           const remaining = 12 - annualBonus.elapsedCount;
           return (
             <>
-              <h2 style={sectionLabel}>Annual Bonus Pool</h2>
+              <h2 style={HOME_HEADING}>Annual bonus pool</h2>
               <Link
                 to={`/teachers/${id}/my-compensation/annual-bonus`}
                 style={{

@@ -40,3 +40,30 @@ export function certifyProblem(marks: ('PASS' | 'FAIL' | 'NA')[]): string | null
 
 /** Training waiting for them to give (as the trainer) — the count on Home's "My training" tile. */
 export const trainingToGive = (t: { asTrainer: TrainingItem[] }): number => t.asTrainer.filter(i => i.status === 'PENDING_TRAINER').length;
+
+/** My training's segments: Onboarding (only for a joiner still onboarding, with tasks of their own), Trainee, Trainer. */
+export type TrainingTab = 'onboarding' | 'trainee' | 'trainer';
+
+/** The onboarding answer as far as the segments care: `undefined` while it loads or when it failed. */
+interface OnboardingSummary { status: string; groups: { tasks: { done: boolean }[] }[] }
+
+/** Whether My training shows its Onboarding segment: still onboarding, with at least one task of their own. */
+export function showsOnboarding(o: OnboardingSummary | undefined): boolean {
+  return !!o && o.status === 'onboarding' && o.groups.some(g => g.tasks.length > 0);
+}
+
+/** The segment My training opens on when the address asks for none: Onboarding while any task is unticked, else Trainee. */
+export function defaultTab(o: OnboardingSummary | undefined): TrainingTab {
+  return showsOnboarding(o) && o!.groups.some(g => g.tasks.some(t => !t.done)) ? 'onboarding' : 'trainee';
+}
+
+/**
+ * The segment shown: the address's `?tab=` when that segment is there (an `onboarding` the person no longer has is
+ * ignored), else `fallback` (the default worked out when the page opened) — never an Onboarding segment that has gone.
+ */
+export function pickTab(asked: string | null, fallback: TrainingTab, o: OnboardingSummary | undefined): TrainingTab {
+  if (asked === 'trainee' || asked === 'trainer') return asked;
+  const onboarding = showsOnboarding(o);
+  if (asked === 'onboarding' && onboarding) return 'onboarding';
+  return fallback === 'onboarding' && !onboarding ? 'trainee' : fallback;
+}

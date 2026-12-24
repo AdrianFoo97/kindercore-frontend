@@ -1,4 +1,4 @@
-import type { PoolEligibility, PoolMonthStatus } from '../api/finance.js';
+import type { PoolAppraisal, PoolEligibility, PoolMonthStatus } from '../api/finance.js';
 import { useTeacherPayPools } from './useTeacherPayPools.js';
 
 export type AnnualBonusMonth = PoolMonthStatus;
@@ -10,6 +10,8 @@ export interface AnnualBonusSummary {
   hitsCount: number;
   /** Months published so far. */
   elapsedCount: number;
+  /** The year-to-date minimum average appraisal against theirs; null until the server has answered. */
+  appraisal: PoolAppraisal | null;
   /** The server's answer; null until it has answered. */
   eligibility: PoolEligibility | null;
   isLoading: boolean;
@@ -32,6 +34,7 @@ export function useAnnualBonusSummary(teacherId: string | undefined): AnnualBonu
     poolAmount: p?.poolAmount ?? 0,
     hitsCount: p?.hitsCount ?? 0,
     elapsedCount: p?.elapsedCount ?? 0,
+    appraisal: p?.appraisal ?? null,
     eligibility: p?.eligibility ?? null,
     // No answer yet — including a first fetch paused offline, which is neither
     // loading nor an error — counts as loading, so nothing is shown as fact.

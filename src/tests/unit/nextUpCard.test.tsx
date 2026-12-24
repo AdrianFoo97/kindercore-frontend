@@ -4,7 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MyTimetable, MyTimetableBlock } from '../../api/staffTimetable.js';
 
-// Staff app → Home → the "Next up" card, from the published timetable.
+// Staff app → Home → the "Next up" card, from the published timetable (one compact card, user's mock-up 2026-12-24):
+// "Now" / "Next class" / "Next task" over the title, the day and time on the right.
 // The timetable request is faked (no server in frontend tests); the card's own logic runs for real.
 
 const fetchStaffTimetable = vi.fn<(id: string) => Promise<MyTimetable>>();
@@ -24,7 +25,7 @@ const timetable = (blocks: MyTimetableBlock[]): MyTimetable => ({
 let client: QueryClient;
 const show = () => render(
   <QueryClientProvider client={client = new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter><NextUpCard teacherId="t-tina" sectionLabelStyle={{}} /></MemoryRouter>
+    <MemoryRouter><NextUpCard teacherId="t-tina" /></MemoryRouter>
   </QueryClientProvider>,
 );
 
@@ -35,7 +36,7 @@ const visibleText = (el: HTMLElement) => { const c = el.cloneNode(true) as HTMLE
 const srOnly = (el: HTMLElement) => el.style.position === 'absolute' && el.style.width === '1px' && el.style.overflow === 'hidden';
 
 describe('Staff Home — Next up', () => {
-  it('during a lesson shows it, until when, and what follows — tapping opens the timetable', async () => {
+  it('during a lesson says “Now”, shows it, “Until” when it ends, and what follows — tapping opens the timetable', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-30T09:15:00')); // a Monday
     fetchStaffTimetable.mockResolvedValue(timetable([
@@ -43,8 +44,9 @@ describe('Staff Home — Next up', () => {
       lesson({ startMinute: 630, kind: 'task', title: 'Lunch Break', classId: null, className: null, icon: null }),
     ]));
     show();
-    expect(await screen.findByText('Now · until 10 AM')).toBeTruthy();
-    expect(screen.getByText('Next up')).toBeTruthy();
+    expect(await screen.findByText('Until 10 AM')).toBeTruthy();
+    expect(screen.getByText('Now')).toBeTruthy();
+    expect(screen.queryByText(/Next up/)).toBeNull(); // the card carries no heading of its own
     const card = screen.getByRole('link');
     expect(card.getAttribute('href')).toBe('/teachers/t-tina/timetable?day=0'); // Monday's lesson → Monday's timetable
     expect(card.textContent).toContain('Math · N1');
@@ -62,7 +64,7 @@ describe('Staff Home — Next up', () => {
     // Wait until the timetable has really arrived — not just "still loading"
     await waitFor(() => expect(client.getQueryState(['staff-timetable', 't-tina'])?.status).toBe('success'));
     expect(container.textContent).toBe('');
-    expect(screen.queryByText('Next up')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('a task under way has a dashed edge bar and its icon, and says “Task” only to screen readers — a lesson of the same colour has a solid bar (AC-TCAT-17)', async () => {
@@ -105,12 +107,13 @@ describe('Staff Home — Next up', () => {
     lesson({ dayOfWeek: 4, title: 'Friday Science' }),
   ]);
 
-  it('tapping the card for a lesson later today opens today’s timetable', async () => {
+  it('a lesson later today says “Next class” and “Today · 9 AM”, and tapping opens today’s timetable', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-02T08:00:00')); // a Wednesday, before the 9 AM lesson
     fetchStaffTimetable.mockResolvedValue(week());
     show();
-    expect(await screen.findByText('Next · 9 AM')).toBeTruthy();
+    expect(await screen.findByText('Today · 9 AM')).toBeTruthy();
+    expect(screen.getByText('Next class')).toBeTruthy();
     expect(screen.getByRole('link').textContent).toContain('Wednesday Music');
     expect(await tapsTo()).toBe('/teachers/t-tina/timetable?day=2'); // Wednesday
   });
@@ -148,5 +151,15 @@ describe('Staff Home — Next up', () => {
     show();
     expect(await screen.findByText('Tomorrow · 9 AM')).toBeTruthy();
     expect(await tapsTo()).toBe('/teachers/t-tina/timetable?day=0');
+  });
+
+  it('a task coming next says “Next task”, not “Next class”', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T08:00:00')); // a Wednesday, before the 9 AM task
+    fetchStaffTimetable.mockResolvedValue(timetable([lesson({ dayOfWeek: 2, kind: 'task', title: 'Staff meeting', classId: null, className: null })]));
+    show();
+    expect(await screen.findByText('Today · 9 AM')).toBeTruthy();
+    expect(screen.getByText('Next task')).toBeTruthy();
+    expect(screen.queryByText('Next class')).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faMinus } from '@fortawesome/free-solid-svg-icons';
 import { C } from './plannerStyle.js';
 import { DAYS } from './timeline.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
@@ -33,21 +33,20 @@ export function DaysPicker({ label, days, onChange }: { label: string; days: num
 export type DayState = 'on' | 'off' | 'mixed';
 
 /**
- * The per-row form of DaysPicker, for a list of classes (a subject's preferred days, UI-CONVENTIONS §5): five square
- * buttons, filled when on. `mixed` only on an "All classes" row. `off` (a reason): shown and dimmed, never hidden —
- * a day kept from before still shows as kept. Phone: full width, 44 tall, "Mon"…"Fri".
+ * The per-row form of DaysPicker on a phone, for a list of classes (a subject's preferred days, UI-CONVENTIONS §5): five
+ * buttons across the row, 44 tall, "Mon"…"Fri", filled with a tick when on. `mixed` (a dash) only on an "All classes"
+ * row. `off` (a reason): shown and dimmed, never hidden — a day kept from before still shows as kept. The desktop
+ * draws a table of boxes instead.
  */
-export function DayStrip({ label, stateOf, onToggle, off, wide, describedBy }: {
+export function DayStrip({ label, stateOf, onToggle, off, describedBy }: {
   label: string; stateOf: (day: number) => DayState; onToggle: (day: number) => void;
   /** Why it can't be changed now (its tooltip), e.g. "Give N1 lessons first". */
   off?: string | null;
-  /** Phone: fills the row, 44 tall. */
-  wide?: boolean;
   /** While off: the visible line that says why (read out with the strip). */
   describedBy?: string;
 }) {
   return (
-    <div role="group" aria-label={label} title={off ?? undefined} aria-describedby={off ? describedBy : undefined} style={{ display: 'flex', gap: 4, width: wide ? '100%' : undefined }}>
+    <div role="group" aria-label={label} title={off ?? undefined} aria-describedby={off ? describedBy : undefined} style={{ display: 'flex', gap: 4, width: '100%' }}>
       {DAYS.map((d, i) => {
         const state = stateOf(i);
         const look = off
@@ -59,11 +58,12 @@ export function DayStrip({ label, stateOf, onToggle, off, wide, describedBy }: {
           <button key={d} type="button" aria-label={d} aria-pressed={state === 'mixed' ? 'mixed' : state === 'on'} aria-disabled={off ? true : undefined}
             onClick={() => { if (!off) onToggle(i); }}
             style={{
-              flex: wide ? 1 : 'none', width: wide ? undefined : 28, minWidth: 0, height: wide ? 44 : 28, padding: 0, borderRadius: 6,
+              flex: 1, minWidth: 0, height: 44, padding: 0, borderRadius: 6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4,
               border: `1px solid ${look.border}`, background: look.background, color: look.color,
               fontSize: 12, fontWeight: 600, fontFamily: 'inherit', cursor: off ? 'default' : 'pointer',
             }}>
-            {wide ? d.slice(0, 3) : d.slice(0, 2)}
+            {state !== 'off' && <FontAwesomeIcon icon={state === 'mixed' ? faMinus : faCheck} aria-hidden style={{ fontSize: 10 }} />}
+            {d.slice(0, 3)}
           </button>
         );
       })}

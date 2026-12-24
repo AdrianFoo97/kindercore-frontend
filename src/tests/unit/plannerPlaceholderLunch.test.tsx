@@ -72,6 +72,6 @@ describe('Planner — a placeholder’s lunch length and split (FB-126)', () => 
     open(SAVED);
     fireEvent.change(minutes(), { target: { value: '20' } });
     expect(screen.queryAllByRole('radio')).toEqual([]);
-    expect(screen.getByText('Planned as one break — 20 min can’t be split into parts of 15 min or more.')).toBeTruthy();
+    expect(screen.getByText('One break: 20 min can’t be split into parts of 15 min or more.')).toBeTruthy();
   });
 });

@@ -7,6 +7,8 @@ import { groupSections, searchSettings, type SettingsGroup, type SettingsItem } 
 import { C } from './settingsTheme.js';
 import { useSettingsGroups } from './useSettingsAccess.js';
 import { columnCount, packColumns } from './settingsColumns.js';
+import { usePermissions } from '../../hooks/usePermissions.js';
+import { AccessCheckFailed } from '../../components/common/AccessCard.js';
 
 /** /settings — every setting, grouped, with search. */
 export default function SettingsHomePage() {
@@ -14,11 +16,13 @@ export default function SettingsHomePage() {
   const { isMobile } = useIsMobile();
   // Only the pages this person's access roles cover.
   const { groups, loading } = useSettingsGroups();
+  const { failed } = usePermissions();
   const [query, setQuery] = useState('');
   const results = searchSettings(query, groups);
   const searching = query.trim().length > 0;
   // No access role → no settings at all.
   if (loading) return null;
+  if (failed) return <AccessCheckFailed />;
   if (groups.length === 0) return <Navigate to="/no-access" replace />;
 
   return (

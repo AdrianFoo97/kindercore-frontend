@@ -90,15 +90,19 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
 
   const requestClose = onClose;
   const dialog = useRef<HTMLDivElement>(null);
+  const headerSlot = useRef<HTMLDivElement>(null);
   // Focus goes into the pop-up when it opens (its first field, unless something inside already took it) and back to
-  // where it was when it closes — a keyboard user is never left behind the overlay.
+  // where it was when it closes — a keyboard user is never left behind the overlay. A picker that IS the title (the
+  // Planner's `header`) isn't a field to fill in: the dialog itself takes focus, so no box shows round the title on
+  // opening, and Tab reaches the picker first.
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     const box = dialog.current;
     if (box && !box.contains(document.activeElement)) {
-      if (isMobile) box.focus();
-      else (box.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')
-        ?? box.querySelector<HTMLElement>('button:not([disabled])'))?.focus();
+      const first = isMobile ? null : box.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')
+        ?? box.querySelector<HTMLElement>('button:not([disabled])');
+      if (!first || headerSlot.current?.contains(first)) box.focus();
+      else first.focus();
     }
     return () => { if (before && document.contains(before)) before.focus(); };
   }, []);
@@ -212,7 +216,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
         background: '#fff', borderRadius: 14, width: `min(${width}px, 100%)`, maxHeight: 'calc(100vh - 32px)',
         display: 'flex', flexDirection: 'column', boxShadow: '0 24px 60px rgba(15,23,42,0.25)', overflow: 'hidden',
       }}>
-        <div style={{ padding: tabBar ? '16px 24px 0' : '16px 24px', borderBottom: hairline }}>
+        <div ref={headerSlot} style={{ padding: tabBar ? '16px 24px 0' : '16px 24px', borderBottom: hairline }}>
           {header ?? <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>{title}</h2>}
           {subtitle && <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 4 }}>{subtitle}</div>}
           {tabBar && <div style={{ marginTop: 12 }}>{tabBar}</div>}

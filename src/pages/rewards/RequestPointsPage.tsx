@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type R
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleInfo } from '@fortawesome/free-solid-svg-icons';
-import { POINTS_LIMITS, fetchRequestOptions, fetchTeacherPoints, sendPointsRequest, type RequestOptions, type SendRequestRefusal } from '../../api/points.js';
+import { faChevronRight, faCircleInfo, faListCheck } from '@fortawesome/free-solid-svg-icons';
+import { POINTS_LIMITS, fetchMyPointsRequests, fetchRequestOptions, fetchTeacherPoints, sendPointsRequest, type RequestOptions, type SendRequestRefusal } from '../../api/points.js';
 import { type ApiError, wasRefused } from '../../api/client.js';
 import AttachmentPicker from '../../components/common/AttachmentPicker.js';
 import CoreValuesLine from '../../components/common/CoreValuesLine.js';
@@ -14,6 +14,7 @@ import { MODULES } from '../../constants/authModules.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { useWarnOnUnload } from '../../hooks/useWarnOnUnload.js';
+import { ON_RETURN } from '../../api/refresh.js';
 import {
   FILES_TOO_BIG_TO_SEND, allowsWho, clearDraft, colleagueOptions, limitLeftText, limitName, limitReachedText,
   loadDraft, missing, refusedFilesText, ruleLimit, ruleOptions as forOptions, saveDraft, whoReasons, wrongWhoText, type Who,
@@ -52,10 +53,33 @@ export default function RequestPointsPage() {
 
   return (
     <RewardsFrame title="Nominate for points">
+      {isOwner && <MyNominationsRow teacherId={id} />}
       {!isOwner ? <EmptyCard>{onlyOwnerCanUse(owner.data?.name)}</EmptyCard>
         : !options.data ? <LoadState loading={options.isLoading} error={options.isError} onRetry={() => options.refetch()} what="the colleagues and rules" />
         : <RequestForm teacherId={id} options={options.data} reload={() => options.refetch()} />}
     </RewardsFrame>
+  );
+}
+
+/** The way to their own nominations, with how many still wait (moved here from How to earn; user, 2026-12-24). */
+function MyNominationsRow({ teacherId }: { teacherId: string }) {
+  const mine = useQuery({ queryKey: ['points-requests', teacherId], queryFn: () => fetchMyPointsRequests(teacherId), ...ON_RETURN });
+  const waiting = (mine.data ?? []).filter(r => r.status === 'WAITING').length;
+  return (
+    <Link to={`/teachers/${teacherId}/rewards/requests`} style={{
+      ...card, display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 16px', marginBottom: 16,
+      textDecoration: 'none', color: 'inherit', boxSizing: 'border-box',
+    }}>
+      <span aria-hidden style={{
+        width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: 15, background: RC.accentSoft, color: RC.accent,
+      }}>
+        <FontAwesomeIcon icon={faListCheck} />
+      </span>
+      <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: RC.text }}>My nominations</span>
+      {waiting > 0 && <span style={{ fontSize: 13, color: RC.muted, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{fmtPts(waiting)} waiting</span>}
+      <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 12, color: RC.muted }} />
+    </Link>
   );
 }
 

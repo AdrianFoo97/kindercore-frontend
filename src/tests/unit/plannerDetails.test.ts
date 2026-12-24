@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  classDetails, classPatch, classProblem, daysPhrase, lunchChoice, lunchLengthLine, splitLabel, subjectDetails, subjectPatch, subjectProblem, teacherDetails, teacherIssue, teacherPatch, teacherProblem,
-  timeChoices, weeklyTotal, workingHoursLine,
+  classDetails, classPatch, classProblem, daysPhrase, lessonsRowProblem, lunchChoice, lunchLengthValue, perDayLabel, PER_DAY_CHOICES, splitLabel, subjectDetails, subjectPatch, subjectProblem, teacherDetails, teacherIssue, teacherPatch, teacherProblem,
+  timeChoices, weeklyTotal, workingHoursValue,
 } from '../../pages/planner/planningDetails';
 import type { Classroom, PlannerSubject, Teacher } from '../../types/index';
 
@@ -72,23 +72,25 @@ describe('Planner — Details: teacher', () => {
     expect([daysPhrase([0, 1, 2, 3, 4]), daysPhrase([0, 1, 2, 4]), daysPhrase([0, 2, 4]), daysPhrase([3]), daysPhrase([0, 1, 2, 3, 4, 5, 6]), daysPhrase([4, 0, 0, 1])])
       .toEqual(['Mon to Fri', 'Mon to Wed, Fri', 'Mon, Wed, Fri', 'Thu', 'Every day', 'Mon, Tue, Fri']);
     const clock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
-    expect(workingHoursLine({ workDays: [0, 1, 2], workStartMinute: 510, workEndMinute: 1050 }, clock)).toBe('Works Mon to Wed, 8:30 to 17:30');
+    // The value beside “Works” in the staff-record facts.
+    expect(workingHoursValue({ workDays: [0, 1, 2], workStartMinute: 510, workEndMinute: 1050 }, clock)).toBe('Mon to Wed, 8:30 to 17:30');
     // No days listed: the five weekdays
-    expect(workingHoursLine({ workDays: null, workStartMinute: 480, workEndMinute: 1020 }, clock)).toBe('Works Mon to Fri, 8:00 to 17:00');
-    expect(workingHoursLine({ workDays: [0], workStartMinute: null, workEndMinute: 1020 }, clock)).toBeNull();
+    expect(workingHoursValue({ workDays: null, workStartMinute: 480, workEndMinute: 1020 }, clock)).toBe('Mon to Fri, 8:00 to 17:00');
+    expect(workingHoursValue({ workDays: [0], workStartMinute: null, workEndMinute: 1020 }, clock)).toBeNull();
   });
 
   it('says the lunch length — the school’s default named — and each split as “One break” or “2 × 30 min” (AC-PLAN-125, 126)', () => {
-    expect(lunchLengthLine({ minutes: 45, usesDefault: false })).toBe('Lunch break: 45 min');
-    expect(lunchLengthLine({ minutes: 60, usesDefault: true })).toBe('Lunch break: 60 min (the school’s default)');
-    expect(lunchLengthLine({ minutes: 0, usesDefault: false })).toBe('No lunch break');
+    // The value beside “Lunch” in the staff-record facts.
+    expect(lunchLengthValue({ minutes: 45, usesDefault: false })).toBe('45 min');
+    expect(lunchLengthValue({ minutes: 60, usesDefault: true })).toBe('60 min (default)');
+    expect(lunchLengthValue({ minutes: 0, usesDefault: false })).toBe('None');
     expect([splitLabel(60, 1), splitLabel(60, 2), splitLabel(60, 3), splitLabel(45, 3)]).toEqual(['One break', '2 × 30 min', '3 × 20 min', '3 × 15 min']);
   });
 
   it('offers only the splits that fit the length; one choice says why; a saved split that no longer fits falls back to one break until a pick (AC-PLAN-127, 128)', () => {
     expect(lunchChoice(60, 2, null)).toEqual({ offered: [1, 2, 3], chosen: 2, onlyOne: null, fellBack: false });
     expect(lunchChoice(45, null, null)).toEqual({ offered: [1, 3], chosen: 1, onlyOne: null, fellBack: false });
-    expect(lunchChoice(20, null, null)).toEqual({ offered: [1], chosen: 1, onlyOne: 'Planned as one break — 20 min can’t be split into parts of 15 min or more.', fellBack: false });
+    expect(lunchChoice(20, null, null)).toEqual({ offered: [1], chosen: 1, onlyOne: 'One break: 20 min can’t be split into parts of 15 min or more.', fellBack: false });
     // 2 × 30 saved, HR makes it 45: one break, and it says so — until the planner picks
     expect(lunchChoice(45, 2, null)).toEqual({ offered: [1, 3], chosen: 1, onlyOne: null, fellBack: true });
     expect(lunchChoice(45, 2, 3)).toMatchObject({ chosen: 3, fellBack: false });
@@ -177,6 +179,11 @@ describe('Planner — Details: subject and class', () => {
     expect(subjectProblem({ ...d, perClass: { n1: '21' } }, [n1, n2])).toBe('N1: at most 20 lessons a week.');
     expect(subjectProblem({ ...d, perClass: { n1: '-1' } }, [n1, n2])).toBe('N1: use a whole number of lessons.');
     expect(subjectProblem({ ...d, perClass: { n1: '', n2: ' ' } }, [n1, n2])).toBeNull();
+    // Under the class's own row, where its name is beside the words.
+    expect([lessonsRowProblem('21'), lessonsRowProblem('-1'), lessonsRowProblem('1.5'), lessonsRowProblem('20'), lessonsRowProblem(''), lessonsRowProblem(undefined)])
+      .toEqual(['At most 20 a week.', 'Use a whole number.', 'Use a whole number.', null, null, null]);
+    // The daily limit's choices: 1 to 6 lessons, the same in both subject forms.
+    expect([PER_DAY_CHOICES, perDayLabel(1), perDayLabel(3)]).toEqual([[1, 2, 3, 4, 5, 6], '1 lesson', '3 lessons']);
     expect(subjectPatch(math, { ...d, perClass: { n1: '3', n2: '' } })).toEqual({}); // blank N2 = no lessons, nothing changed
     expect(subjectPatch(math, { ...d, length: 45 })).toEqual({ defaultDuration: 45 });
     expect(weeklyTotal({ ...d, length: 90, perClass: { n1: '1' } }, [n1, n2])).toBe('1 lesson · 1.5 h a week');

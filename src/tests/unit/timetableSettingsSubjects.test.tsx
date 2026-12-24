@@ -48,7 +48,8 @@ async function editMusic() {
   fireEvent.click(pen);
   await screen.findByRole('button', { name: 'Save Changes' });
 }
-const day = (cls: string, d: number) => within(screen.getByRole('group', { name: `${cls}: preferred days` })).getByRole('button', { name: DAYS[d] });
+/** A class's box for a day in the Each class table (a computer's layout). */
+const day = (cls: string, d: number) => screen.getByRole('checkbox', { name: `${cls}: ${DAYS[d]}` }) as HTMLInputElement;
 const save = () => screen.getByRole('button', { name: 'Save Changes' });
 
 beforeEach(() => {
@@ -66,9 +67,9 @@ describe('Settings → Subjects — preferred days for each class (FB-121)', () 
   it('opens with the saved days, saves Tuesday added for N2 with N1’s kept, and sends no days when none changed (AC-PLAN-107, BR-PLAN-79)', async () => {
     open();
     await editMusic();
-    expect(day('N1', 0)).toHaveAttribute('aria-pressed', 'true');
-    expect(day('N1', 3)).toHaveAttribute('aria-pressed', 'true');
-    expect(day('N2', 1)).toHaveAttribute('aria-pressed', 'false');
+    expect(day('N1', 0).checked).toBe(true);
+    expect(day('N1', 3).checked).toBe(true);
+    expect(day('N2', 1).checked).toBe(false);
     fireEvent.click(day('N2', 1));
     fireEvent.click(save());
     await waitFor(() => expect(server.update).toHaveBeenCalledTimes(1));
@@ -91,13 +92,16 @@ describe('Settings → Subjects — preferred days for each class (FB-121)', () 
     expect(server.update.mock.calls[0][1]).toMatchObject({ classPreferredDays: null });
   });
 
-  it('keeps Save off with the reason under the class while its lessons a week can’t be saved — what was typed stays', async () => {
+  it('keeps Save off with the reason under the class (“At most 20 a week.”) while its lessons a week can’t be saved — what was typed stays', async () => {
     open();
     await editMusic();
     const n2 = screen.getByRole('textbox', { name: 'N2: lessons a week' });
     fireEvent.change(n2, { target: { value: '25' } });
     expect(n2).toHaveValue('25');
-    expect(screen.getByRole('alert')).toHaveTextContent('N2: at most 20 lessons a week.');
+    // Under N2's row, in the short words (its name is beside them), and read out with its number.
+    expect(screen.getByRole('alert')).toHaveTextContent('At most 20 a week.');
+    expect(n2).toHaveAccessibleDescription('At most 20 a week.');
+    expect(n2).toHaveAttribute('aria-invalid', 'true');
     expect(save()).toBeDisabled();
     expect(save()).toHaveAttribute('title', 'N2: at most 20 lessons a week.');
     fireEvent.click(save());

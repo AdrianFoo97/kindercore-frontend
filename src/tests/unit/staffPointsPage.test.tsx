@@ -175,13 +175,13 @@ describe('A person’s points page — why changing them is off (BR-PTS-121; AC-
     expect(server.changesAsked).toBe(0);
   });
 
-  it('says “Nobody is set above Aisyah…” with a link “Set who Aisyah reports to ›” to her staff record’s Operations tab — for whole-school HR only (AC-PTS-135)', async () => {
+  it('says “Nobody is set above Aisyah…” with a link “Set who Aisyah reports to ›” to her staff record’s “Reports to” field — for whole-school HR only (AC-PTS-135)', async () => {
     access.wholeSchool = true;
     server.points = aisyah({ changeRefusal: 'noManager' });
     open();
     await screen.findByText('Aisyah binti Rahman');
     expect(offLine()!.textContent).toBe(`${NO_MANAGER} Set who Aisyah reports to ›`);
-    expect(within(offLine()!).getByRole('link', { name: 'Set who Aisyah reports to ›' })).toHaveAttribute('href', '/teachers/t-ai?tab=operations');
+    expect(within(offLine()!).getByRole('link', { name: 'Set who Aisyah reports to ›' })).toHaveAttribute('href', '/teachers/t-ai?focus=reports-to');
     expect(button('Grant points')).toHaveAttribute('title', NO_MANAGER);
     expect(await rowItems('Helped at sports day')).toEqual([['Correct…', 'true', NO_MANAGER], ['Remove…', 'true', NO_MANAGER]]);
   });

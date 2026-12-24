@@ -46,8 +46,6 @@ const NOUN: Record<string, [string, string]> = {
   MY_POINTS_REQUEST: ['update on your points requests', 'updates on your points requests'],
   MY_REWARD_DELIVERED: ['update on your rewards', 'updates on your rewards'],
   REWARD_REDEEMED: ['reward redeemed', 'rewards redeemed'],
-  MEDICAL_CLAIM_RECORDED: ['medical claim recorded', 'medical claims recorded'],
-  MEDICAL_CLAIM_PAID: ['medical claim paid', 'medical claims paid'],
 };
 
 /**

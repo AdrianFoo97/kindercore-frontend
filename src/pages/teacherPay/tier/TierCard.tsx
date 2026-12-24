@@ -1,18 +1,25 @@
+import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faMedal, faStar } from '@fortawesome/free-solid-svg-icons';
 import { TIER_COLORS, tierFor, type TierRules } from './payTier.js';
 import { GOLD } from '../benefits/benefitsTheme.js';
+import CardCue, { CARD_CUE_ROOM, CARD_LINK } from '../CardCue.js';
 
 // Pay → "Current tier": the tier they're on and the next one, then ONE 0–100
 // appraisal track with the two settings-driven thresholds and a "you are
 // here" marker at their score. Zones are sized to the real ranges (grey
 // 0→Performer, violet Performer→High, gold High→100), so a score at or above
 // the high threshold clearly reads as High. A High Performer's card is dressed in
-// gold, like the high-performer benefits. Used by the Pay hub and Benefits & Perks.
+// gold, like the high-performer benefits. Used by the Pay hub — with `to`, the whole card is one link to Benefits &
+// Perks, ending "See benefits ›" — and by Benefits & Perks itself, a plain section that never links to its own page.
 
 const C = { card: '#ffffff', border: '#eceef2', muted: '#64748b', track: '#e8eaee' };
 
-export default function TierCard({ score, rules, style }: { score: number; rules: TierRules; style?: React.CSSProperties }) {
+export default function TierCard({ score, rules, style, to }: {
+  score: number; rules: TierRules; style?: React.CSSProperties;
+  /** Where the card leads (the Pay hub: Benefits & Perks). Without it, a plain section. */
+  to?: string;
+}) {
   const tier = tierFor(score, rules);
   const premium = tier.key === 'high';
   const perfMin = rules.minimumAppraisalForEligibility;
@@ -23,11 +30,12 @@ export default function TierCard({ score, rules, style }: { score: number; rules
   const label: React.CSSProperties = { fontSize: 11, fontWeight: 800, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 3 };
   const tick: React.CSSProperties = { position: 'absolute', fontSize: 11, fontVariantNumeric: 'tabular-nums' };
 
-  return (
-    <section aria-label={`Current tier: ${tier.label}`} style={{
-      background: premium ? GOLD.wash : C.card, border: `1px solid ${premium ? GOLD.border : C.border}`, borderRadius: 18, padding: '16px 16px 18px',
-      boxShadow: premium ? GOLD.glow : '0 1px 2px rgba(15,23,42,0.04)', marginBottom: 14, ...style,
-    }}>
+  const frame: React.CSSProperties = {
+    background: premium ? GOLD.wash : C.card, border: `1px solid ${premium ? GOLD.border : C.border}`, borderRadius: 18, padding: '16px 16px 18px',
+    boxShadow: premium ? GOLD.glow : '0 1px 2px rgba(15,23,42,0.04)', marginBottom: 14, ...style,
+  };
+  const body = (
+    <>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
         <div style={{ minWidth: 0 }}>
           <div style={label}>Current Tier</div>
@@ -73,7 +81,15 @@ export default function TierCard({ score, rules, style }: { score: number; rules
         <span style={{ ...tick, left: `${hm}%`, transform: 'translateX(-50%)', fontWeight: 800, color: TIER_COLORS.goldDeep }}>{highMin}</span>
         <span style={{ ...tick, right: 0, fontWeight: 700, color: C.muted }}>100</span>
       </div>
-      <div style={{ marginTop: 12, fontSize: 12, fontWeight: 600, color: C.muted, lineHeight: 1.45 }}>{tier.unlockCopy}</div>
-    </section>
+    </>
+  );
+  const name = `Current tier: ${tier.label}`;
+  if (!to) return <section aria-label={name} style={frame}>{body}</section>;
+  return (
+    <Link to={to} aria-label={`${name}. See benefits`} className={premium ? `${CARD_LINK} is-gold` : CARD_LINK}
+      style={{ ...frame, display: 'block', position: 'relative', paddingRight: CARD_CUE_ROOM, textDecoration: 'none', color: 'inherit' }}>
+      {body}
+      <CardCue>See benefits</CardCue>
+    </Link>
   );
 }

@@ -18,12 +18,16 @@ const api = vi.hoisted(() => ({
   send: vi.fn(async (_teacherId: string, _body: unknown, _files?: File[], _onProgress?: (f: number) => void): Promise<{ id: string }> => ({ id: 'req-1' })),
   perms: { isAdmin: false, modules: [] as string[], views: [] as string[] },
   toast: vi.fn((_message: string, _type?: string) => {}),
+  /** Her own nominations (the My nominations row counts the waiting ones), and how often they were asked for. */
+  mine: [] as { id: string; status: string }[],
+  mineCalls: 0,
 }));
 vi.mock('../../api/points.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/points.js')>()),
   fetchRequestOptions: async () => { api.optionCalls += 1; if (api.optionsFail) throw new Error('offline'); return structuredClone(api.options); },
   fetchTeacherPoints: async () => ({ balance: { current: 0, earnedThisMonth: 0, lifetimeEarned: 0 }, pointsLastSeenAt: null, name: 'Amelia' }),
   sendPointsRequest: api.send,
+  fetchMyPointsRequests: async () => { api.mineCalls += 1; return api.mine; },
 }));
 vi.mock('../../api/me.js', () => ({ fetchMyPermissions: async () => api.perms }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: api.toast }) }));
@@ -107,6 +111,8 @@ beforeEach(() => {
   api.send.mockImplementation(async () => ({ id: 'req-1' }));
   api.perms = { isAdmin: false, modules: [], views: [] };
   api.toast.mockClear();
+  api.mine = [];
+  api.mineCalls = 0;
   scrolled.mockClear();
   Element.prototype.scrollIntoView = scrolled;
   // jsdom has no blob addresses: a picked file's tile asks for one.
@@ -643,5 +649,33 @@ describe('Nominate — someone else, and loading', () => {
     api.optionsFail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('combobox', { name: 'Colleague' })).toBeInTheDocument();
+  });
+});
+
+describe('Nominate — the way to My nominations (moved from How to earn; user, 2026-12-24)', () => {
+  const myNominations = () => screen.findByRole('link', { name: /^My nominations/ });
+
+  it('opens with a “My nominations” row above the form for the owner, saying how many still wait — counting only waiting ones — and no count when none waits', async () => {
+    api.mine = [{ id: 'q1', status: 'WAITING' }, { id: 'q2', status: 'WAITING' }, { id: 'q3', status: 'APPROVED' }, { id: 'q4', status: 'DECLINED' }];
+    const first = open();
+    const row = await myNominations();
+    expect(row.getAttribute('href')).toBe('/teachers/t-mei/rewards/requests');
+    await waitFor(() => expect(row.textContent).toBe('My nominations2 waiting'));
+    expect(row.compareDocumentPosition(await screen.findByRole('combobox', { name: 'Colleague' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    first.unmount();
+
+    api.mine = [{ id: 'q3', status: 'APPROVED' }];
+    open();
+    const none = await myNominations();
+    await waitFor(() => expect(api.mineCalls).toBe(2));
+    expect(none.textContent).toBe('My nominations');
+  });
+
+  it('shows no My nominations row to anyone but the owner, and asks for nobody’s nominations', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u-boss', email: 'boss@kindertech.test', name: 'Boss', role: 'USER', teacherId: 't-boss' }));
+    open();
+    expect(await screen.findByText('Only Amelia can use this.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /My nominations/ })).toBeNull();
+    expect(api.mineCalls).toBe(0);
   });
 });

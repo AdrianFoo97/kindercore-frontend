@@ -99,22 +99,22 @@ export function ClaimFormModal({ claim, person, staff, ownTeacherId, onClose }: 
       if (claim) await editClaim(claim.teacherId, claim.id, { ...body, version: claim.version, keepFileIds: kept.map(r => r.id) }, files);
       else await recordClaim(draft.teacherId, { ...body, createKey }, files);
       showToast(claim ? 'Saved' : 'Claim recorded');
-      void invalidateMedical(qc, draft.teacherId);
+      void invalidateMedical(qc);
       onClose();
     } catch (e) {
       setBusy(false);
       if (e instanceof ApiError && e.code === 'CLAIM_ALREADY_RECORDED') {
         // A retry that differs from what this pop-up already recorded: nothing changed; Edit does that.
         setSettled(e.message);
-        void invalidateMedical(qc, draft.teacherId);
+        void invalidateMedical(qc);
       } else if (isStale(e)) {
         // Changed, paid or gone meanwhile (or no limit any more): say so, show the fresh copy.
         showToast(failText(e, 'This claim changed.'), 'info');
-        void invalidateMedical(qc, draft.teacherId);
+        void invalidateMedical(qc);
         onClose();
       } else {
         // It may have gone through: the lists show what was saved. Recording again with this pop-up is safe (its key).
-        void invalidateMedical(qc, draft.teacherId);
+        void invalidateMedical(qc);
         setFailure(failText(e, claim ? 'Couldn’t save the claim. Check the list before trying again.' : 'Couldn’t record the claim. Pressing Record again won’t record it twice.'));
       }
     }
@@ -221,11 +221,11 @@ export function MarkPaidModal({ claim, onClose }: { claim: HrClaim; onClose: () 
     try {
       await markClaimPaid(claim.teacherId, claim.id, { paidOn, reference: reference.trim(), version: claim.version });
       showToast('Marked as paid');
-      void invalidateMedical(qc, claim.teacherId);
+      void invalidateMedical(qc);
       onClose();
     } catch (e) {
       setBusy(false);
-      if (isStale(e)) { showToast(failText(e, 'This claim changed.'), 'info'); void invalidateMedical(qc, claim.teacherId); onClose(); }
+      if (isStale(e)) { showToast(failText(e, 'This claim changed.'), 'info'); void invalidateMedical(qc); onClose(); }
       else setFailure(failText(e, 'Couldn’t mark it as paid. Check the list before trying again.'));
     }
   };
@@ -267,11 +267,11 @@ export function NotPaidDialog({ claim, onClose }: { claim: HrClaim; onClose: () 
     try {
       await markClaimNotPaid(claim.teacherId, claim.id, { reason: reason.trim(), version: claim.version });
       showToast('Marked as not paid');
-      void invalidateMedical(qc, claim.teacherId);
+      void invalidateMedical(qc);
       onClose();
     } catch (e) {
       setBusy(false);
-      if (isStale(e)) { showToast(failText(e, 'This claim changed.'), 'info'); void invalidateMedical(qc, claim.teacherId); onClose(); }
+      if (isStale(e)) { showToast(failText(e, 'This claim changed.'), 'info'); void invalidateMedical(qc); onClose(); }
       else setFailure(failText(e, 'Couldn’t mark it as not paid. Check the list before trying again.'));
     }
   };

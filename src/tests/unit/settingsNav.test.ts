@@ -211,4 +211,18 @@ describe('Settings navigation', () => {
     expect(visibleGroups(false, SETTINGS_GROUPS, { isAdmin: true, hasAnyModule: true, hasModule: () => true, hasView: () => true }).flatMap(g => g.items.map(i => i.key))).toContain('event-stages');
   });
 
+  it('lists Training & qualification under Compensation & Benefits, after Medical claims, for HR with “See pay & salaries” only — found by “training”, “qualification” or “CGPA” (1.268.0)', () => {
+    const compensation = SETTINGS_GROUPS.find(g => g.key === 'compensation')!.items.map(i => i.key);
+    expect(compensation.indexOf('training-qualification')).toBe(compensation.indexOf('medical-claims') + 1);
+    expect(itemForPath('/settings/training-qualification')?.label).toBe('Training & qualification');
+    expect(SETTINGS_ACCESS['training-qualification']).toEqual([{ module: 'HR', fn: 'HR_SEE_PAY' }]);
+    const as = (modules: string[], views: string[]) => visibleGroups(false, SETTINGS_GROUPS, { isAdmin: false, hasAnyModule: modules.length > 0, hasModule: (m: string) => modules.includes(m), hasView: (v: string) => views.includes(v) })
+      .flatMap(g => g.items.map(i => i.key));
+    expect(as(['HR'], ['HR_SEE_PAY'])).toContain('training-qualification');
+    expect(as(['HR'], ['HR_SEE_ALL_STAFF'])).not.toContain('training-qualification');
+    expect(as(['FINANCE', 'ANALYSIS'], [])).not.toContain('training-qualification');
+    for (const words of ['qualification', 'cgpa', 'mandatory course']) {
+      expect(searchSettings(words, visibleGroups(false)).map(r => r.item.key), words).toContain('training-qualification');
+    }
+  });
 });

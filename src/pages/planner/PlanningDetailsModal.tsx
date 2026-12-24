@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import FormModal from '../../components/common/FormModal.js';
-import { useToast } from '../../components/common/Toast.js';
 import { updateClassroom, updateSubject, updateTeacher } from '../../api/planner.js';
 import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
 import { choiceOn, subjectChoices, toggleChoice } from './teacherPlanning.js';
@@ -22,8 +21,8 @@ import ClassLessonsRows from './ClassLessonsRows.js';
 import { untilScreenHasSaved } from './keepOpen.js';
 import { LOCK_WHILE_SAVING, useKeepOpenSave } from './useKeepOpenSave.js';
 import {
-  MAX_LESSONS_A_WEEK, MAX_PER_DAY, classDetails, classIssue, classPatch, subjectDetails, subjectIssue, subjectPatch, teacherDetails, teacherIssue, teacherPatch, timeChoices, weeklyTotal,
-  type ClassDetails, type DetailsKind, type SubjectDetails, type TeacherDetails, workingHoursLine, lunchChoice, lunchLengthLine, splitLabel } from './planningDetails.js';
+  MAX_LESSONS_A_WEEK, PER_DAY_CHOICES, classDetails, classIssue, classPatch, lessonsRowProblem, perDayLabel, subjectDetails, subjectIssue, subjectPatch, teacherDetails, teacherIssue, teacherPatch, timeChoices, weeklyTotal,
+  type ClassDetails, type DetailsKind, type SubjectDetails, type TeacherDetails, workingHoursValue, lunchChoice, lunchLengthValue, splitLabel } from './planningDetails.js';
 import { lastDayLine } from './plannerStaff.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 
@@ -36,6 +35,11 @@ import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 const label: React.CSSProperties = { display: 'block', marginBottom: 8, fontSize: 13, fontWeight: 600, color: '#334155' };
 const hint: React.CSSProperties = { fontSize: 12, color: C.muted };
 const DESKTOP_H = 36; // control height (desktop); 44 on a phone
+// Pop-up widths: Subject and Teacher are two columns on a computer (the left one LEFT_COLUMN_W); Class, and every phone, one.
+const WIDE_W = 880;
+const NARROW_W = 480;
+const LEFT_COLUMN_W = 240;
+const COLUMN_GAP = 32;
 /** No subject open (Teachers / Classes): nothing to count outside. */
 const NO_PERIOD: SubjectPeriod = { only: false, start: null, end: null };
 /** A subject row that isn't one of their branch's choices (ticked by id, not by name). */
@@ -44,7 +48,7 @@ const NOUN: Record<DetailsKind, string> = { teacher: 'teacher', subject: 'subjec
 const TITLE: Record<DetailsKind, string> = { teacher: 'Teacher details', subject: 'Subject details', class: 'Class details' };
 const KEY: Record<DetailsKind, string> = { teacher: 'planner-teachers', subject: 'planner-subjects', class: 'planner-classrooms' };
 
-export default function PlanningDetailsModal({ kind, teachers, subjects, classes, allSubjects, allClasses, lunchDefault, onClose, onOpenStaffToPlan, lastDays = {}, lunchTaskMarked, onOpenTasks }: {
+export default function PlanningDetailsModal({ kind, teachers, subjects, classes, allSubjects, allClasses, lunchDefault, onClose, lastDays = {}, lunchTaskMarked, onOpenTasks }: {
   kind: DetailsKind;
   /** This branch's teachers (real people — placeholders have their own pop-up), subjects and classes. */
   teachers: Teacher[]; subjects: PlannerSubject[]; classes: Classroom[];
@@ -52,8 +56,6 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   allSubjects: PlannerSubject[]; allClasses: Classroom[];
   lunchDefault: number;
   onClose: () => void;
-  /** Close this and open Details → Staff to plan (one pop-up at a time). */
-  onOpenStaffToPlan: () => void;
   /** Planned staff leaving soon: id → Last Working Day (Malaysian date), shown at the top of their details (BR-PLAN-71). */
   lastDays?: Record<string, string>;
   /** Some task is marked as the lunch break (FB-126). False → lunch is kept free but not placed, and the note says so. */
@@ -62,14 +64,14 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   onOpenTasks?: () => void;
 }) {
   const qc = useQueryClient();
-  const { showToast } = useToast();
   const { isMobile } = useIsMobile();
-  const H = isMobile ? 44 : DESKTOP_H;
   const { labelOf } = useBranch();
   const list = useMemo(() => {
     const items: { id: string; name: string }[] = kind === 'teacher' ? teachers.filter(t => !t.isPlaceholder) : kind === 'subject' ? subjects : classes;
     return [...items].sort((a, b) => a.name.localeCompare(b.name));
   }, [kind, teachers, subjects, classes]);
+  // Subject and Teacher: two columns on a computer. Class (two fields) and "nothing here yet" stay narrow.
+  const wide = kind !== 'class' && list.length > 0 && !isMobile;
   const [id, setId] = useState(list[0]?.id ?? '');
   const teacher = kind === 'teacher' ? teachers.find(t => t.id === id) : undefined;
   const subject = kind === 'subject' ? subjects.find(s => s.id === id) : undefined;
@@ -77,13 +79,19 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
 
   // Only the planner's own changes are kept (null = none): the form otherwise shows the saved copy, so after a Save it
   // shows what the server stored (it tidies values, e.g. preferred days), never the draft that was sent.
-  const [tdDraft, setTd] = useState<TeacherDetails | null>(null);
-  const [sdDraft, setSd] = useState<SubjectDetails | null>(null);
-  const [cdDraft, setCd] = useState<ClassDetails | null>(null);
+  const [tdDraft, setTdDraft] = useState<TeacherDetails | null>(null);
+  const [sdDraft, setSdDraft] = useState<SubjectDetails | null>(null);
+  const [cdDraft, setCdDraft] = useState<ClassDetails | null>(null);
   const td = tdDraft ?? (teacher ? teacherDetails(teacher) : null);
   const sd = sdDraft ?? (subject ? subjectDetails(subject) : null);
   const cd = cdDraft ?? (cls ? classDetails(cls) : null);
-  const dropDrafts = () => { setTd(null); setSd(null); setCd(null); };
+  const dropDrafts = () => { setTdDraft(null); setSdDraft(null); setCdDraft(null); };
+  // The save's refusal (e.g. HR changed the lunch length while this was open, or the save failed) — said above the
+  // footer, cleared by the next edit or pick.
+  const [saveProblem, setSaveProblem] = useState<string | null>(null);
+  const setTd = (d: TeacherDetails) => { setSaveProblem(null); setTdDraft(d); };
+  const setSd = (d: SubjectDetails) => { setSaveProblem(null); setSdDraft(d); };
+  const setCd = (d: ClassDetails) => { setSaveProblem(null); setCdDraft(d); };
 
   // The teacher's choices: subjects by name and classes at the branches they work at.
   const theirBranches = useMemo(() => teacher?.branchIds ?? [], [teacher]);
@@ -108,8 +116,6 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   // Their hours less HR's lunch — not while their hours aren't set.
   const planTime = teacher && lunch && teacher.workStartMinute != null && teacher.workEndMinute != null
     ? teacher.workEndMinute - teacher.workStartMinute - lunch.minutes : null;
-  // The server's refusal (e.g. HR changed the length while this was open) — said above the footer, cleared by the next pick.
-  const [saveProblem, setSaveProblem] = useState<string | null>(null);
 
   const patch = teacher && td ? teacherPatch(teacher, td, allSubjects) : subject && sd ? subjectPatch(subject, sd) : cls && cd ? classPatch(cls, cd) : {};
   // "At least one" counts only what's still listed — an id whose subject or class is gone doesn't count.
@@ -134,11 +140,18 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
       setSaveProblem(null);
       keep.done();
     },
-    onError: e => {
+    onError: (e, savedId) => {
       keep.failed();
       // A refused split: the server's words above the footer, and the options redraw from the fresh length.
       if (e instanceof ApiError && e.status === 400 && 'lunchParts' in patch) { setSaveProblem(e.message); void qc.invalidateQueries({ queryKey: [KEY.teacher] }); return; }
-      showToast(e instanceof Error && e.message ? e.message : 'Couldn’t save that. Try again.', 'error');
+      // A refusal the server explains (4xx): its own words, and a gone or changed item refreshes the list.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+        setSaveProblem(e.message);
+        if (e.status === 404 || e.status === 409) void qc.invalidateQueries({ queryKey: [KEY[kind]] });
+        return;
+      }
+      // No answer (offline, 5xx): said in the pop-up, above the Save to press again — the draft stays.
+      setSaveProblem(`Couldn’t save ${list.find(o => o.id === savedId)?.name ?? `this ${NOUN[kind]}`}. Try again.`);
     },
   });
 
@@ -159,7 +172,7 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   const header = <TitlePicker noun={noun} value={id} options={list} onPick={pick} locked={dirty || save.isPending} onDiscard={dirty ? discard : undefined} saving={save.isPending} />;
 
   return (
-    <FormModal title={TITLE[kind]} header={list.length ? header : undefined} onClose={keep.requestClose} cancelLabel="Close" width={480} problemText={saveProblem ?? undefined}
+    <FormModal title={TITLE[kind]} header={list.length ? header : undefined} onClose={keep.requestClose} cancelLabel="Close" width={wide ? WIDE_W : NARROW_W} problemText={saveProblem ?? undefined}
       notice={keep.notice} footer={keep.footer}
       noticeAbove={outsideAfterSave ? <OutsideNotice {...outside} subjectName={subject!.name} period={sd!.period} /> : undefined}
       // Nothing to edit at this branch: Close only.
@@ -171,8 +184,45 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
         <fieldset disabled={save.isPending} style={LOCK_WHILE_SAVING}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           {kind === 'teacher' && td && (
-            <>
-              {lastDays[id] && <p style={{ margin: 0, fontSize: 12, color: C.muted }}>{lastDayLine(lastDays[id], todayInMalaysia())}.</p>}
+            <TwoColumn left={
+              <>
+                {lastDays[id] && <p style={{ margin: 0, fontSize: 12, color: C.muted }}>{lastDayLine(lastDays[id], todayInMalaysia())}.</p>}
+                {/* Working days, hours and the lunch length: shown, never set — they're HR's, on the staff record (BR-PLAN-96, 97, 100). */}
+                <StaffRecordFacts works={workingHoursValue(teacher!, clock)} lunch={lunch ? lunchLengthValue(lunch) : null}
+                  toPlan={planTime != null ? `${hoursLabel(planTime)} a day` : null}
+                  editTo={teacher!.canEditRecord ? `/teachers/${id}?focus=hours` : null} onLeave={keep.requestLeave} />
+                {/* How the lunch is split — the planner's (FB-126; BR-PLAN-101 to 103). No lunch break → nothing to split. */}
+                {lunch && choice && lunch.minutes > 0 && (
+                  <div>
+                    <span style={label}>Plan lunch as</span>
+                    {choice.onlyOne
+                      ? <p style={{ margin: 0, fontSize: 13, color: '#475569' }}>{choice.onlyOne}</p>
+                      : (
+                        <Segmented label="Plan lunch as" height={isMobile ? 44 : undefined}
+                          options={choice.offered.map(n => ({ key: n, text: splitLabel(lunch.minutes, n) }))}
+                          isOn={n => n === choice.chosen} onPick={n => setTd({ ...td, lunchParts: n })} />
+                      )}
+                    {choice.fellBack && !choice.onlyOne && (
+                      <p style={{ margin: '8px 0 0', display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, color: '#475569' }}>
+                        <FontAwesomeIcon icon={faCircleInfo} aria-hidden style={{ marginTop: 2 }} />
+                        Planned as one break: HR changed the lunch break to {lunch.minutes} min.
+                      </p>
+                    )}
+                    {lunchTaskMarked === false && (
+                      <p style={{ margin: '8px 0 0', display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, color: C.muted }}>
+                        <FontAwesomeIcon icon={faCircleInfo} aria-hidden style={{ marginTop: 2 }} />
+                        <span>
+                          Lunch is kept free but not placed: no task is marked as the lunch break.
+                          {/* Opening Tasks closes this pop-up: with unsaved changes it asks first. */}
+                          {onOpenTasks && <>{' '}<button type="button" onClick={() => keep.requestLeave(onOpenTasks)} style={{ border: 'none', background: 'none', padding: 0, color: C.primary, fontWeight: 600, fontSize: 12, textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>Mark one in Tasks…</button></>}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
+            } right={
+              <div style={isMobile ? { display: 'flex', flexDirection: 'column', gap: 24 } : { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', columnGap: COLUMN_GAP, alignItems: 'start' }}>
               <div>
                 <span style={label}>Subjects they can teach</span>
                 <AnyOrSome noun="subject" height={isMobile ? 44 : undefined} any={td.anySubject} onChange={any => setTd({ ...td, anySubject: any })} />
@@ -197,75 +247,23 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
                 )}
                 {errorFor('classes')}
               </div>
-              {/* Working days, hours and the lunch length: shown, never set — they're HR's, on the staff record (BR-PLAN-96, 97, 100). */}
-              <WorkingHours line={workingHoursLine(teacher!, clock)} lunchLine={lunch ? lunchLengthLine(lunch) : null} editTo={teacher!.canEditRecord && !dirty ? `/teachers/${id}?tab=operations` : null} />
-              {/* How the lunch is split — the planner's (FB-126; BR-PLAN-101 to 103). No lunch break → nothing to split. */}
-              {lunch && choice && lunch.minutes > 0 && (
-                <div>
-                  <span style={label}>Plan lunch as</span>
-                  {choice.onlyOne
-                    ? <p style={{ margin: 0, fontSize: 13, color: '#475569' }}>{choice.onlyOne}</p>
-                    : (
-                      <>
-                        <Segmented label="Plan lunch as" fit={!isMobile} height={isMobile ? 44 : undefined}
-                          options={choice.offered.map(n => ({ key: n, text: splitLabel(lunch.minutes, n) }))}
-                          isOn={n => n === choice.chosen} onPick={n => { setSaveProblem(null); setTd({ ...td, lunchParts: n }); }} />
-                        <p style={{ margin: '8px 0 0', fontSize: 12, color: C.muted }}>Parts are equal and at least 15 min.</p>
-                      </>
-                    )}
-                  {choice.fellBack && !choice.onlyOne && (
-                    <p style={{ margin: '8px 0 0', display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, color: '#475569' }}>
-                      <FontAwesomeIcon icon={faCircleInfo} aria-hidden style={{ marginTop: 2 }} />
-                      Planned as one break: HR changed the lunch break to {lunch.minutes} min.
-                    </p>
-                  )}
-                  {lunchTaskMarked === false && (
-                    <p style={{ margin: '8px 0 0', display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, color: C.muted }}>
-                      <FontAwesomeIcon icon={faCircleInfo} aria-hidden style={{ marginTop: 2 }} />
-                      <span>
-                        Lunch is kept free but not placed: no task is marked as the lunch break.
-                        {/* Only with nothing unsaved here — opening Tasks closes this pop-up. */}
-                        {onOpenTasks && !dirty && <>{' '}<button type="button" onClick={onOpenTasks} style={{ border: 'none', background: 'none', padding: 0, color: C.primary, fontWeight: 600, fontSize: 12, textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>Mark one in Tasks…</button></>}
-                      </span>
-                    </p>
-                  )}
-                  {planTime != null && <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b' }}>Time to plan each day: {hoursLabel(planTime)}</p>}
-                </div>
-              )}
-              {lunch && lunch.minutes <= 0 && planTime != null && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Time to plan each day: {hoursLabel(planTime)}</p>}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <p style={{ margin: 0, fontSize: 12, color: C.muted }}>
-                Only planned staff who haven’t left are listed.
-                {/* Only with nothing unsaved here — opening Staff to plan closes this pop-up. */}
-                {!dirty && <>{' '}<button type="button" onClick={onOpenStaffToPlan} style={{ border: 'none', background: 'none', padding: 0, color: C.primary, fontWeight: 600, fontSize: 12, textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>Choose who’s planned</button></>}
-              </p>
               </div>
-            </>
+            } />
           )}
 
           {kind === 'subject' && sd && (
-            <>
-              <div style={{ display: 'flex', gap: 16 }}>
-                <label style={{ flex: 1 }}>
-                  <span style={label}>Lesson length</span>
-                  <select value={sd.length ?? ''} onChange={e => setSd({ ...sd, length: e.target.value ? Number(e.target.value) : null })} style={{ ...selectStyle, height: H }}>
-                    <option value="">Not set</option>
-                    {lengthChoicesWith(sd.length).map(m => <option key={m} value={m}>{lengthLabel(m)}</option>)}
-                  </select>
-                </label>
-                <label style={{ flex: 1 }}>
-                  <span style={label}>Daily limit</span>
-                  <select value={sd.maxPerDay} onChange={e => setSd({ ...sd, maxPerDay: Number(e.target.value) })} style={{ ...selectStyle, height: H }}>
-                    {Array.from({ length: MAX_PER_DAY }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} per class</option>)}
-                  </select>
-                </label>
-              </div>
-              <SubjectPeriodFields value={sd.period} onChange={period => setSd({ ...sd, period })} lessonMinutes={sd.length} subjectName={subject!.name}
-                branchClasses={classes} subjectClasses={classesTaking(classes, sd.perClass)} />
-              <ClassLessonsRows classes={classes} perClass={sd.perClass} max={MAX_LESSONS_A_WEEK} total={weeklyTotal(sd, classes)} errorFor={errorFor}
+            <TwoColumn left={
+              <>
+                <LengthAndLimit sd={sd} onChange={setSd} />
+                <SubjectPeriodFields value={sd.period} onChange={period => setSd({ ...sd, period })} lessonMinutes={sd.length} subjectName={subject!.name}
+                  branchClasses={classes} subjectClasses={classesTaking(classes, sd.perClass)} fill={!isMobile} />
+              </>
+            } right={
+              <ClassLessonsRows classes={classes} perClass={sd.perClass} max={MAX_LESSONS_A_WEEK} total={weeklyTotal(sd, classes)}
+                problemFor={cid => (dirty && issue?.field === cid ? lessonsRowProblem(sd.perClass[cid]) : null)}
                 onLessons={(cid, v) => setSd({ ...sd, perClass: { ...sd.perClass, [cid]: v } })}
                 preferred={sd.preferred} onPreferred={preferred => setSd({ ...sd, preferred })} />
-            </>
+            } />
           )}
 
           {kind === 'class' && cd && (
@@ -328,22 +326,87 @@ function CheckList({ empty, options, onToggle, rowHeight = 32 }: { empty: string
   );
 }
 
-/** A teacher's working days, hours and lunch length, read-only, with where they're set (UI-CONVENTIONS §5 "Working days and hours, shown not set"; FB-126). */
-function WorkingHours({ line, lunchLine, editTo }: { line: string | null; lunchLine: string | null; editTo: string | null }) {
+/**
+ * Desktop: the settings on the left (240 px), the lists on the right — the Subject and Teacher pop-ups share this, so
+ * both stay alike. Phone: one column, left first (the items join the form's own 24 px stack).
+ */
+function TwoColumn({ left, right }: { left: ReactNode; right: ReactNode }) {
+  const { isMobile } = useIsMobile();
+  if (isMobile) return <>{left}{right}</>;
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: `${LEFT_COLUMN_W}px minmax(0, 1fr)`, columnGap: COLUMN_GAP, alignItems: 'start' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0 }}>{left}</div>
+      <div style={{ minWidth: 0 }}>{right}</div>
+    </div>
+  );
+}
+
+/** A subject's lesson length and daily limit: stacked in the left column; side by side on a phone, as they're short. */
+function LengthAndLimit({ sd, onChange }: { sd: SubjectDetails; onChange: (d: SubjectDetails) => void }) {
+  const { isMobile } = useIsMobile();
+  const H = isMobile ? 44 : DESKTOP_H;
+  const fields = (
+    <>
+      <label style={{ flex: 1 }}>
+        <span style={label}>Lesson length</span>
+        <select value={sd.length ?? ''} onChange={e => onChange({ ...sd, length: e.target.value ? Number(e.target.value) : null })} style={{ ...selectStyle, height: H }}>
+          <option value="">Not set</option>
+          {lengthChoicesWith(sd.length).map(m => <option key={m} value={m}>{lengthLabel(m)}</option>)}
+        </select>
+      </label>
+      <label style={{ flex: 1 }}>
+        <span style={label}>Daily limit per class</span>
+        <select value={sd.maxPerDay} onChange={e => onChange({ ...sd, maxPerDay: Number(e.target.value) })} style={{ ...selectStyle, height: H }}>
+          {PER_DAY_CHOICES.map(n => <option key={n} value={n}>{perDayLabel(n)}</option>)}
+        </select>
+      </label>
+    </>
+  );
+  return isMobile ? <div style={{ display: 'flex', gap: 16 }}>{fields}</div> : fields;
+}
+
+/**
+ * A teacher's working days, hours and lunch length, read-only, with where they're set (UI-CONVENTIONS §5 "Working days
+ * and hours, shown not set"; FB-126), and the time left to plan. "Edit" (only for someone who may change their record)
+ * leaves the pop-up — asking first while something is unsaved.
+ */
+function StaffRecordFacts({ works, lunch, toPlan, editTo, onLeave }: {
+  works: string | null; lunch: string | null; toPlan: string | null; editTo: string | null;
+  /** Goes on with `then` straight away, or after the unsaved-changes question. */
+  onLeave: (then: () => void) => void;
+}) {
+  const { isMobile } = useIsMobile();
+  const navigate = useNavigate();
+  const key: React.CSSProperties = { fontSize: 12, color: '#64748b' };
+  const value: React.CSSProperties = { margin: 0, fontSize: 13, color: '#0f172a' };
+  const onEdit = (e: React.MouseEvent, to: string) => {
+    // Ctrl / Cmd-click opens their record in a new tab — nothing here is lost, so no question.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onLeave(() => navigate(to));
+  };
   return (
     <div>
-      {line
-        ? <p style={{ margin: 0, fontSize: 13, color: '#1e293b' }}>{line}</p>
-        : (
-          <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#b45309' }}>
-            <FontAwesomeIcon icon={faCircleExclamation} aria-hidden /> No working hours yet
-          </p>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>From their staff record</span>
+        {editTo && (
+          // Desktop: the 28 px hit area spills over the row (negative margin), so this label lines up with the lists'.
+          <Link to={editTo} onClick={e => onEdit(e, editTo)}
+            style={{ display: 'inline-flex', alignItems: 'center', minHeight: isMobile ? 44 : 28, padding: '0 4px', margin: isMobile ? '0 -4px 0 0' : '-6px -4px -6px 0', fontSize: 13, fontWeight: 600, color: C.primary, textDecoration: 'none' }}>Edit</Link>
         )}
-      {lunchLine && <p style={{ margin: '2px 0 0', fontSize: 13, color: '#1e293b' }}>{lunchLine}</p>}
-      <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748b' }}>
-        Set by HR on their staff record.
-        {editTo && <>{' '}<Link to={editTo} style={{ fontWeight: 600, color: C.primary }}>Edit teacher</Link></>}
-      </p>
+      </div>
+      <dl style={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr)', alignItems: 'baseline', rowGap: 4, columnGap: 8, margin: 0 }}>
+        <dt style={key}>Works</dt>
+        {works
+          ? <dd style={value}>{works}</dd>
+          : (
+            <dd style={{ ...value, display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: '#b45309' }}>
+              <FontAwesomeIcon icon={faCircleExclamation} aria-hidden /> No working hours yet
+            </dd>
+          )}
+        {lunch && <><dt style={key}>Lunch</dt><dd style={value}>{lunch}</dd></>}
+        {works && toPlan && <><dt style={key}>To plan</dt><dd style={value}>{toPlan}</dd></>}
+      </dl>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { apiFetch } from './client.js';
 import type { OnboardingTask } from '../types/index.js';
+import type { ChecklistWhen, WhenUnit } from '../pages/checklistItems.js';
 
 // Staff onboarding — two checklists per new joiner: HR's, ticked on HR's page for that person, and their own, ticked by
 // them in the app's "My onboarding" (or by HR / their manager for them). Onboarding is completed only when both are done.
@@ -28,11 +29,11 @@ export const startStaffOnboarding = (teacherId: string) =>
 // is refused (409) when the steps changed since the page loaded (STEPS_CHANGED), once complete (COMPLETED) or once
 // they've left (LEFT).
 
-export type WhenPeriod = 'beforeStart' | 'firstDay' | 'week1' | 'week2' | 'month1' | 'month2' | 'month3';
-/** A period, or a day number from the start date (day 1). */
-export type When = WhenPeriod | number;
+/** As stored (ADR 0062): Before start, Day N (the number), `weekN`, `monthN`; `'firstDay'` is an older Day 1. */
+export type When = ChecklistWhen;
 export type OnboardingList = 'hr' | 'own';
-export type GroupKey = When | 'any';
+/** A group: the When's meaning — `'firstDay'` and Day 1 share `'day1'` ("First day"). */
+export type GroupKey = 'any' | 'beforeStart' | `${WhenUnit}${number}`;
 export type GroupState = 'overdue' | 'open' | 'any' | 'later' | 'done';
 export type OnboardingStatus = 'onboarding' | 'completed' | 'left';
 
@@ -52,7 +53,12 @@ export interface OnboardingGroup {
   due: string | null;
   tasks: DatedTask[];
 }
-export type CurrentPeriod = { kind: 'startsOn'; day: string } | { kind: 'in'; key: WhenPeriod } | { kind: 'afterMonth3' };
+/** The period they're in (BR-ONB-57): before day 1, on it, the week of onboarding, or after the last dated group. */
+export type CurrentPeriod =
+  | { kind: 'startsOn'; day: string }
+  | { kind: 'firstDay' }
+  | { kind: 'week'; n: number }
+  | { kind: 'after'; key: GroupKey };
 export interface OnboardingSummary {
   period: CurrentPeriod;
   nextDue: string | null;

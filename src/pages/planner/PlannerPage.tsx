@@ -455,7 +455,7 @@ export default function PlannerPage() {
         onNewTask={() => openTask('new')}
         onEditPlaceholder={id => setEditPlaceholder(id)} onNewPlaceholder={() => setEditPlaceholder('new')}
         onOpenSettings={type => navigate(`/settings/timetable/${type}`)}
-        onOpenStaffRecord={id => navigate(`/teachers/${id}?tab=operations`)}
+        onOpenStaffRecord={id => navigate(`/teachers/${id}?focus=hours`)}
         onOpenStaffToPlan={() => setStaffToPlan(true)}
         lastDays={data.lastDays} staffLoading={data.staffLoading} staffError={data.staffError} onRetryStaff={data.retryStaff}
         lunchFlags={lunchFlags}
@@ -535,7 +535,6 @@ export default function PlannerPage() {
         <PlanningDetailsModal kind={details}
           teachers={plannedTeachers(data.rawTeachers, data.isPlanned, branchId)} subjects={data.subjects} classes={data.classrooms}
           allSubjects={data.allSubjects} allClasses={data.allClassrooms} lunchDefault={data.lunchDefault} onClose={() => setDetails(null)} lastDays={data.lastDays}
-          onOpenStaffToPlan={() => { setDetails(null); setStaffToPlan(true); }}
           lunchTaskMarked={data.tasks.some(t => t.isLunch)} onOpenTasks={() => { setDetails(null); openTasks(); }} />
       )}
       {staffToPlan && (

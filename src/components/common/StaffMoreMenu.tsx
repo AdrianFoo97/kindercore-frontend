@@ -3,13 +3,14 @@ import { createPortal } from 'react-dom';
 import { NavLink, useLocation } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faBug, faCircleUser, faEllipsisVertical, faLightbulb, faMobileScreenButton } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRightFromBracket, faBug, faCircleUser, faEllipsisVertical, faLightbulb, faMobileScreenButton } from '@fortawesome/free-solid-svg-icons';
 import { useInstallApp } from '../../hooks/useInstallApp.js';
+import { signOut } from '../../utils/signOut.js';
 
 // The staff "⋯" — the same liquid-glass button and menu in the staff app
 // (TeacherTopBar) and the manager view (ManagerTopBar). First, when there is
 // one, the switch between the two views; then My Profile, Report a Bug,
-// Request a Feature, and Install app (Android). The caller places the button.
+// Request a Feature, Install app (Android), and last Logout under a line (user, 2026-12-24). The caller places the button.
 
 export interface ViewSwitch { to: string; label: string; icon: IconDefinition }
 
@@ -103,6 +104,12 @@ export default function StaffMoreMenu({ teacherId, viewSwitch, font }: {
               Install app
             </button>
           )}
+          {/* Last, under a line, in red: signs out on this device (the same as My Profile's Logout). */}
+          <div style={{ height: 1, background: '#eceef2', margin: '4px 0' }} />
+          <button type="button" role="menuitem" onClick={() => { close(); void signOut(); }} style={{ ...itemStyle, color: '#dc2626' }}>
+            <FontAwesomeIcon icon={faArrowRightFromBracket} style={{ width: 14, marginRight: 8, color: '#dc2626' }} />
+            Logout
+          </button>
         </div>,
         document.body,
       )}

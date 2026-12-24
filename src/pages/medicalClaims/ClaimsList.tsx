@@ -48,7 +48,7 @@ export function useClaimActions(ownTeacherId: string | null, personOf: (c: HrCla
           if (!isStale(e)) throw new Error(failText(e, 'Couldn’t delete the claim. Check the list before trying again.'));
           gone = failText(e, 'This claim changed.');
         }
-        void invalidateMedical(qc, c.teacherId);
+        void invalidateMedical(qc);
       },
     });
     if (ok) showToast(gone ?? 'Claim deleted', gone ? 'info' : 'success');

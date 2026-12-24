@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -19,7 +19,7 @@ const MONTHS = [{ monthIdx: 9, hit: true, isForecast: false, published: true }, 
 vi.mock('../../hooks/useTeamPoolSummary.js', () => ({ useTeamPoolSummary: () => ({ year: 2026, monthlyPools: MONTHS, hitsCount: 2, elapsedCount: 2, poolAmount: 100 }) }));
 vi.mock('../../hooks/useAnnualBonusSummary.js', () => ({ useAnnualBonusSummary: () => ({ year: 2026, isLoading: false, monthlyPools: MONTHS, hitsCount: 2, elapsedCount: 2 }) }));
 vi.mock('../../api/planner.js', async orig => ({ ...(await orig<typeof import('../../api/planner.js')>()), fetchTeachers: async () => [] }));
-/** Their career page's answer: none at first; a next role and two pinned quests where a test says so. */
+/** Their career page’s answer: none at first; a next role and its steps where a test says so. */
 const career = vi.hoisted(() => ({ data: null as unknown }));
 vi.mock('../../api/career-missions.js', async orig => ({ ...(await orig<typeof import('../../api/career-missions.js')>()), fetchTeacherCareer: async () => career.data }));
 vi.mock('../../api/teacher-appraisals.js', async orig => ({ ...(await orig<typeof import('../../api/teacher-appraisals.js')>()), fetchTeacherAppraisals: async () => ({ items: [] }) }));
@@ -69,36 +69,48 @@ const showHome = () => {
     </QueryClientProvider>,
   );
 };
-const quest = (id: string, title: string, required: boolean) => ({ id, title, required, progress: { isTargeted: true, status: 'IN_PROGRESS' } });
+/** A step on their career board toward the next role (p-senior), unfinished unless a test says so. */
+const quest = (id: string, title: string, required: boolean, displayOrder = 0, status = 'IN_PROGRESS') =>
+  ({ id, title, required, positionId: 'p-senior', displayOrder, progress: { isTargeted: false, status } });
+const NEXT = { name: 'Senior Teacher', positionId: 'p-senior' };
 
 describe('Staff Home — its headings', () => {
   it('titles every section with a real heading, under the page’s own, in the order they’re shown', async () => {
+    career.data = { nextPosition: NEXT, missions: [quest('q1', 'Lead a parent workshop', true)] };
     showHome();
-    for (const name of ['My onboarding', 'Appraisals', 'School news', 'Coming up', 'Next up']) await screen.findByText(name);
+    for (const name of ['My onboarding', 'Appraisals', 'Upcoming events', 'Current focus']) await screen.findByText(name, {}, { timeout: 5000 });
+    await screen.findByRole('region', { name: 'School news' });
     expect(screen.getAllByRole('heading', { level: 1 }).map(h => h.textContent)).toEqual(['Home']);
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
-      'Around school', 'Pay & growth', 'Next up', 'Appraisals', 'My onboarding', 'School news', 'Coming up', 'Current focus', 'Profit Sharing Pool', 'Annual Bonus Pool',
+      'Appraisals', 'My onboarding', 'Around school', 'Pay & growth', 'Current focus', 'Upcoming events', 'Profit sharing pool', 'Annual bonus pool',
     ]);
-  });
+    // Next up is one compact card, and School news a slim banner named by its section — neither has a heading of its own.
+    expect(screen.queryByRole('heading', { name: /Next up|School news/ })).toBeNull();
+  }, 15_000); // the whole Home page renders
 
-  it('says the next role once, on the Current focus heading line — not under each quest', async () => {
-    career.data = { nextPosition: { name: 'Senior Teacher' }, missions: [quest('q1', 'Lead a parent workshop', true), quest('q2', 'Observe a colleague', false)] };
+  it('shows the next role’s first unfinished required step under a plain “Current focus” heading, opening My career', async () => {
+    career.data = { nextPosition: NEXT, missions: [quest('q2', 'Observe a colleague', false, 1), quest('q1', 'Lead a parent workshop', true, 2), quest('q0', 'Done already', true, 0, 'COMPLETED')] };
     showHome();
-    const focus = screen.getByRole('heading', { level: 2, name: 'Current focus' });
-    const line = focus.parentElement!;
-    await waitFor(() => expect(line.textContent).toBe('Current focusFor Senior Teacher'));
+    const focus = await screen.findByRole('heading', { level: 2, name: 'Current focus' }, { timeout: 5000 }); // after the career answer
     expect(focus.textContent).toBe('Current focus'); // the heading itself stays just its name
-    expect(screen.getAllByText(/Senior Teacher/)).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Open Lead a parent workshop, required' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open Observe a colleague' })).toBeTruthy();
-    expect(screen.queryByText(/Required for promotion|A step toward|A required step|A growth step/)).toBeNull();
-  });
+    expect(focus.parentElement!.textContent).toBe('Current focus'); // nothing beside it — no next-role note
+    expect(screen.queryByText(/Senior Teacher/)).toBeNull();
+    const row = screen.getByRole('link', { name: 'Lead a parent workshop, required. Open My career' });
+    expect(row.getAttribute('href')).toBe('/teachers/t-me/my-career');
+    expect(screen.queryByText('Observe a colleague')).toBeNull();
+    expect(screen.queryByText('Done already')).toBeNull();
+  }, 15_000); // the whole Home page renders
 
-  it('shows the Current focus heading with no next role beside it when the career has none', async () => {
+  it('leaves Current focus out at the top role, and once every step toward the next role is done', async () => {
     career.data = { nextPosition: null, missions: [quest('q1', 'Lead a parent workshop', true)] };
     showHome();
-    await screen.findByRole('button', { name: 'Open Lead a parent workshop, required' });
-    expect(screen.getByRole('heading', { level: 2, name: 'Current focus' }).parentElement!.textContent).toBe('Current focus');
-    expect(screen.queryByText(/^For /)).toBeNull();
-  });
+    await screen.findByRole('heading', { level: 2, name: 'Upcoming events' });
+    expect(screen.queryByRole('heading', { name: 'Current focus' })).toBeNull();
+    cleanup();
+    career.data = { nextPosition: NEXT, missions: [quest('q1', 'Lead a parent workshop', true, 0, 'COMPLETED')] };
+    showHome();
+    await screen.findByRole('heading', { level: 2, name: 'Upcoming events' });
+    expect(screen.queryByRole('heading', { name: 'Current focus' })).toBeNull();
+    expect(screen.queryByText('Lead a parent workshop')).toBeNull();
+  }, 15_000); // the whole Home page renders
 });

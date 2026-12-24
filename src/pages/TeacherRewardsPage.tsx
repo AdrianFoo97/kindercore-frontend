@@ -2,34 +2,35 @@ import { useParams, useSearchParams, Link, Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faAward, faBoxArchive, faClockRotateLeft, faGift } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRight, faAward, faBoxArchive, faClockRotateLeft, faGift, faHourglassHalf, faStar } from '@fortawesome/free-solid-svg-icons';
 import { fetchTeacherPoints, fetchMyRewards, type RewardRedemption } from '../api/points.js';
 import { ON_RETURN } from '../api/refresh.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import RedemptionRow from './rewards/RedemptionRow.js';
 import { oldViewPath } from './rewards/rewardsViewer.js';
 import {
-  RC, EmptyCard, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, card, endedAt, sectionGap, fmtPts, isWaiting, useRewardsViewer, whoDoes,
+  RC, EmptyCard, RewardsFrame, LoadState, ViewOnlyBand, card, endedAt, sectionGap, fmtPts, isHeld, isWaiting, useRewardsViewer, whoDoes,
 } from './rewards/rewardsUi.js';
 
-// Rewards (FB-102; UI-CONVENTIONS §5; BR-PTS-132 to 137, 148 to 151): a hub — the balance with its ways out (Catalogue,
-// Past rewards, Point history, How to earn), then what they're waiting to receive and what they received last. Each list
+// Rewards (FB-102; UI-CONVENTIONS §5; BR-PTS-132 to 137, 148 to 151): a hub — the balance card with "Browse rewards"
+// (the catalogue), four shortcuts under it (Pending rewards with its count, Point history, Past rewards, How to earn),
+// then Ready to use: the rewards they've received (any reward — a voucher, half-day leave… — not only vouchers) (layout from the user's mock-up, 2026-12-24). Each list
 // is its own screen. Opened from Home's Rewards tile. Only the owner redeems; anyone else sees the same page with a band.
 
 type PointsQuery = ReturnType<typeof useQuery<Awaited<ReturnType<typeof fetchTeacherPoints>>>>;
 type RedemptionsQuery = ReturnType<typeof useQuery<RewardRedemption[]>>;
 type LinkFn = (path: string) => string;
 
-/** The balance card's buttons, in order. */
+/** The shortcuts under the balance card, in order. */
 const SPOKES: { path: string; label: string; icon: IconDefinition }[] = [
-  { path: 'catalog', label: 'Catalogue', icon: faGift },
-  { path: 'past', label: 'Past rewards', icon: faBoxArchive },
+  { path: 'pending', label: 'Pending rewards', icon: faHourglassHalf },
   { path: 'history', label: 'Point history', icon: faClockRotateLeft },
+  { path: 'past', label: 'Past rewards', icon: faBoxArchive },
   { path: 'earn', label: 'How to earn', icon: faAward },
 ];
 
 /** How many received rewards show before "See all" (BR-PTS-149). */
-const RECEIVED_SHOWN = 3;
+const RECEIVED_SHOWN = 5;
 
 export default function TeacherRewardsPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -47,54 +48,74 @@ export default function TeacherRewardsPage() {
   return (
     <RewardsFrame title="Rewards">
       {!isOwner && <ViewOnlyBand name={points.data?.name} preview={preview} />}
-      <Balance teacherId={id} points={points} link={link} />
+      <Balance teacherId={id} points={points} link={link} pending={redemptions.data?.filter(isWaiting).length ?? 0} />
       <MyRewards teacherId={id} q={redemptions} isOwner={isOwner} name={points.data?.name} link={link} isMobile={isMobile} />
     </RewardsFrame>
   );
 }
 
-/** The balance, and under it the ways out — always drawn, so the buttons never wait on the points (BR-PTS-134). */
-function Balance({ teacherId, points, link }: { teacherId: string; points: PointsQuery; link: LinkFn }) {
+/** The balance with "Browse rewards", then the shortcuts — always drawn, so the buttons never wait on the points (BR-PTS-134). */
+function Balance({ teacherId, points, link, pending }: { teacherId: string; points: PointsQuery; link: LinkFn; pending: number }) {
   const b = points.data?.balance;
   return (
-    <section aria-label="Points" style={{ ...card, ...sectionGap, overflow: 'hidden' }}>
-      <div style={{ padding: '20px 20px 16px' }}>
-        {/* The same 66 px in every state, so the buttons don't move when the balance lands. */}
-        <div style={{ minHeight: 66, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-          {b ? (
-            <>
-              <div style={{ fontSize: 36, lineHeight: '44px', fontWeight: 800, color: RC.text, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
-                {fmtPts(b.current)} <span style={{ fontSize: 17, lineHeight: 1, fontWeight: 700, color: RC.muted }}>pts</span>
-              </div>
-              <p style={{ margin: '4px 0 0', fontSize: 13, lineHeight: '18px', color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
-                {b.earnedThisMonth > 0 ? `+${fmtPts(b.earnedThisMonth)} this month` : 'None this month'} · {fmtPts(b.lifetimeEarned)} earned in total
-              </p>
-            </>
-          ) : <LoadState bare loading={points.isLoading} error={points.isError} onRetry={() => points.refetch()} what="the points" />}
+    <>
+      <style>{`
+        .rw-browse { transition: filter 100ms; -webkit-tap-highlight-color: transparent; }
+        .rw-browse:active { filter: brightness(0.92); }
+        @media (hover: hover) { .rw-browse:hover:not(:active) { filter: brightness(0.96); } }
+        .rw-door { -webkit-tap-highlight-color: transparent; }
+        .rw-door .rw-door-icon { transition: background 100ms; }
+        .rw-door:active .rw-door-icon { background: #ede9fe; }
+        @media (hover: hover) { .rw-door:hover:not(:active) .rw-door-icon { background: #ede9fe; } }
+      `}</style>
+      <section aria-label="Points" style={{ ...card, marginBottom: 16, padding: 20, boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+          {/* The same height in every state, so the button doesn't move when the balance lands. */}
+          <div style={{ flex: 1, minWidth: 0, minHeight: 92 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: RC.muted }}>Available points</div>
+            {b ? (
+              <>
+                <div style={{ marginTop: 4, fontSize: 40, lineHeight: '48px', fontWeight: 800, color: RC.text, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>
+                  {fmtPts(b.current)} <span style={{ fontSize: 17, fontWeight: 700, color: RC.muted, letterSpacing: 0 }}>pts</span>
+                </div>
+                <p style={{ margin: '6px 0 0', fontSize: 13, lineHeight: '18px', color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
+                  {b.earnedThisMonth > 0
+                    ? <><strong style={{ color: RC.accent, fontWeight: 800 }}>+{fmtPts(b.earnedThisMonth)}</strong> this month</>
+                    : 'None this month'} · {fmtPts(b.lifetimeEarned)} earned in total
+                </p>
+              </>
+            ) : <div style={{ marginTop: 8 }}><LoadState bare loading={points.isLoading} error={points.isError} onRetry={() => points.refetch()} what="the points" /></div>}
+          </div>
+          <GiftArt />
         </div>
-      </div>
-      <nav aria-label="Rewards pages">
-        <style>{`
-          .rw-door { background: #fff; }
-          .rw-door:active { background: #f1f5f9; }
-          @media (hover: hover) { .rw-door:hover:not(:active) { background: #f8fafc; } }
-          /* Inside the link: the card would cut it off. */
-          .rw-door:focus-visible { outline-offset: -2px !important; }
-        `}</style>
-        {/* Two by two. The lines are the list's own colour showing through 1 px gaps, so they hold however it wraps: with
-            very large text a link takes a whole row rather than cut its label short. */}
-        <ul style={{ listStyle: 'none', margin: 0, padding: '1px 0 0', display: 'flex', flexWrap: 'wrap', gap: 1, background: RC.hairline }}>
+        <Link to={link(`/teachers/${teacherId}/rewards/catalog`)} className="rw-browse" style={{
+          marginTop: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 48, borderRadius: 12,
+          background: RC.accent, color: '#fff', fontSize: 15, fontWeight: 800, textDecoration: 'none',
+        }}>
+          Browse rewards <FontAwesomeIcon icon={faArrowRight} aria-hidden />
+        </Link>
+      </section>
+      <nav aria-label="Rewards pages" style={sectionGap}>
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: `repeat(${SPOKES.length}, minmax(0, 1fr))`, gap: 8 }}>
           {SPOKES.map(s => (
-            <li key={s.path} style={{ flex: '1 1 calc(50% - 1px)', minWidth: 'min-content' }}>
-              <Link to={link(`/teachers/${teacherId}/rewards/${s.path}`)} className="rw-door" style={{
-                display: 'flex', alignItems: 'center', gap: 8, minHeight: 56, height: '100%', boxSizing: 'border-box', padding: '8px 8px 8px 12px',
-                fontSize: 13, fontWeight: 700, lineHeight: 1.3, color: RC.strong, textDecoration: 'none', whiteSpace: 'nowrap',
+            <li key={s.path}>
+              <Link to={link(`/teachers/${teacherId}/rewards/${s.path}`)} className="rw-door"
+                aria-label={s.path === 'pending' && pending > 0 ? `${s.label}, ${pending} waiting` : undefined} style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '4px 2px', minHeight: 44,
+                fontSize: 13, fontWeight: 700, lineHeight: 1.3, color: RC.strong, textDecoration: 'none', textAlign: 'center',
               }}>
-                <span aria-hidden style={{
-                  width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  background: RC.accentSoft, color: RC.accent, fontSize: 14,
+                <span aria-hidden className="rw-door-icon" style={{
+                  position: 'relative', width: 48, height: 48, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  background: RC.accentSoft, color: RC.accent, fontSize: 20,
                 }}>
                   <FontAwesomeIcon icon={s.icon} />
+                  {s.path === 'pending' && pending > 0 && (
+                    <span style={{
+                      position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, padding: '0 6px', boxSizing: 'border-box', borderRadius: 999,
+                      background: RC.accent, color: '#fff', border: '2px solid #f8fafc', fontSize: 11, fontWeight: 800,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', fontVariantNumeric: 'tabular-nums',
+                    }}>{pending}</span>
+                  )}
                 </span>
                 {s.label}
               </Link>
@@ -102,61 +123,77 @@ function Balance({ teacherId, points, link }: { teacherId: string; points: Point
           ))}
         </ul>
       </nav>
-    </section>
+    </>
+  );
+}
+
+/** The balance card's picture: a gift in a soft violet tile with two sparkles. Decoration only. */
+function GiftArt() {
+  return (
+    <span aria-hidden style={{ position: 'relative', flexShrink: 0, width: 84, height: 84 }}>
+      <span style={{
+        position: 'absolute', inset: 8, borderRadius: 22, background: 'linear-gradient(145deg, #f5f3ff, #ede9fe)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', color: RC.accent, fontSize: 34,
+        boxShadow: '0 6px 14px rgba(124,58,237,0.14)',
+      }}>
+        <FontAwesomeIcon icon={faGift} />
+      </span>
+      <FontAwesomeIcon icon={faStar} style={{ position: 'absolute', top: 0, left: 0, fontSize: 12, color: '#a78bfa' }} />
+      <FontAwesomeIcon icon={faStar} style={{ position: 'absolute', right: 0, bottom: 6, fontSize: 10, color: '#a78bfa' }} />
+    </span>
+  );
+}
+
+/** A section heading with an optional count chip: "Pending rewards  2". */
+function Heading({ id, count, children }: { id: string; count?: number; children: string }) {
+  return (
+    <h2 id={id} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 20, fontWeight: 800, color: RC.text, letterSpacing: '-0.01em' }}>
+      {children}
+      {count != null && (
+        <span style={{ minWidth: 24, height: 24, padding: '0 8px', boxSizing: 'border-box', borderRadius: 999, background: '#ede9fe', color: RC.accent, fontSize: 13, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontVariantNumeric: 'tabular-nums' }}>
+          {count}
+        </span>
+      )}
+    </h2>
   );
 }
 
 /**
- * What they redeemed: every reward they're still waiting for, newest first, then the last few received (BR-PTS-64, 149).
- * Cancelled ones are only on Past rewards (BR-PTS-150). `name`: whose they are — not known until the points load.
+ * Ready to use: the rewards they've received and can still use, newest first (the last few, then "See all" on Past
+ * rewards; BR-PTS-149) — one asked to use stays, with its amber pill. Waiting ones are behind the Pending rewards
+ * shortcut; cancelled, used and expired ones only on Past rewards (BR-PTS-150).
+ * `name`: whose they are — not known until the points load.
  */
 function MyRewards({ teacherId, q, isOwner, name, link, isMobile }: {
   teacherId: string; q: RedemptionsQuery; isOwner: boolean; name: string | null | undefined; link: LinkFn; isMobile: boolean;
 }) {
-  if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="redeemed rewards" />;
-  const waiting = q.data.filter(isWaiting)
-    .sort((a, b) => b.redeemedDate.localeCompare(a.redeemedDate) || b.createdAt.localeCompare(a.createdAt));
-  const received = q.data.filter(r => r.status === 'delivered').sort((a, b) => endedAt(b).localeCompare(endedAt(a)));
-
-  if (waiting.length === 0 && received.length === 0) {
-    const onlyCancelled = q.data.length > 0;
-    return (
-      <EmptyCard line={onlyCancelled ? 'Cancelled ones are in Past rewards.' : `Rewards ${whoDoes(isOwner, name, 'redeem')} show here.`}>
-        {!isOwner && name ? `${name} has no rewards yet.` : 'No rewards yet.'}
-      </EmptyCard>
-    );
-  }
-  const rows = (list: RewardRedemption[], showPill: boolean) => (
-    <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
-      {list.map((r, i) => (
-        <RedemptionRow key={r.id} to={link(`/teachers/${teacherId}/rewards/my/${r.id}`)} r={r} first={i === 0} isMobile={isMobile} showPill={showPill} />
-      ))}
-    </ul>
-  );
+  if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="your rewards" />;
+  const received = q.data.filter(isHeld).sort((a, b) => endedAt(b).localeCompare(endedAt(a)));
   return (
-    <>
-      {waiting.length > 0 && (
-        <section aria-labelledby="rw-waiting" style={sectionGap}>
-          <SectionLabel id="rw-waiting">Waiting to receive{'\u00a0'}· {waiting.length}</SectionLabel>
-          {rows(waiting, true)}
-        </section>
+    <section aria-labelledby="rw-received" style={sectionGap}>
+      {/* The minus margins take back the link's touch height. */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, margin: isMobile ? '-8px 2px 4px' : '0 2px 8px' }}>
+        <Heading id="rw-received" count={received.length > 0 ? received.length : undefined}>Ready to use</Heading>
+        {received.length > RECEIVED_SHOWN && (
+          <Link to={link(`/teachers/${teacherId}/rewards/past`)} aria-label="See all past rewards" style={{
+            display: 'inline-flex', alignItems: 'center', minHeight: isMobile ? 44 : 28, padding: '0 8px', marginRight: -8, boxSizing: 'border-box',
+            fontSize: 13, fontWeight: 700, color: RC.accent, textDecoration: 'none',
+          }}>
+            See all
+          </Link>
+        )}
+      </div>
+      {received.length === 0 ? (
+        <EmptyCard line={`Rewards ${whoDoes(isOwner, name, 'redeem')} show here once received.`}>
+          {!isOwner && name ? `${name} has nothing ready to use.` : 'Nothing ready to use.'}
+        </EmptyCard>
+      ) : (
+        <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
+          {received.slice(0, RECEIVED_SHOWN).map((r, i) => (
+            <RedemptionRow key={r.id} to={link(`/teachers/${teacherId}/rewards/my/${r.id}`)} r={r} first={i === 0} isMobile={isMobile} showPill={r.status === 'use_requested'} />
+          ))}
+        </ul>
       )}
-      {received.length > 0 && (
-        <section aria-labelledby="rw-received" style={sectionGap}>
-          {/* The minus margins take back the link's touch height. On a phone the link ends where the card starts: the
-              card would cover, and take the taps of, anything lower. */}
-          <div style={{ display: 'flex', alignItems: isMobile ? 'flex-end' : 'center', justifyContent: 'space-between', gap: 8, margin: isMobile ? '-20px 2px 0' : '-6px 2px 2px' }}>
-            <div style={{ paddingBottom: isMobile ? 8 : 0 }}><SectionLabel id="rw-received" flush>Received</SectionLabel></div>
-            <Link to={link(`/teachers/${teacherId}/rewards/past`)} aria-label="See all past rewards" style={{
-              display: 'inline-flex', alignItems: 'center', minHeight: isMobile ? 44 : 28, padding: isMobile ? '13px 8px 0' : '0 8px', marginRight: -8, boxSizing: 'border-box',
-              fontSize: 13, fontWeight: 700, color: RC.accent, textDecoration: 'none',
-            }}>
-              See all
-            </Link>
-          </div>
-          {rows(received.slice(0, RECEIVED_SHOWN), false)}
-        </section>
-      )}
-    </>
+    </section>
   );
 }

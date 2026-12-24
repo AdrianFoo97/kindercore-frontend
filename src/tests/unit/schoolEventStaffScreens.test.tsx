@@ -9,7 +9,7 @@ import type { NoticeCategory } from '../../api/staffNoticeCategories.js';
 
 // School events in the staff app (school-events.md BR-EV-22 to 27; AC-EV-17, 19; design spec E–G): an event's row on the
 // Notices board and in Past notices, the board's Events filter, the event's own page (seen for the version on screen),
-// and Home's Coming up card. The pages run for real; the server calls, the toast and the screen width are faked. Today is
+// and Home's Upcoming events card. The pages run for real; the server calls, the toast and the screen width are faked. Today is
 // Tuesday 1 December 2026 in Malaysia unless a test moves the clock.
 
 const fake = vi.hoisted(() => ({
@@ -387,33 +387,33 @@ describe('School events — the event’s own page in the staff app', () => {
   });
 });
 
-describe('School events — Home’s Coming up', () => {
+describe('School events — Home’s Upcoming events', () => {
   const item = (id: string, firstDay: string, over: Partial<ComingUpItem> = {}): ComingUpItem => ({ id, title: id, firstDay, lastDay: firstDay, startMinute: null, changed: false, ...over });
   const card = (items: ComingUpItem[] | Promise<never>, eventsCategoryId: string | null = 'cat-events') => {
     if (items instanceof Promise) fake.fetchComingUp.mockReturnValue(items);
     else fake.fetchComingUp.mockResolvedValue({ eventsCategoryId, items });
-    return show('/teachers/t-me', <ComingUpCard teacherId="t-me" sectionLabelStyle={{}} />, '/teachers/:id');
+    return show('/teachers/t-me', <ComingUpCard teacherId="t-me" />, '/teachers/:id');
   };
   const line = async (title: string) => (await screen.findByRole('link', { name: new RegExp(`^${title},`) })).textContent!.replace(/\s+/g, ' ');
 
   it('isn’t shown while loading, after an error, or with nothing coming up (AC-EV-19)', async () => {
     card(new Promise<never>(() => {}));
     await new Promise(r => setTimeout(r, 30));
-    expect(screen.queryByText('Coming up')).toBeNull();
+    expect(screen.queryByText('Upcoming events')).toBeNull();
     document.body.innerHTML = '';
     card(Promise.reject(new Error('offline')) as Promise<never>);
     await waitFor(() => expect(fake.fetchComingUp).toHaveBeenCalled());
     await new Promise(r => setTimeout(r, 30));
-    expect(screen.queryByText('Coming up')).toBeNull();
+    expect(screen.queryByText('Upcoming events')).toBeNull();
     document.body.innerHTML = '';
     card([]);
     await new Promise(r => setTimeout(r, 30));
-    expect(screen.queryByText('Coming up')).toBeNull();
+    expect(screen.queryByText('Upcoming events')).toBeNull();
   });
 
   it('on 1 December reads “In 2 days · Thu, 9:00 AM”, “In 2 days · Thu, 2:00 PM” and “In 8 days · Wednesday” (AC-EV-19)', async () => {
     card([item('3rd 9:00', '2026-12-03', { startMinute: 540 }), item('3rd 14:00', '2026-12-03', { startMinute: 840 }), item('9th', '2026-12-09')]);
-    expect(await screen.findByText('Coming up')).toBeTruthy();
+    expect(await screen.findByText('Upcoming events')).toBeTruthy();
     expect(await line('3rd 9:00')).toContain('In 2 days· Thu, 9:00 AM');
     expect(await line('3rd 14:00')).toContain('In 2 days· Thu, 2:00 PM');
     expect(await line('9th')).toContain('In 8 days· Wednesday');
@@ -437,25 +437,26 @@ describe('School events — Home’s Coming up', () => {
     expect(onNow.match(/·/g)).toHaveLength(1);
   });
 
-  it('says “Tomorrow · 9:00 AM” the day before and “Today · 9:00 AM” on the day, with the date tile violet on the day (AC-EV-19)', async () => {
+  it('says “Tomorrow · 9:00 AM” the day before and “Today · 9:00 AM” on the day, the tile’s day turning violet on the day (AC-EV-19)', async () => {
     const third = item('3rd 9:00', '2026-12-03', { startMinute: 540 });
     vi.setSystemTime(new Date('2026-12-02T02:00:00Z'));
     card([third]);
     expect(await line('3rd 9:00')).toContain('Tomorrow· 9:00 AM');
-    const tile = (await screen.findByRole('link', { name: /^3rd 9:00,/ })).querySelector('span[aria-hidden]') as HTMLElement;
-    expect(tile.style.background).not.toBe('rgb(245, 243, 255)');
+    expect(tileIn(await screen.findByRole('link', { name: /^3rd 9:00,/ }), 44).dayColour).toBe('rgb(15, 23, 42)');
     document.body.innerHTML = '';
     vi.setSystemTime(new Date('2026-12-03T02:00:00Z'));
     card([third]);
     expect(await line('3rd 9:00')).toContain('Today· 9:00 AM');
-    const onDay = (await screen.findByRole('link', { name: /^3rd 9:00,/ })).querySelector('span[aria-hidden]') as HTMLElement;
-    expect(onDay.style.background).toBe('rgb(245, 243, 255)');
+    expect(tileIn(await screen.findByRole('link', { name: /^3rd 9:00,/ }), 44).dayColour).toBe('rgb(124, 58, 237)');
   });
 
-  it('draws Home’s date tile as before — 44 px, month over day, grey ahead and violet on the day — the same tile as the board’s', async () => {
+  it('draws Home’s date tile — 44 px, month over day, on a soft violet tile with a violet month; the day dark ahead and violet on the day', async () => {
     card([item('Assembly', '2026-12-01', { startMinute: 900 }), item('Sports day', '2026-12-12')]);
     const ahead = tileIn(await screen.findByRole('link', { name: /^Sports day,/ }), 44);
-    expect(ahead).toMatchObject({ reads: 'DEC 12', ...TILE.upcoming, dayColour: 'rgb(15, 23, 42)' });
+    // Home's upcoming tile is the soft violet one (tone “accent”, user's mock-up 2026-12-24) — the board keeps grey for ahead.
+    expect(ahead).toMatchObject({ reads: 'DEC 12', ...TILE.today, dayColour: 'rgb(15, 23, 42)' });
+    const aheadTile = (await screen.findByRole('link', { name: /^Sports day,/ })).querySelector('span[aria-hidden]') as HTMLElement;
+    expect((aheadTile.firstElementChild as HTMLElement).style.color).toBe('rgb(124, 58, 237)'); // the month, violet
     const onDay = tileIn(screen.getByRole('link', { name: /^Assembly,/ }), 44);
     expect(onDay).toMatchObject({ reads: 'DEC 1', ...TILE.today, dayColour: 'rgb(124, 58, 237)' });
     const tile = (await screen.findByRole('link', { name: /^Sports day,/ })).querySelector('span[aria-hidden]') as HTMLElement;
@@ -468,10 +469,10 @@ describe('School events — Home’s Coming up', () => {
     const link = await screen.findByRole('link', { name: /^Sports day,.*, changed$/ });
     expect(link.textContent).toContain('Changed');
     expect(link.getAttribute('href')).toBe('/teachers/t-me/notices/events/Sports day?from=home');
-    expect(screen.getByRole('link', { name: 'See all' }).getAttribute('href')).toBe('/teachers/t-me/notices?category=cat-events');
+    expect(screen.getByRole('link', { name: 'See all events' }).getAttribute('href')).toBe('/teachers/t-me/notices?category=cat-events');
     document.body.innerHTML = '';
     card([item('Sports day', '2026-12-12')], null);
-    expect((await screen.findByRole('link', { name: 'See all' })).getAttribute('href')).toBe('/teachers/t-me/notices');
+    expect((await screen.findByRole('link', { name: 'See all events' })).getAttribute('href')).toBe('/teachers/t-me/notices');
   });
 
   it('leaves out an event that has already ended, and asks again when the day changes (the day is in its key)', async () => {

@@ -7,13 +7,26 @@ export const MAX_TASK_LENGTH = 300;
 export const MAX_LINK_LABEL_LENGTH = 40;
 export const MAX_DESCRIPTION_LENGTH = 500;
 
-/** When a staff onboarding step is due (FB-109): a period, or a day number from the start date (day 1). Any time = none. */
-export type ChecklistWhen = 'beforeStart' | 'firstDay' | 'week1' | 'week2' | 'month1' | 'month2' | 'month3' | number;
-const WHEN_PERIODS = ['beforeStart', 'firstDay', 'week1', 'week2', 'month1', 'month2', 'month3'];
-/** A stored When the editor can show, or undefined (Any time). The server checks the same (checklist.logic.ts whenProblem). */
-export const validWhen = (w: unknown): ChecklistWhen | undefined =>
-  typeof w === 'number' ? (Number.isInteger(w) && w >= 1 && w <= 365 ? w : undefined)
-    : typeof w === 'string' && WHEN_PERIODS.includes(w) ? (w as ChecklistWhen) : undefined;
+/** The units a When counts in, and the highest number each takes (BR-ONB-50) — the server's WHEN_UNITS (checklist.logic.ts). */
+export const WHEN_UNITS = { day: 365, week: 52, month: 12 } as const;
+export type WhenUnit = keyof typeof WHEN_UNITS;
+
+/**
+ * When a staff onboarding step is due (FB-109, FB-141; ADR 0062), as stored: Before start, Day N (the number N), Week N
+ * (`weekN`) or Month N (`monthN`). `'firstDay'` is an older Day 1, still read, never written. Any time = none.
+ */
+export type ChecklistWhen = 'beforeStart' | 'firstDay' | `week${number}` | `month${number}` | number;
+
+/** A stored week or month (the server stores them without leading zeros). */
+const STORED_WEEK_OR_MONTH = /^(week|month)([1-9]\d*)$/;
+
+/** A stored When the editor can show, or undefined (Any time). The server reads the same (checklist.logic.ts parseWhen). */
+export function validWhen(w: unknown): ChecklistWhen | undefined {
+  if (w === 'beforeStart' || w === 'firstDay') return w;
+  if (typeof w === 'number') return Number.isInteger(w) && w >= 1 && w <= WHEN_UNITS.day ? w : undefined;
+  const match = typeof w === 'string' ? STORED_WEEK_OR_MONTH.exec(w) : null;
+  return match && Number(match[2]) <= WHEN_UNITS[match[1] as WhenUnit] ? (w as ChecklistWhen) : undefined;
+}
 
 export interface ChecklistItem { task: string; description?: string; linkLabel?: string; linkUrl?: string; when?: ChecklistWhen }
 

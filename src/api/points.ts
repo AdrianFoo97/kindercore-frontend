@@ -76,10 +76,27 @@ export interface PointTransaction {
   createdAt: string;
 }
 
-// Redeemed (in wallet) → Pending → Delivered, or Cancelled by HR from the first two (BR-PTS-14, 25).
-export type RedemptionStatus = 'redeemed' | 'pending' | 'delivered' | 'cancelled';
+// Redeemed (in wallet) → Pending → Delivered, or Cancelled by HR from the first two (BR-PTS-14, 25). A delivered one is
+// used: the owner asks (use_requested), HR approves (used, final) or declines (back to delivered).
+export type RedemptionStatus = 'redeemed' | 'pending' | 'delivered' | 'use_requested' | 'used' | 'cancelled';
 
-export interface RewardRedemption {
+/** Using a received reward and its expiry, as both staff and HR get them. */
+interface RedemptionUse {
+  /** Its last day to be asked to use (Malaysian YYYY-MM-DD), copied from the reward when delivered; null = no limit. */
+  expiresOn: string | null;
+  /** Delivered, past expiresOn and never asked to use — worked out by the server from today. */
+  expired: boolean;
+  /** The owner's ask while it waits: the day they want (optional), their note, and when they asked (UTC). */
+  useOn: string | null;
+  useNote: string | null;
+  useRequestedAt: string | null;
+  /** Why HR declined the last ask (it went back to delivered). */
+  useDeclineReason: string | null;
+  /** When the use was approved — a UTC timestamp. */
+  usedAt: string | null;
+}
+
+export interface RewardRedemption extends RedemptionUse {
   id: string;
   teacherId: string;
   rewardId: string;
@@ -105,7 +122,7 @@ export interface RewardRedemption {
  * A redemption on HR's Rewards to deliver (FB-102 B11): the person by real name, the RM value, their Last Working Day,
  * and who delivered or cancelled it — by name, never their account.
  */
-export interface HrRedemption {
+export interface HrRedemption extends RedemptionUse {
   id: string;
   teacherId: string;
   /** Their real name; null only if their record is gone. */
@@ -128,16 +145,22 @@ export interface HrRedemption {
   cancelledAt: string | null;
   cancelledByName: string | null;
   cancelReason: string | null;
+  /** Who approved its use, by name as it was. */
+  usedByName: string | null;
   /** Malaysian date, when one is saved — coming or passed. */
   lastWorkingDay: string | null;
   hasLeft: boolean;
   /** The reader's own — they may not deliver or cancel it (BR-PTS-39). */
   isOwn: boolean;
 }
-/** Open = New and Pending, oldest first, all of it; Delivered and Cancelled come newest first, 50 at a time. */
-export type HrRedemptionView = 'open' | 'delivered' | 'cancelled';
+/**
+ * Open = New and Pending, oldest first, all of it; use = Asked to use, oldest ask first, all of it; Delivered (with the
+ * ones asked to use or used since) and Cancelled come newest first, 50 at a time.
+ */
+export type HrRedemptionView = 'open' | 'use' | 'delivered' | 'cancelled';
 export interface HrRedemptionPage { rows: HrRedemption[]; nextOffset: number | null }
-export interface RedemptionSummary { toDeliver: number; oldestRedeemedDate: string | null; forLeavers: number }
+/** `askedToUse` is missing from a server older than this page. */
+export interface RedemptionSummary { toDeliver: number; oldestRedeemedDate: string | null; forLeavers: number; askedToUse?: number }
 
 export interface PointsRewardItem {
   id: string;
@@ -147,6 +170,8 @@ export interface PointsRewardItem {
   cost: number;
   stock: 'in' | 'limited' | 'out';
   category: string;
+  /** Days a received one may be used within, from delivery; null = no limit (missing from an older server). */
+  useWithinDays?: number | null;
   active: boolean;
   createdAt: string;
   updatedAt: string;
@@ -218,12 +243,14 @@ export type BoardPeriod = 'current' | 'all';
 export interface Standings {
   /** All time has no start; `end` is today. */
   period: { start: string | null; end: string; label: string; kind: BoardPeriod };
-  /** The top 5 with points (more when people tie at 5th). */
+  /** The top 4 with points (more when people tie at 4th). */
   rows: BoardRow[];
   /** The person's own row when it isn't in `rows`. */
   me: BoardRow | null;
   /** Whether the person is on the board at all (BR-PTS-47). */
   onBoard: boolean;
+  /** `pts` more points puts them ahead of everyone at `rank`; null when 1st, no points, or not on the board. */
+  toNext?: { pts: number; rank: number } | null;
   /** This month only (empty on All time). */
   climbers: { teacherId: string; displayName: string; realName: string; color: string; photo: BoardPhoto | null; movement: number }[];
   /** Points granted in the period to the people on the board; the change from last month (null on All time). */
@@ -247,6 +274,8 @@ export const POINTS_LIMITS = {
   requestNoteMax: 500,
   /** An earning rule's request limit, a month (backend REQUEST_LIMIT_MIN / MAX; ADR 0049). */
   requestLimitMin: 1, requestLimitMax: 31,
+  /** A reward's "Use within" days, and the note with an ask to use one (backend rewardSchema, askToUseSchema). */
+  useWithinMin: 1, useWithinMax: 3650, useNoteMax: 500,
 } as const;
 
 /** What's wrong with a typed request limit, or null. Reads what was typed; never changes it. */
@@ -361,6 +390,12 @@ export const updateRedemption = (id: string, body: { status?: 'pending' | 'deliv
 export const cancelRedemption = (id: string, reason: string) =>
   apiFetch<HrRedemption>(`/api/redemptions/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) });
 
+/** Approve an ask to use a received reward (it's used), or decline it with a reason (back to delivered). Never one's own. */
+export const approveRewardUse = (id: string) =>
+  apiFetch<HrRedemption>(`/api/redemptions/${id}/approve-use`, { method: 'POST' });
+export const declineRewardUse = (id: string, reason: string) =>
+  apiFetch<HrRedemption>(`/api/redemptions/${id}/decline-use`, { method: 'POST', body: JSON.stringify({ reason }) });
+
 /** Remove a grant or deduction; the reason is required and logged (BR-PTS-8, 36). */
 export const removeTransaction = (id: string, reason: string) =>
   apiFetch<{ ok: true }>(`/api/transactions/${id}/remove`, { method: 'POST', body: JSON.stringify({ reason }) });
@@ -394,6 +429,13 @@ export const redeemReward = (teacherId: string, rewardId: string, cost: number, 
   apiFetch<RewardRedemption & { repeated?: true }>(`/api/teachers/${teacherId}/rewards/redeem`, {
     method: 'POST', body: JSON.stringify({ rewardId, cost, ...(requestId ? { requestId } : {}) }),
   });
+
+/** The owner asks to use a received reward: the day they want (optional, today or later) and a note (optional). */
+export const askToUseReward = (teacherId: string, id: string, body: { useOn: string | null; note: string | null }) =>
+  apiFetch<RewardRedemption>(`/api/teachers/${teacherId}/rewards/${encodeURIComponent(id)}/use`, { method: 'POST', body: JSON.stringify(body) });
+/** The owner takes back their ask while it waits. */
+export const withdrawRewardUse = (teacherId: string, id: string) =>
+  apiFetch<RewardRedemption>(`/api/teachers/${teacherId}/rewards/${encodeURIComponent(id)}/withdraw-use`, { method: 'POST' });
 
 // ── Points requests for a colleague (ADR 0045): the person asking ─────────
 /** Why a colleague can't be picked: you may grant them yourself, or nobody can approve (BR-PTS-167, 169). */
@@ -526,6 +568,8 @@ export const deleteRule = (id: string) =>
 
 export interface RewardBody {
   icon: string; label: string; sub: string | null; cost: number; rmValue: string; stock: PointsRewardItem['stock']; active: boolean;
+  /** Days a received one may be used within; null = no limit. */
+  useWithinDays: number | null;
 }
 export const createReward = (body: RewardBody) =>
   apiFetch<ManagedRewardItem>('/api/points/rewards', { method: 'POST', body: JSON.stringify(body) });

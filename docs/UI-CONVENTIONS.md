@@ -116,7 +116,7 @@ as RM — §5 "Team pools on Pay").
 | Who a staff member reports to | `pages/settings/ReportsToField.tsx` (*agreed 2026-12-04; built in v1.232.0 — details not yet re-audited against the code* — lifted from `EditTeacherPage`'s Reporting card) — the staff record, `/teachers/new`, `candidates/HireDetailsModal` (Confirm & hire, Approve & add to staff); rules in `orgStructure.ts` (`personReportsToProblem`, `suggestedManagers`; `staff-records.md` BR-STAFF-4..17) | Three values: **unanswered** (`''`), a person, **`NOBODY`** — never the empty option standing for Nobody. Label "Reports to" ("Reports to *" in the hire pop-up). Select (`SearchSelect` past ~15): a disabled placeholder **"Choose who they report to"** it starts on (never pre-filled) · "Nobody — top of the organisation" (only for a Management position) · the allowed current staff A–Z · a last disabled option naming the rule ("Only people above Junior EI in its line: Supervisor, Principal"; no position: "Only Management staff, until a position is chosen"). Under it the **suggestions**: "Their position reports to Supervisor: [Use Aisyah] [Use Siti]" (`#eef2ff`, `1px #c7d2fe`, `#5a67d8` 13 px 600, 32 px / 44 phone; one click, never applied by themselves; hidden once one is chosen). A choice the rules no longer allow stays chosen — "Aisyah (needs changing)" — with the reason in red 13 px under it; a manager who has left reads "Siti (has left)" + "**Needs changing — Siti has left.** Choose a current manager." No department marked Management and nobody to choose → the amber note "No department is marked Management, so nobody can be at the top." + "Mark one in Departments" (`faArrowUpRightFromSquare`, new tab, refetch on return, only for people who may open it). The form's add / save button stays off until it's answered and allowed, the reason as its tooltip **and** in words |
 | An on / off setting in a form | `FormSwitch` (`components/common/FormRow.tsx`) | Title + one-line hint; `trailing` on a phone (switch at the right); `accent` = the surface's accent (violet in the staff app, indigo default). **`disabled`** (built 2026-12-18 — first use: the staff record's "Show on the Leaderboard" for those who may not change it): stays in place showing its state (knob position + `aria-checked`), track on `color-mix(in srgb, <accent> 40%, white)` / off `#e2e8f0`, title and hint `#64748b`, the input `disabled`, `cursor: default` on the whole row; the hint says who changes it — never hidden |
 | A yes / no about **this one save** (not a setting): "Announce the good news to staff" when a child is enrolled | a checkbox row (built 2026-12-08, not yet released: `components/students/AnnounceToStaff.tsx` + `useAnnounceChoice` — Enroll Student, Add Student, the add-sibling form; BR-NB-72 to 75) | The last field, just above the buttons. One `<label>`: box 16 px (20 phone, accent) · 8 · title 13 px 600 `#0f172a` over a hint 12 px `#64748b`; ≥ 44 px high on a phone; no card, no icon. The hint says what others will see. A default that follows another field stops following once the person ticks or unticks; while that default is off, the hint says why instead ("Left unticked because the first day is more than 30 days ago."); once they’ve set it themselves, just the fact ("The first day is more than 30 days ago."). In a tabbed form the choice lives in the form, not the pane (a pane forgets it when left). Turned off in Settings → still shown, unticked and disabled, the hint naming the setting. Never blocks the save |
-| A row's actions in an admin table or list (Staff points: a staff row's Grant / Deduct, a history row's Correct / Remove, the person page's ⋯) | `components/common/RowMenu.tsx` (built 2026-12-18; `label`, `items: RowMenuEntry[]` — `{ icon, label, onClick, disabledReason?, disabledNote?, danger? }` or `'separator'`; `title?`; *in 1.257.0, on the test site, not in production:* `busy?`). Older row menus (`teachers/ActionMenu.tsx`, `onboarding/ActionMenu.tsx`) adopt it when touched | ⋯ button `faEllipsis` 14 `#64748b`, 28 × 28 (44 × 44 on a phone), radius 6, hover / open `#f1f5f9`, `aria-label` names the row ("Actions for Aisyah binti Rahman"), `title` "Actions", `aria-haspopup="menu"`. **Desktop:** a popover 220 wide, under the ⋯ right-aligned (flips above near the screen's foot), white, `1px #e2e8f0`, radius 10, the floating shadow; it closes on a click outside, Escape (focus back to the ⋯) and on scroll. Items 34 high, `padding: 0 16px`, icon-to-verb 8, FA icon 12 + verb 13 / 500 `#334155`, "…" when it opens a dialog, hover `#f8fafc` (only under `@media (hover: hover)`, one shared stylesheet for every menu on the page); the destructive one red `#b91c1c`, last, after a separator. Opening focuses the first item (even a disabled one, so its reason is read); ↑ / ↓ move round the items. **Phone:** an action sheet from the bottom — `title` (when given) as a first 13 px `#64748b` line naming the row ("Redeemed: Coffee voucher"; the sheet sits away from the row it came from), items 48 high, `padding: 0 24px`, 16 px, then a separate "Cancel" (48, bordered). **A disabled item stays in the list** (`#94a3b8`, `aria-disabled`, `cursor: default`, nothing happens) and its reason is **one 12 px `#64748b` line at the menu's foot** under a hairline (a phone has no tooltip), and the item's `title`; different reasons join in one line, each once. When the reason names a page the viewer may open, `disabledNote` is the same words with that page as a link (the foot line uses it; `title` keeps the plain `disabledReason`) — e.g. "… cancel the reward in [Rewards to deliver]." Put the ⋯ on **every** row of a table so the column lines up — items that don't apply to a row are disabled with the reason, never missing. The row's own click (open the person) stops at the ⋯ cell. **`busy`** (*in 1.257.0, on the test site, not in production*; first use: Delete… in Settings → Earning rules and Rewards, §5): while something picked in it is being checked, the ⋯ takes no presses (`aria-disabled`, `cursor: default`), the caller's `label` says what ("Checking Coffee voucher…"), and after about 300 ms (`useDelayedFlag`) `faSpinner` turns in place of the dots, same box |
+| A row's actions in an admin table or list (Staff points: a staff row's Grant / Deduct, a history row's Correct / Remove, the person page's ⋯) | `components/common/RowMenu.tsx` (built 2026-12-18; `label`, `items: RowMenuEntry[]` — `{ icon, label, onClick, disabledReason?, disabledNote?, danger? }` or `'separator'`; `title?`; *in 1.257.0, on the test site, not in production:* `busy?`). The staff list's ⋯ (`teachers/ActionMenu.tsx`) is on it since 2026-12-24 (title = the person's name); `onboarding/ActionMenu.tsx` adopts it when touched. **Inside a row that is itself `role="button"`** (a phone card), the touch area of `main.tsx` (`::after`, 100 % of the card) covers the ⋯ — lift the ⋯'s wrapper above it (`position: relative; z-index: 1`) or a tap opens the row instead | ⋯ button `faEllipsis` 14 `#64748b`, 28 × 28 (44 × 44 on a phone), radius 6, hover / open `#f1f5f9`, `aria-label` names the row ("Actions for Aisyah binti Rahman"), `title` "Actions", `aria-haspopup="menu"`. **Desktop:** a popover 220 wide, under the ⋯ right-aligned (flips above near the screen's foot), white, `1px #e2e8f0`, radius 10, the floating shadow; it closes on a click outside, Escape (focus back to the ⋯) and on scroll. Items 34 high, `padding: 0 16px`, icon-to-verb 8, FA icon 12 + verb 13 / 500 `#334155`, "…" when it opens a dialog, hover `#f8fafc` (only under `@media (hover: hover)`, one shared stylesheet for every menu on the page); the destructive one red `#b91c1c`, last, after a separator. Opening focuses the first item (even a disabled one, so its reason is read); ↑ / ↓ move round the items. **Phone:** an action sheet from the bottom — `title` (when given) as a first 13 px `#64748b` line naming the row ("Redeemed: Coffee voucher"; the sheet sits away from the row it came from), items 48 high, `padding: 0 24px`, 16 px, then a separate "Cancel" (48, bordered). **A disabled item stays in the list** (`#94a3b8`, `aria-disabled`, `cursor: default`, nothing happens) and its reason is **one 12 px `#64748b` line at the menu's foot** under a hairline (a phone has no tooltip), and the item's `title`; different reasons join in one line, each once. When the reason names a page the viewer may open, `disabledNote` is the same words with that page as a link (the foot line uses it; `title` keeps the plain `disabledReason`) — e.g. "… cancel the reward in [Rewards to deliver]." Put the ⋯ on **every** row of a table so the column lines up — items that don't apply to a row are disabled with the reason, never missing. The row's own click (open the person) stops at the ⋯ cell. **`busy`** (*in 1.257.0, on the test site, not in production*; first use: Delete… in Settings → Earning rules and Rewards, §5): while something picked in it is being checked, the ⋯ takes no presses (`aria-disabled`, `cursor: default`), the caller's `label` says what ("Checking Coffee voucher…"), and after about 300 ms (`useDelayedFlag`) `faSpinner` turns in place of the dots, same box |
 | A staff-app spoke's secondary actions (edit, pin, delete…) | a ⋯ portaled into `TeacherTopBar`'s `#teacher-topbar-right-slot` | As on a guide (`operations/SopTemplateStepsPage.tsx`) and a notice (`staffNotices/NoticeDetailPage.tsx` `NoticeMenu`): the glass circle beside the back chevron; items icon + verb, separators, the destructive one last in red, "…" on items that open a dialog. The menu closes on an outside tap and on Escape. At desktop width (no top bar) the same ⋯ sits at the right of the page's title row, never on a row of its own |
 | Which branch you're looking at | `pages/branches/BranchPicker` + `useBranch()` | Pin · name · chevron; hidden with one branch — *breaks the 0–1 choices rule (§6); fix when touched*. Default: a 36 px bordered pill in a filter row (Planner home, Settings → Timetable). `quiet`: 30 px, no border until a hover tint — in a title row (Planner editor) |
 | Add photos / videos / documents on a form (Facilities, purchase requests, nominations) | `components/common/AttachmentPicker.tsx` (`files`, `onChange`, `rules: AttachmentRules`, `theme`, `disabled`) | Tiles 84 × 84, radius 12, 8 apart; the **Add** tile 1 px dashed `#cbd5e1`, `faCamera` 18 accent, "Add" (`aria-label` "Add photos or a video"; when the rules take PDFs — nominations only, *agreed 2026-12-23, not built*: `faPaperclip` 18 and "Add photos, a video or a document"; staff notices pass `addLabel` "Add photos or documents"), one tap = the phone's own chooser (camera, library, files); at `max` the Add tile goes and the hint says so. A picked tile shows the photo (cover), **a document** (PDF) as `#f1f5f9` with `faFilePdf` 22 `#475569` (not red — red means a problem; as notices) 14 from the top over its name 11 / 600 `#334155`, centred, 2 lines then "…", padding 0 6 (`aria-label` "Open “Report.pdf”", the full name in the viewer; its ⊗ "Remove document 1"), or the video's first frame with a bottom-left chip `faPlay` + its length ("0:24"; its size when the length can't be read); a tap opens it in `PrivateFileViewer` from the local copy. **Remove ⊗**: a 24 px circle `rgba(15,23,42,.7)` + `faXmark` 11 white, centred in a **44 × 44 box (28 desktop) inside the tile's top-right corner** — never overlapping the next tile; `aria-label` "Remove photo 1" / "Remove the video" (never the phone's file name); focus then goes to the next ⊗, or Add. **No hint under the tiles** (§7 "No advice lines"; `AttachmentRules.hint` goes — Facilities and Purchases drop theirs when touched). **A pick keeps its good files** and refuses only the bad ones: one red line each under the tiles (13 / 600 `#b91c1c`, `role="alert"`, at most 3, then "and 2 more weren’t added."), cleared on the next pick or remove. An async `prepare(file)` (shrink a photo, read a video's length) shows the tile at once as `#f1f5f9`, `faSpinner` 16 `#64748b` after 250 ms, its ⊗ working. *Agreed 2026-12-23 for nominations (ADR 0054), not built: today's picker has a 24 px ⊗ with no larger box, refuses the whole pick, a 1.5 px dash and a hint line — Facilities and Purchases inherit the fix* |
@@ -195,14 +195,13 @@ with a class, never your own override:
   (`?needs=manager`, in the address); the banner then reads "Showing the 4 staff who need a manager" + "Show all"; filtered
   to nothing "Everyone has a manager." + "Show all". Never a status-select option (that's employment status). Each such row
   gets a **badge** after the name in the shape of "STARTS · DEC 4", amber (`#fffbeb` / `#b45309`, `faCircleExclamation`):
-  "NEEDS A MANAGER" / "MANAGER HAS LEFT"; the row opens the record on its Operations tab (`?tab=operations`). Phone: the
+  "NEEDS A MANAGER" / "MANAGER HAS LEFT"; the row opens the record at Reports to (`?focus=reports-to`). Phone: the
   banner full width, the badge under the name.
 - **Choosing who a new staff member reports to** (*agreed 2026-12-04; built in v1.232.0 — details not yet re-audited*; BR-STAFF-4..17) — `ReportsToField`
   (§4) on every way of adding staff:
-  - *`/teachers/new`*: the Reporting card shows for new staff too, **on the Operations tab** (where it is on every record;
-    user's choice). The add button — renamed **"Add staff member"** (user's choice) — stays off with the reason as its
-    tooltip, and beside it the amber pointer "Choose who they report to" (`goToReportsTo`) jumps to the field, from every
-    tab with the footer.
+  - *`/teachers/new`*: the Reporting group shows for new staff too, as on every record (user's choice; the Edit page has
+    no tabs since Personal and Operations merged — "The staff record's Edit page" below). The add button — renamed **"Add staff member"** (user's choice) — stays
+    off, and beside it the amber pointer "Choose who they report to" (`StaffEditForm`) focuses the field.
   - *`HireDetailsModal`* (Confirm & hire, Approve & add to staff): on step 1 "Hire details", **right after Position** (the
     choices depend on it), before Level / Employment type / Join date; until a position is picked the select is disabled
     with "Choose a position first". Next (and the step-2 tab) stays off until phone, position, join date and Reports to are
@@ -213,6 +212,56 @@ with a class, never your own override:
     they have direct reports shows the amber note right under the date, before Save (no dialog, Save keeps its label):
     "**2 staff report to Siti:** Aisyah, Mei. Once Siti has left they'll show Needs changing — choose their new manager on
     their records." (up to 3 names, then "and 2 more"); the save goes ahead.
+- **The staff record's Edit page** (`/teachers/:id`, `/teachers/new`; user 2026-12-24 "the edit and operations can be
+  merged into 1 edit", three columns with pay chosen; built 2026-12-24, not released, reviewed 2026-12-24;
+  `settings/EditTeacherPage.tsx` frame + `StaffEditForm` / `StaffEditGroups` / `StaffEditParts` / `staffRecordForm` /
+  `MedicalLimitField`). One page, one Save — Personal and Operations are no longer separate; the ⋯ menu's **"Edit"** opens
+  it, and the other sections stay their own (`?tab=` career · strengths · salary · medical · appraisals).
+  - *Frame:* "Staff / Aisyah" (`Staff` links to `/teachers`; a section adds " / Salary"), then the colour dot, the name
+    (24 / 800) and a **leaving chip** — amber "Leaving 27 Nov" before the last day, grey "Resigned" after, none while
+    active. New: title **"New staff member"**, "Staff / New". Back, Cancel and Save all go back (`useGoBack('/teachers')`).
+  - *One white card*, radius 14, padding 24 (16 phone), groups headed 11 / 700 caps `#64748b`, labels 12 / 600 `#475569`,
+    boxes 36 / 13 px (44 / 16 px phone), rows 16 apart, groups 24 apart. **Columns** (as built 2026-12-24): Personal +
+    Employment │ Schedule │ Reporting + Pay — 1,120 wide with "See pay & salaries"; without it Personal + Employment │
+    Reporting + Schedule at 960; a phone stacks Personal, Employment, Reporting, Schedule, Pay with a hairline and 24
+    between groups. **Must fit 1280 × 800 with Save showing** — the test case is the tallest real record: needs a manager
+    (the "Use …" suggestions wrap to two rows), a last working day (its caveat) and in profit share (the weight shows).
+    **Met** (browser 2026-12-24, 1280 × 800, no page scroll: Save at 752–788 for Wani and Amirah, 672–708 for Aisyah).
+    The three-column layout is Personal + Employment │ Reporting + Schedule │ Pay; rows inside a group 12 apart (groups
+    stay 24), page top 24, breadcrumb → title 8, title → card 12, footer 16 below the groups. Anything added to the
+    record must keep Wani's Save on screen at 1280 × 800.
+  - *Groups:* **Personal** Name · Phone number | Date of birth · Colour (swatch, hex box 120, "Random colour"; phone a 44
+    `faShuffle`, `aria-label` "Random colour"). **Employment** Type | Join date · Confirmation date | Last working day (when set, the
+    caveat "They can sign in until the end of their last working day, then not at all.") · hairline · "Show on the
+    Leaderboard" (`FormSwitch`, its refusal reason as the hint). **Reporting** `ReportsToField`. **Schedule** Start | End ·
+    Days (five 44-wide toggles, `aria-pressed`, filled accent when on, `#f1f5f9` off) · Lunch break · Branches
+    (`MultiSearchSelect`, "Choose branches", always shown) · planners' pointer "Subjects, classes and how lunch is split are
+    set in the Planner. Open the Planner ↗". **Pay** Salary type (+ Fixed amount / Hourly rate while chosen) · Employer
+    contributions ☑ EPF ☑ SOCSO ☑ EIS (checkboxes) · ☐ Leave out of profit share · Profit-share weight (only while not
+    left out — it means nothing then) · ☐ Leave out of staff cost · Medical claim limit (not on Add; §5 "Medical claims").
+  - **"The default unless ticked"** (`DefaultUnlessTicked`) — one pattern for three fields: the box shows the default,
+    greyed (`#f1f5f9`), words beside it, a tick under it — Lunch break "minutes (the school’s default)" / "Use a different
+    lunch break for this person"; Profit-share weight "from position and level" ("no position yet") / "Use a different
+    weight"; Medical claim limit "RM [200.00] a quarter (the school’s)" / "Use a different limit for Aisyah". Ticking
+    starts the box at the default; what's typed stays as typed; the red reason sits **under the box, above the tick**
+    (`aria-describedby`), and Save is off. A focused tick shows a 2 px accent ring, offset 2 (a `?focus=` target).
+  - *Save:* "Save" / "Saving…" ("Add staff member" / "Adding…"), off until valid; the **first reason** at the footer's left,
+    12 px, grey while missing ("Enter their name." · "Set their working hours (Start and End).") and red when wrong
+    ("Lunch break: …" · "Profit-share weight: …" · "Medical claim limit: …"); Reports to unanswered shows the amber
+    pointer "Choose who they report to" instead, which focuses the field. Nothing changed → Save just goes back. A refusal
+    or no answer → red line in the same place with the server's words ("No answer from the server. Try again."), the page
+    stays. Toast "Aisyah updated" / "Aisyah added". The medical limit goes in the same PUT (`medicalOwnLimitSen`, only
+    when changed). The fields lock while saving (`aria-busy`), with no change of look — the grey fill is the read-only one.
+  - *Read-only* (`canEditRecord === false`): every field shown, disabled (`fieldset disabled` + the grey fill, class
+    `et-readonly`), Save `aria-disabled` with the reason at the footer's left — "Aisyah isn’t in your team, so you can’t
+    change this record." (outside their team) or "Only their HR can change this record." — and the left button reads
+    **"Back"**, not Cancel.
+  - *States:* loading — nothing for 250 ms, then the spinner under the title; failed "Couldn’t load this staff record." +
+    Retry; gone "Staff member not found." + "Back to staff".
+  - ***`?focus=`*** (the old `?tab=operations` still opens Edit and drops itself, `replace`): `hours` (the Planner's "Edit
+    teacher" / "Set working hours") → Start; `reports-to` (staff list "Needs a manager" rows, Staff points "Set who … reports
+    to") → Reports to; `medical-limit` (Medical claims' "Change") → the limit's tick. A computer focuses the field; a phone
+    scrolls the group's heading to 16 below the top, no focus (no keyboard or picker popping up). Once per arrival.
 - **A managers' list of dated things, by year** (built: `schoolEvents/SchoolEventsPage.tsx` `page`; BR-EV-31, 43, 44;
   ADR 0026). **Two pages, not a segmented control** (user, 2026-12-03), both under Operation → Planning (Navbar, Title Case):
   **"Event Planning"** `/operations/school-events/planning` (planners, `PLAN_EVENTS_VIEW`) — title "Event planning" +
@@ -575,12 +624,14 @@ with a class, never your own override:
     | Period is | Dates | Right | Opens as |
     |---|---|---|---|
     | Overdue | "Was due 10 Jan" | red `#b91c1c` 600 `faCircleExclamation` "2 overdue" | open |
-    | Open now | "11 – 17 Jan" (First day "4 Jan"; Before start "Due 3 Jan"; Day 45 "Due 17 Feb") | "1 of 3 done" | open |
+    | Open now | "11 – 17 Jan" (Before start "Due 3 Jan"; a Day, First day too: "Due 4 Jan") | "1 of 3 done" | open |
     | Any time | "No due date" | "0 of 2 done" | open |
     | Later | "18 Jan – 3 Feb" | "0 of 4 done" | folded |
     | All ticked | its dates | green `#047857` `faCircleCheck` "All 3 done" | folded |
 
-    In that order (BR-ONB-17). Dates in the style of `schoolEvents/eventDisplay.ts` `shortDatesLabel` but with no weekday, the
+    In that order (BR-ONB-17). **One group per When used** (FB-141, BR-ONB-56): "Before start", "First day" (Day 1), "Day 45",
+    "Week 6", "Month 9", "Any time" (`staffOnboarding/periods.ts` `periodName`); periods may overlap (Week 3 inside Month 1),
+    so two can be open at once. Dates in the style of `schoolEvents/eventDisplay.ts` `shortDatesLabel` but with no weekday, the
     year only when it isn't this year.
     An overdue period's tasks share one due date, so it's said once, in the header; each unticked box adds it for screen
     readers ("overdue, was due 10 January"). **Order and folding are settled when the page opens**: ticking a period's last
@@ -600,7 +651,7 @@ with a class, never your own override:
   - *HR's page for one person* (`/hr/onboarding/:teacherId`, `StaffOnboardingPersonPage`; `HR_SEE_ALL_STAFF`, else
     `/no-access`), 860 wide, "A person" pattern (Staff points): "‹ Staff onboarding" (`useGoBack('/hr/onboarding')`) → name
     24/800 (phone 20) → meta 13 `#64748b` "Senior EI · Week 2 · Started 4 Jan 2027" (ahead: "Senior EI · Starts on 4 Jan 2027";
-    past the end: "After Month 3") → right: **⋯ · Complete onboarding** (the one filled button; phone: their own row, the
+    day 1 "First day"; past the end, the period that ended last: "After Week 8", BR-ONB-57) → right: **⋯ · Complete onboarding** (the one filled button; phone: their own row, the
     button `flex: 1`, 44).
     - Until both lists are done the button is off (`#f1f5f9` / `#64748b`, `aria-disabled`) with the reason on the line below,
       12 px `faCircleInfo`: "2 HR tasks and 1 of their own left." · "Set up the HR tasks first." Saving "Completing…"; then back
@@ -624,25 +675,49 @@ with a class, never your own override:
       "Aisyah’s onboarding is complete." Left, or a Last Working Day is saved (they
       may still be working): "Aisyah is no longer onboarding." Unknown: "This person isn’t on the staff
       list." — each with "Back to Staff onboarding" and no boxes to tick.
-  - *My onboarding* (`/teachers/:id/my-onboarding`, `TeacherMyOnboardingPage`; Home stays lit; `useGoBack` → Home),
-    `RewardsFrame` look (640, title 30/800, 24 wider): title → "4 of 6 done" 15 `#64748b` + a 6 px bar (violet on `#ede9fe`)
-    → 16 → the periods, no list headings. Ahead of the start date the line reads "You start on 4 January 2027 · 0 of 6 done".
-    **No HR task, "Mark all done" or "Complete onboarding" — not even disabled.**
-    - After the last tick the bar's place is a green band (`#ecfdf5`, `#047857`, `faCircleCheck`, `role="status"`) "All done. HR
-      will complete your onboarding."; the page scrolls up to it (instant under reduced motion). The list stays, so a wrong
-      tick can come off.
-    - Someone else's (a manager, HR: they may tick, as today): `ViewOnlyBand` with `text` "This is Aisyah’s onboarding. Ticks you
-      make here are saved for them."
-    - Loading / error (`LoadState`, "your onboarding"); no tasks: "No onboarding tasks."; completed: "Your onboarding is complete."
-  - *Home card* (`MyOnboardingCard`): eyebrow "My onboarding" + **"See all"** at its right (13/700 accent, 44) → one card, no
+  - *My training → Onboarding* (user, 2026-12-24: onboarding "should show under the training" → My training, its own
+    segment; built 2026-12-24, not released, reviewed — `TeacherMyTrainingPage.tsx`, `staffOnboarding/MyOnboardingPanel.tsx`,
+    `teacherHome/myTraining.ts` `showsOnboarding` / `defaultTab` / `pickTab`). My training (title "My training" 30/800, top
+    bar "My Training" in the top bars' Title Case, content max 640) has `SegmentedControl` **"Onboarding · Trainee ·
+    Trainer"** (violet; Trainee and Trainer carry their open counts, Onboarding none — it wouldn't fit a third of a phone).
+    ```
+    My training
+    [ Onboarding | Trainee 1 | Trainer ]
+    4 of 6 done
+    ▓▓▓▓▓▓▓▓░░░░░░
+    WEEK 1 …  (PeriodList, as before)
+    ```
+    - **The Onboarding segment shows only while they're onboarding with tasks of their own** (`status` "onboarding" and at
+      least one task) — **a deliberate exception to "never hide a control"** (§6): it isn't a filter with 0–1 choices but
+      content that exists only for new joiners, like Home's card; finished (or never onboarded — the server answers
+      "completed" for both), left, or no tasks of their own → `[ Trainee | Trainer ]` as before, no empty card.
+    - *Which segment opens:* `?tab=` if that segment is there (an `onboarding` they no longer have is ignored); otherwise
+      Onboarding while any of their tasks is unticked, else Trainee — worked out once when the onboarding answer is in, so
+      the last tick doesn't swap the segment under the finger. Until then: the title, and a spinner after 250 ms where the
+      segments and list go (Home has usually loaded the same query, `myOnboardingQuery`, so it's instant).
+    - *Inside Onboarding* (as the old page): "4 of 6 done" 15 `#64748b` + a 6 px bar (violet on `#ede9fe`) → 16 → the
+      periods, no list headings; ahead of the start date "You start on 4 January 2027 · 0 of 6 done". **No HR task, "Mark
+      all done" or "Complete onboarding" — not even disabled.** After the last tick the bar's place is a green band
+      (`#ecfdf5`, `#047857`, `faCircleCheck`, `role="status"`) "All done. HR will complete your onboarding."; it scrolls up to
+      it (instant under reduced motion); the list and the segment stay, so a wrong tick can come off. "These steps have
+      changed. Check your last tick." as before. Someone else's (a manager, HR: they may tick): `ViewOnlyBand` "This is
+      Aisyah’s onboarding. Ticks you make here are saved for them."
+    - *Errors:* onboarding failed → above the segments, `faCircleExclamation` `#b45309` + 14 `#334155` "Couldn’t check your
+      onboarding." + **Retry** (44); Trainee / Trainer work as ever. Training failed → "Couldn’t load your training." + Retry.
+    - *The old address* `/teachers/:id/my-onboarding` redirects to `my-training?tab=onboarding` with `FIRST_ENTRY_STATE`
+      (`hooks/useGoBack.ts`): a redirect's target gets a fresh key, so `hasInAppHistory` also reads that state — Back from a
+      bookmark falls back to Home. Switching segments keeps the state (`replace` with `state`). Home stays lit.
+    - The Home "My training" tile gets no badge for onboarding (Home's card already shows what's due).
+  - *Home card* (`MyOnboardingCard`): eyebrow "My onboarding" + **"See all"** at its right (13/700 accent, 44; →
+    `my-training?tab=onboarding`) → one card, no
     icon tile, welcome line or bar. Rows as above, only what's due now and unticked when Home opened (BR-ONB-35), earliest due
     first, Any time last; under the text, overdue: red 12 px `faCircleExclamation` "Was due 10 Jan", dated: "Due 17 Jan"
     `#64748b`, Any time: nothing. A ticked row stays, ticked, until Home is opened again. Last line 13 `#64748b`: "4 more later".
     Nothing due: "Nothing due now." with "4 more later" under it; ahead of the start date "Nothing due yet. You start on 4
     January 2027." Last task of all: the card goes, toast "All tasks done". Not loaded: no card (most staff have no onboarding);
-    My onboarding is where an error shows.
+    My training is where an error shows.
   - *Staff onboarding, HR's list* (`/hr/onboarding`): one card, a hairline between people, the row opens the page. Desktop
-    columns: avatar 36 + name 14/600 over the position · **Period** 130 ("Week 2" / "Starts on 4 Jan 2027" / "After Month 3") ·
+    columns: avatar 36 + name 14/600 over the position · **Period** 130 ("Week 2" / "Starts on 4 Jan 2027" / "First day" / "After Week 8") ·
     **Next due** 90 ("17 Jan"; none: "—") · **Overdue** ("1 HR task, 2 of their own" red with `faCircleExclamation`; none: "On
     track" `#64748b`; both lists done: outline button **"Complete onboarding"**) · ⋯ 44. Phone: avatar, name, ⋯ (44); then "Week 2
     · Next due 17 Jan"; then the overdue line or "On track"; the button full width. Progress bars, "Up next" and the two task
@@ -655,13 +730,24 @@ with a class, never your own override:
       and completes Aisyah’s onboarding." · "Complete all".
     - "Couldn’t load new staff." + Retry · "No one is onboarding." · "No one is overdue." / "No one in this group." + "Show all".
   - *Settings → Staff onboarding* — **"When" is set on the row itself**, not only in the pop-up: every step starts as Any time,
-    so HR sets them all once. `ChecklistEditor` takes `timed` (`'hr'` / `'own'`, staff's two lists only; students never pass it): a native
-    `<select>` before the pen (130 × 36; phone: under the text, full width, 44, 16 px), `aria-label` "When: Sign the employment
-    contract": Any time · Before start (HR's list only) · First day · Week 1 · Week 2 · Month 1 · Month 2 · Month 3 · **A day number…**, which shows "Day" + a 72 px
-    number field beside it. Empty: grey `faCircleInfo` "Enter a day number."; wrong: red `faCircleExclamation` "Use a whole number
-    from 1 to 365." — typed text stays, "Save changes" is off. The step pop-up has the same field under Step, with the hint for
-    the choice: "No due date, never overdue." · "Due the day before the start date." · "Due on the start date." · "Days 1 to 7." · "Days 8 to 14." · "Day 15 to the end
-    of the first month." · "The second month." / "The third month." · "The start date is day 1."
+    so HR sets them all once. `ChecklistEditor` takes `timed` (`'hr'` / `'own'`, staff's two lists only; students never pass it): a
+    **unit + number** (FB-141, user 2026-12-24 "Number + unit"; BR-ONB-49 to 51; `ChecklistEditor` `WhenField`, built
+    2026-12-24, not released, reviewed in the browser 2026-12-24): a native `<select>` **Any time · Before start (HR's list only) · Day · Week · Month**, and
+    for a unit a text box (`inputMode="numeric"`) beside it — "Week [6]". No First day choice: Day 1 is it. On a desktop row
+    a fixed slot before the pen so the rows line up (select 120 + 8 + box 64, 36 high, 13 px); the step pop-up on a computer
+    160 + 72 at 38 / 14 px (the Step box's size); a phone 44 / 16 px, on its own line under the text, the slot running from
+    the text's left edge under the pen and ✕ to the row's right padding (`marginRight: -ROW_ACTIONS_W`) — select a fixed
+    152 whatever the unit (no jump when the box appears), box 72, gap 8; the reason line in the same slot. `aria-label` "When: Sign the employment contract" / "Week number:
+    …". Picking a unit with no number focuses the box; changing the unit keeps the number and checks it again; Any time /
+    Before start set it aside. Under the control (a desktop row: flush right, one line): grey `faCircleInfo` "Enter a
+    number." / red `faCircleExclamation` "Use a whole number from 1 to 365 / 52 / 12." — typed text stays. Beside "Save
+    changes" (off, the same words as its tooltip): "Step 3 needs a number." (grey) · "Step 3: Use a whole number from 1 to
+    52." · "Steps 3 and 5 need fixing." (red when any is wrong). On their own list, a step that already has Before start
+    shows it as "Before start (HR’s list only)" so it can be moved off. The step pop-up has the same control under Step,
+    **no hint line** (the old per-choice hints are gone); its other optional fields keep "(optional)" in the label
+    (Description, Button), as "Core values (optional)" does. Where a period is named (groups, Period column, reminders):
+    "First day" (Day 1 and the old `'firstDay'`), "Day 45", "Week 6", "Month 9"; the period they're in "Week 29" / "After
+    Week 8" (`periods.ts` `periodName`, `currentPeriodLabel`).
     - The two help lines go (HR's is wrong: both lists are needed). In their place, once, above the tabs' card, 12 px
       `#64748b`: "Anyone already onboarding keeps their steps until you update them on their page."
   - *Reminder words* (part 2, BR-ONB-39 to 46). Joiner: "3 onboarding tasks to do" / "Week 2 · by 17 January"; "2 onboarding tasks
@@ -671,13 +757,14 @@ with a class, never your own override:
     a 0 shown but off; the phone `PillSelect` can't turn an option off, so a 0 group can be picked and says "No one in this
     group." · "Complete all tasks…" is off once both lists are done, "All tasks are ticked."; with an empty HR list its
     dialog reads "Their HR tasks aren’t set up yet. This adds them from Settings, ticks every task on both lists, and completes
-    Aisyah’s onboarding." · the top bar reads "My Onboarding" (Title Case, like the other top bars) · someone else's page
+    Aisyah’s onboarding." · (the joiner's own list is now My training → Onboarding, above) · someone else's page
     names them: "Aisyah’s onboarding is complete." / "Aisyah is no longer onboarding." ("They’re …" only without a name);
-    their own: "Your onboarding is complete." / "You’re no longer onboarding." · **"Add steps from Settings" fills every
+    (their own "Your onboarding is complete." / "You’re no longer onboarding." went with the old page — the segment goes
+    instead) · **"Add steps from Settings" fills every
     list that's empty** (HR's, and their own when that's empty too), toast "Steps added" · a **Home-card tick that isn't
     saved** behaves as on the pages — the tick goes back and the row gets the red "Couldn’t save that tick." + "Try again"
-    under its text; never a toast (it needs an action) · the editor's Save is off only while a day number can't be saved
-    (its reason in words at the field, the button's `title` "Fix the day numbers first.") · Before start shows on the
+    under its text; never a toast (it needs an action) · the editor's Save is off only while a When can't be saved (its
+    reason at the field and beside Save, FB-141 above) · Before start shows on the
     staff's own list only for a step that already has it, labelled "Before start (HR’s list only)" so it reads as one to
     move off · the settings page's title is sentence case, "Staff onboarding", as its menu item and breadcrumb.
 - **Settings → Earning rules and Settings → Rewards** (*built 2026-12-20, not yet released* — user: "separate into different
@@ -1338,7 +1425,14 @@ with a class, never your own override:
   **Wherever a role's functions are summed up** (`AuthRolesPage` "Extra functions", `AccessSummary`; user's choice) an
   included function is listed once, right after its bringer: "Track upcoming school events · with Plan school events" (the
   suffix `#64748b`) — a role never reads as granting less than it does.
-- **A settings pop-up made of one-control rows** (the Planner's task pop-up; the Details pop-ups adopt it when next touched):
+- **A pop-up of an item's settings plus what grows with the school** (Planner Details → Subjects and → Teachers,
+  `planner/PlanningDetailsModal.tsx` `TwoColumn`; user's choice 2026-12-24, built 2026-12-24, not released, reviewed):
+  `FormModal` **880** on desktop — a **240 px left column** (the item's own settings or read-only facts, 24 apart, labels
+  above, every control the column's full width, segmented controls not `fit`), 32 gap, then the right column for what grows
+  (a per-class table; the subject and class lists, side by side). Both columns' first labels share one line. About 12
+  rows fit at 1280×800; past that the body scrolls with the table head sticky. Class (two fields) and "nothing at this
+  branch yet" stay 480. Phone: one column, left column first (short and fixed before what grows).
+- **A settings pop-up made of one-control rows** (the Planner's task pop-up; Details → Classes when next touched):
   **label-left on desktop** — a 120 px label column (13 px, 500, `#475569`, left-aligned, centred on the first 36 px control
   line), 16 px to the control; rows 16 apart, 24 before a switch. Text inputs fill the control column; selects take their
   natural width (`width: auto`, min 120). A switch sits in the control column with its own title + caption, no left label. A
@@ -1383,9 +1477,9 @@ with a class, never your own override:
     way in from a non-empty tray. **No button in the tray** (user, 2026-12-22: "remove the staff to plan button"; it was
     pinned at the tray's right end); on a phone the tray still wraps — the tabs on the first line, the chips on their own
     full-width line — so nothing widens the page. Also: the empty tab, "No staff to plan here." + "Choose who’s planned";
-    Details → Teachers, "Only planned staff who haven’t left are listed." + "Choose who’s planned" (underlined, no
-    tap-height padding inside the sentence; closes Details, opens this; while Details has changes the sentence stands
-    alone); the tab's tooltip "Staff who have left or aren’t planned aren’t listed". Never a new tab.
+    the tab's tooltip "Staff who have left or aren’t planned aren’t listed". Never a new tab. (Details → Teachers' line
+    "Only planned staff who haven’t left are listed. Choose who’s planned" went on 2026-12-24 — a hint line, and the menu
+    item sits right beside Teachers….)
     `/settings/staff-to-plan` redirects to `/tools/operations-planner/edit?open=staff-to-plan`, which opens it once.
   - *Pop-up:* `FormModal` 560, plain title "Staff to plan". Top of the body, sticky: `SearchBar` "Search name, position
     or branch" (flex 1) + toggle pill "Not planned · 3" (the "Show cancelled" look, `aria-pressed`; 0 → disabled, `title`
@@ -1717,6 +1811,33 @@ with a class, never your own override:
   2026-12-01). **Career opens from Home's identity card** (`teacherHome/IdentityHero.tsx`, `to` prop): the whole card is one
   link (user, 2026-12-01) with a chevron, like the other Home cards; Career and its pages are spokes (back chevron, Home
   highlighted).
+  **My Pay hub — the two cards are the links** (user, 2026-12-24: "can the breakdown be a link in the your pay card",
+  "link to the benefit"; **designed, not built**; `TeacherPayPage.tsx`). The hub reads: title → **Your pay** card
+  (→ Pay Breakdown) → **tier card** (→ Benefits & Perks) → the two pool cards. The Pay Breakdown and Benefits & Perks
+  rows (`spokes`) go, and so does "+RM … /mo within reach" (user).
+  ```
+  ┌ YOUR PAY  Assistant EI · 4 mo ┐      ┌ CURRENT TIER        NEXT ┐
+  │ RM 1,800 / mo                 │      │ Performer  High Performer│
+  │ Basic                         │      │ ▓▓▓▓▓▓▓▓(70)░░░░          │
+  │               See breakdown › │      │ Reach 80 appraisal to …  │
+  └───────────────────────────────┘      │               See benefits ›│
+  ```
+  - *Each card is one `Link`, the whole card the target* (well over 44 on a phone). The cue is its last line, on its own
+    row, right-aligned, 12 below the line above: **"See breakdown"** / **"See benefits"**, 13/700 `#5a67d8` (the hub's
+    accent, 4.6:1), then 4 and `faChevronRight` 10. It is part of the card's one link, not a second link or tab stop.
+  - *Accessible name:* the card's own words, read in order (the figure is part of what it says), ending with the cue.
+    No `aria-label` that would hide the amount. The tier card's `section aria-label` moves to the link, as the name
+    "Current tier: Performer. See benefits".
+  - *Pressed / hover / focus — no lift, no shadow change:*
+    - pressed (`:active`): background `#f8fafc` (the gold tier: `#fffbeb` over its wash);
+    - hover (pointer only): border `#cbd5e1` (gold tier: `#eab308`);
+    - `:focus-visible`: 2px `#5a67d8` outline, offset 2, following the radius;
+    - `-webkit-tap-highlight-color: transparent`, as the old rows had.
+  - *`TierCard` is shared with Benefits & Perks* (`teacherPay/tier/TierCard.tsx`): a new optional `to` prop. With it,
+    the card is the link and shows "See benefits ›". Without it (Benefits & Perks itself), it stays a plain `section`
+    with no cue, never linking to its own page.
+  - Loading and error are as now. The pool cards keep their chevron card (§ Team pools); radius 18 to match the tier
+    card above, 14 apart, like hero → tier.
   *Notices tab:* seg `notices`, label "Notices", icon `faThumbtack` (not `faBullhorn` — that's Marketing's, right beside it in
   the desktop Navbar); every `/teachers/:id/notices/…` page highlights it. Its **unread badge** (unread notices + unread school
   news, BR-NB-12/39; `fetchUnread`, polled every 60 s) is the bell's badge (red `#dc2626`, `badgeText` → "9+"), on the icon's
@@ -1726,10 +1847,26 @@ with a class, never your own override:
   2026-12-23): staff see **the team's published pool and one eligibility line — never their own share** in RM or % (it
   isn't final: months not worked yet, admin can leave people out, HR corrections; payout is by weight only). Only months
   Finance published count; the server sends nothing else (no share, no weight).
-  - *Where:* two cards at the foot of Pay → Pay Breakdown (`TeacherPayBreakdownPage.tsx` `PoolPreviews` / `PoolCard`, under
-    "Ways your earnings can grow", 16 apart), behind `SHOW_TEACHER_POOLS_ON_PAY`; Home's pool cards and the Benefits block
-    stay behind `SHOW_TEACHER_POOLS`. The Pay hub's row says they're inside: "RM 2,400 base + extras · team pools"
-    (`TeacherPayPage.tsx` `spokes` — one line that ends in "…", so it stays short).
+  - *Where — moving to the My Pay hub* (user, 2026-12-24: "should be under my pay, not pay breakdown"; **designed, not
+    built**). The two cards go to the foot of My Pay (`TeacherPayPage.tsx`, `/teachers/:id/my-compensation`): Your pay
+    → tier card → **Profit Sharing Pool · Annual Bonus Pool** (the Breakdown and Benefits rows are gone; the two cards
+    above are those links, see "My Pay hub" under the staff app's navigation above). They sit last because guaranteed pay comes first and a variable pool must
+    never outrank it; the hero's 42 px figure stays the biggest number. They're 14 apart, like hero → tier, and need no
+    section heading (each card's eyebrow names it).
+    - **Same card as before** (`PoolCard`: eyebrow, pool 20/800 `#5b21b6`, "Team pool so far · 1 of 1 published month
+      hit target", `MilestoneTrack` `#7c3aed`, chevron, the whole card one link). Its frame: radius 18 like the tier
+      card, `1px #eceef2` border, padding 16. Move `PoolPreviews` / `PoolCard` out of
+      `TeacherPayBreakdownPage.tsx` into their own file under `pages/teacherPay/`, still behind
+      `SHOW_TEACHER_POOLS_ON_PAY`.
+    - The states don't change: while loading, `LoadState`'s quiet placeholder under the tier card; if it fails, one card for
+      both, "Couldn’t load the pools." + Retry. It sits at the foot, so nothing above it moves.
+    - **Pay Breakdown loses them.** It ends at "Ways your earnings can grow". (The hub's Pay Breakdown row,
+      which said "· team pools", is gone.)
+    - The pool pages' Back goes to where they came from (`useGoBack`), which is now My Pay. Each card opens its page
+      on the current quarter or year (no `?quarter=`).
+
+    *Before this move:* two cards at the foot of Pay → Pay Breakdown, under "Ways your earnings can grow", 16 apart.
+    Home's pool cards and the Benefits block stay behind `SHOW_TEACHER_POOLS`.
   - *Card* (one `Link`, chevron, padding 16, radius 16): eyebrow "PROFIT SHARING POOL · Q4 2026" / "ANNUAL BONUS POOL ·
     2026" (12/700 caps `#64748b`) · the pool (`formatMoney`, 20/800 `#5b21b6`, tabular) · "Team pool so far · 1 of 1
     published month hit target" (12/600) · `MilestoneTrack` in `#7c3aed` only (no streak green), with its `label` prop
@@ -1738,6 +1875,47 @@ with a class, never your own override:
     far · Q4 2026" / "· 2026" → the pool (30/800) → "1 of 1 published month hit target" → month chips (3 across; the year 4
     across, `minmax(0, 1fr)`) → under the card one line from `eligibilityLine`: "You’re eligible this quarter" / "Not
     eligible this quarter" ("this year"); left out on the staff record: "Not part of profit sharing".
+  - *Quarter switcher on the Profit Sharing Pool page* (user, 2026-12-24: "should allow user to switch between quarter",
+    "last 4 quarter"; **designed, not built**; option A recommended, the user to confirm). The last four quarters, the
+    current one and the three before it, rolling across years. It opens on the current quarter. The Annual Bonus page
+    gets no switcher.
+    ```
+    Profit Sharing Pool
+    [ Q1 2026 | Q2 | Q3 | Q4 ]          <- SegmentedControl, oldest left, current right
+    TEAM POOL · Q3 2026                 <- "so far" only while the quarter is open or has an unpublished month
+    RM 4,200.00
+    2 of 3 published months hit target
+    [ JUL ✓ ] [ AUG ✗ ] [ SEP Waiting ]
+    You were eligible in Q3 2026
+    ```
+    - *Control:* the shared `SegmentedControl` (violet `#7c3aed`, 44 tall on a phone, 36 on a computer, 13 px), right
+      under the title (title margin 16, then 16 to the card), `ariaLabel` "Quarter".
+      - Labels: "Q3", with the year on the first segment and wherever the year changes, e.g. "Q1 2026 · Q2 · Q3 · Q4"
+        or "Q2 2026 · Q3 · Q4 · Q1 2027". Each segment's screen-reader name is the full "Q3 2026" (a new optional
+        `srLabel` on `Segment`).
+      - It never hides and is never off: the four quarters are worked out from today in Malaysia time, so it shows
+        while the page loads and when the load fails.
+    - *The address:* `?quarter=2026-Q3`, set with `replace` (keeping `state`), so Back leaves the page instead of
+      stepping back through quarters. No parameter, or one outside the four, → the current quarter.
+    - *Per quarter:* the card as now, for that quarter.
+      - Eyebrow: "Team pool so far · Q4 2026" while the quarter is still running or any of its months isn't published;
+        "Team pool · Q3 2026" once all three are.
+      - Month chips: a past quarter never shows "Upcoming". An ended month still waiting for Finance stays "Waiting".
+      - Months are the team's results and carry nothing about the person; joining part-way shows only in the
+        eligibility line.
+      - Eligibility line: current quarter "You’re eligible this quarter" / "Not eligible this quarter"; a past quarter
+        "You were eligible in Q3 2026" / "Not eligible in Q3 2026" (a quarter before they joined is "Not eligible");
+        left out: "Not part of profit sharing". These come from the server's answer for that quarter, via one helper
+        (`eligibilityLine` with the period).
+      - Nothing published: "Nothing published yet" for any quarter, never "RM 0".
+    - *Data (for the architect):* the best fit is one pools answer that carries all four quarters, so switching is
+      instant and has no per-switch state. Then only the first load shows `LoadState` under the switcher. If it's
+      fetched per quarter instead, the switcher stays, and the card's place shows `LoadState` for that quarter (spinner
+      after 250 ms, "Couldn’t load Q3 2026." + Retry 44) with no eligibility line. No old quarter's figure shows under
+      the new label.
+    - *Option B, not chosen:* `‹ Q3 2026 ›` arrows, 44 × 44, the end arrows off. Rejected because it hides how many
+      quarters there are, takes three taps to reach the oldest, and an off arrow needs a reason. Four fixed choices are
+      what a segmented control is for (HIG).
   - *Month chips* (`profitSharing/StaffMonthChip.tsx`, state from `staffMonthState`): published hit = `#ecfdf5` + green
     `faCheck`; missed = `#fef2f2` + red `faXmark` (titles "Hit target" / "Missed target"); ended but not published =
     **"Waiting"**, not yet ended = **"Upcoming"** (`STAFF_MONTH_CHIP_WORD`) — both neutral (`#f8fafc`, `1px #e2e8f0`,
@@ -1817,15 +1995,20 @@ with a class, never your own override:
       the claims." + Retry; **nothing yet** → "No claims yet." + "Record claim"; **filtered to nothing** → "Nothing to
       pay." (Status To pay alone) or "No claims match these filters." + "Clear filters".
   - *The staff record* — section **"Medical claims"** (`EditTeacherPage.tsx` `Tab` `medical`, `?tab=medical`,
-    `teachers/ActionMenu.tsx` after Salary, `faNotesMedical`, only with `showPay`; breadcrumb "Teachers / Aisyah / Medical
+    `teachers/ActionMenu.tsx` after Salary, `faNotesMedical`, only with `showPay`; breadcrumb "Staff / Aisyah / Medical
     claims"). Top card: the period's figures in one row (label 12 `#64748b` over 15 / 700 `#0f172a`, tabular, 32 apart;
     phone 2 × 2): **Limit** "RM 200.00 a quarter" · **Used** · **Left** ("None left" `#b45309` 700 at RM 0.00) · **To pay**,
-    the eyebrow above them naming the period ("OCTOBER TO DECEMBER 2026"). Under a hairline, `FormSwitch` **"Own limit"** ·
-    hint "Replaces the school’s RM 200.00 a quarter for Aisyah." (UC-MED-2); on → `[RM ____]` + "a quarter" (13
-    `#64748b`) + its own **Save** (36 / 44, Return saves); switching off saves at once (back to the school's), toast
-    "Saved". RM 0.00 is valid (not covered). Then "Claims" with "Record claim" (outline — the page's filled button stays
-    its Save) and the HR list's table without the Staff column, all periods, newest first, the same ⋯. Empty: "No claims
-    yet." + "Record claim". No limit set: the figures read "No limit set" + "Open Settings"; Record claim off as above.
+    the eyebrow above them naming the period ("OCTOBER TO DECEMBER 2026"). **Under the Limit figure**, 2 below, 12
+    `#64748b`: whose limit it is — **"Own limit"** or **"School’s limit"** — then " · " **"Change"** (12 / 600 accent, no
+    underline; its hit area grows past the text by negative margin to 28 tall, 44 on a phone) → the merged Edit page
+    `/teachers/:id?focus=medical-limit`, which focuses the limit (a phone scrolls to its group). On your own record the
+    words stay and "Change" is left out (Edit says why: "You can’t change your own limit."). *The own limit itself moved
+    to Edit* (ADR 0061; changed 2026-12-24 — was a `FormSwitch` "Own limit" with its own Save here): `settings/MedicalLimitField.tsx`,
+    last in Edit → Pay, "Medical claim limit" `[RM ____]` "a quarter (the school’s)" + tick "Use a different limit for
+    Aisyah", saved with the record's one Save; no school limit → "Set the school’s limit first. Open Settings ↗" and the
+    tick off. Then "Claims" with "Record claim" (outline) and the HR list's table without the Staff column, all periods,
+    newest first, the same ⋯. Empty: "No claims yet." + "Record claim". No limit set: the figures read "No limit set" +
+    "Open Settings"; Record claim off as above.
   - *Record claim pop-up* (`FormModal` 560, "Record claim" / "Edit claim"; phone full-height sheet; BR-MED-8, 9). From the
     HR list the first field is **Staff** (`SearchSelect`, the staff the holder can see; leavers while searched, BR-MED-29);
     from a record it's fixed and the pop-up's `subtitle` names them. Then Date of visit (`type="date"`) and Amount claimed
@@ -1840,41 +2023,58 @@ with a class, never your own override:
     will be approved." · "RM 40.00 of RM 60.00 will be approved: limit reached." · "RM 0.00 of RM 60.00 will be approved:
     limit reached. Nothing to pay." Never blocks. Done: closes, toast "Claim recorded" / "Saved"; the server's approved
     figure is what the row shows (BR-MED-14).
-  - *Staff app* — `/teachers/:id/my-compensation/medical` (`TeacherMyMedicalClaimsPage`; a My Pay spoke: back chevron,
-    Home lit; top bar "Medical Claims" in its siblings' Title Case). **Ways in:** a third row on the Pay hub after Benefits
-    & Perks (`TeacherPayPage.tsx` `spokes`, `faNotesMedical`), summary "RM 80.00 left this quarter" ("None left this
-    quarter"; limit RM 0: "Not covered"; school limit not set: "Not set up yet"); the bell (BR-MED-25); and the Benefits &
-    Perks "Medical benefit" card, which shows the real "RM 200.00 a quarter" with no lock and links here (BR-MED-31; until
-    built it shows no amount). Not *under* Benefits & Perks — that page is gated by appraisal tier; claims aren't.
-    ```
-    ┌──────────────────────────────────┐
-    │ OCTOBER TO DECEMBER 2026         │  eyebrow 12/700 caps #64748b
-    │ RM 80.00 left                    │  30/800 #0f172a, tabular
-    │ of RM 200.00                     │  13/600 #64748b
-    │ ████████████░░░░░░░░             │  used: 8 high, radius 999, #7c3aed on #ede9fe
-    └──────────────────────────────────┘
-    YOUR CLAIMS
-    ┌──────────────────────────────────┐
-    │ Klinik Mediviron       RM 40.00  │  15/700 · approved 15/700 right
-    │ 12 Dec · Claimed RM 60.00        │  13 #64748b
-    │ RM 40.00 of RM 60.00 approved:   │  13 #475569 (only when capped)
-    │ limit reached                    │
-    │ "Panadol and consultation"       │  the note, 13 #334155
-    │ [thumb] [thumb]       To be paid │  receipts 48 (PrivateAttachments) · status
-    └──────────────────────────────────┘
-    ```
-    No word on whether the limit is their own (BR-MED-22); no reference, no who-recorded. The bar is `role="img"`,
-    `aria-label` "RM 120.00 of RM 200.00 used". Status words for staff: **"To be paid"** neutral `#475569` (not amber —
-    staff can't act; HR's "To pay" reads wrong to the person being paid — *designer's wording, BA to note*), "Paid 20 Dec"
-    `#047857` + `faCircleCheck`, "Nothing to pay" `#64748b`. Rows newest visit first, under period eyebrows after the
-    current one; not links (receipts open from their thumbnails). Limit RM 0: the card reads "Not covered" (20 / 800), no
-    bar. School limit not set: "Not set up yet". States: `LoadState` (`rewards/rewardsUi.tsx`) "Couldn’t load your
-    claims." + Retry; nothing yet → the card (the full limit left), then "No claims yet." 15 / 700 + "HR records your
-    claims here." 13 `#64748b`. **Someone else viewing** (*built — a deliberate difference from §5 "A staff-app page seen
-    by someone who isn't its owner"*): the server answers only the person (BR-MED-22), so there is nothing to view —
-    `ViewOnlyBand` alone under the title, no card, no list: "Only Aisyah sees these medical claims here." + **"Open staff
-    record"** (violet 700, to `/teachers/:id?tab=medical`; only with See pay & salaries). The Pay hub row's summary for them:
-    "Only Aisyah sees these" (`TeacherPayPage.tsx` `onlyOwnerSees`).
+  - *Staff app — none* (user, 2026-12-24: "the medical claim record is for hr used only"; built 2026-12-24, not released,
+    reviewed). Medical claims appear nowhere in the staff app (the one exception, designed 2026-12-24: the Benefits card's
+    own used / left figures, below; never a claim, a date or a receipt): nothing on the Pay hub (`TeacherPayPage.tsx`: Your
+    pay, the tier card, the pools), no page, no bell — `MEDICAL_CLAIM_RECORDED` / `MEDICAL_CLAIM_PAID` are retired kinds
+    (`notifications.logic.ts` `RETIRED_NOTIFICATION_KINDS`), gone from the bell's icons, groups and the staff's
+    notification settings. The old address `/teachers/:id/my-compensation/medical` redirects to My Pay with
+    `FIRST_ENTRY_STATE`, so Back falls back to Home on a bookmark.
+  - *Benefits & Perks "Medical benefit" card* (user's choice 2026-12-24: the card uses the school's limit; built, browser
+    review 2026-12-24). `useMedicalBenefit()` (`GET /api/medical-claims/benefit`, `['medical-benefit']`) →
+    `benefitsCatalog.ts` `medicalValue`: "Up to RM 200.00 a quarter" / "a month" / "a year" · "Not covered" (RM 0) · "Not
+    set up yet" (none saved) · "Loading…" · "Couldn’t load the amount." Status is always available; the one requirement
+    is "Active employment". The note "The school’s limit. Ask HR if yours is different." shows only when a limit was read
+    (a figure or "Not covered"); the non-figure values ("Not set up yet", "Loading…", "Couldn’t load the amount.") are
+    muted `#64748b` (`valueMuted`; figures stay body `#334155`); "Loading…" waits 250 ms (a no-break space holds the
+    line). Staff app (`BenefitTierList.tsx`): on failure a 44-tall accent "Try again" sits under the value, outside the
+    row's button. The admin `TeacherCompensationPage` (`BenefitCard amountMuted`) shows the same value and note, no Try
+    again. While a Try again runs, the error stays and the link reads "Trying again…" (muted, disabled); it fails back
+    to the error with Try again, or shows the figure (the §6 "failed + Retry" rule; browser-checked 2026-12-24).
+    - **Next: their own usage** (user, 2026-12-24: "here should show their utilization. e.g. this quarter already use how
+      much"; chose "Used + left, their limit"; **designed, not built**). This replaces the school's-limit line above on
+      the staff app only. **Their** limit: their own limit if HR set one, else the school's. "Used" means approved claims
+      whose visit date falls in the current period (the HR record's Used / Left, `ClaimRoom`). Server (architect,
+      ADR 0063 to amend): `GET /api/medical-claims/benefit` answers for the signed-in person with `{ limitSen,
+      period, usedSen, leftSen, renewsOn }`, or a no-limit / RM 0 answer. It never lists claims.
+      ```
+      [+] Medical benefit                                 ˅
+          RM 120.00 used of RM 500.00
+          ▓▓▓▓░░░░░░░░░░░░   RM 380.00 left this quarter
+      ```
+      - *Collapsed row:*
+        - The value line is "RM 120.00 used of RM 500.00" (13.5 `#334155`, tabular). That's the user's chosen words,
+          split over two lines so neither wraps at 390.
+        - Under it, 6 below, a bar line: the bar takes the room left over (6 high, radius 999, track `#e2e8f0`,
+          `aria-hidden`), then 8, then 12.5/600 `#64748b` tabular "RM 380.00 left this quarter" ("this month" /
+          "this year").
+        - The words carry the state; the bar only echoes it.
+      - *States:*
+        - Nothing used: an empty bar, "RM 0.00 used of RM 500.00" · "RM 500.00 left this quarter".
+        - Some used: the fill is accent `#7c3aed`.
+        - All used: a full bar, and the fill and the right text turn amber `#b45309` 600: "None left this quarter".
+        - Over the limit (HR lowered it after approving): "RM 620.00 used of RM 500.00" · "None left this quarter",
+          the bar full and amber, never a negative figure.
+        - RM 0 limit: "Not covered", no bar. No limit set: "Not set up yet" (muted), no bar.
+        - Loading and failed: as now ("Loading…" after 250 ms; "Couldn’t load the amount." + Try again), no bar.
+      - *Opened:* the description and "Active employment" ✓ as now. **The note "The school’s limit. Ask HR if yours is
+        different." goes** (it's now their own limit). In its place, only with a figure: 13 `#64748b` "Your limit: RM
+        500.00 a quarter · renews on 1 January" (`perPeriod`; the date `dayText`, the year only when it isn't this
+        year). It says when the left amount comes back; it isn't advice.
+      - *Admin `TeacherCompensationPage`:* **keeps the school's figure** ("Up to RM 500.00 a quarter") and has no usage
+        or bar. The people who see a person's limit and claims use the staff record's Medical claims section. Its note
+        becomes "The school’s limit." (the viewer is HR, so "Ask HR" goes). The shared `benefitTiers` takes the school
+        figure there and the person's usage in the staff app.
   - *Money words* (built, `claimWords.ts:80-90`): "Enter the amount." · "Add the sen, e.g. 15.50." · "Use at most 2
     decimal places." · "Use numbers only, e.g. 15.00." · "Use more than RM 0.00." — **"sen", the Malaysian word**, is the
     one to keep; Rewards' "Add the cents, e.g. 15.50." (`api/points.ts:295`) moves to it when touched.
@@ -2344,50 +2544,55 @@ with a class, never your own override:
     **A teacher's missing hours, per person** (FB-124; BR-PLAN-98; *built 2026-12-22, not released; reviewed* — `ResourceBar.tsx` `missingHoursOf`, the row's `canEditRecord`): the link goes only to
     someone who may change *that* person's record (HR with them in scope, or an admin — not "has the HR module"). Chip:
     they get **"Set working hours"** (the amber 11/600 text button, tooltip "No working hours yet — set them on their staff
-    record", opens `/teachers/:id?tab=operations`); everyone else plain amber text **"No working hours — ask HR"**, no
+    record", opens `/teachers/:id?focus=hours`); everyone else plain amber text **"No working hours — ask HR"**, no
     tooltip, not focusable. *As built, a teacher's missing hours show on the chip only — the lane name carries no flag.* A placeholder's "Set
     working hours" opens its own pop-up — the Planner keeps setting a placeholder's hours (BR-PLAN-99).
   - *Teacher details — the one place for what a teacher may teach and their lunch break* (FB-123; BR-PLAN-90 to 94; user,
     2026-12-22: HR "only responsible for HR related stuff", lunch "Operation only"; *built 2026-12-22, not released; reviewed*;
-    `planner/PlanningDetailsModal.tsx`). Body as today: "Subjects they can teach" and "Classes they can teach" (`AnyOrSome`
-    + `CheckList`), **their working days and hours, read-only** (FB-124, below), "Lunch break" (*FB-126, below: the length
-    read-only, a split choice*), then the 12 px `#64748b`
-    line "Only planned staff …". Added: under the lunch row, 8 below, 12 px `#64748b` "Time to plan each day:
-    7 h 30 min" (their hours − HR's lunch length; one shared `hoursLabel`; not shown while their hours
-    aren't set). Classes read `labelOf` ("N1 · Skudai") when the list spans more than one
-    branch. A class still allowed but no longer offered is listed last, ticked, with its reason after the name in 12 px
-    `#64748b` — "(not at their branches)" — so it can be unticked; never kept out of sight. "Edit teacher" opens
-    `/teachers/:id?tab=operations`. Phone: `Segmented` `height={44}`, `CheckList` rows `minHeight` 44, "Plan lunch as" full width 44 — desktop
-    unchanged (32 rows, 36 controls). No setup flag for a teacher still on "Any": it's a valid answer.
-    **Working days and hours, shown not set** (FB-124; BR-PLAN-96 to 98; user, 2026-12-22: "working hour should only be set
-    by HR, so in the planner cannot set, only show"; *built 2026-12-22, not released; reviewed* — `WorkingHours`, `planningDetails.ts` `daysPhrase` / `workingHoursLine`): between Classes and Lunch break (24
-    apart like the others), no label, no box, nothing focusable but the link: 13 `#1e293b` **"Works Mon to Fri, 8:30 AM to
-    5:30 PM"**, 4 below 12 `#64748b` "Set by HR on their staff record." + " Edit teacher" (`#5a67d8` 600, `?tab=operations`)
-    only for someone who may change that person's record, and only while nothing here is unsaved. Days: runs of three or more joined
-    with "to" ("Mon to Fri", "Mon to Wed, Fri", "Mon, Tue", "Mon, Wed, Fri", all seven "Every day"); times `clock()`. None: 13/600 `#b45309`
-    `faCircleExclamation` "No working hours yet", the same caption under it. This replaces the old footer line "Working
-    days and hours are on their staff record. Edit teacher". Placeholders keep editing theirs in their own pop-up.
+    `planner/PlanningDetailsModal.tsx`; **redesigned 2026-12-24** — user's choice of the two-column frame, §5 "A pop-up of an
+    item's settings plus what grows"; built, not released, reviewed). Desktop 880:
+    ```
+    From their staff record     Edit │ Subjects they can teach    │ Classes they can teach
+    Works    Mon to Fri, 1 PM to 9 PM│ [Any subject | Only these] │ [Any class | Only these]
+    Lunch    60 min (default)        │ [ ] ● Chinese              │ [x] N1
+    To plan  7 h a day               │ …                          │ …
+    Plan lunch as                    │                            │
+    [One break|2 × 30 min|3 × 20 min]│                            │
+    ```
+    Left column: the staff-record facts (below), then "Plan lunch as". Right: "Subjects they can teach" and "Classes they
+    can teach" side by side (`AnyOrSome` + `CheckList`, 32 rows; 32 gap). Phone: facts → Plan lunch as → Subjects → Classes,
+    `Segmented` 44, `CheckList` rows 44. Classes read `labelOf` ("N1 · Skudai") when the list spans more than one branch. A
+    class still allowed but no longer offered is listed last, ticked, with its reason after the name in 12 px `#64748b` —
+    "(not at their branches)" — so it can be unticked; never kept out of sight. "Only these" with nothing ticked: red
+    "Tick at least one subject." under the list, Save off. No setup flag for a teacher still on "Any": it's a valid answer.
+    No hint lines: "Parts are equal…", "Set by HR on their staff record." and "Only planned staff…" went.
+    **The staff-record facts, shown not set** (FB-124; BR-PLAN-96 to 98, 100; `StaffRecordFacts`, `planningDetails.ts`
+    `workingHoursValue` / `lunchLengthValue` / `daysPhrase`): label 13/600 `#334155` **"From their staff record"** — the label
+    says where they're set, so no caption — with **"Edit"** at its right (13/600 accent, 28 hit area / 44 on a phone; only
+    for someone who may change that person's record), then a `<dl>` (keys 12 `#64748b` in a 64 px column, values 13
+    `#0f172a`, rows 4 apart): **Works** "Mon to Fri, 1 PM to 9 PM" (runs of three or more joined with "to": "Mon to Wed,
+    Fri", "Mon, Tue", all seven "Every day"; times `clock()`; none: 13/600 `#b45309` `faCircleExclamation` "No working
+    hours yet", and no To plan row) · **Lunch** "60 min" / "60 min (default)" / "None" · **To plan** "7 h 30 min a day"
+    (their hours − HR's lunch; one shared `hoursLabel`). "Edit" opens their staff record; **with unsaved changes it asks
+    first** (the Close question, `useKeepOpenSave` `requestLeave`), Ctrl / Cmd-click opens a new tab without asking.
+    It links `/teachers/:id?focus=hours`. Placeholders keep editing theirs in their own pop-up.
   - *Lunch break: HR's length, the planner's split* (FB-126; ADR 0053; BR-PLAN-100 to 106, 111; user, 2026-12-22: "HR set
     the duration, planner set how to plan the duration …", per teacher, a quiet rest-break warning; *designed 2026-12-22; the editors (L4) built 2026-12-22, not released, reviewed;
     the flags (L5) built 2026-12-22, not released, reviewed — `QuietFlag.tsx`*).
-    - *Details → Teachers.* The read-only HR block (FB-124) gains a line: "Works Mon to Fri, 8:30 AM to 5:30 PM" then 13
-      `#1e293b` **"Lunch break: 60 min"** (the school's default: "Lunch break: 60 min (the school’s default)"; 0: "No lunch
-      break"), then the one caption "Set by HR on their staff record." + "Edit teacher" (per person, as FB-124). The old
-      "Lunch break" select and minutes box go. Then, 24 below, label **"Plan lunch as"** + `Segmented` of the offered splits
-      only (`lunchParts.ts` `lunchSplitsFor`): "One break" · "2 × 30 min" · "3 × 20 min" (45 min: "One break" · "3 × 15
-      min"); `fit` on desktop, full width 44 on a phone; under it 12 `#64748b` "Parts are equal and at least 15 min." Only
-      one offered (e.g. 20 min): no control, 13 `#475569` "Planned as one break — 20 min can’t be split into parts of 15 min
-      or more." 0 min: no "Plan lunch as". **Saved split no longer fits** (`fellBack`): "One break" shows chosen, and under
-      it `faCircleInfo` 12 `#475569` "Planned as one break: HR changed the lunch break to 45 min." — the saved choice is
-      kept (nothing sent unless the planner picks); picking another option saves that. "Time to plan each day" stays under
-      it, from HR's length. **No lunch task marked:** the choice still saves; under it 12 `#64748b` `faCircleInfo` "Lunch is
-      kept free but not placed: no task is marked as the lunch break." + "Mark one in Tasks…" (closes this, opens
-      Details → Tasks; only while nothing here is unsaved, like "Choose who’s planned"). The server's 400 (HR changed the
-      length meanwhile) → `problemText` with its words; the options redraw from the fresh length.
+    - *Details → Teachers.* HR's length is the **Lunch** row of "From their staff record" (above). Then, 24 below, label
+      **"Plan lunch as"** + `Segmented` of the offered splits only (`lunchParts.ts` `lunchSplitsFor`): "One break" · "2 × 30
+      min" · "3 × 20 min" (45 min: "One break" · "3 × 15 min"), the left column's full width (44 on a phone); no line under
+      it. Only one offered (e.g. 20 min): no control, 13 `#475569` "One break: 20 min can’t be split into parts of 15 min or
+      more." 0 min: no "Plan lunch as". **Saved split no longer fits** (`fellBack`): "One break" shows chosen, and under it
+      `faCircleInfo` 12 `#475569` "Planned as one break: HR changed the lunch break to 45 min." — the saved choice is kept
+      (nothing sent unless the planner picks); picking another option saves that. **No lunch task marked:** the choice still
+      saves; under it 12 `#64748b` `faCircleInfo` "Lunch is kept free but not placed: no task is marked as the lunch break."
+      + "Mark one in Tasks…" (closes this, opens Details → Tasks; with unsaved changes it asks first). The server's 400 (HR
+      changed the length meanwhile) → `problemText` with its words; the options redraw from the fresh length.
     - *Placeholder pop-up* (`PlaceholderModal.tsx`): its own length stays editable as today (BR-PLAN-99), and "Plan lunch
       as" sits under it, the options following what's typed (a length with a problem → the control off, its reason under
       the field).
-    - *Staff record* (Operations → Schedule, `EditTeacherPage.tsx`): the lunch field comes back after Days, 16 below, as
+    - *Staff record* (Edit → Schedule, `StaffEditGroups.tsx`; §5 "The staff record's Edit page"): the lunch field comes back after Days, 16 below, as
       before FB-123 — label "Lunch break", a 96-wide box showing the default (off, `#f1f5f9`, "minutes (the school’s
       default)") until "Use a different lunch break for this person" is ticked; red reason under it, Save off with the
       reason. Off for anyone who may not change their work terms (shown, `cursor: default`). No split here — HR never sees
@@ -2445,26 +2650,72 @@ with a class, never your own override:
   - *Preferred days for a subject* (FB-121; BR-PLAN-78 to 89, ADR 0048; user, 2026-12-21: "for the subject, allow user to
     choose a preffered day …", per class, a quiet marker; *designed, not built*; piece 1 reviewed as a draft 2026-12-21, the rulings below). A wish, never a rule: no red, no amber, no
     chip, never stops Publish, **planners only** (never in Mine, By class, My team, Next up, the export).
-    - *Piece 1, the editors* — one shared rows component for **both** Details → Subjects (`planner/PlanningDetailsModal.tsx`) and
-      Settings → Subjects' Edit subject (`settings/TimetableSettingsPage.tsx`, whose chip grid "Weekly Lessons per Class" it
-      replaces; that pop-up also loses its subtitle — "Update the details below" / "Add a new … to the timetable" — and its Save
-      is off, reason as the `title` as in `FormModal`, for an empty name or a lessons value that can't be saved, the red line
-      under that class). Group label **"Each class"**, hint 12 `#64748b` "Auto-plan tries a class’s preferred days first. None picked
-      means any day." Desktop, a 3-column grid, header 12/600 `#64748b` "Lessons a week" · "Preferred days":
-      `N1 · [− 2 +] · [Mo][Tu][We][Th][Fr]` (columns `1fr 112px auto`, gap 16; "Preferred days" 156 wide, the strip's width),
-      rows `6px 0` → 40 with the 28 controls, hairlines, then Total as today. First row **"All classes"** (no stepper):
-      a day is on when every class with lessons has it, mixed when some do; pressing it puts that day on every class with
-      lessons (or takes it off all, when on). It sets each class; there's no value for the subject.
-      *Day strip* (the per-row form of `DaysPicker`): 5 buttons 28 × 28, gap 4, radius 6, 12/600 two letters, `aria-label`
-      "Monday", `aria-pressed`. Off: white, `1px #e2e8f0`, `#475569`. On: filled `#5a67d8`, white (a fill, not just a hue).
-      Mixed ("All classes" only): `#eef2ff`, `1px #5a67d8`, `#4338ca`, `aria-pressed="mixed"`. A class with 0 lessons: the
-      strip is there and off, `cursor: default`: a day not picked `#f8fafc`, `1px #e2e8f0`, `#64748b`; **a day kept from before
-      `#cbd5e1`, `#334155` 600** (a clearly darker fill, so kept reads as "on, paused" — two near greys aren't enough; review).
-      The group's `title` "Give N1 lessons first" ("All classes" while no class has lessons: "Give a class lessons first"),
-      `aria-disabled` on each button, and the group's `aria-describedby` → the one line under the list, 12 `#64748b` "Days can be
-      picked for a class with lessons." (a `title` alone isn't read out). All
-      five picked stay five. Phone: each row is two lines — name + stepper (44 tall: its − / + are 44 × 44), then the strip full width, buttons flex, 44
-      tall, "Mon"…"Fri" — rows `12px 0`; "All classes" first, so most planners set one row.
+    - *Piece 1, the editors* — **redesigned 2026-12-24** (user's choice; built, not released, reviewed —
+      `planner/ClassLessonsRows.tsx`): one shared component for **both** Details → Subjects (`PlanningDetailsModal.tsx`, the
+      880 two-column frame: Lesson length, **"Daily limit per class"** ("1 lesson" … "6 lessons", `perDayLabel`) and Allowed
+      times on the left, this on the right) and Settings → Subjects' Edit subject (`settings/TimetableSettingsPage.tsx`,
+      **560**, column gap 12, the same daily-limit words). Heading row: **"Each class"** 13/600 `#334155`, and at its right
+      the week's total 13 `#475569` tabular "12 lessons · 12 h a week" — no Total row, no hint line.
+      **Restyled 2026-12-24 — built, not released, reviewed in the browser 2026-12-24** (`ClassLessonsRows.tsx`, `main.tsx` `.stepper` / `.day-head` / `.day-cell` / `.day-box`, `Segmented.tsx` `DayStrip`; user, on the built table: "is this a Stripe UI?"; the head's "[box] Mon"
+      was clipped to "Mc" / "Tue" at every size, twenty empty native boxes read as a form, and a `1fr` name column left a
+      wide gap before the stepper). The table now hugs its content; the day names are the head's buttons, with no boxes up
+      there. Desktop, a real `<table>` (sr-only caption):
+      ```
+      Each class                      12 lessons · 12 h a week   ← heading row as wide as the table
+      Class   Lessons a week    Mon   Tue   Wed   Thu   Fri      ← day names = buttons, no head boxes
+      N1      [ −  3  + ]       [✓]   [ ]   [✓]   [ ]   [ ]
+      N2      [ −  3  + ]       [ ]   [ ]   [✓]   [ ]   [ ]
+      P2      [ −  0  + ]       [✓]   [ ]   [ ]   [ ]   [ ]      ← off: name #64748b, kept tick grey, the rest pale
+      Days can be picked for a class with lessons.
+      ```
+      - *Width:* a wrapper `width: fit-content; max-width: 100%` holds the heading row and the table (`width: auto`), so
+        the total ends where the table ends. Leftover width stays empty **at the right**, never between the name and the
+        stepper. Columns: **name** as wide as the longest name, at most 160 (ellipsis + `title` with the full name), then
+        the `gap` (24 in Details, 12 in Settings' 560 form) · **lessons** 88 + `gap` · **five days 44 each**. Widest case
+        160 + 24 + 88 + 24 + 220 = 516, which fits Details' 560 right column; with gap 12 it fits Settings' 512.
+      - *Rows:* 40 tall, a `1px #e2e8f0` hairline above each. Head 32, sticky (`#fff`). Name 13/500 `#0f172a`.
+      - *Head:* "Class" and "Lessons a week" are visible, 12/600 `#64748b`, left. Each day is a `<button type="button">`
+        inside its `<th scope="col">`: "Mon" … "Fri", 40 × 28 centred in the cell, 12/600 `#64748b`, radius 6, no border.
+        Hover (pointer only): `#f1f5f9` background, `#0f172a` text, and that day's cells tint `#f8fafc`, so you see what it
+        sets. `:focus-visible`: 2px `#5a67d8` outline, offset 2. **It's an action, not a toggle with its own state** —
+        the column under it shows the state. `aria-label` and `title`: "Tick Monday for every class" while any class with
+        lessons lacks it, "Untick Monday for every class" when all have it. Pressing it does what the head boxes did
+        (`toggleAllClasses`). With no class having lessons: `aria-disabled`, no hover, `cursor: default`, `title` "Give a
+        class lessons first".
+      - *Cells:* the whole 44 × 40 cell is the `<label>`. The native checkbox stays (focusable, Space toggles) but is
+        hidden (`opacity: 0`, absolute, 18 × 18 over the box). Instead it draws an 18 × 18 box with radius 5:
+        - off: `#fff` with a `1px #8792a2` border (3:1 against white, the non-text minimum; hover `#64748b`);
+        - on: `#5a67d8` fill and border, with a white `faCheck` 10. The tick shape carries the state, not colour alone;
+        - class with no lessons: an empty box is `#f8fafc` with a `#e2e8f0` border; a kept day is `#cbd5e1` with a
+          `#475569` check; `cursor: default`;
+        - `input:focus-visible + .box`: 2px `#5a67d8` outline, offset 2.
+
+        `aria-label` "N1: Monday". The `title` and `aria-describedby` for a class with no lessons are as before. One CSS
+        rule in `main.tsx`, next to `.stepper-btn`.
+      - *Stepper:* **one bordered control**, so it doesn't compete with the boxes. The group is 88 × 28 with a `1px
+        #e2e8f0` border and radius 6 (hover `#cbd5e1`), and holds ghost − / + 26 × 26 (`.stepper-btn`; `faMinus` /
+        `faPlus` 9 `#64748b`; off at 0 / 20: `#cbd5e1`, `cursor: default`) around a 34-wide borderless input. The input
+        needs a class whose `main.tsx` rule beats the global `input` border: `border-color: transparent !important;
+        box-shadow: none !important`. Text is 13, tabular, centred; "0" is `#64748b`. Focus-within: the group gets the
+        global input focus (`#93c5fd` border, `0 0 0 3px rgba(59,130,246,.1)`). Invalid: the group border is `#b91c1c`
+        (`:has([aria-invalid="true"])`) and the problem line goes under the row as before ("Use a whole number." / "At
+        most 20 a week.").
+      - "Days can be picked for a class with lessons." stays under the table (12 `#64748b`), only while some class has
+        none; it and "No classes at this branch yet." sit outside the `fit-content` wrapper, so they wrap at the column's
+        width, not the table's. All five picked stay five.
+
+      *Phone* (layout unchanged): each row is two lines, name + stepper, then `DayStrip` full width. Its buttons flex,
+      44 tall, "Mon"…"Fri":
+      - off: white, `1px #e2e8f0` border, `#475569` text;
+      - on: filled `#5a67d8`, **now with a white `faCheck` 10 before the name**;
+      - mixed: `#eef2ff` fill, `1px #5a67d8` border, `#4338ca` text, **with `faMinus` 10**, `aria-pressed="mixed"`;
+      - off for no lessons: `#f8fafc`; a kept day `#cbd5e1` with `#334155` 600 text and its `faCheck` (as on a computer),
+        `aria-disabled`.
+
+      Rows are `12px 0`. The stepper is the same one-bordered group, 134 × 46: − / number / + 44 each inside the 1px border, so every target
+      stays 44. **"All classes"** comes
+      first (name + strip, no stepper) and does what the head buttons do. A row's error sits right under its name +
+      stepper line, before the strip.
     - *Piece 1, the list* (Settings → Subjects): the class chip adds the days after " · ", only when set: "N1: 2/wk · Mon, Thu";
       all five "Mon–Fri"; none → as today "N2: 2/wk". Never on the Planner's tray chips.
     - *Piece 1, the marker* (`planner/WeekTimeline.tsx`, from one pure helper; By class and By teacher, never By task): a lesson
@@ -2550,11 +2801,13 @@ with a class, never your own override:
     `outsideSubjectTimeReason`). Built extras: both times unset reads "Set both the start and the end time."; a time
     saved off the list stays choosable (`timeChoicesWith`).
     - *Where it's set:* the subject form in **both** places — Details → Subjects (`PlanningDetailsModal.tsx`) and Settings →
-      Timetable → Subjects' Edit subject (`TimetableSettingsPage.tsx`) — between the Lesson length / Daily limit row and
-      "Each class", 24 apart. Label **"Allowed times"** (the task's word for the same idea). Control: `Segmented` **"Any time" ·
-      "Only between"** (`fit` on desktop; full width, 44 on a phone). "Only between" shows, 8 below, `[8 AM ▾] to [10 AM ▾]`
-      (selects 36 high, `minWidth` 112 on desktop; `flex: 1`, 44 on a phone; "to" 13 `#64748b`) — shown only while it's
-      chosen. Picking "Only between" starts at the branch's earliest class start and latest class end (nothing is refused
+      Timetable → Subjects' Edit subject (`TimetableSettingsPage.tsx`) — after Lesson length and Daily limit per class, 24
+      apart (in Details, last in the left column; in Settings, between that row and "Each class"). Label **"Allowed
+      times"** (the task's word for the same idea). Control: `Segmented` **"Any time" · "Only between"**. "Only between"
+      shows, 8 below, `[8:30 AM ▾] and [2:30 PM ▾]` — the connector is **"and"** (13 `#64748b`), so it reads "Only between
+      8:30 AM and 2:30 PM". Selects 36 high (44 on a phone). In Details' left column (`fill`) both lines span the column
+      edge to edge (segments equal, selects `flex: 1`); in Settings the control is `fit` and the selects `minWidth` 112;
+      a phone is full width. Shown only while it's chosen. Picking "Only between" starts at the branch's earliest class start and latest class end (nothing is refused
       until it's narrowed). Back to "Any time" clears both. No hint line.
     - *Under the times*: the problem, red, Save off (`aria-invalid` on the selects): end not after start → "End after the
       start time." · shorter than a lesson (BR-PLAN-120, also when the length is raised) → "The allowed time is shorter than
@@ -2629,8 +2882,13 @@ with a class, never your own override:
       They step through the picker's own order. Not on Staff to plan (no picker).
     - *Unsaved changes* — the picker and ‹ › lock (as today), and "Save or cancel to switch class" becomes **"Unsaved
       changes · Discard"** (12 `#64748b`; "Discard" a text button 12 / 600 accent, 28 high, 44 on a phone): it puts the saved
-      values back and unlocks, no question (the planner pressed it). Desktop on the title's line, phone under it. The links
-      that close this pop-up ("Edit teacher", "Choose who’s planned", "Mark one in Tasks…") show only while nothing is unsaved.
+      values back and unlocks, no question (the planner pressed it). Desktop on the title's line, phone under it. **A link
+      that leaves this pop-up** (Teachers' "Edit", "Mark one in Tasks…") **is always shown**; with unsaved changes it asks
+      the Close question first (`useKeepOpenSave` `requestLeave(then)`) and goes on after "Don’t save" or "Save" (changed
+      2026-12-24 — it used to hide, which broke "never hide a control"). A Ctrl / Cmd-click on a real link opens a new tab
+      without asking (nothing here is lost).
+    - *Opening* — when the picker is the title (`FormModal` `header`), the dialog itself takes focus, so no focus box shows
+      round the title; Tab reaches the picker first.
     - *Tasks… after "Delete task"* (BR-PLAN-127): opens on the next task by name, with "Task deleted" in the Saved slot;
       after the last one, it closes with the toast "Task deleted". **Delete task is off while there are unsaved changes**
       (`destructive.disabled`; the title's "Unsaved changes · Discard" is the reason) — the delete closes the pop-up, so it
@@ -2832,6 +3090,20 @@ Order: **loading → error → empty → content.**
   250 ms) may show a **skeleton** instead, after the same delay: 3 rows of its real height in its real card, grey bars
   `#eef0f4` (title 60 %, meta 35 %), no shimmer.
 - Error: plain words + **Retry** ("Couldn't load the timetable. Retry").
+- **Access still loading ≠ no access** (built 2026-12-24; `usePermissions()` → `{ loading, failed, retry, retrying }`):
+  while `/api/me/permissions` loads, `/no-access` shows nothing, then `LoadingSpinner label="Checking your access"` after
+  250 ms (`useDelayedFlag`); the gates (`RequireModule`, `RequireView`, Settings home / layout) show nothing. If the read
+  fails, the gate draws `AccessCheckFailed` (`components/common/AccessCard.tsx`) **in place** — the address stays, so
+  Retry opens the page asked for: centred card (440 max, radius 14, 52 px `#eef2ff` circle icon), `faCircleExclamation`,
+  "Couldn’t check your access", indigo **Retry** 16 below the title (36 tall, 44 on a phone), "Trying again…" disabled
+  while it runs. Only a real empty answer, on `/no-access`, shows `faUserLock` "You’re logged in, but nothing’s assigned
+  yet" + its paragraph. Retry once access answers opens the page asked for (browser-checked on `/teachers`, `/no-access`,
+  Settings, desktop + phone, 2026-12-24).
+  **The rule for any "failed + Retry" on a query with no data** (React Query 5 turns such a refetch back to `pending` and
+  clears the error, and refetches an errored query whenever another component mounts its hook — which looped the
+  access card): `retryOnMount: false`; `failed = !data && errorUpdateCount > 0`; `loading = isPending && !failed`;
+  `retrying = isFetching` → the button reads "Trying again…", disabled, `cursor: default`. Built in `usePermissions`
+  and `useMedicalBenefit`.
 - Empty, nothing yet: short title ending in a period + the create action ("No requests yet." + "Request an item").
 - Empty, filtered to nothing: "No reports match these filters." + "Clear filters".
 - An empty state shows **once per view**, in place of the content — never repeated per row, day or group. Its action is
@@ -2891,7 +3163,9 @@ Order: **loading → error → empty → content.**
   the real control stays on its own page, off, with its reason (Nominate, §5 "Home's shortcut tiles"). **Nor is a setting
   that belongs to a switch** (*designer's call, 2026-12-23*): it shows only while its switch is on, right under it — the
   switch stays and says the state (the earning rule's nomination limits, §5 "The earning rule and reward form, redesigned";
-  user approved 2026-12-23: "Show only while on").
+  user approved 2026-12-23: "Show only while on"). **Nor is a segment for content only some people have** (*designer's
+  call, 2026-12-24; the user picked the design*): My training's **Onboarding** segment shows only while that person is
+  onboarding with tasks of their own (§5 "Staff onboarding") — most staff never onboard, and an always-empty tab is noise.
   The reason names the thing: "Only Test Teacher is on this form.", "No
   one is on this form yet.", "The school has one branch." — never "No options". A toolbar puts its reasons on **one
   quiet line under it** (`faCircleInfo` + 12 px `#64748b`, sentences in the controls' order, each said once); a form
@@ -2983,7 +3257,7 @@ Order: **loading → error → empty → content.**
   **What a teacher may teach is not on the staff record** (FB-123, 2026-12-22): set only in
   Planner → Details → Teachers (§5 "Teacher details"); the staff record keeps working days and hours, **the lunch break's
   length** (back with HR, FB-126 / ADR 0053), branches and the HR fields; the Planner keeps how lunch is split. Each side names where the other is, only to people who may open it: Details → Teachers shows their working days and hours
-  read-only, "Set by HR on their staff record." + "Edit teacher" only for whoever may change that record (FB-124); the staff record's Schedule card "Subjects, classes and
+  read-only under "From their staff record" + "Edit" only for whoever may change that record (FB-124); the staff record's Schedule card "Subjects, classes and
   how lunch is split are set in the Planner. Open the Planner" (FB-126; was "Lunch break, subjects and classes …") (`OPERATION_TIMETABLE_PLAN`; new tab). Someone without it sees no
   trace of them (built 2026-12-22, not released).
 - **Analysis** (Navbar "Analysis" menu) — the `/analysis/*` pages (Analysis module), then **Talent Matrix** last (user,
@@ -3007,8 +3281,9 @@ Order: **loading → error → empty → content.**
   Team & access (users, roles, access log, year rollover) is a Settings group. A settings page embedded as a tab (e.g. under
   Payroll) drops its own inner max-width box when `embedded`.
 - **Staff app** pages live under `/teachers/:id/…` (bottom-nav tabs: `home`, `timetable`, `notices` and the Guides library;
-  `leaderboard` is a tab — agreed 2026-12-16, not built; `my-career` opens from Home; `my-onboarding` from its Home card —
-  agreed 2026-12-20, not built, §5 "Staff onboarding"; `rewards` from a Home tile — built
+  `leaderboard` is a tab — agreed 2026-12-16, not built; `my-career` opens from Home; onboarding is My training's Onboarding
+  segment (`my-training?tab=onboarding`, from its Home card's "See all"; `my-onboarding` only redirects — 2026-12-24, §5
+  "Staff onboarding"); medical claims have no staff page (HR only, 2026-12-24); `rewards` from a Home tile — built
   2026-12-16, not yet released, §5); anything else opens from Home (quick actions) or from its tab with a back chevron. A tab's spokes stay under its path (e.g. `/teachers/:id/notices/past`,
   `…/drafts`, `…/new`, `…/:noticeId`, `…/:noticeId/edit`, `…/read-list`, `…/history` — literal routes before `:noticeId`).
 - **Naming of paired pages:** `TeacherXyzPage` = the admin / legacy view (`/teachers/:id/career`); `TeacherMyXyzPage` /

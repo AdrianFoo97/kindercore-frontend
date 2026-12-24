@@ -50,6 +50,14 @@ export const deliveredDay = (r: Pick<RewardRedemption, 'deliveredAt' | 'redeemed
 /** Still on its way: in the wallet (Requested) or being arranged — not yet received or cancelled. */
 export const isWaiting = (r: Pick<RewardRedemption, 'status'>): boolean => r.status === 'redeemed' || r.status === 'pending';
 
+/** Received and still theirs to use: not used, not expired — Rewards' Ready to use (asked to use included, its pill says so). */
+export const isHeld = (r: Pick<RewardRedemption, 'status' | 'expired'>): boolean =>
+  (r.status === 'delivered' && !r.expired) || r.status === 'use_requested';
+
+/** The Malaysian day its use was approved — its received day if the time wasn't kept. */
+export const usedDay = (r: Pick<RewardRedemption, 'usedAt' | 'deliveredAt' | 'redeemedDate'>): string =>
+  r.usedAt ? malaysiaDay(new Date(r.usedAt)) : deliveredDay(r);
+
 /** When a past reward ended (received or cancelled), for newest-first order on Past rewards and in Rewards' Received (BR-PTS-66, 149). */
 export const endedAt = (r: Pick<RewardRedemption, 'deliveredAt' | 'cancelledAt' | 'updatedAt'>): string =>
   r.deliveredAt ?? r.cancelledAt ?? r.updatedAt;
@@ -229,9 +237,9 @@ export function StatusPill({ label, color, bg, icon }: { label: string; color: s
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: 999,
-      background: bg, color, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap',
+      background: bg, color, fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
     }}>
-      <FontAwesomeIcon icon={icon} style={{ fontSize: 11 }} /> {label}
+      <FontAwesomeIcon icon={icon} style={{ fontSize: 12 }} /> {label}
     </span>
   );
 }

@@ -12,7 +12,7 @@ import { RC, cantRedeem, fmtPts } from './rewardsUi.js';
 // Redeeming a reward (FB-102; BR-PTS-203): the question, the request, and everything it changes drawn fresh — one copy
 // for the catalogue's cards, which stay where they are, and the reward's own page, which opens the redeemed reward.
 
-const CHECK_FIRST = 'Check Waiting to receive on Rewards before you try again.';
+const CHECK_FIRST = 'Check Pending rewards on Rewards before you try again.';
 
 /**
  * What the last try says, on its reward: a red refusal, or — the server answering that an earlier redeem with the same id

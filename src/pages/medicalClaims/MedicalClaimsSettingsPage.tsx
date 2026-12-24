@@ -7,7 +7,7 @@ import Segmented from '../../components/common/Segmented.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
-import { fetchMedicalSetting, invalidateMedical, medicalSettingKey, saveMedicalSetting, type Period, type SchoolLimit } from '../../api/medicalClaims.js';
+import { fetchMedicalSetting, invalidateMedical, medicalBenefitKey, medicalSettingKey, saveMedicalSetting, type Period, type SchoolLimit } from '../../api/medicalClaims.js';
 import { PERIOD_CHOICES, amountProblem, amountUnfinished, senInput, senOf } from './claimWords.js';
 import { HR, MoneyBox, failText } from './claimUi.js';
 
@@ -61,7 +61,7 @@ function LimitForm({ saved, claimsRecorded }: { saved: SchoolLimit | null; claim
     try {
       await saveMedicalSetting({ amountSen: sen, period });
       showToast('Saved');
-      const fresh = Promise.all([qc.invalidateQueries({ queryKey: medicalSettingKey }), invalidateMedical(qc)]);
+      const fresh = Promise.all([qc.invalidateQueries({ queryKey: medicalSettingKey }), qc.invalidateQueries({ queryKey: medicalBenefitKey }), invalidateMedical(qc)]);
       await Promise.race([fresh, new Promise(done => setTimeout(done, REFRESH_WAIT_MS))]);
       setBusy(false);
     } catch (e) {

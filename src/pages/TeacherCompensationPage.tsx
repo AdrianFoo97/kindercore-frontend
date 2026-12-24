@@ -23,6 +23,10 @@ import { useIsMobile } from '../hooks/useIsMobile.js';
 import { DEFAULT_SCORE_BANDS, tierMarks, tierMarksFrom } from './appraisals/scoreBands.js';
 import { DEFAULT_EXPENSE_RATIO_TARGET } from './FinanceSettingsPage.js';
 import { benefitTiers, type BenefitStatus } from './teacherPay/benefits/benefitsCatalog.js';
+import { useMedicalBenefit } from './teacherPay/benefits/useMedicalBenefit.js';
+import { usePersonIncentives, type IncentivesState } from './payIncentives/usePersonIncentives.js';
+import { moneyText, optionalLine, tierRangeText, trainingProgress } from './payIncentives/incentiveWords.js';
+import type { Tier } from '../api/payIncentives.js';
 import { formatService } from '../utils/serviceYears.js';
 
 import { latestScore } from './appraisals/scoreBands.js';
@@ -134,22 +138,11 @@ const DEFAULT_TIER_MARKS = tierMarks(DEFAULT_SCORE_BANDS);
 export const benefitRules = {
   minimumAppraisalForEligibility: DEFAULT_TIER_MARKS.performer,
   highPerformerAppraisalThreshold: DEFAULT_TIER_MARKS.highPerformer,
-  medicalQuarterlyAllowance: 50,
   loyaltyIncentiveRate: 0.02,
   loyaltyIncentiveCap: 400,
   trainingAllowancePerDay: 20,
   petrolAllowancePerTraining: 60,
-  trainingQualificationAllowance: 50,
 };
-
-// Three-tier qualification allowance — KAP, Bachelor's, Master's.
-// All require MQA accreditation (where applicable) and minimum CGPA 3.3
-// for degree paths.
-const qualificationTiers: { label: string; sub: string; amount: number }[] = [
-  { label: 'KAP Certificate', sub: 'Approved authority', amount: 100 },
-  { label: "Bachelor's (ECE)", sub: 'MQA · CGPA ≥ 3.3', amount: 300 },
-  { label: "Master's (ECE)",   sub: 'MQA · CGPA ≥ 3.3', amount: 500 },
-];
 
 const enrollmentCommissionTiers: { enrollments: number; rate: number; label: string }[] = [
   { enrollments: 1, rate: 0.15, label: '1' },
@@ -1489,6 +1482,8 @@ function SalaryLadder({ ladder }: {
 
 export function MoneyQuests({ eligibility: _eligibility }: { eligibility: ReturnType<typeof eligibilityFromAppraisal> }) {
   const { isMobile } = useIsMobile();
+  const { id } = useParams<{ id: string }>();
+  const incentives = usePersonIncentives(id);
   // Anchor id is referenced by the Hero's "Grow your earnings" quick
   // link so teachers can jump straight to this section from the top.
   // Each card represents one earning stream. Mix of "actions" the
@@ -1612,27 +1607,8 @@ export function MoneyQuests({ eligibility: _eligibility }: { eligibility: Return
           extra={<EnrollmentTierStrip />}
           policyNote="Tracked by HR. Higher rates apply for more enrolments per month."
         />
-        <BenefitCard
-          icon={faBookOpen}
-          title="Complete all required training"
-          amount={`${rm(benefitRules.trainingQualificationAllowance)} · per semester`}
-          status="eligible"
-          description="Allowance paid the following semester after fully completing this semester's required training."
-          requirements={[
-            { label: 'All required training completed in the semester', met: false },
-          ]}
-          policyNote="Paid out the following semester."
-        />
-        <BenefitCard
-          icon={faAward}
-          title="Earn a qualification"
-          amount={`${rm(qualificationTiers[0].amount)} – ${rm(qualificationTiers[qualificationTiers.length - 1].amount)} / month · ongoing`}
-          status="locked"
-          description="Permanent monthly allowance for an early childhood education qualification — three credentials, three tiers."
-          requirements={[]}
-          extra={<QualificationTierStrip />}
-          policyNote="Submit qualification documents to HR for verification."
-        />
+        <RequiredTrainingCard state={incentives} />
+        <QualificationCard state={incentives} />
       </div>
     </section>
   );
@@ -1864,6 +1840,7 @@ function CompanyGoalCard({
 
 export function MoneyBenefits({ eligibility }: { eligibility: ReturnType<typeof eligibilityFromAppraisal> }) {
   const { isMobile } = useIsMobile();
+  const medical = useMedicalBenefit();
   const isEligibleForBenefits = eligibility !== 'not_eligible';
 
   return (
@@ -1954,12 +1931,13 @@ export function MoneyBenefits({ eligibility }: { eligibility: ReturnType<typeof 
           ...(isMobile ? { gridTemplateColumns: 'minmax(0, 1fr)' } : null),
         }}>
           {/* From the shared list (pages/teacherPay/benefits/benefitsCatalog.ts) — same as the teacher app. */}
-          {benefitTiers({ score: compensationData.appraisalScore, yearsOfService: compensationData.yearsOfService, rules: benefitRules })[0].items.map(item => (
+          {benefitTiers({ score: compensationData.appraisalScore, yearsOfService: compensationData.yearsOfService, rules: benefitRules, medical })[0].items.map(item => (
             <BenefitCard
               key={item.key}
               icon={item.icon}
               title={item.title}
               amount={item.value}
+              amountMuted={item.valueMuted}
               status={CARD_STATUS[item.status]}
               description={item.description}
               requirements={item.requirements.map(q => ({ label: q.label, met: q.met ?? false, optional: q.optional }))}
@@ -1999,9 +1977,11 @@ interface BenefitCardProps {
    *  the card sits inside a tier wrapper that wants the icon to match
    *  the tier color (e.g. silver) instead of the status color. */
   iconAccent?: string;
+  /** The amount is a state (loading, not set up, failed), not a figure: shown muted. */
+  amountMuted?: boolean;
 }
 
-function BenefitCard({ icon, title, amount, bonus, status, description, requirements, policyNote, extra, borderColor, hideBadge, iconAccent }: BenefitCardProps) {
+function BenefitCard({ icon, title, amount, bonus, status, description, requirements, policyNote, extra, borderColor, hideBadge, iconAccent, amountMuted }: BenefitCardProps) {
   const isLocked = status === 'locked' || status === 'not-eligible';
   const statusAccent =
     status === 'eligible' || status === 'earned' || status === 'achieved' ? C.success
@@ -2035,7 +2015,7 @@ function BenefitCard({ icon, title, amount, bonus, status, description, requirem
             {title}
           </div>
           <div style={{
-            marginTop: 4, fontSize: 12, fontWeight: 500, color: C.textSub,
+            marginTop: 4, fontSize: 12, fontWeight: 500, color: amountMuted ? C.muted : C.textSub,
             fontVariantNumeric: 'tabular-nums',
           }}>
             {amount}
@@ -2179,7 +2159,71 @@ function EnrollmentTierStrip() {
   );
 }
 
-function QualificationTierStrip() {
+/** Shown in place of an amount while the incentives load (blank for the first 250 ms) or when they couldn't. */
+function incentivesWaitText(state: IncentivesState): string {
+  return state.kind === 'loading' ? (state.slow ? 'Loading…' : '\u00a0') : 'Couldn’t load your training.';
+}
+
+/** The per-semester allowance for the training HR lists (Settings → Training & qualification). */
+function RequiredTrainingCard({ state }: { state: IncentivesState }) {
+  const common = {
+    icon: faBookOpen,
+    title: 'Complete all required training',
+    description: 'Allowance paid the following semester after completing this semester’s required training.',
+    policyNote: 'Paid out the following semester.',
+  };
+  if (state.kind !== 'ready') {
+    return <BenefitCard {...common} amount={incentivesWaitText(state)} amountMuted hideBadge status="locked" requirements={[]}
+      extra={state.kind === 'failed' ? <RetryLine onRetry={state.retry} /> : undefined} />;
+  }
+  const d = state.data;
+  const progress = trainingProgress(d);
+  if (progress.nothingRequired) {
+    return <BenefitCard {...common} amount="No required training set up" amountMuted hideBadge status="locked" requirements={[]} />;
+  }
+  const requirements = [
+    ...progress.mandatory.map(c => ({ label: c.name, met: c.done })),
+    ...(progress.need > 0 ? [{ label: optionalLine(progress), met: progress.optionalDone >= progress.need }] : []),
+  ];
+  // No allowance set: the courses still show, but there's nothing to be eligible for.
+  if (d.allowanceSen === 0) {
+    return <BenefitCard {...common} amount="No allowance set" amountMuted hideBadge status="locked" requirements={requirements} />;
+  }
+  return <BenefitCard {...common} amount={`${moneyText(d.allowanceSen)} · per semester`} status={progress.eligible ? 'eligible' : 'in-progress'}
+    requirements={requirements} />;
+}
+
+/** The qualification incentive tiers HR sets, with the person's own picked out. Hidden when there are none. */
+function QualificationCard({ state }: { state: IncentivesState }) {
+  if (state.kind === 'loading') return null;
+  const common = {
+    icon: faAward,
+    title: 'Earn a qualification',
+    description: 'A monthly allowance for an early childhood education qualification, for as long as you hold it.',
+    policyNote: 'Submit qualification documents to HR for verification.',
+  };
+  if (state.kind === 'failed') {
+    return <BenefitCard {...common} amount="Couldn’t load the tiers." amountMuted hideBadge status="locked" requirements={[]}
+      extra={<RetryLine onRetry={state.retry} />} />;
+  }
+  const { tiers, tierId } = state.data;
+  const range = tierRangeText(tiers);
+  if (!range) return null;
+  return <BenefitCard {...common} amount={range} status={tierId ? 'achieved' : 'locked'} requirements={[]}
+    extra={<QualificationTierStrip tiers={tiers} yourTierId={tierId} />} />;
+}
+
+function RetryLine({ onRetry }: { onRetry: () => void }) {
+  const { isMobile } = useIsMobile();
+  return (
+    <button type="button" onClick={onRetry} style={{
+      minHeight: isMobile ? 44 : 28, padding: 0, marginBottom: 4, border: 'none', background: 'none', color: C.primary,
+      fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer',
+    }}>Try again</button>
+  );
+}
+
+function QualificationTierStrip({ tiers, yourTierId }: { tiers: Tier[]; yourTierId: string | null }) {
   return (
     <div style={{
       padding: 12,
@@ -2195,51 +2239,47 @@ function QualificationTierStrip() {
       }}>
         Qualification Tiers
       </div>
-      <div style={{
-        display: 'flex', flexDirection: 'column', gap: 6,
-      }}>
-        {qualificationTiers.map(tier => (
-          <div key={tier.label} style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            gap: 12,
-            padding: '8px 12px',
-            background: '#fff',
-            border: `1px solid ${C.divider}`,
-            borderRadius: 8,
-          }}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{
-                fontSize: 12, fontWeight: 700, color: C.text, letterSpacing: '-0.005em',
-              }}>
-                {tier.label}
-              </div>
-              <div style={{
-                marginTop: 1, fontSize: 10, fontWeight: 500, color: C.muted,
-              }}>
-                {tier.sub}
-              </div>
-            </div>
-            <div style={{
-              fontSize: 14, fontWeight: 800, color: C.text,
-              letterSpacing: '-0.012em',
-              fontVariantNumeric: 'tabular-nums',
-              whiteSpace: 'nowrap',
+      <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {tiers.map(tier => {
+          const yours = tier.id === yourTierId;
+          return (
+            <li key={tier.id} style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              gap: 12,
+              padding: '8px 12px',
+              background: yours ? C.primarySoft : '#fff',
+              border: `1px solid ${yours ? C.primaryBorder : C.divider}`,
+              borderRadius: 8,
             }}>
-              {rm(tier.amount)}<span style={{
-                fontSize: 10, fontWeight: 600, color: C.muted, marginLeft: 4,
-              }}>/ mo</span>
-            </div>
-          </div>
-        ))}
-      </div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 15, fontWeight: 600, color: C.text, overflowWrap: 'anywhere' }}>{tier.name}</span>
+                  {yours && (
+                    <span style={{
+                      fontSize: 13, fontWeight: 600, color: C.primary, background: '#fff', border: `1px solid ${C.primaryBorder}`,
+                      borderRadius: 999, padding: '1px 8px', whiteSpace: 'nowrap',
+                    }}>Your tier</span>
+                  )}
+                </div>
+                {tier.condition && (
+                  <div style={{ marginTop: 2, fontSize: 13, fontWeight: 500, color: C.muted, overflowWrap: 'anywhere' }}>{tier.condition}</div>
+                )}
+              </div>
+              <div style={{
+                fontSize: 15, fontWeight: 700, color: C.text,
+                fontVariantNumeric: 'tabular-nums',
+                whiteSpace: 'nowrap',
+              }}>
+                {moneyText(tier.amountSen)}<span style={{ fontSize: 13, fontWeight: 500, color: C.muted, marginLeft: 4 }}>/ mo</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
 
-// Surface the RM allowance the teacher would gain by moving up one
-// or two levels at the next review. No personalisation — the 6-month
-// rolling appraisal that decides the actual move isn't tracked in
-// the system yet, so we just show the two upside outcomes side by side.
 function LevelPromotionTierStrip({
   up1Delta, up2Delta,
 }: {
@@ -2304,6 +2344,7 @@ function LevelPromotionTierStrip({
 
 export function HighPerformerBenefits({ unlocked }: { unlocked: boolean }) {
   const { isMobile } = useIsMobile();
+  const medical = useMedicalBenefit();
   return (
     <section style={s.section}>
       {/* Pill divider — gold + trophy when unlocked, slate + lock when
@@ -2389,7 +2430,7 @@ export function HighPerformerBenefits({ unlocked }: { unlocked: boolean }) {
             ? 'minmax(0, 1fr)'
             : 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
         }}>
-          {benefitTiers({ score: compensationData.appraisalScore, yearsOfService: compensationData.yearsOfService, rules: benefitRules })[1].items.map(item => (
+          {benefitTiers({ score: compensationData.appraisalScore, yearsOfService: compensationData.yearsOfService, rules: benefitRules, medical })[1].items.map(item => (
             <HighPerformerCard
               key={item.key}
               icon={item.icon}

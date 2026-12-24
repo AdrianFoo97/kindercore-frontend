@@ -224,8 +224,8 @@ export default function TeachersPage() {
   const rowProps = (t: any) => ({
     position: t.positionId ? posMap.get(t.positionId) : null,
     salary: salaryMap.get(t.id),
-    // Flagged rows open on Operations, where Reports to is.
-    onEdit: () => navigate(t.managerIssue ? `/teachers/${t.id}?tab=operations` : `/teachers/${t.id}`),
+    // Flagged rows open Edit on Reports to.
+    onEdit: () => navigate(t.managerIssue ? `/teachers/${t.id}?focus=reports-to` : `/teachers/${t.id}`),
     onSection: (section: RecordSection) => navigate(`/teachers/${t.id}?tab=${section}`),
     onResign: () => setResignTarget(t),
     onStartOnboarding: wholeSchool ? () => startOnboardingFor(t) : undefined,

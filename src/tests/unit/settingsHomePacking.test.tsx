@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { Profiler } from 'react';
-import { act, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { visibleGroups } from '../../pages/settings/settingsNav.js';
 
 // The Settings home measures each group card and packs the cards into columns. Its first version crashed with "Maximum
@@ -17,6 +17,9 @@ vi.mock('../../pages/settings/settingsColumns.js', async orig => {
   return { ...real, packColumns: (...a: Parameters<typeof real.packColumns>) => { packs.calls += 1; return real.packColumns(...a); } };
 });
 vi.mock('../../pages/settings/useSettingsAccess.js', () => ({ useSettingsGroups: () => ({ groups: visibleGroups(true), loading: false }) }));
+// The access read: answered, unless a test says it failed (the card then shows in place of the settings).
+const perm = vi.hoisted(() => ({ failed: false, retrying: false, retry: vi.fn() }));
+vi.mock('../../hooks/usePermissions.js', () => ({ usePermissions: () => perm }));
 const { default: SettingsHomePage } = await import('../../pages/settings/SettingsHomePage.js');
 
 const pending = new Map<FakeResizeObserver, Set<Element>>();
@@ -107,5 +110,22 @@ describe('Settings home — measuring and packing the cards', () => {
 
     expect(errors.mock.calls.map(c => String(c[0])).filter(m => /Maximum update depth/.test(m))).toEqual([]);
     errors.mockRestore();
+  }, 15_000); // Renders every Settings card (~3 s alone): room for a busy machine — it timed out at 5 s beside other files (2026-12-24).
+});
+
+describe('Settings home — when the access check fails', () => {
+  function Where() { const l = useLocation(); return <output data-testid="where">{l.pathname}</output>; }
+
+  it('shows “Couldn’t check your access” with Retry in place of the settings — no move to /no-access — and Retry reads the access again', () => {
+    perm.failed = true;
+    perm.retry.mockReset();
+    try {
+      render(<MemoryRouter initialEntries={['/settings']}><SettingsHomePage /><Where /></MemoryRouter>);
+      expect(screen.getByRole('heading', { name: 'Couldn’t check your access' })).toBeTruthy();
+      expect(screen.getByTestId('where').textContent).toBe('/settings');
+      expect(screen.queryByRole('link')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(perm.retry).toHaveBeenCalledTimes(1);
+    } finally { perm.failed = false; }
   });
 });

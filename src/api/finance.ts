@@ -68,7 +68,10 @@ export interface PoolProgress {
   hitsCount: number;
   elapsedCount: number;
   eligibility: PoolEligibility;
+  /** The minimum average appraisal against this person's own average for the period (ADR 0066; display only). */
+  appraisal?: PoolAppraisal;
 }
+export interface PoolAppraisal { min: number; average: number | null; met: boolean }
 export interface TeacherPayPools {
   year: number;
   quarterIdx: number;
@@ -76,8 +79,13 @@ export interface TeacherPayPools {
   teamPool: PoolProgress;
   /** This year's annual bonus pool. */
   annualBonus: PoolProgress;
+  /** The quarters staff may pick, oldest first (the last four, ADR 0064). */
+  quarters?: PoolQuarter[];
 }
+export interface PoolQuarter { year: number; quarterIdx: number }
 
-export function fetchTeacherPayPools(teacherId: string, year: number, quarterIdx: number) {
-  return apiFetch<TeacherPayPools>(`/api/teachers/${teacherId}/pay-pools?year=${year}&quarter=${quarterIdx}`);
+/** With no quarter, the server picks the latest of the last four with a published month (else this quarter). */
+export function fetchTeacherPayPools(teacherId: string, pick?: PoolQuarter) {
+  const q = pick ? `?year=${pick.year}&quarter=${pick.quarterIdx}` : '';
+  return apiFetch<TeacherPayPools>(`/api/teachers/${teacherId}/pay-pools${q}`);
 }

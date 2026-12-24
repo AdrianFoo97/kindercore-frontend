@@ -1,4 +1,4 @@
-import type { PoolEligibility, PoolMonthStatus } from '../api/finance.js';
+import type { PoolAppraisal, PoolEligibility, PoolMonthStatus, PoolQuarter } from '../api/finance.js';
 import { useTeacherPayPools } from './useTeacherPayPools.js';
 
 export const TEAM_POOL_QUARTERS: { label: string; months: number[] }[] = [
@@ -20,6 +20,10 @@ export interface TeamPoolSummary {
   hitsCount: number;
   /** Months published so far. */
   elapsedCount: number;
+  /** The quarter's minimum average appraisal against theirs; null until the server has answered. */
+  appraisal: PoolAppraisal | null;
+  /** The quarters staff may pick, oldest first. */
+  quarters: PoolQuarter[];
   /** The server's answer; null until it has answered. */
   eligibility: PoolEligibility | null;
   isLoading: boolean;
@@ -33,8 +37,8 @@ export interface TeamPoolSummary {
  * split. Never a personal share: it isn't final until payout. Worked out on
  * the server, so the phone never downloads the school's finance figures.
  */
-export function useTeamPoolSummary(teacherId: string | undefined): TeamPoolSummary {
-  const { data, isError, refetch } = useTeacherPayPools(teacherId);
+export function useTeamPoolSummary(teacherId: string | undefined, pick?: PoolQuarter): TeamPoolSummary {
+  const { data, isError, refetch } = useTeacherPayPools(teacherId, pick);
   const now = new Date();
   const p = data?.teamPool;
   const quarterIdx = data?.quarterIdx ?? Math.floor(now.getMonth() / 3);
@@ -46,6 +50,8 @@ export function useTeamPoolSummary(teacherId: string | undefined): TeamPoolSumma
     poolAmount: p?.poolAmount ?? 0,
     hitsCount: p?.hitsCount ?? 0,
     elapsedCount: p?.elapsedCount ?? 0,
+    quarters: data?.quarters ?? [],
+    appraisal: p?.appraisal ?? null,
     eligibility: p?.eligibility ?? null,
     // No answer yet — including a first fetch paused offline, which is neither
     // loading nor an error — counts as loading, so nothing is shown as fact.

@@ -64,7 +64,7 @@ function BenefitRow({ item, tone, first, divider, open, onToggle }: {
         </span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: C.text }}>{item.title}</span>
-          <span style={{ display: 'block', fontSize: 13.5, color: C.body, marginTop: 2, lineHeight: 1.35 }}>{item.value}</span>
+          <span style={{ display: 'block', fontSize: 13.5, color: item.valueMuted ? C.muted : C.body, marginTop: 2, lineHeight: 1.35 }}>{item.value}</span>
           {item.extraGate && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 4, fontSize: 12.5, fontWeight: 600,
               color: item.status === 'in-progress' ? C.wait : C.muted }}>
@@ -75,6 +75,15 @@ function BenefitRow({ item, tone, first, divider, open, onToggle }: {
         </span>
         <FontAwesomeIcon icon={faChevronDown} aria-hidden style={{ fontSize: 12, color: C.muted, flexShrink: 0, transform: open ? 'rotate(180deg)' : 'none' }} />
       </button>
+      {/* Outside the row's button: a button can't sit inside another. */}
+      {item.onRetry && (
+        <div style={{ padding: '0 16px 8px 68px', marginTop: -8 }}>
+          <button type="button" onClick={item.onRetry} disabled={item.retrying} style={{
+            minHeight: 44, padding: 0, border: 'none', background: 'none', fontFamily: 'inherit', fontSize: 14, fontWeight: 700,
+            color: item.retrying ? C.muted : C.accent, cursor: item.retrying ? 'default' : 'pointer',
+          }}>{item.retrying ? 'Trying again…' : 'Try again'}</button>
+        </div>
+      )}
       {open && (
         <div id={detailsId} style={{ padding: '0 16px 16px 68px' }}>
           <p style={{ margin: 0, fontSize: 14, color: C.body, lineHeight: 1.5 }}>{item.description}</p>

@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Rewards → How to earn points, as staff read it (points-rewards.md BR-PTS-153, 156, 160, 216; AC-PTS-172, 175, 239): each
 // earning rule with its core values under the description, the most points first. Only the points requests are faked.
-// The card above the rules, for asking points for a colleague, is earnPointsRequests.test.tsx.
+// Nominating has moved to the Nominate page (user, 2026-12-24) — earnPointsRequests.test.tsx checks it is gone from here.
 
 const api = vi.hoisted(() => ({ rules: [] as unknown[] }));
 vi.mock('../../api/points.js', async importOriginal => ({
@@ -29,9 +29,9 @@ async function open() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  // The rules' own list, under the requests card (earnPointsRequests.test.tsx).
-  await waitFor(() => expect(screen.getAllByRole('list')).toHaveLength(2));
-  return within(screen.getAllByRole('list')[1]).getAllByRole('listitem').map(li => li.textContent!.replace(/\s+/g, ' ').trim());
+  // The rules' own list — the only one on the page.
+  await waitFor(() => expect(screen.getAllByRole('list')).toHaveLength(1));
+  return within(screen.getAllByRole('list')[0]).getAllByRole('listitem').map(li => li.textContent!.replace(/\s+/g, ' ').trim());
 }
 beforeEach(() => {
   localStorage.setItem('user', JSON.stringify({ id: 'u-1', email: 'x@kindertech.test', name: 'X', role: 'USER', teacherId: 't-1' }));
@@ -46,7 +46,7 @@ describe('Rewards → How to earn points', () => {
     expect(await open()).toEqual(['Helped a colleague+30 ptsAny branchCore values: Kindness, Integrity', 'On time+20 ptsEvery day', 'Open day+10 pts']);
     expect(document.body.textContent).not.toMatch(/no core value/i);
     // Read out with its own words, so the icons aren't the only sign.
-    const first = within(screen.getAllByRole('list')[1]).getAllByRole('listitem')[0];
+    const first = within(screen.getAllByRole('list')[0]).getAllByRole('listitem')[0];
     expect(within(first).getByText('Core values:')).toBeInTheDocument();
     // Each value with its own icon, beside its name, hidden from screen readers (BR-PTS-275, 277).
     const icons = [...first.querySelectorAll('svg[aria-hidden="true"]')].map(s => s.getAttribute('data-icon'));

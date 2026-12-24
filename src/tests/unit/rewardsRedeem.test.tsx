@@ -325,11 +325,11 @@ describe('A reward taken off the list while its question is open', () => {
 });
 
 describe('After redeeming (BR-PTS-203)', () => {
-  it('stays on the catalogue from a card: “Reward redeemed”, the balance and every card worked out again, and the reward waiting on Rewards (AC-PTS-219)', async () => {
+  it('stays on the catalogue from a card: “Reward redeemed”, the balance and every card worked out again, and the reward counted on Rewards’ Pending rewards (AC-PTS-219)', async () => {
     // From Rewards, which has already loaded their (empty) list.
     open(HUB);
-    await screen.findByText('No rewards yet.');
-    fireEvent.click(screen.getByRole('link', { name: 'Catalogue' }));
+    await screen.findByText('Nothing ready to use.');
+    fireEvent.click(screen.getByRole('link', { name: 'Browse rewards' }));
     press(await cardRedeem('Tea'));
     fireEvent.click(confirmButton());
     expect(await screen.findByText('You have 50 pts')).toBeTruthy();
@@ -340,8 +340,7 @@ describe('After redeeming (BR-PTS-203)', () => {
       expect([isOn(await cardRedeem(label)), cardSays(label)], label).toEqual([false, [says]]);
     }
     goBack();
-    const waiting = await screen.findByRole('region', { name: /^Waiting to receive\s· 1$/ });
-    expect(within(waiting).getByRole('link', { name: /Tea/ })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Pending rewards, 1 waiting' })).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('region', { name: 'Points' }).textContent).toContain('50 pts'));
   });
 
@@ -438,7 +437,7 @@ describe('Redeem sent twice counts once (AC-PTS-249; ADR 0047)', () => {
     press(await openCatalogue());
     await settle();
     fireEvent.click(confirmButton());
-    expect((await screen.findByRole('alert')).textContent).toBe('We couldn’t confirm this. Check Waiting to receive on Rewards before you try again.');
+    expect((await screen.findByRole('alert')).textContent).toBe('We couldn’t confirm this. Check Pending rewards on Rewards before you try again.');
     givesTheEarlierBack();
     press(await cardRedeem('Tea'));
     await settle();

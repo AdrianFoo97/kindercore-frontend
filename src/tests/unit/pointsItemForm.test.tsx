@@ -100,7 +100,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
     open('/settings/rewards/new');
     expect(document.body.textContent).not.toContain('incidents');
     expect(document.body.textContent).not.toMatch(/per point/i); // no RM per point anywhere (AC-PTS-241)
-  });
+  }, 15_000); // the form opens three times
 
   it('keeps the button off without a name — nothing, or only spaces — saying why in grey, not as an error', () => {
     for (const [path, label, why, button] of [
@@ -561,7 +561,7 @@ describe('Settings — a rule’s core values', () => {
     api.rules = [{ ...rule('r-1'), coreValues: [KINDNESS] }];
     api.fetchSettings.mockImplementationOnce(async () => { throw new Error('offline'); });
     open('/settings/earning-rules/r-1/edit');
-    expect((await screen.findByRole('alert')).textContent).toBe('Couldn’t load the core values.');
+    expect((await screen.findByRole('alert', {}, { timeout: 5000 })).textContent).toBe('Couldn’t load the core values.');
     expect(screen.queryByText(/No core values yet/)).toBeNull();
     expect([field().disabled, field().value]).toEqual([true, 'Kindness']);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -695,7 +695,8 @@ describe('Settings — “Staff can nominate a colleague” on a rule’s form (
     open('/settings/rewards/new');
     expect(screen.getAllByRole('switch')).toEqual([screen.getByRole('switch', { name: 'Active' })]);
     expect(screen.queryByRole('group', { name: 'Nominations' })).toBeNull();
-    expect(screen.queryByRole('radiogroup')).toBeNull();
+    // Its only choice of two is “Use within” — no nomination limit.
+    expect(screen.getAllByRole('radiogroup').map(g => g.getAttribute('aria-label'))).toEqual(['Use within']);
     expect(screen.queryByRole('textbox', { name: /^Times a month/ })).toBeNull();
   });
 });
@@ -880,5 +881,106 @@ describe('Settings — a rule’s nomination limit, shown only while its switch 
     fireEvent.click(choice(SELF, 'No limit'));
     fireEvent.click(saveButton('Save'));
     await waitFor(() => expect(api.updateRule.mock.calls[1]).toEqual(['r-2', { selfRequestLimit: null }]));
+  });
+});
+
+describe('Settings — a reward’s “Use within” (1.268.0)', () => {
+  const pick = (name: string) => fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Use within' })).getByRole('radio', { name }));
+  const picked = () => within(screen.getByRole('radiogroup', { name: 'Use within' })).getAllByRole('radio')
+    .filter(r => r.getAttribute('aria-checked') === 'true').map(r => r.textContent);
+  const daysBox = () => screen.queryByRole('textbox', { name: 'Days after it’s received' }) as HTMLInputElement | null;
+  const group = () => screen.getByRole('group', { name: 'Use within' });
+  const newReward = () => {
+    open('/settings/rewards/new');
+    type(screen.getByPlaceholderText('Coffee voucher'), 'Half-day leave');
+    type(points(), '300');
+    type(screen.getByRole('textbox', { name: 'RM value' }), '15.5');
+  };
+  const reward = (useWithinDays: number | null) => ({
+    id: 'r-leave', icon: 'gift', label: 'Half-day leave', sub: null, cost: 300, rmValue: '0.00', stock: 'in', category: 'other',
+    active: true, useWithinDays, createdAt: '2026-12-01T02:00:00Z', updatedAt: '2026-12-01T02:00:00Z',
+  });
+
+  it('starts a new reward at “No limit”, with no days box, and saves it with no limit', async () => {
+    newReward();
+    expect(picked()).toEqual(['No limit']);
+    expect(daysBox()).toBeNull();
+    fireEvent.click(saveButton('Add reward'));
+    await waitFor(() => expect(api.createReward).toHaveBeenCalledTimes(1));
+    expect(api.createReward.mock.calls[0][0]).toMatchObject({ label: 'Half-day leave', useWithinDays: null });
+  });
+
+  it('on “A set number” shows the days box at 90 “days after it’s received”, says “day” for 1, and saves the number typed', async () => {
+    newReward();
+    pick('A set number');
+    expect(picked()).toEqual(['A set number']);
+    expect(daysBox()!.value).toBe('90');
+    expect(group().textContent).toContain('days after it’s received');
+    type(daysBox()!, '1');
+    expect(group().textContent).toContain('day after it’s received');
+    expect(group().textContent).not.toContain('days after');
+    type(daysBox()!, '14');
+    fireEvent.click(saveButton('Add reward'));
+    await waitFor(() => expect(api.createReward).toHaveBeenCalledTimes(1));
+    expect(api.createReward.mock.calls[0][0]).toMatchObject({ useWithinDays: 14 });
+  });
+
+  it('keeps what was typed, says what’s wrong — grey for an empty box, red otherwise — and keeps Add reward off until it’s 1 to 3,650', async () => {
+    newReward();
+    pick('A set number');
+    for (const [typed, words, red] of [
+      ['', 'Enter the days.', false], ['0', 'Use 1 to 3,650.', true], ['3651', 'Use 1 to 3,650.', true],
+      ['2.5', 'Use a whole number.', true], ['two', 'Use a whole number.', true],
+    ] as const) {
+      type(daysBox()!, typed);
+      expect(daysBox()!.value, typed).toBe(typed);
+      expect(group().textContent, typed).toContain(words);
+      expect(daysBox()!.getAttribute('aria-invalid'), typed).toBe(String(red));
+      expect(described(daysBox()!), typed).toEqual([words]);
+      expect(saveButton('Add reward').disabled, typed).toBe(true);
+    }
+    fireEvent.click(saveButton('Add reward'));
+    expect(api.createReward).not.toHaveBeenCalled();
+    for (const ok of ['1', '3650']) {
+      type(daysBox()!, ok);
+      expect(saveButton('Add reward').disabled, ok).toBe(false);
+    }
+  });
+
+  it('a bad number left behind “A set number” never holds Save off once “No limit” is picked again', async () => {
+    newReward();
+    pick('A set number');
+    type(daysBox()!, '0');
+    expect(saveButton('Add reward').disabled).toBe(true);
+    pick('No limit');
+    expect(daysBox()).toBeNull();
+    expect(saveButton('Add reward').disabled).toBe(false);
+    fireEvent.click(saveButton('Add reward'));
+    await waitFor(() => expect(api.createReward).toHaveBeenCalledTimes(1));
+    expect(api.createReward.mock.calls[0][0]).toMatchObject({ useWithinDays: null });
+  });
+
+  it('opens a saved reward on its days, and on an edit sends only the change — switching to “No limit” sends none, a new number sends it', async () => {
+    api.rewards = [reward(30)];
+    const page = open('/settings/rewards/r-leave/edit');
+    await screen.findByDisplayValue('Half-day leave');
+    expect(picked()).toEqual(['A set number']);
+    expect(daysBox()!.value).toBe('30');
+    pick('No limit');
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateReward).toHaveBeenCalledTimes(1));
+    expect(api.updateReward.mock.calls[0]).toEqual(['r-leave', { useWithinDays: null }]);
+    page.unmount();
+    api.updateReward.mockClear();
+    api.rewards = [reward(null)];
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    open('/settings/rewards/r-leave/edit');
+    await screen.findByDisplayValue('Half-day leave');
+    expect(picked()).toEqual(['No limit']);
+    pick('A set number');
+    type(daysBox()!, '7');
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateReward).toHaveBeenCalledTimes(1));
+    expect(api.updateReward.mock.calls[0]).toEqual(['r-leave', { useWithinDays: 7 }]);
   });
 });

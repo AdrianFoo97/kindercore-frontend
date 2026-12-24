@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Teacher } from '../../types/index.js';
 
-// The staff record (pages/settings/EditTeacherPage.tsx) no longer holds a teacher's teaching set-up — what they may teach
+// The staff record's Edit page (pages/settings/EditTeacherPage.tsx; Personal and Operations in one since 1.268.0) no longer holds a teacher's teaching set-up — what they may teach
 // and how their lunch is split are set in the Planner, by those who plan (FB-123; ADR 0051; operations-planner.md BR-PLAN-90
 // to 92, AC-PLAN-114, 117). The lunch length is HR's, beside working hours (FB-126; ADR 0053; BR-PLAN-100, AC-PLAN-125). The page renders for real; only the server's answers, the reader's access and the screen size are faked.
 
@@ -124,7 +124,9 @@ describe('The staff record — no teaching set-up (AC-PLAN-114, 117)', () => {
       server.updates = [];
       open('/teachers/t-ai');
       await screen.findByDisplayValue('Aisyah Rahman');
-      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      // Something changed, so Save sends the record.
+      fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '012-345 6789' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(server.updates, who).toHaveLength(1));
       expect(SET_UP.filter(k => k in server.updates[0].data), who).toEqual([]);
       expect(server.updates[0].data, who).toMatchObject({ workStartMinute: 480, workEndMinute: 1020, lunchBreakMinutes: 45 });
@@ -138,7 +140,7 @@ describe('The staff record — the lunch break’s length is HR’s (FB-126; AC-
   const own = () => screen.getByRole('checkbox', { name: 'Use a different lunch break for this person' }) as HTMLInputElement;
   /** The page draws before the staff list arrives: wait until the record is filled in. */
   const loadedRecord = async () => { await screen.findByRole('heading', { name: 'Schedule' }); await act(async () => { await new Promise(r => setTimeout(r, 50)); }); };
-  const save = () => screen.getByRole('button', { name: 'Save Changes' }) as HTMLButtonElement;
+  const save = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
 
   it('shows the school’s default for someone without their own, and saves a different length as typed', async () => {
     server.teachers = [BOSS, AISYAH, staff('t-bea', 'Bea Lim')];
@@ -171,19 +173,21 @@ describe('The staff record — the lunch break’s length is HR’s (FB-126; AC-
       fireEvent.change(lunchBox(), { target: { value: typed } });
       expect(lunchBox().value, typed).toBe(typed);
       expect(screen.getByRole('alert').textContent, typed).toBe(why);
-      expect([save().disabled, save().title], typed).toEqual([true, `Lunch break: ${why}`]);
+      // Save waits, with the reason beside it.
+      expect(save().disabled, typed).toBe(true);
+      expect(screen.getByRole('status').textContent, typed).toBe(`Lunch break: ${why}`);
     }
     fireEvent.change(lunchBox(), { target: { value: '30' } });
     expect(save().disabled).toBe(false);
   });
 
-  it('is off for someone who may not change this person’s work terms, and no lunch length is sent', async () => {
+  it('is off for someone who may not change this person’s record, and Save sends nothing', async () => {
     server.teachers = [BOSS, { ...AISYAH, canEditRecord: false }];
     open('/teachers/t-ai?tab=operations');
     await loadedRecord();
     expect([lunchBox().disabled, own().disabled]).toEqual([true, true]);
     fireEvent.click(save());
-    await waitFor(() => expect(server.updates).toHaveLength(1));
-    expect('lunchBreakMinutes' in server.updates[0].data).toBe(false);
+    await new Promise(r => setTimeout(r, 50));
+    expect(server.updates).toEqual([]);
   });
 });

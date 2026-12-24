@@ -1,62 +1,78 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { describe, it, expect } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 
-// Staff Home → Current focus (user, 2026-12-15): one card per pinned quest, the title only — no line under it (the next
-// role is said once, on the heading line, by Home). A required quest carries a quiet “Required” tag, which a screen reader
-// hears as part of the button's name instead. With nothing pinned, one card leads to the board, and keeps its line of
-// explanation. The cards render for real.
+// Staff Home → Current focus (user's mock-up, 2026-12-24): one row — the next step toward their next role, a quiet
+// “Required” chip when it's required (a screen reader hears it in the link's name instead), and a tap to My career.
+// The heading is just “Current focus” — nothing beside it. No next step (top role, or all done) → no section.
+// nextStep() picks the step: the next role's first unfinished required step in board order, else its first unfinished one.
+// The card and nextStep() run for real.
 
-const { default: CurrentFocus } = await import('../../pages/teacherHome/CurrentFocus.js');
+const { default: CurrentFocus, nextStep } = await import('../../pages/teacherHome/CurrentFocus.js');
 
-const PALETTE = { card: '#fff', cardBorder: '#e2e8f0', pSoft: '#f5f3ff', pAccent: '#7c3aed', pBorder: '#ddd6fe', textStrong: '#0f172a', muted: '#64748b', mutedSoft: '#94a3b8' };
-const show = (missions: { id: string; title: string; required?: boolean | null }[], hasOpenMissions = true) => {
-  const onOpen = vi.fn();
-  render(<CurrentFocus missions={missions} hasOpenMissions={hasOpenMissions} palette={PALETTE} onOpen={onOpen} />);
-  return onOpen;
-};
+const show = (step: { title: string; required: boolean } | null) =>
+  render(<MemoryRouter><CurrentFocus step={step} careerHref="/teachers/t-1/career" /></MemoryRouter>);
 
-describe('Staff Home — the Current focus cards', () => {
-  it('shows each pinned quest by its title alone, marks a required one “Required”, and opens the quest tapped', () => {
-    const onOpen = show([
-      { id: 'q1', title: 'Lead a parent workshop', required: true },
-      { id: 'q2', title: 'Observe a colleague', required: false },
-      { id: 'q3', title: 'Plan a theme week', required: null },
-    ]);
-    const cards = screen.getAllByRole('button');
-    expect(cards.map(c => c.getAttribute('aria-label'))).toEqual(['Open Lead a parent workshop, required', 'Open Observe a colleague', 'Open Plan a theme week']);
-    expect(cards.map(c => c.textContent)).toEqual(['Lead a parent workshopRequired', 'Observe a colleague', 'Plan a theme week']);
-    // The tag is for the eye only — the button's name already says it.
-    const tag = within(cards[0]).getByText('Required');
-    expect(tag.getAttribute('aria-hidden')).toBe('true');
-    expect(screen.queryByText(/Required for promotion|A step toward|A required step|A growth step/)).toBeNull();
-    fireEvent.click(cards[1]);
-    expect(onOpen).toHaveBeenLastCalledWith('q2');
-    fireEvent.click(cards[0]);
-    expect(onOpen).toHaveBeenLastCalledWith('q1');
+describe('Staff Home — the Current focus card', () => {
+  it('shows the next step, marks a required one “Required” for the eye only, and opens My career', () => {
+    show({ title: 'Lead a parent workshop', required: true });
+    expect(screen.getByRole('heading', { level: 2, name: 'Current focus' })).toBeTruthy();
+    const row = screen.getByRole('link', { name: 'Lead a parent workshop, required. Open My career' });
+    expect(row.getAttribute('href')).toBe('/teachers/t-1/career');
+    expect(row.textContent).toBe('Lead a parent workshopRequired');
+    expect(within(row).getByText('Required').getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('keeps the cards inside the page’s width, so a long title is cut short rather than pushing the page sideways', () => {
-    show([{ id: 'q1', title: 'A very long quest title that would never fit on one line of a phone screen', required: true }]);
-    const card = screen.getByRole('button');
-    expect((card.parentElement as HTMLElement).style.gridTemplateColumns).toBe('minmax(0, 1fr)');
-    const title = within(card).getByText(/A very long quest title/);
-    expect([title.style.whiteSpace, title.style.overflow, title.style.textOverflow]).toEqual(['nowrap', 'hidden', 'ellipsis']);
-  });
-
-  it('with nothing pinned, offers one card to the board that keeps its line of explanation — pick one, or all caught up', () => {
-    const pick = show([], true);
-    const card = screen.getByRole('button', { name: 'Open Pick your next focus' });
-    expect(card.textContent).toBe('Pick your next focusPin up to three quests from the board to focus on.');
-    fireEvent.click(card);
-    expect(pick).toHaveBeenCalledWith(null);
-  });
-
-  it('with nothing left to do, says “You’re all caught up” with its line, and still opens the board', () => {
-    const done = show([], false);
-    const card = screen.getByRole('button', { name: 'Open You\'re all caught up' });
-    expect(card.textContent).toBe('You\'re all caught upNice work — explore what\'s next below.');
+  it('a step that isn’t required has no chip, and its name doesn’t say “required”', () => {
+    show({ title: 'Observe a colleague', required: false });
+    const row = screen.getByRole('link', { name: 'Observe a colleague. Open My career' });
+    expect(row.textContent).toBe('Observe a colleague');
     expect(screen.queryByText('Required')).toBeNull();
-    fireEvent.click(card);
-    expect(done).toHaveBeenCalledWith(null);
+  });
+
+  it('has nothing beside the heading — the step row is the section’s only link', () => {
+    show({ title: 'Observe a colleague', required: false });
+    const section = screen.getByRole('region', { name: 'Current focus' });
+    const heading = within(section).getByRole('heading', { level: 2 });
+    expect(heading.parentElement!.textContent).toBe('Current focus');
+    expect(within(section).getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('shows nothing at all when there is no next step', () => {
+    const { container } = show(null);
+    expect(container.textContent).toBe('');
+  });
+});
+
+describe('Staff Home — which step Current focus shows', () => {
+  const m = (id: string, over: { positionId?: string; required?: boolean; displayOrder?: number; status?: string } = {}) => ({
+    title: id, positionId: over.positionId ?? 'p-senior', required: over.required ?? false,
+    displayOrder: over.displayOrder ?? 0, progress: over.status ? { status: over.status } : null,
+  });
+
+  it('picks the next role’s first unfinished required step in board order, ahead of an earlier optional one', () => {
+    const missions = [
+      m('optional first', { displayOrder: 1 }),
+      m('required later', { displayOrder: 3, required: true }),
+      m('required earlier', { displayOrder: 2, required: true }),
+    ];
+    expect(nextStep(missions, 'p-senior')?.title).toBe('required earlier');
+  });
+
+  it('skips finished steps and other roles’ steps; with no required step left, takes the first unfinished one', () => {
+    const missions = [
+      m('done required', { displayOrder: 1, required: true, status: 'COMPLETED' }),
+      m('other role required', { displayOrder: 0, required: true, positionId: 'p-lead' }),
+      m('optional b', { displayOrder: 5 }),
+      m('optional a', { displayOrder: 4, status: 'IN_PROGRESS' }),
+    ];
+    expect(nextStep(missions, 'p-senior')?.title).toBe('optional a');
+  });
+
+  it('gives no step at the top role (no next role) or once every step is done', () => {
+    expect(nextStep([m('x', { required: true })], null)).toBeNull();
+    expect(nextStep([m('x', { required: true })], undefined)).toBeNull();
+    expect(nextStep([m('x', { status: 'COMPLETED' })], 'p-senior')).toBeNull();
+    expect(nextStep([], 'p-senior')).toBeNull();
   });
 });

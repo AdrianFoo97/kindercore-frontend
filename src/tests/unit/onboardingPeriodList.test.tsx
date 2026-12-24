@@ -19,7 +19,7 @@ const GROUPS: OnboardingGroup[] = [
   { key: 'week1', state: 'overdue', start: '2027-01-04', due: '2027-01-10', tasks: [task('Read the handbook', 'own', 0, { overdue: true }), task('Set up payroll', 'hr', 0, { done: true })] },
   { key: 'week2', state: 'open', start: '2027-01-11', due: '2027-01-17', tasks: [task('Meet your buddy', 'own', 1), task('Order a name tag', 'hr', 1)] },
   { key: 'month1', state: 'later', start: '2027-01-18', due: '2027-02-03', tasks: [task('Shadow a class', 'own', 2)] },
-  { key: 'firstDay', state: 'done', start: '2027-01-04', due: '2027-01-04', tasks: [task('Collect keys', 'own', 3, { done: true })] },
+  { key: 'day1', state: 'done', start: '2027-01-04', due: '2027-01-04', tasks: [task('Collect keys', 'own', 3, { done: true })] },
   { key: 'any', state: 'any', start: null, due: null, tasks: [task('Read the How-To Guides', 'own', 4)] },
 ];
 
@@ -47,7 +47,7 @@ describe('Onboarding periods — what shows', () => {
       ['Week 1Was due 10 Jan1 overdue', 'true'],
       ['Week 211 – 17 Jan0 of 2 done', 'true'],
       ['Month 118 Jan – 3 Feb0 of 1 done', 'false'],
-      ['First day4 JanDone', 'false'],
+      ['First dayDue 4 JanDone', 'false'],
       ['Any timeNo due date0 of 1 done', 'true'],
     ]);
     expect(screen.queryByRole('checkbox', { name: /Shadow a class/ })).toBeNull();

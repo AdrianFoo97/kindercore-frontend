@@ -265,37 +265,6 @@ export default function TeacherMyCareerPage() {
                     Level {teacher.level}
                   </span>
                 )}
-                {/* Appraisal pill — identical chrome to the Level
-                    pill (same bg, border, text colour, shadow) so
-                    the two stats read as one balanced row. Only the
-                    icon shifts: green check when met, muted dot
-                    otherwise. Keeps the threshold signal without
-                    breaking visual parity. */}
-                {readiness.appraisal && readiness.appraisal.value != null && readiness.appraisal.required > 0 && (() => {
-                  const aprValue = readiness.appraisal.value;
-                  const aprMet = readiness.appraisal.met;
-                  return (
-                    <span style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 4,
-                      padding: '4px 12px', borderRadius: 999,
-                      background: '#fff',
-                      color: C.primaryDeep,
-                      border: `1px solid ${C.primaryBorder}`,
-                      fontSize: 11, fontWeight: 800,
-                      fontVariantNumeric: 'tabular-nums' as const,
-                      boxShadow: `0 1px 3px ${C.primary}14`,
-                    }}>
-                      <FontAwesomeIcon
-                        icon={aprMet ? faCircleCheck : faCircle}
-                        style={{
-                          fontSize: 11,
-                          color: aprMet ? C.success : C.mutedSoft,
-                        }}
-                      />
-                      {Math.round(aprValue)}% Appraisal
-                    </span>
-                  );
-                })()}
               </div>
             </div>
           </div>

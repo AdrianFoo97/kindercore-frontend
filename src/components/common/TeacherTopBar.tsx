@@ -12,6 +12,7 @@ import NotificationBell from './NotificationBell.js';
 import StaffMoreMenu from './StaffMoreMenu.js';
 import { teacherNavMatch } from './TeacherMobileNav.js';
 import { readSignedInUser } from '../../utils/signedInUser.js';
+import { hasInAppHistory } from '../../hooks/useGoBack.js';
 
 // The staff app is the same for everyone, whatever their position. Anyone who
 // also manages something gets one extra ⋯ item, "Manager view": the tiles
@@ -62,9 +63,8 @@ const TITLES: Record<string, string> = {
   'my-career': 'My Career',
   'my-career/journey': 'Career Journey',
   'my-career/skill-badges': 'Skill Badges',
-  'my-strengths': 'My Strengths',
+  'my-strengths': 'My Values in Action',
   'my-strengths/moments': 'Moments',
-  'my-onboarding': 'My Onboarding',
   'career/missions': 'Mission Board',
   'my-compensation': 'My Pay',
   'my-compensation/breakdown': 'Pay Breakdown',
@@ -73,10 +73,10 @@ const TITLES: Record<string, string> = {
   'my-compensation/appraisal': 'My Appraisal',
   'my-compensation/pools': 'Profit Sharing Pool',
   'my-compensation/annual-bonus': 'Annual Bonus',
-  'my-compensation/medical': 'Medical Claims',
   'rewards': 'Rewards',
   'rewards/earn': 'How to Earn Points',
   'rewards/catalog': 'Rewards Catalogue',
+  'rewards/pending': 'Pending Rewards',
   'rewards/past': 'Past Rewards',
   'rewards/history': 'Point History',
   'rewards/requests': 'My Nominations',
@@ -258,7 +258,7 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
   }
   // Which section this tail belongs to (picks the default title; every spoke goes back through history).
   const section: 'my-career' | 'my-compensation' | 'rewards' | 'home' | 'leaderboard' | null =
-    tail === 'home' || tail.startsWith('my-strengths') || tail === 'my-onboarding' ? 'home'
+    tail === 'home' || tail.startsWith('my-strengths') ? 'home'
     : tail === 'leaderboard' ? 'leaderboard'
     : tail.startsWith('my-compensation') ? 'my-compensation'
     : tail.startsWith('rewards') ? 'rewards'
@@ -305,7 +305,7 @@ const POOL_INFO = {
 } as const;
 
 export default function TeacherTopBar() {
-  const { pathname, search, key: locationKey } = useLocation();
+  const { pathname, search, key: locationKey, state: locationState } = useLocation();
   const navigate = useNavigate();
   const bar = teacherTopBar(pathname, search);
   // My Career's hero (badge + centered identity block) already reads as
@@ -479,10 +479,10 @@ export default function TeacherTopBar() {
             // spoke you'd just left instead of wherever you'd actually
             // been before Settings.
             if (bar.backTo !== GO_BACK) { navigate(bar.backTo, { replace: true }); return; }
-            // `key` is 'default' only when this is the first in-app entry
-            // (deep link / refresh) — no history to pop then, so fall
-            // back to Home rather than leaving the app entirely.
-            if (locationKey !== 'default') navigate(-1);
+            // No in-app entry behind this one (deep link / refresh, or
+            // a redirect from an old address) — no history to pop then,
+            // so fall back to Home rather than leaving the app entirely.
+            if (hasInAppHistory(locationKey, locationState)) navigate(-1);
             else navigate(teacherIdMatch ? `/teachers/${teacherIdMatch[1]}/home` : '/teachers');
           }}
           aria-label="Back" title="Back"

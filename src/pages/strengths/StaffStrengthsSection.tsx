@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons';
-import { fetchStrengthMoments, fetchStrengths, momentLine, momentWhen, momentsKey, strengthsKey, levelsLine, timesLabel } from '../../api/strengths.js';
+import { fetchStrengthMoments, fetchStrengths, momentLine, momentWhen, momentsKey, strengthsKey, timesLabel } from '../../api/strengths.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
@@ -63,7 +63,7 @@ export function StaffStrengthsSection({ teacherId }: { teacherId: string }) {
           ) : (
             <>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead><tr><th style={th}>Core value</th><th style={th}>Level</th><th style={{ ...th, textAlign: 'right', paddingRight: 0 }}>Recognised</th></tr></thead>
+                <thead><tr><th style={th}>Core value</th><th style={{ ...th, textAlign: 'right', paddingRight: 0 }}>Recognised</th></tr></thead>
                 <tbody>
                   {q.data.values.map(v => (
                     <tr key={v.id}>
@@ -71,13 +71,11 @@ export function StaffStrengthsSection({ teacherId }: { teacherId: string }) {
                         {v.name}
                         {v.removed && <span style={{ display: 'block', fontSize: 12, fontWeight: 400, color: C.muted }}>No longer a core value</span>}
                       </td>
-                      <td style={{ ...td, color: v.level ? C.text : C.muted }}>{v.level ?? '—'}</td>
                       <td style={{ ...td, textAlign: 'right', paddingRight: 0, fontVariantNumeric: 'tabular-nums' }}>{timesLabel(v.count)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {q.data.levels.length > 0 && <p style={{ margin: '12px 0 0', fontSize: 12, color: C.muted }}>{levelsLine(q.data.levels)}</p>}
             </>
           )}
       </section>

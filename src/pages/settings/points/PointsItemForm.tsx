@@ -17,6 +17,7 @@ import { listCard } from '../orderedList/orderedListStyles.js';
 import CoreValuesField from './CoreValuesField.js';
 import { Field, ItemIconButton, RmBox, pointsInput, problemLine, quietLine } from './PointsFields.js';
 import RequestLimitField, { type LimitMode } from './RequestLimitField.js';
+import UseWithinField, { useWithinProblem, type UseWithinMode } from './UseWithinField.js';
 import { C, filledBtn, stillToDeliver, type PointsItem, type PointsItemKind } from './pointsSettings.js';
 
 /** The fields of an earning rule or a reward, as typed — a rule's description and a reward's detail are the same box. */
@@ -33,6 +34,9 @@ function startingValues(kind: PointsItemKind, item: PointsItem | null) {
     points: String(rule?.amount ?? reward?.cost ?? ''),
     stock: reward?.stock ?? 'in' as PointsRewardItem['stock'],
     rmValue: reward?.rmValue ?? '',
+    // A received reward's days to use it in: no limit (the default), or a number — kept as typed.
+    useWithinMode: (reward?.useWithinDays ? 'set' : 'none') as UseWithinMode,
+    useWithinDays: String(reward?.useWithinDays ?? 90),
     active: item?.active ?? true,
     staffCanRequest: rule?.staffCanRequest ?? false,
     // Each kind's limit (ADR 0049, 0055): a set number (1 at first) or no limit. With no limit the box still holds 1.
@@ -63,7 +67,7 @@ const withSavedLimit = (start: Values, v: Values): Values => ({
 });
 const rewardBody = (v: Values): RewardBody => ({
   icon: v.icon, label: v.label.trim(), sub: v.detail.trim() || null, cost: Number(v.points.trim()), rmValue: v.rmValue.trim(),
-  stock: v.stock, active: v.active,
+  stock: v.stock, active: v.active, useWithinDays: v.useWithinMode === 'none' ? null : Number(v.useWithinDays.trim()),
 });
 /** What an edit sends: only what was changed here, so it never undoes a switch or stock change made in the list meanwhile. */
 function changesOnly<T extends object>(before: T, after: T): Partial<T> {
@@ -123,7 +127,8 @@ export default function PointsItemForm({ kind, item, onDone }: { kind: PointsIte
   // Checked only while it can be changed and a number is wanted (BR-PTS-223).
   const limitWrong = isRule && v.staffCanRequest && v.limitMode === 'set' ? requestLimitProblem(v.limit) : null;
   const selfLimitWrong = isRule && v.staffCanRequestSelf && v.selfLimitMode === 'set' ? requestLimitProblem(v.selfLimit) : null;
-  const canSave = !nameMissing && !nameTooLong && !detailTooLong && !pointsWrong && !rmBlocks && !limitWrong && !selfLimitWrong && !saving;
+  const useWithinWrong = !isRule && v.useWithinMode === 'set' ? useWithinProblem(v.useWithinDays) : null;
+  const canSave = !nameMissing && !nameTooLong && !detailTooLong && !pointsWrong && !rmBlocks && !limitWrong && !selfLimitWrong && !useWithinWrong && !saving;
   const nominationsId = useId();
 
   /** Why the server refused it: said under the field it's about, or in a toast. */
@@ -253,10 +258,15 @@ export default function PointsItemForm({ kind, item, onDone }: { kind: PointsIte
       </div>
     </div>
   );
-  // Who: a reward's stock first (240 wide; full width on a phone), then Active, then a rule's nominations.
+  const useWithinField = !isRule && (
+    <UseWithinField mobile={isMobile} mode={v.useWithinMode} days={v.useWithinDays} problem={limitLine(useWithinWrong, v.useWithinDays)}
+      onMode={useWithinMode => set({ useWithinMode })} onDays={useWithinDays => set({ useWithinDays })} />
+  );
+  // Who: a reward's stock first (240 wide; full width on a phone) and its Use within, then Active, then a rule's nominations.
   const whoGroup = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: WHO_GAP }}>
       {stockField}
+      {useWithinField}
       {activeSwitch}
       {nominations}
     </div>

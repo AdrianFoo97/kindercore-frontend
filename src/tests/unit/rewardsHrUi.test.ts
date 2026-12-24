@@ -12,7 +12,8 @@ describe('Rewards to deliver — the view in the address (AC-PTS-124)', () => {
   it('opens Delivered or Cancelled when the address says so, and To deliver for anything else', () => {
     expect(parseView('delivered')).toBe('delivered');
     expect(parseView('cancelled')).toBe('cancelled');
-    for (const other of [null, '', 'open', 'Delivered', 'pending', 'all']) expect(parseView(other), String(other)).toBe('open');
+    expect(parseView('use')).toBe('use'); // Asked to use (1.268.0)
+    for (const other of [null, '', 'open', 'Delivered', 'pending', 'all', 'Use', 'used', 'use_requested']) expect(parseView(other), String(other)).toBe('open');
   });
 });
 

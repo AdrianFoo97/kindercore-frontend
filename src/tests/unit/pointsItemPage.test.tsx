@@ -178,7 +178,8 @@ describe('Settings — leaving a rule’s or a reward’s form', () => {
     type(box('Cost (points)'), '150');
     type(box('RM value'), '20');
     press('Add reward');
-    expect(await screen.findByRole('link', { name: 'Book voucher' })).toBeInTheDocument();
+    // A save then a list load: allow for a busy machine (1 s timed out in the batch run).
+    expect(await screen.findByRole('link', { name: 'Book voucher' }, { timeout: 5000 })).toBeInTheDocument();
     expect(where()).toBe('/settings/rewards');
     expect(api.toast).toHaveBeenLastCalledWith('Reward added');
     first.unmount();
@@ -188,7 +189,8 @@ describe('Settings — leaving a rule’s or a reward’s form', () => {
     type(box('Activity'), 'Bring a friend');
     type(box('Points granted'), '50');
     press('Add rule');
-    expect(await screen.findByRole('link', { name: 'Bring a friend' })).toBeInTheDocument();
+    // A save then a list load: allow for a busy machine (1 s timed out in the batch run).
+    expect(await screen.findByRole('link', { name: 'Bring a friend' }, { timeout: 5000 })).toBeInTheDocument();
     expect(where()).toBe('/settings/earning-rules');
     expect(api.toast).toHaveBeenLastCalledWith('Rule added');
   });

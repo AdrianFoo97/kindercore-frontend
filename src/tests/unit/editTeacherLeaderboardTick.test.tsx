@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Teacher } from '../../types/index.js';
 
-// The staff record (pages/settings/EditTeacherPage.tsx) — the "Points & rewards" card's "Show on the Leaderboard" switch
+// The staff record's Edit page (pages/settings/EditTeacherPage.tsx) — the "Show on the Leaderboard" switch under Employment
 // (FB-102; ADR 0042; points-rewards.md BR-PTS-125, 126; AC-PTS-143, 144) and adding new staff at /teachers/new. The server
 // sends why the reader may not change the tick (their own record, or not whole-school HR), or nothing; the page words it
 // and sends the tick only when nothing stops them. New staff start ticked on. The page renders for real; only the server's
@@ -82,14 +82,14 @@ beforeEach(() => {
 afterEach(() => localStorage.removeItem('user'));
 
 describe('Adding a new staff member at /teachers/new', () => {
-  it('opens the empty “Add staff member” form once the staff list has loaded — not “Teacher not found.”, and no crash', async () => {
+  it('opens the empty “Add staff member” form once the staff list has loaded — not “Staff member not found.”, and no crash', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     open('/teachers/new');
     expect(await screen.findByRole('button', { name: 'Add staff member' })).toBeInTheDocument();
     // The staff list is in (the boss is offered as a manager): the page has drawn again with it, still the new form.
     await waitFor(() => expect(server.teachers).toHaveLength(1));
     await new Promise(r => setTimeout(r, 50));
-    expect(screen.queryByText('Teacher not found.')).toBeNull();
+    expect(screen.queryByText('Staff member not found.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Add staff member' })).toBeInTheDocument();
     expect(errors.mock.calls.flat().join(' ')).not.toMatch(/Rendered (fewer|more) hooks/);
     errors.mockRestore();
@@ -98,7 +98,8 @@ describe('Adding a new staff member at /teachers/new', () => {
   it('starts a new staff member ticked on the Leaderboard, changeable, with “Points and rewards work either way.” (AC-PTS-143)', async () => {
     open('/teachers/new');
     await screen.findByRole('button', { name: 'Add staff member' });
-    expect(screen.getByRole('heading', { name: 'Points & rewards' })).toBeInTheDocument();
+    // A row under Employment, not a card of its own.
+    expect(screen.getByRole('region', { name: 'Employment' })).toContainElement(tick());
     expect(tick().checked).toBe(true);
     expect(tick()).not.toHaveAttribute('aria-disabled');
     expect(hint()).toBe('Ranked with colleagues by points earned. Points and rewards work either way.');
@@ -114,7 +115,9 @@ describe('A staff record — the Leaderboard tick (BR-PTS-125; AC-PTS-144)', () 
     expect(tick()).not.toHaveAttribute('aria-disabled');
     fireEvent.click(tick());
     expect(tick().checked).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    // Something else changed, so Save sends the record — without the tick.
+    fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '012-345 6789' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(server.updates).toHaveLength(1));
     expect(server.updates[0].id).toBe('t-ai');
     expect(server.updates[0].data.onLeaderboard).toBe(false);
@@ -129,7 +132,9 @@ describe('A staff record — the Leaderboard tick (BR-PTS-125; AC-PTS-144)', () 
     expect(hint()).toBe('Ranked with colleagues by points earned. Someone else in whole-school HR changes this for you.');
     fireEvent.click(tick());
     expect(tick().checked).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    // Something else changed, so Save sends the record — without the tick.
+    fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '012-345 6789' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(server.updates).toHaveLength(1));
     expect(server.updates[0].data).not.toHaveProperty('onLeaderboard');
   });
@@ -143,15 +148,17 @@ describe('A staff record — the Leaderboard tick (BR-PTS-125; AC-PTS-144)', () 
       expect(tick(), String(refusal)).toHaveAttribute('aria-disabled', 'true');
       expect(tick().checked).toBe(true);
       expect(hint()).toBe('Ranked with colleagues by points earned. Only whole-school HR changes this.');
-      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '012-345 6789' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(server.updates).toHaveLength(1));
       expect(server.updates[0].data, String(refusal)).not.toHaveProperty('onLeaderboard');
       unmount();
     }
   });
 
-  it('still says “Teacher not found.” for an id that isn’t on the loaded staff list', async () => {
+  it('says “Staff member not found.” for an id that isn’t on the loaded staff list, with Back to staff', async () => {
     open('/teachers/t-nobody');
-    expect(await screen.findByText('Teacher not found.')).toBeInTheDocument();
+    expect(await screen.findByText('Staff member not found.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to staff' })).toBeInTheDocument();
   });
 });

@@ -24,10 +24,15 @@ export function usePermissions() {
   // 'my-permissions' key changed. Confirmed this exact symptom: a
   // teacher-only account briefly showing the Improvement Inbox and its
   // Approve/Reject buttons after switching from a supervisor account.
-  const { data, isLoading } = useQuery({
+  // React Query 5 puts a query with no data back to `pending` (error cleared) whenever it refetches, so "failed" is
+  // judged from `errorUpdateCount`, not `isError`. And no refetch on mount after an error: the failed card mounting
+  // its own observer would otherwise refetch, unmount itself and loop.
+  const { data, isPending, isFetching, errorUpdateCount, refetch } = useQuery({
     queryKey: ['my-permissions', currentUserId()],
     queryFn: fetchMyPermissions,
+    retryOnMount: false,
   });
+  const failed = !data && errorUpdateCount > 0;
 
   return {
     isAdmin: data?.isAdmin ?? false,
@@ -35,6 +40,15 @@ export function usePermissions() {
     hasView: (v: ViewKey) => !!data && (data.isAdmin || data.views.includes(v)),
     /** Holds any module at all — no access role (or one granting nothing) means nothing to show. */
     hasAnyModule: !!data && (data.isAdmin || data.modules.length > 0),
-    loading: isLoading,
+    // No answer yet — fetching, retrying, or paused while offline (`isLoading` is false when paused, which let a slow or
+    // dropped first read look like "no access").
+    loading: isPending && !failed,
+    /** The read failed and nothing is cached: unknown, not "no access". */
+    failed,
+    retry: () => void refetch(),
+    /** A read is under way (a Retry after `failed`, which stays true until it answers). */
+    retrying: isFetching,
+    /** The answer as read (null until then). */
+    permissions: data ?? null,
   };
 }

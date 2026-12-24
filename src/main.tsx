@@ -82,6 +82,42 @@ globalStyle.textContent = `
     }
   }
 
+  /* A stepper's ghost − / + buttons (the Planner's lessons a week, ClassLessonsRows): a tint on hover, only where a
+     pointer hovers — the background is set here, not inline, so the hover can win. */
+  .stepper-btn { background: none; }
+  @media (hover: hover) { .stepper-btn:hover:not(:disabled) { background: #f1f5f9; } }
+  /* The stepper is one bordered control: the group draws the border, hover, focus and problem looks. */
+  .stepper { border: 1px solid #e2e8f0; transition: border-color 0.15s, box-shadow 0.15s; }
+  @media (hover: hover) { .stepper:hover { border-color: #cbd5e1; } }
+  .stepper:focus-within { border-color: #93c5fd; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+  /* Their own rules: a browser without :has() drops a whole selector list that contains it. */
+  .stepper:has([aria-invalid="true"]) { border-color: #b91c1c; }
+  .stepper:has([aria-invalid="true"]):focus-within { box-shadow: 0 0 0 3px rgba(185,28,28,0.12); }
+  /* A whole card that is one link (the staff app's My Pay: Your pay, the tier card; teacherPay/CardCue.tsx) — no lift,
+     no shadow change. Background and border are inline, so the states need !important; .is-gold is the top tier's card. */
+  .card-link { -webkit-tap-highlight-color: transparent; transition: border-color 0.15s; }
+  .card-link:active { background: #f8fafc !important; }
+  .card-link.is-gold:active { background: #fffbeb !important; }
+  @media (hover: hover) {
+    .card-link:hover { border-color: #cbd5e1 !important; }
+    .card-link.is-gold:hover { border-color: #eab308 !important; }
+  }
+  .card-link:focus-visible { outline: 2px solid #5a67d8; outline-offset: 2px; }
+  /* A subject's class table (ClassLessonsRows): the day names in the head are buttons that set a day for every class. */
+  .day-head { background: none; color: #64748b; cursor: pointer; }
+  .day-head[aria-disabled="true"] { cursor: default; }
+  @media (hover: hover) { .day-head:not([aria-disabled="true"]):hover { background: #f1f5f9; color: #0f172a; } }
+  .day-head:focus-visible { outline: 2px solid #5a67d8; outline-offset: 2px; }
+  /* Its cells: the whole cell is the label; the native checkbox stays for focus and Space, hidden over a drawn box. */
+  .day-cell { cursor: pointer; }
+  .day-cell.is-off { cursor: default; }
+  .day-box { background: #fff; border: 1px solid #8792a2; color: #fff; }
+  @media (hover: hover) { .day-cell:not(.is-off):hover .day-box:not(.is-on) { border-color: #64748b; } }
+  .day-box.is-on { background: #5a67d8; border-color: #5a67d8; }
+  .day-cell.is-off .day-box { background: #f8fafc; border-color: #e2e8f0; }
+  .day-cell.is-off .day-box.is-on { background: #cbd5e1; border-color: #cbd5e1; color: #475569; }
+  .day-cell input:focus-visible + .day-box { outline: 2px solid #5a67d8; outline-offset: 2px; }
+
   input, textarea, select {
     border: 1px solid #e2e8f0 !important;
     transition: border-color 0.15s, box-shadow 0.15s !important;
@@ -114,6 +150,9 @@ globalStyle.textContent = `
     border-color: transparent !important;
     box-shadow: none !important;
   }
+  /* The stepper's number: borderless inside its group (ClassLessonsRows), whatever its state — doubled to outrank the
+     input hover / focus / aria-invalid rules above. */
+  input.stepper-input.stepper-input { border-color: transparent !important; box-shadow: none !important; }
   .frame:hover { border-color: #cbd5e1 !important; }
   /* A quiet frame (e.g. the branch in the Planner's title row): no border — a tint on hover, like the menu buttons. */
   .frame.frame-quiet:hover:not(:focus-within) { border-color: transparent !important; background: #eef1f6 !important; }

@@ -14,7 +14,7 @@ import BranchPicker from '../branches/BranchPicker.js';
 import CopyBranchDialog from '../branches/CopyBranchDialog.js';
 import { timeChoicesWith } from '../../utils/timeChoices.js';
 import ClassLessonsRows from '../planner/ClassLessonsRows.js';
-import { MAX_LESSONS_A_WEEK, subjectIssue, weeklyTotal } from '../planner/planningDetails.js';
+import { MAX_LESSONS_A_WEEK, PER_DAY_CHOICES, lessonsRowProblem, perDayLabel, subjectIssue, weeklyTotal } from '../planner/planningDetails.js';
 import { cleanPreferred, daysShort, samePreferred, type PreferredDays } from '../planner/preferredDays.js';
 import { lengthChoicesWith, lengthLabel } from '../planner/plannerStyle.js';
 import SubjectPeriodFields, { OutsideNotice, useOutsideCount } from '../planner/SubjectPeriodFields.js';
@@ -26,6 +26,11 @@ const C = {
 };
 const PRESET_COLORS = ['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899','#6b7280','#0ea5e9','#14b8a6','#a855f7'];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+// The Add / Edit pop-up: a subject's is wider, for its class table (lessons a week and the five days).
+const FORM_W = 500;
+const SUBJECT_FORM_W = 560;
+/** The class table's column gap in this narrower pop-up (the Planner's uses 16). */
+const SETTINGS_TABLE_GAP = 12;
 function minutesToTime(m: number): string {
   const h = Math.floor(m / 60), mm = m % 60, p = h >= 12 ? 'PM' : 'AM';
   return `${h === 0 ? 12 : h > 12 ? h - 12 : h}:${String(mm).padStart(2, '0')} ${p}`;
@@ -227,7 +232,7 @@ export default function TimetableSettingsPage() {
       {formOpen && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.35)' }}
           onClick={e => { if (e.target === e.currentTarget) reset(); }}>
-        <div style={{ width: 500, maxWidth: '92vw', maxHeight: '85vh', background: C.card, borderRadius: 16, boxShadow: '0 20px 60px rgba(0,0,0,0.15)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div style={{ width: resourceType === 'subjects' ? SUBJECT_FORM_W : FORM_W, maxWidth: '92vw', maxHeight: '85vh', background: C.card, borderRadius: 16, boxShadow: '0 20px 60px rgba(0,0,0,0.15)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div style={{ padding: '20px 24px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ fontSize: 17, fontWeight: 700, color: C.text, letterSpacing: -0.3 }}>{editingId ? `Edit ${singular}` : `New ${singular}`}</div>
             <button onClick={reset} style={{ background: '#f1f5f9', border: 'none', cursor: 'pointer', color: C.muted, width: 32, height: 32, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
@@ -304,10 +309,9 @@ export default function TimetableSettingsPage() {
                   </select>
                 </div>
                 <div style={{ width: 200 }}>
-                  <label style={lbl} htmlFor="subject-per-day">Most per day, per class</label>
+                  <label style={lbl} htmlFor="subject-per-day">Daily limit per class</label>
                   <select id="subject-per-day" style={{ ...inp, padding: '10px 12px' }} value={maxPerDay} onChange={e => setMaxPerDay(e.target.value)}>
-                    <option value="1">Once a day (no repeats)</option>
-                    {[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n} times a day</option>)}
+                    {PER_DAY_CHOICES.map(n => <option key={n} value={n}>{perDayLabel(n)}</option>)}
                   </select>
                 </div>
               </div>
@@ -315,11 +319,11 @@ export default function TimetableSettingsPage() {
                 <SubjectPeriodFields value={period} onChange={setPeriod} lessonMinutes={lessonMinutes} subjectName={name.trim()}
                   branchClasses={branchClasses} subjectClasses={classesTaking(branchClasses, classLessonsMap)} labelStyle={lbl} />
               </div>
-              <ClassLessonsRows classes={branchClasses} perClass={classLessonsMap} max={MAX_LESSONS_A_WEEK}
+              <ClassLessonsRows classes={branchClasses} perClass={classLessonsMap} max={MAX_LESSONS_A_WEEK} gap={SETTINGS_TABLE_GAP}
                 total={weeklyTotal(draft, branchClasses)}
                 onLessons={(cid, v) => setClassLessonsMap(p => ({ ...p, [cid]: v }))}
                 preferred={classPreferred} onPreferred={setClassPreferred}
-                errorFor={cid => subjectProblemNow?.field === cid ? <div role="alert" style={{ marginTop: 4, fontSize: 12, color: '#b91c1c' }}>{subjectProblemNow.message}</div> : null} />
+                problemFor={cid => (subjectProblemNow?.field === cid ? lessonsRowProblem(classLessonsMap[cid]) : null)} />
             </>
           )}
 

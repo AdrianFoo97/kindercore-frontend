@@ -271,7 +271,6 @@ export const fetchTaskPlannedWhere = (id: string) => apiFetch<{ taskName: string
 
 /** Plan the timetable (BR-PLAN-47; ADR 0034): the function every planner screen and the API check. */
 export const PLAN_TIMETABLE_VIEW = 'OPERATION_TIMETABLE_PLAN';
-
 /** Who last published, scheduled or unpublished a timetable, and when (BR-PLAN-59). */
 export interface TimetableLastAction { kind: 'PUBLISHED' | 'SCHEDULED' | 'UNPUBLISHED' | 'UNSCHEDULED'; byName: string; at: string }
 

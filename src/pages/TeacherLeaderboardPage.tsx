@@ -15,9 +15,9 @@ import {
   RC, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, card, sectionGap, fmtPts, useRewardsViewer,
 } from './rewards/rewardsUi.js';
 
-// The Leaderboard (FB-102; points-rewards.md; UI-CONVENTIONS §5): this Malaysian month's or all-time top 5 by points
+// The Leaderboard (FB-102; points-rewards.md; UI-CONVENTIONS §5): this Malaysian month's or all-time top 4 by points
 // granted — the first three on a podium — the person's own place, and this month's biggest climbers and team total. It
-// never shames: the server sends only the top 5 with points, rises, and the person's own row (BR-PTS-42 to 47).
+// never shames: the server sends only the top 4 with points, rises, and the person's own row (BR-PTS-42 to 47).
 // Points only — no money (BR-PTS-21).
 
 /** Medal discs and rings for ranks 1–3: the number always shows, so the rank is never colour alone. */
@@ -104,7 +104,7 @@ function Board({ data, id, isOwner, name, isMobile }: { data: Standings; id: str
         </div>
       ) : (
         <section aria-labelledby="lb-top" style={sectionGap}>
-          <SectionLabel id="lb-top">Top 5</SectionLabel>
+          <SectionLabel id="lb-top">Top 4</SectionLabel>
           <div style={{ ...card, overflow: 'hidden' }}>
             <Podium rows={podium} isOwner={isOwner} shared={shared} current={current} isMobile={isMobile} />
             {rest.length > 0 && (
@@ -226,7 +226,7 @@ function TeamCard({ data }: { data: Standings }) {
   );
 }
 
-/** The person's own place: the owner's only when it isn't in the top 5; a viewer's always (BR-PTS-44, 47). */
+/** The person's own place: the owner's only when it isn't in the top 4; a viewer's always (BR-PTS-44, 47). */
 function Place({ data, isOwner, name, current, nobody }: {
   data: Standings; isOwner: boolean; name: string | null; current: boolean; nobody: boolean;
 }) {
@@ -243,12 +243,21 @@ function Place({ data, isOwner, name, current, nobody }: {
       </Info>
     );
   } else if (nobody || (isOwner && !data.me)) {
-    return null; // nobody has points (the card above says so), or the owner is already in the top 5
+    return null; // nobody has points (the card above says so), or the owner is already in the top 4
   } else if (!row || row.rank === 0) {
     const none = current ? 'no points yet this month' : 'no points yet';
     body = <span style={{ fontSize: 15, color: RC.muted }}>{isOwner ? `${none[0].toUpperCase()}${none.slice(1)}.` : `${who} ${name ? 'has' : 'have'} ${none}.`}</span>;
   } else {
-    body = <Row r={row} you={isOwner} tinted={false} shared={false} current={current} />;
+    body = (
+      <>
+        <Row r={row} you={isOwner} tinted={false} shared={false} current={current} />
+        {data.toNext && (
+          <div style={{ borderTop: `1px solid ${RC.hairline}`, padding: '12px 0', fontSize: 13, color: RC.muted }}>
+            <strong style={{ color: '#6d28d9', fontWeight: 800 }}>{fmtPts(data.toNext.pts)} more pts</strong> to move up to {ordinal(data.toNext.rank)}
+          </div>
+        )}
+      </>
+    );
   }
   return (
     <section aria-labelledby="lb-place" style={sectionGap}>
@@ -260,7 +269,7 @@ function Place({ data, isOwner, name, current, nobody }: {
   );
 }
 
-/** `tinted`: on the owner's violet row in the top 5, where secondary text needs the darker grey. */
+/** `tinted`: on the owner's violet row in the top 4, where secondary text needs the darker grey. */
 function Row({ r, you, tinted = you, shared, current, divider = false }: {
   r: BoardRow; you: boolean; tinted?: boolean; shared: boolean; current: boolean; divider?: boolean;
 }) {

@@ -2,20 +2,23 @@
 // its dates and its count, shared by HR's page, My onboarding, the Home card and HR's list. The server works out the
 // periods and dates; this only says them. Pure, unit-tested.
 
-import type { CurrentPeriod, DatedTask, GroupKey, MyOnboardingPageData, OnboardingGroup, OnboardingSummary, When, WhenPeriod } from '../../api/staffOnboarding.js';
+import type { CurrentPeriod, DatedTask, GroupKey, MyOnboardingPageData, OnboardingGroup, OnboardingSummary, When } from '../../api/staffOnboarding.js';
+import { WHEN_UNITS, type WhenUnit } from '../checklistItems.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const PERIOD_NAMES: Record<WhenPeriod, string> = {
-  beforeStart: 'Before start', firstDay: 'First day', week1: 'Week 1', week2: 'Week 2',
-  month1: 'Month 1', month2: 'Month 2', month3: 'Month 3',
-};
+const UNIT_NAMES: Record<WhenUnit, string> = { day: 'Day', week: 'Week', month: 'Month' };
+const GROUP_KEY = /^(day|week|month)(\d+)$/;
 
-/** "Week 2", "Day 45", "Any time". */
+/** "Before start", "First day" (Day 1), "Day 45", "Week 6", "Month 9", "Any time" (BR-ONB-52, 56). */
 export function periodName(key: GroupKey): string {
   if (key === 'any') return 'Any time';
-  if (typeof key === 'number') return `Day ${key}`;
-  return PERIOD_NAMES[key];
+  if (key === 'beforeStart') return 'Before start';
+  const match = GROUP_KEY.exec(key);
+  if (!match) return 'Any time';
+  const unit = match[1] as WhenUnit;
+  const n = Number(match[2]);
+  return unit === 'day' && n === 1 ? 'First day' : `${UNIT_NAMES[unit]} ${n}`;
 }
 
 const parts = (day: string) => { const [y, m, d] = day.split('-').map(Number); return { y, m: m - 1, d }; };
@@ -50,13 +53,13 @@ function range(start: string, end: string, today: string): string {
 }
 
 /**
- * The dates beside a period's name: overdue "Was due 10 Jan"; Any time "No due date"; a one-day period "4 Jan"; Before
- * start and a day number "Due 3 Jan"; a span "11 – 17 Jan".
+ * The dates beside a period's name: overdue "Was due 10 Jan"; Any time "No due date"; Before start and a Day (First day
+ * too) "Due 3 Jan"; a one-day period "4 Jan"; a span "11 – 17 Jan".
  */
 export function periodDates(g: Pick<OnboardingGroup, 'key' | 'state' | 'start' | 'due'>, today: string): string {
   if (!g.due) return 'No due date';
   if (g.state === 'overdue') return `Was due ${shortDay(g.due, today)}`;
-  if (g.key === 'beforeStart' || typeof g.key === 'number') return `Due ${shortDay(g.due, today)}`;
+  if (g.key === 'beforeStart' || g.key.startsWith('day')) return `Due ${shortDay(g.due, today)}`;
   if (!g.start || g.start === g.due) return shortDay(g.due, today);
   return range(g.start, g.due, today);
 }
@@ -76,12 +79,16 @@ export const opensOpen = (g: Pick<OnboardingGroup, 'state'>) => g.state === 'ove
 /** A stable id for a period on the page. */
 export const groupId = (key: GroupKey) => `period-${String(key)}`;
 
-/** HR's list and page: "Week 2", "Starts on 4 Jan 2027", "After Month 3". */
+/** HR's list and page (BR-ONB-57): "Starts on 4 Jan 2027", "First day", "Week 29", "After Month 3", "After Week 8". */
 export function currentPeriodLabel(p: CurrentPeriod): string {
   if (p.kind === 'startsOn') return `Starts on ${shortDay(p.day)}`;
-  if (p.kind === 'afterMonth3') return 'After Month 3';
-  return PERIOD_NAMES[p.key];
+  if (p.kind === 'firstDay') return 'First day';
+  if (p.kind === 'week') return `Week ${p.n}`;
+  return `After ${periodName(p.key)}`;
 }
+
+/** Onboarding has begun and isn't over: the period line can say when it started. */
+export const isUnderway = (p: CurrentPeriod) => p.kind === 'firstDay' || p.kind === 'week';
 
 /** "1 HR task, 2 of their own" — or null when nothing is overdue. */
 export function overdueLine(s: Pick<OnboardingSummary, 'overdue'>): string | null {
@@ -108,28 +115,62 @@ export function updateLine(label: string, u: { added: number; removed: number })
   return bits.length ? `${label}: ${bits.join(', ')}.` : `${label}: only the order, descriptions, links or times changed.`;
 }
 
-/** A setting's When, for the editor's dropdown and hint. */
-export const WHEN_CHOICES: { value: WhenPeriod | 'any' | 'day'; label: string; hint: string }[] = [
-  { value: 'any', label: 'Any time', hint: 'No due date, never overdue.' },
-  { value: 'beforeStart', label: 'Before start', hint: 'Due the day before the start date.' },
-  { value: 'firstDay', label: 'First day', hint: 'Due on the start date.' },
-  { value: 'week1', label: 'Week 1', hint: 'Days 1 to 7.' },
-  { value: 'week2', label: 'Week 2', hint: 'Days 8 to 14.' },
-  { value: 'month1', label: 'Month 1', hint: 'Day 15 to the end of the first month.' },
-  { value: 'month2', label: 'Month 2', hint: 'The second month.' },
-  { value: 'month3', label: 'Month 3', hint: 'The third month.' },
-  { value: 'day', label: 'A day number…', hint: 'The start date is day 1.' },
+// ── The When control in Settings (FB-141; ADR 0062; BR-ONB-49 to 51) ─────────────────────────────────────────────
+
+/** The When control's first part: Any time, Before start (HR's list only), or a unit followed by its number. */
+export type WhenChoice = 'any' | 'beforeStart' | WhenUnit;
+
+/** The unit select's options, in order. No First day: Day 1 is it (BR-ONB-52). */
+export const WHEN_CHOICES: { value: WhenChoice; label: string }[] = [
+  { value: 'any', label: 'Any time' },
+  { value: 'beforeStart', label: 'Before start' },
+  { value: 'day', label: 'Day' },
+  { value: 'week', label: 'Week' },
+  { value: 'month', label: 'Month' },
 ];
 
-/** The dropdown's value for a stored When. */
-export const whenChoiceOf = (w: When | undefined): WhenPeriod | 'any' | 'day' => (w === undefined ? 'any' : typeof w === 'number' ? 'day' : w);
+export const isWhenUnit = (c: WhenChoice): c is WhenUnit => c === 'day' || c === 'week' || c === 'month';
 
-/** Why a typed day number can't be saved — or null. Empty and wrong are told apart (BR-ONB-8). */
-export function dayNumberProblem(text: string): { kind: 'empty' | 'wrong'; message: string } | null {
+/** What the control shows for a stored When — an old `'firstDay'` is Day 1. */
+export function whenChoiceOf(w: When | undefined): 'any' | 'beforeStart' | { unit: WhenUnit; n: number } {
+  if (w === undefined) return 'any';
+  if (w === 'beforeStart') return w;
+  if (w === 'firstDay') return { unit: 'day', n: 1 };
+  if (typeof w === 'number') return { unit: 'day', n: w };
+  const match = GROUP_KEY.exec(w);
+  return match ? { unit: match[1] as WhenUnit, n: Number(match[2]) } : 'any';
+}
+
+export interface WhenNumberProblem { kind: 'empty' | 'wrong'; message: string }
+
+/**
+ * Why a typed number can't be saved for this unit — or null. Empty and wrong are told apart; what was typed is never
+ * changed ("06" is 6). The server refuses the same (checklist.logic.ts parseWhen) with the same words.
+ */
+export function whenNumberProblem(text: string, unit: WhenUnit): WhenNumberProblem | null {
   const t = text.trim();
-  if (!t) return { kind: 'empty', message: 'Enter a day number.' };
-  if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 365) return { kind: 'wrong', message: 'Use a whole number from 1 to 365.' };
+  if (!t) return { kind: 'empty', message: 'Enter a number.' };
+  if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > WHEN_UNITS[unit]) return { kind: 'wrong', message: `Use a whole number from 1 to ${WHEN_UNITS[unit]}.` };
   return null;
+}
+
+/** The When to save for a unit and a valid number: Day N is the number N, the others `weekN` / `monthN`. */
+export const whenOf = (unit: WhenUnit, n: number): When => (unit === 'day' ? n : `${unit}${n}`);
+
+/**
+ * The line beside "Save changes" while steps' Whens can't be saved (`steps`: 1-based step numbers with their problem):
+ * "Step 3 needs a number." (grey) · "Step 3: Use a whole number from 1 to 52." (red) · "Steps 3 and 5 need fixing."
+ * (red when any is wrong). Null when nothing is wrong.
+ */
+export function whenProblemsLine(steps: { step: number; problem: WhenNumberProblem }[]): { text: string; wrong: boolean } | null {
+  if (!steps.length) return null;
+  const wrong = steps.some(s => s.problem.kind === 'wrong');
+  if (steps.length === 1) {
+    const [{ step, problem }] = steps;
+    return { text: problem.kind === 'empty' ? `Step ${step} needs a number.` : `Step ${step}: ${problem.message}`, wrong };
+  }
+  const numbers = steps.map(s => s.step);
+  return { text: `Steps ${numbers.slice(0, -1).join(', ')} and ${numbers[numbers.length - 1]} need fixing.`, wrong };
 }
 
 /** One row on the Home card: the task, and the line under it ("Was due 10 Jan" / "Due 17 Jan"; Any time: none). */

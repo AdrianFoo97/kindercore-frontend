@@ -1,62 +1,48 @@
+import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBullseye, faChevronRight } from '@fortawesome/free-solid-svg-icons';
+import { HOME_CARD, SectionHeader } from './SectionHeader.js';
 
-export interface FocusPalette { card: string; cardBorder: string; pSoft: string; pAccent: string; pBorder: string; textStrong: string; muted: string; mutedSoft: string }
+// Home → Current focus (user's mock-up, 2026-12-24): the next step toward their next role, one row — a target tile,
+// the step's name, an amber "Required" chip when it's required, and a chevron to My career. The next role's name sits
+// on the heading's right. Hidden when there's no next step (top role, or every step done).
 
-interface FocusMission { id: string; title: string; required?: boolean | null }
+interface StepLike { title: string; positionId: string; required: boolean; displayOrder: number; progress?: { status?: string } | null }
 
-/**
- * Home → Current focus: one card per pinned quest (up to three), each opening
- * that quest. With none pinned, a single card leads to the board to pick one.
- * The next role is said once, on the heading line (TeacherHomePage) — not under every quest (user, 2026-12-15).
- */
-export default function CurrentFocus({ missions, hasOpenMissions, palette, onOpen }: {
-  missions: FocusMission[];
-  hasOpenMissions: boolean;
-  palette: FocusPalette;
-  /** A quest's id, or null for the board. */
-  onOpen: (missionId: string | null) => void;
-}) {
-  if (missions.length === 0) {
-    return (
-      <FocusCard palette={palette} onClick={() => onOpen(null)}
-        title={hasOpenMissions ? 'Pick your next focus' : "You're all caught up"}
-        subtitle={hasOpenMissions ? 'Pin up to three quests from the board to focus on.' : 'Nice work — explore what\'s next below.'} />
-    );
-  }
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 8 }}>
-      {missions.map(m => <FocusCard key={m.id} palette={palette} onClick={() => onOpen(m.id)} title={m.title} required={!!m.required} />)}
-    </div>
-  );
+/** The next step for the next role: its first unfinished required step in board order, else its first unfinished one. */
+export function nextStep<M extends StepLike>(missions: M[], nextPositionId: string | null | undefined): M | null {
+  if (!nextPositionId) return null;
+  const open = missions
+    .filter(m => m.positionId === nextPositionId && m.progress?.status !== 'COMPLETED')
+    .sort((a, b) => a.displayOrder - b.displayOrder);
+  return open.find(m => m.required) ?? open[0] ?? null;
 }
 
-function FocusCard({ title, subtitle, required = false, palette: C, onClick }: {
-  title: string; subtitle?: string; required?: boolean; palette: FocusPalette; onClick: () => void;
+export default function CurrentFocus({ step, careerHref }: {
+  step: { title: string; required: boolean } | null; careerHref: string;
 }) {
+  if (!step) return null;
   return (
-    <button type="button" onClick={onClick} aria-label={required ? `Open ${title}, required` : `Open ${title}`}
-      style={{
-        display: 'flex', alignItems: 'center', gap: 14, width: '100%',
-        textAlign: 'left', font: 'inherit', cursor: 'pointer', color: 'inherit',
-        background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 16, padding: 16,
-        boxShadow: '0 1px 3px rgba(15,23,42,0.05)', WebkitTapHighlightColor: 'transparent',
+    <section aria-labelledby="home-focus" style={{ marginBottom: 24 }}>
+      <SectionHeader id="home-focus" title="Current focus" />
+      <Link to={careerHref} className="tap" aria-label={`${step.title}${step.required ? ', required' : ''}. Open My career`} style={{
+        ...HOME_CARD, display: 'flex', alignItems: 'center', gap: 14, minHeight: 72, padding: '12px 14px', boxSizing: 'border-box',
+        textDecoration: 'none', color: 'inherit', WebkitTapHighlightColor: 'transparent',
       }}>
-      <div style={{
-        width: 40, height: 40, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: C.pSoft, color: C.pAccent, fontSize: 16, border: `1px solid ${C.pBorder}`,
-      }}>
-        <FontAwesomeIcon icon={faBullseye} />
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-          <span style={{ minWidth: 0, fontSize: 15, fontWeight: 800, color: C.textStrong, letterSpacing: '-0.01em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
-          {/* A quiet tag, never a colour (same look as Settings' "Included"). */}
-          {required && <span aria-hidden style={{ flex: 'none', padding: '2px 8px', borderRadius: 999, background: '#f1f5f9', color: '#475569', fontSize: 11, fontWeight: 700 }}>Required</span>}
-        </div>
-        {subtitle && <div style={{ marginTop: 2, fontSize: 12.5, fontWeight: 600, color: C.muted }}>{subtitle}</div>}
-      </div>
-      <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 13, color: C.mutedSoft, flexShrink: 0 }} />
-    </button>
+        <span aria-hidden style={{
+          width: 44, height: 44, borderRadius: 13, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: '#f5f3ff', color: '#7c3aed', fontSize: 20,
+        }}>
+          <FontAwesomeIcon icon={faBullseye} />
+        </span>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 800, color: '#1e293b', lineHeight: 1.3, letterSpacing: '-0.01em', overflowWrap: 'break-word' }}>
+          {step.title}
+        </span>
+        {step.required && (
+          <span aria-hidden style={{ flexShrink: 0, padding: '4px 10px', borderRadius: 999, background: '#fef3c7', color: '#92400e', fontSize: 13, fontWeight: 700 }}>Required</span>
+        )}
+        <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 13, color: '#94a3b8', flexShrink: 0 }} />
+      </Link>
+    </section>
   );
 }

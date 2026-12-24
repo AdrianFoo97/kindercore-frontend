@@ -2,9 +2,9 @@ import type { QueryClient } from '@tanstack/react-query';
 import { apiFetch, fetchPrivateFile, fileStem, sendForm } from './client.js';
 
 // Medical claims (medical-claims.md; ADR 0059). HR (with "See pay & salaries") records, edits and pays claims through
-// /api/medical-claims…; the staff member reads their own at /api/teachers/:id/medical-claims. Money is whole sen on the
-// wire, as the server keeps it; screens show it with formatMoney. Receipts are private: fetched with the sign-in, by id,
-// without an extension.
+// /api/medical-claims…; claims are for HR only, so the staff app reads none of them. A person's own limit is read here
+// and saved with their staff record (ADR 0061). Money is whole sen on the wire, as the server keeps it; screens show it
+// with formatMoney. Receipts are private: fetched with the sign-in, by id, without an extension.
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 const MB = 1024 * 1024;
@@ -45,19 +45,16 @@ export interface Receipt { id: string; kind: 'image' | 'pdf'; size: number; name
 
 export interface PeriodFigures { period: Period; key: string; label: string; limitSen: number; usedSen: number; leftSen: number }
 
-/** A claim as the staff member sees it. */
-export interface StaffClaim {
+/** A claim as HR sees it. */
+export interface HrClaim {
   id: string; visitDate: string; clinic: string; amountSen: number; approvedSen: number; approval: Approval;
   status: ClaimStatus; paidOn: string | null; note: string; periodKey: string | null; periodLabel: string | null;
   receipts: Receipt[];
-}
-
-/** A claim as HR sees it. */
-export interface HrClaim extends StaffClaim {
   teacherId: string; teacherName: string; paidReference: string | null; recordedByName: string; recordedAt: string; version: number;
 }
 
-export interface MyMedicalClaims { current: PeriodFigures | null; claims: StaffClaim[] }
+/** The staff record's Edit (ADR 0061): the school's limit and this person's own (null = the school's applies). */
+export interface OwnLimits { schoolLimit: SchoolLimit | null; ownLimitSen: number | null }
 
 export interface PersonMedicalClaims {
   teacher: { id: string; name: string; joinDate: string; lastWorkingDay: string | null };
@@ -96,23 +93,31 @@ export interface HistoryLine {
 /** Everything HR reads about claims shares this first word, so one invalidate refreshes the list, a record and the room. */
 export const MEDICAL_HR = 'medical-claims-hr';
 export const medicalSettingKey = ['medical-claims-setting'] as const;
+/** The staff app's Medical benefit card: the school's limit only (ADR 0063). */
+export const medicalBenefitKey = ['medical-benefit'] as const;
+/** The person's own Medical benefit card: their limit, used and left (ADR 0065). */
+export const myMedicalBenefitKey = (teacherId: string) => ['medical-benefit', 'mine', teacherId] as const;
 export const medicalListKey = (f: ListFilters) => [MEDICAL_HR, 'list', f] as const;
 export const medicalStaffOptionsKey = [MEDICAL_HR, 'staff'] as const;
 export const medicalPersonKey = (teacherId: string) => [MEDICAL_HR, 'person', teacherId] as const;
 export const medicalRoomKey = (teacherId: string, visitDate: string, claimId: string | null) => [MEDICAL_HR, 'room', teacherId, visitDate, claimId] as const;
 export const medicalHistoryKey = (teacherId: string, claimId: string) => [MEDICAL_HR, 'history', teacherId, claimId] as const;
-export const myMedicalKey = (teacherId: string) => ['medical-claims-mine', teacherId] as const;
 export const receiptKey = (claimId: string) => ['medical-claim-receipt', claimId] as const;
 
-/** After any write: HR's lists and records, and the person's own page (if it's open in this browser). */
-export function invalidateMedical(qc: QueryClient, teacherId?: string): Promise<unknown> {
-  if (teacherId) void qc.invalidateQueries({ queryKey: myMedicalKey(teacherId) });
+/** After any write: HR's lists, records and limits. */
+export function invalidateMedical(qc: QueryClient): Promise<unknown> {
   return qc.invalidateQueries({ queryKey: [MEDICAL_HR] });
 }
 
 const enc = encodeURIComponent;
 const person = (teacherId: string) => `/api/medical-claims/staff/${enc(teacherId)}`;
 
+/** Any signed-in person: the school's limit and period, null when none is saved (ADR 0063). */
+export const fetchMedicalBenefit = () => apiFetch<{ limit: SchoolLimit | null }>('/api/medical-claims/benefit');
+/** The person's own limit (theirs if HR set one, else the school's), used and left this period; null = no limit set (ADR 0065). */
+export interface MyMedicalBenefit { period: Period; label: string; from: string; to: string; limitSen: number; usedSen: number; leftSen: number }
+export const fetchMyMedicalBenefit = (teacherId: string) =>
+  apiFetch<{ benefit: MyMedicalBenefit | null }>(`/api/teachers/${enc(teacherId)}/medical-benefit`);
 export const fetchMedicalSetting = () => apiFetch<{ limit: SchoolLimit | null; claimsRecorded: boolean }>('/api/medical-claims/settings');
 export const saveMedicalSetting = (limit: SchoolLimit) =>
   apiFetch<{ limit: SchoolLimit }>('/api/medical-claims/settings', { method: 'PUT', body: JSON.stringify(limit) });
@@ -129,8 +134,8 @@ export const fetchClaimStaffOptions = () => apiFetch<ClaimStaffOption[]>('/api/m
 export const fetchPersonClaims = (teacherId: string) => apiFetch<PersonMedicalClaims>(person(teacherId));
 export const fetchClaimRoom = (teacherId: string, visitDate: string, claimId: string | null) =>
   apiFetch<ClaimRoom>(`${person(teacherId)}/room?visitDate=${enc(visitDate)}${claimId ? `&claimId=${enc(claimId)}` : ''}`);
-export const saveOwnLimit = (teacherId: string, amountSen: number | null) =>
-  apiFetch<{ ownLimitSen: number | null }>(`${person(teacherId)}/limit`, { method: 'PUT', body: JSON.stringify({ amountSen }) });
+/** Changed through the staff record's PUT (`medicalOwnLimitSen`), never here. */
+export const fetchOwnLimit = (teacherId: string) => apiFetch<OwnLimits>(`${person(teacherId)}/limit`);
 
 export interface ClaimDraftBody { visitDate: string; clinic: string; amountSen: number; note: string }
 
@@ -160,8 +165,3 @@ export const fetchClaimHistory = (teacherId: string, claimId: string) =>
 /** A receipt as HR opens it. */
 export const fetchHrReceipt = (teacherId: string, claimId: string, fileId: string) =>
   fetchPrivateFile(`${BASE_URL}${person(teacherId)}/claims/${enc(claimId)}/files/${enc(fileStem(fileId))}`, 'Couldn’t load this receipt.');
-
-// ── The staff member's own ──────────────────────────────────────────────────────────────────────────────────────────
-export const fetchMyClaims = (teacherId: string) => apiFetch<MyMedicalClaims>(`/api/teachers/${enc(teacherId)}/medical-claims`);
-export const fetchMyReceipt = (teacherId: string, claimId: string, fileId: string) =>
-  fetchPrivateFile(`${BASE_URL}/api/teachers/${enc(teacherId)}/medical-claims/${enc(claimId)}/files/${enc(fileStem(fileId))}`, 'Couldn’t load this receipt.');

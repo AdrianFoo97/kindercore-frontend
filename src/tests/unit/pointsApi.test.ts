@@ -12,6 +12,7 @@ vi.mock('../../api/client.js', async orig => ({
 }));
 const { deductPoints, invalidatePoints, staffPointsKey } = await import('../../api/points.js');
 const { fetchMyPointsRequests, fetchRequestOptions, sendPointsRequest, withdrawPointsRequest } = await import('../../api/points.js');
+const { approveRewardUse, askToUseReward, declineRewardUse, withdrawRewardUse } = await import('../../api/points.js');
 
 beforeEach(() => { sent.calls = []; });
 
@@ -87,5 +88,29 @@ describe('Points requests for a colleague — the calls (ADR 0045)', () => {
     ]);
     expect(JSON.parse(String(sent.calls[0].init?.body))).toEqual({ teacherId: 't-ai', ruleId: 'rule-love', note: 'Stayed late' });
     expect(sent.calls[1].init?.body).toBeUndefined();
+  });
+});
+
+describe('Using a received reward — the calls (1.268.0)', () => {
+  const call = (i = 0) => ({ url: sent.calls[i].url, method: sent.calls[i].init?.method, body: sent.calls[i].init?.body ? JSON.parse(String(sent.calls[i].init?.body)) : undefined });
+
+  it('asks to use one and takes the ask back at the owner’s own address — the day and note as given, the id made safe for the address', async () => {
+    await askToUseReward('t-mei', 'rd-1', { useOn: '2026-12-18', note: 'Friday afternoon' });
+    await askToUseReward('t-mei', 'rd/2', { useOn: null, note: null });
+    await withdrawRewardUse('t-mei', 'rd-1');
+    expect([call(0), call(1), call(2)]).toEqual([
+      { url: '/api/teachers/t-mei/rewards/rd-1/use', method: 'POST', body: { useOn: '2026-12-18', note: 'Friday afternoon' } },
+      { url: '/api/teachers/t-mei/rewards/rd%2F2/use', method: 'POST', body: { useOn: null, note: null } },
+      { url: '/api/teachers/t-mei/rewards/rd-1/withdraw-use', method: 'POST', body: undefined },
+    ]);
+  });
+
+  it('approves one, and declines one with the reason, at HR’s redemptions address', async () => {
+    await approveRewardUse('rd-1');
+    await declineRewardUse('rd-1', 'That day is the concert');
+    expect([call(0), call(1)]).toEqual([
+      { url: '/api/redemptions/rd-1/approve-use', method: 'POST', body: undefined },
+      { url: '/api/redemptions/rd-1/decline-use', method: 'POST', body: { reason: 'That day is the concert' } },
+    ]);
   });
 });

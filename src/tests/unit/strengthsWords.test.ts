@@ -1,9 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { byMonth, levelsLine, momentDay, momentLine, momentTime, momentWhen, momentWho, monthLabel, type StrengthMoment } from '../../api/strengths.js';
+import { byMonth, momentDay, momentLine, momentTime, momentWhen, momentWho, monthLabel, type StrengthMoment } from '../../api/strengths.js';
 
 // How My strengths, the Moments timeline and the staff record word a moment (ADR 0052 C; UI-CONVENTIONS §5 "My strengths";
-// points-rewards.md BR-PTS-189, 193, 254): the day and the Malaysian time it was given, who nominated it, the key to the
-// levels, and the months the Moments page groups by. Malaysia is UTC+8 with no summer time, whatever the phone's clock says.
+// points-rewards.md BR-PTS-189, 193, 254): the day and the Malaysian time it was given, who nominated it, and the months the Moments page groups by. Malaysia is UTC+8 with no summer time, whatever the phone's clock says.
 
 const moment = (over: Partial<StrengthMoment> = {}): StrengthMoment => ({
   id: 'g-1', date: '2026-12-21', at: '2026-12-21T07:45:00.000Z', rule: 'Helped a colleague',
@@ -60,14 +59,7 @@ describe('Moments — who nominated it (BR-PTS-254)', () => {
   });
 });
 
-describe('My strengths — the key to the levels, and the months', () => {
-  it('lists each level and where it starts, kept together so a narrow screen breaks only between them — never how many more', () => {
-    expect(levelsLine([{ name: 'Starter', from: 3 }, { name: 'Role Model', from: 8 }, { name: 'Champion', from: 15 }]))
-      .toBe('Levels: Starter\u00a0at\u00a03\u00a0times · Role\u00a0Model\u00a0at\u00a08 · Champion\u00a0at\u00a015.');
-    expect(levelsLine([{ name: 'Starter', from: 1 }])).toBe('Levels: Starter\u00a0at\u00a01\u00a0time.');
-    expect(levelsLine([])).toBe('');
-  });
-
+describe('My strengths — the months', () => {
   it('names a month alone this year, and with its year before', () => {
     expect(monthLabel('2026-12-21', 2026)).toBe('December');
     expect(monthLabel('2025-01', 2026)).toBe('January 2025');

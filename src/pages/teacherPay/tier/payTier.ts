@@ -28,8 +28,6 @@ export interface TierInfo {
   progress: number;
   /** Appraisal points still needed for the next rung (0 at the top). */
   pointsToNext: number;
-  /** One line on what the next rung unlocks. */
-  unlockCopy: string;
   accent: string;
   accentSoft: string;
   accentBorder: string;
@@ -41,7 +39,6 @@ export function tierFor(score: number, rules: TierRules): TierInfo {
   if (score >= highMin) {
     return {
       key: 'high', label: 'High Performer', nextLabel: null, progress: 1, pointsToNext: 0,
-      unlockCopy: 'Top tier reached — all perks unlocked.',
       accent: TIER_COLORS.gold, accentSoft: TIER_COLORS.goldSoft, accentBorder: TIER_COLORS.goldBorder,
     };
   }
@@ -50,14 +47,12 @@ export function tierFor(score: number, rules: TierRules): TierInfo {
     return {
       key: 'performer', label: 'Performer', nextLabel: 'High Performer',
       progress: Math.max(0, Math.min(1, (score - perfMin) / span)), pointsToNext: Math.max(0, highMin - score),
-      unlockCopy: `Reach ${highMin} appraisal to unlock top-tier perks.`,
       accent: TIER_COLORS.primary, accentSoft: TIER_COLORS.primarySoft, accentBorder: TIER_COLORS.primaryBorder,
     };
   }
   return {
     key: 'standard', label: 'Standard', nextLabel: 'Performer',
     progress: perfMin > 0 ? Math.max(0, Math.min(1, score / perfMin)) : 0, pointsToNext: Math.max(0, perfMin - score),
-    unlockCopy: `Reach ${perfMin} appraisal to unlock standard benefits.`,
     accent: TIER_COLORS.muted, accentSoft: TIER_COLORS.slateSoft, accentBorder: '#e2e8f0',
   };
 }

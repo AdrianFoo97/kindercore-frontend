@@ -3,7 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faBell, faBookOpen, faBug, faBullhorn, faCartShopping, faChevronDown, faChevronUp, faClipboardCheck, faFileLines, faListCheck, faScrewdriverWrench,
-  faTriangleExclamation, faUserPlus, faChild, faUserMinus, faReceipt, faChartLine, faBagShopping, faFlag, faStar, faGift, faFileSignature, faBoxOpen, faHandHoldingHeart, faNotesMedical,
+  faTriangleExclamation, faUserPlus, faChild, faUserMinus, faReceipt, faChartLine, faBagShopping, faFlag, faStar, faGift, faFileSignature, faBoxOpen, faHandHoldingHeart,
 } from '@fortawesome/free-solid-svg-icons';
 import type { AppNotification } from '../../api/notifications.js';
 import { timeAgo } from './notificationDisplay.js';
@@ -38,8 +38,6 @@ const KIND_LOOK: Record<string, { icon: IconDefinition; color: string; bg: strin
   MY_POINTS_REQUEST: { icon: faHandHoldingHeart, color: '#a16207', bg: '#fefce8' },
   MY_REWARD_DELIVERED: { icon: faGift, color: '#7c3aed', bg: '#f5f3ff' },
   REWARD_REDEEMED: { icon: faBoxOpen, color: '#4f5bd5', bg: '#eef2ff' },
-  MEDICAL_CLAIM_RECORDED: { icon: faNotesMedical, color: '#7c3aed', bg: '#f5f3ff' },
-  MEDICAL_CLAIM_PAID: { icon: faNotesMedical, color: '#047857', bg: '#ecfdf5' },
 };
 const DEFAULT_LOOK = { icon: faBell, color: '#475569', bg: '#f1f5f9' };
 const ACCENT = '#4f5bd5';

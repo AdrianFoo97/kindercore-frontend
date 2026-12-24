@@ -5,6 +5,7 @@ import { SHOW_TEACHER_POOLS } from '../config/releaseFlags.js';
 import TierCard from './teacherPay/tier/TierCard.js';
 import BenefitTierList from './teacherPay/benefits/BenefitTierList.js';
 import { benefitTiers } from './teacherPay/benefits/benefitsCatalog.js';
+import { useMedicalBenefit } from './teacherPay/benefits/useMedicalBenefit.js';
 import { C } from './teacherPay/benefits/benefitsTheme.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -21,7 +22,8 @@ export default function TeacherMyCompensationBenefitsPage() {
   const { id } = useParams<{ id: string }>();
   const { eligibility } = useCompensationData(id);
   const score = compensationData.appraisalScore;
-  const tiers = benefitTiers({ score, yearsOfService: compensationData.yearsOfService, rules: benefitRules });
+  const medical = useMedicalBenefit(id);
+  const tiers = benefitTiers({ score, yearsOfService: compensationData.yearsOfService, rules: benefitRules, medical });
 
   return (
     <div style={s.page}>

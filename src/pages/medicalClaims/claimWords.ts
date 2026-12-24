@@ -1,6 +1,6 @@
 import { formatMoney } from '../../utils/money.js';
 import { malaysiaClock, malaysiaDay } from '../../utils/malaysiaDate.js';
-import { MEDICAL_CLAIM_LIMITS, type Approval, type ClaimStatus, type HistoryLine, type Period, type StaffClaim } from '../../api/medicalClaims.js';
+import { MEDICAL_CLAIM_LIMITS, type ClaimStatus, type HistoryLine, type HrClaim, type Period } from '../../api/medicalClaims.js';
 
 // Medical claims' words and form rules (medical-claims.md BR-MED-8 to 22; UI-CONVENTIONS §5 "Medical claims"). Pure:
 // amounts, periods, what a claim approves, statuses, history lines, and why a form can't be saved yet. The limits come
@@ -26,17 +26,9 @@ export function fullDayText(day: string): string {
 const PERIOD_WORD: Record<Period, string> = { MONTH: 'month', QUARTER: 'quarter', YEAR: 'year' };
 /** "a quarter" — "RM 200.00 a quarter". */
 export const perPeriod = (p: Period): string => `a ${PERIOD_WORD[p]}`;
-/** "this quarter" — a short summary. */
-export const thisPeriod = (p: Period): string => `this ${PERIOD_WORD[p]}`;
 export const PERIOD_CHOICES: { key: Period; text: string }[] = [
   { key: 'MONTH', text: 'Monthly' }, { key: 'QUARTER', text: 'Quarterly' }, { key: 'YEAR', text: 'Yearly' },
 ];
-
-/** BR-MED-12 in words, for a claim less was approved on — null when all of it was. */
-export function approvalText(c: { amountSen: number; approvedSen: number; approval: Approval }): string | null {
-  if (c.approval === 'FULL') return null;
-  return `${senText(c.approvedSen)} of ${senText(c.amountSen)} approved: limit reached.`;
-}
 
 /** The form's "what it approves" notice (UC-MED-3 step 2), for what's left in the visit date's period. */
 export function willApproveText(amountSen: number, leftSen: number): string {
@@ -54,14 +46,8 @@ export const HR_STATUS: Record<ClaimStatus, { bg: string; color: string; label: 
 };
 
 /** "Paid 10 Oct" / "To pay" / "Nothing to pay". */
-export function hrStatusText(c: Pick<StaffClaim, 'status' | 'paidOn'>, today: string): string {
+export function hrStatusText(c: Pick<HrClaim, 'status' | 'paidOn'>, today: string): string {
   return c.status === 'PAID' && c.paidOn ? `Paid ${dayText(c.paidOn, today)}` : HR_STATUS[c.status].label;
-}
-
-/** The staff member's words: "To be paid" (not HR's "To pay": they're the one being paid), "Paid 20 Dec", "Nothing to pay". */
-export function staffStatusText(c: Pick<StaffClaim, 'status' | 'paidOn'>, today: string): string {
-  if (c.status === 'PAID' && c.paidOn) return `Paid ${dayText(c.paidOn, today)}`;
-  return c.status === 'TO_PAY' ? 'To be paid' : 'Nothing to pay';
 }
 
 // ── Money as typed ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -167,18 +153,3 @@ export function historyText(line: HistoryLine, today: string): { text: string; w
     default: return { text: `Changed by ${line.byName}`, when };
   }
 }
-
-/** The Pay hub row's summary: "RM 80.00 left this quarter" · "None left this quarter" · "Not covered" · "Not set up yet". */
-export function leftSummary(current: { period: Period; limitSen: number; leftSen: number } | null): string {
-  if (!current) return 'Not set up yet';
-  if (current.limitSen === 0) return 'Not covered';
-  return current.leftSen === 0 ? `None left ${thisPeriod(current.period)}` : `${senText(current.leftSen)} left ${thisPeriod(current.period)}`;
-}
-
-const firstOf = (name: string | null | undefined): string | null => name?.trim().split(/\s+/)[0] || null;
-
-/** The Pay hub row for someone who isn't the owner: "Only Aisyah sees these". */
-export const onlyOwnerSees = (name: string | null | undefined): string => `Only ${firstOf(name) ?? 'the staff member'} sees these`;
-
-/** The staff page's band for someone who isn't the owner (no guessed pronoun). */
-export const onlyOwnerSeesClaims = (name: string | null | undefined): string => `Only ${firstOf(name) ?? 'the staff member'} sees these medical claims here.`;

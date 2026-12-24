@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleCheck, faCircleInfo, faXmark } from '@fortawesome/free-solid-svg-icons';
@@ -7,70 +6,73 @@ import {
   fetchMyOnboardingPage, staffOnboardingKeys, tickOwnTask, type DatedTask, type MyOnboardingPageData,
 } from '../../api/staffOnboarding.js';
 import PeriodList from '../../components/onboarding/PeriodList.js';
-import { EmptyCard, LoadState, RC, RewardsFrame, ViewOnlyBand, useRewardsViewer } from '../rewards/rewardsUi.js';
+import { LoadState, RC, ViewOnlyBand, useRewardsViewer } from '../rewards/rewardsUi.js';
+import { showsOnboarding } from '../teacherHome/myTraining.js';
 import { fullDay } from './periods.js';
 
-// My onboarding (FB-109; ADR 0043; UI-CONVENTIONS §5 "My onboarding"): the joiner's own tasks by period. Never an HR
-// task, "Mark all done" or "Complete onboarding" — HR completes it. HR (in scope) may open it and tick for them — selfOrTeam() on the server.
+// My training → Onboarding (FB-109; ADR 0043; UI-CONVENTIONS §5 "My onboarding"): the joiner's own tasks by period. Never
+// an HR task, "Mark all done" or "Complete onboarding" — HR completes it. HR (in scope) may open it and tick for them —
+// selfOrTeam() on the server. My training shows this segment only while they're onboarding with tasks of their own.
 
 const VIOLET = '#7c3aed';
 const TRACK = '#ede9fe';
 
-export default function TeacherMyOnboardingPage() {
-  const { id = '' } = useParams<{ id: string }>();
-  const { isOwner, preview } = useRewardsViewer(id);
+/** The query options My training and Home's card share, so the three read one cached copy. */
+export const myOnboardingQuery = (teacherId: string) => ({
+  queryKey: staffOnboardingKeys.mine(teacherId), queryFn: () => fetchMyOnboardingPage(teacherId), enabled: !!teacherId,
+  retry: false,
+  // The order is settled when the page opens: a refetch on focus would move rows under the finger.
+  refetchOnWindowFocus: false,
+});
+
+export default function MyOnboardingPanel({ teacherId }: { teacherId: string }) {
+  const { isOwner, preview } = useRewardsViewer(teacherId);
   const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: staffOnboardingKeys.mine(id), queryFn: () => fetchMyOnboardingPage(id), enabled: !!id,
-    // The order is settled when the page opens: a refetch on focus would move rows under the finger.
-    refetchOnWindowFocus: false,
-  });
+  const q = useQuery(myOnboardingQuery(teacherId));
   const [changed, setChanged] = useState(false);
   // Ticks this visit, so the line and bar follow them before the next load.
   const [ticked, setTicked] = useState<Map<string, boolean>>(new Map());
-  useEffect(() => { setTicked(new Map()); }, [q.data]);
-
-  const whose = isOwner ? 'your onboarding' : 'their onboarding';
+  // Reset only when the steps change: patching the cache after one tick must not drop another still saving.
+  useEffect(() => { setTicked(new Map()); }, [q.data?.stepsKey]);
 
   const onTick = async (t: DatedTask, done: boolean) => {
     if (!q.data) return;
     setTicked(m => new Map(m).set(`${t.index}`, done));
     try {
-      await tickOwnTask(id, { index: t.index, done, stepsKey: q.data.stepsKey });
+      await tickOwnTask(teacherId, { index: t.index, done, stepsKey: q.data.stepsKey });
     } catch (e) {
       setTicked(m => { const n = new Map(m); n.delete(`${t.index}`); return n; });
       throw e;
     }
+    // The tick into the cached copy too (same order, so nothing moves): switching segment and back keeps it.
+    qc.setQueryData<MyOnboardingPageData>(staffOnboardingKeys.mine(teacherId), d => d && {
+      ...d, groups: d.groups.map(g => ({ ...g, tasks: g.tasks.map(x => (x.index === t.index ? { ...x, done } : x)) })),
+    });
     qc.invalidateQueries({ queryKey: staffOnboardingKeys.list, exact: true });
-    qc.invalidateQueries({ queryKey: staffOnboardingKeys.person(id) });
-    // Stale for the Home card, without refetching (and re-sorting) this page.
-    qc.invalidateQueries({ queryKey: staffOnboardingKeys.mine(id), refetchType: 'none' });
+    qc.invalidateQueries({ queryKey: staffOnboardingKeys.person(teacherId) });
+    // Stale for the Home card, without refetching (and re-sorting) this list.
+    qc.invalidateQueries({ queryKey: staffOnboardingKeys.mine(teacherId), refetchType: 'none' });
   };
   const onReload = () => { setChanged(true); q.refetch(); };
 
-  const body = () => {
-    if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what={whose} />;
-    const d = q.data;
-    if (d.status === 'completed') return <EmptyCard>{isOwner ? 'Your onboarding is complete.' : `${d.name}’s onboarding is complete.`}</EmptyCard>;
-    if (d.status === 'left') return <EmptyCard>{isOwner ? 'You’re no longer onboarding.' : `${d.name} is no longer onboarding.`}</EmptyCard>;
-    const tasks = d.groups.flatMap(g => g.tasks);
-    if (tasks.length === 0) return <EmptyCard>No onboarding tasks.</EmptyCard>;
-    return (
-      <>
-        {changed && <ChangedBand onClose={() => setChanged(false)} />}
-        <Progress data={d} ticked={ticked} />
-        <div style={{ marginTop: 16 }}>
-          <PeriodList groups={d.groups} today={d.today} accent={VIOLET} touch onTick={onTick} onReload={onReload} />
-        </div>
-      </>
-    );
-  };
-
+  const band = !isOwner && (
+    <ViewOnlyBand name={q.data?.name} preview={preview}
+      text={`This is ${q.data?.name ? `${q.data.name}’s` : 'their'} onboarding. Ticks you make here are saved for them.`} />
+  );
+  if (!q.data) {
+    return <>{band}<LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what={isOwner ? 'your onboarding' : 'their onboarding'} /></>;
+  }
+  // Finished, left or no tasks of their own: My training drops the segment, so there's nothing to say here.
+  if (!showsOnboarding(q.data)) return null;
   return (
-    <RewardsFrame title="My onboarding">
-      {!isOwner && <ViewOnlyBand name={q.data?.name} preview={preview} text={`This is ${q.data?.name ? `${q.data.name}’s` : 'their'} onboarding. Ticks you make here are saved for them.`} />}
-      {body()}
-    </RewardsFrame>
+    <>
+      {band}
+      {changed && <ChangedBand onClose={() => setChanged(false)} />}
+      <Progress data={q.data} ticked={ticked} />
+      <div style={{ marginTop: 16 }}>
+        <PeriodList groups={q.data.groups} today={q.data.today} accent={VIOLET} touch onTick={onTick} onReload={onReload} />
+      </div>
+    </>
   );
 }
 

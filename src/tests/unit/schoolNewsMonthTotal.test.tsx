@@ -6,7 +6,7 @@ import type { SchoolNewsPost } from '../../api/schoolNews.js';
 import type { BoardNews } from '../../api/staffNotices.js';
 
 // The month's total in a school news post, in bold (staff-noticeboard.md BR-NB-87; UI-CONVENTIONS §5 "The month's count in
-// the text"; user, 2026-12-15: "the 2 should be emphasized"): on Home's School news card and on the Notices board, the whole
+// the text"; user, 2026-12-15: "the 2 should be emphasized"): on Home's School news banner and on the Notices board, the whole
 // count phrase is in <strong>, 800, the strong text colour (#0f172a) — never the category hue — and the last two words are
 // held together. An older post (no total) shows its text as it was. The card and the row run for real; only the server's
 // answer is faked.
@@ -25,15 +25,16 @@ const THIRD = 'Starting Mon 4 Jan 2027. Let\'s give them a warm welcome. That\'s
 const FIRST = 'Started Mon 30 Nov 2026. Say hello and give them a warm welcome. Our first new enrolment in December!';
 const OLDER = 'Starting Tue 5 Jan 2027. Let\'s give them a warm welcome.';
 
-const homePost = (id: string, title: string, body: string): SchoolNewsPost => ({
-  id, kind: 'ENROLMENT', title, body, postedAt: new Date().toISOString(), category: NEW_STUDENTS,
+/** A post on Home, `minutesAgo` minutes back (Home shows only the newest one). */
+const homePost = (id: string, title: string, body: string, minutesAgo = 1): SchoolNewsPost => ({
+  id, kind: 'ENROLMENT', title, body, postedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(), category: NEW_STUDENTS,
 });
 const boardPost = (id: string, title: string, body: string): BoardNews => ({
   type: 'SCHOOL_NEWS', id, title, body, at: new Date().toISOString(), pinned: false, waiting: false, seen: true, category: NEW_STUDENTS,
 });
 const showHome = () => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter><SchoolNewsCard sectionLabelStyle={{}} noticesHref="/teachers/t-me/notices" /></MemoryRouter>
+    <MemoryRouter><SchoolNewsCard teacherId="t-me" noticesHref="/teachers/t-me/notices" /></MemoryRouter>
   </QueryClientProvider>,
 );
 const showBoardRow = (n: BoardNews) => render(<SchoolNewsRow n={n} t={STAFF_THEME} divider={false} />);
@@ -49,21 +50,24 @@ const bodyOf = (body: string): HTMLElement => {
 const bold = (body: string) => [...bodyOf(body).querySelectorAll('strong')].map(s => ({ text: s.textContent, weight: s.style.fontWeight, color: s.style.color }));
 const STRONG = { weight: '800', color: 'rgb(15, 23, 42)' };
 
-beforeEach(() => { news.posts = []; });
+beforeEach(() => { news.posts = []; localStorage.clear(); });
 
 describe('School news — the month’s total in bold, on Home and on the board (BR-NB-87)', () => {
-  it('on Home’s School news card, shows “3 new enrolments” and “first new enrolment” in bold dark text, and an older post as plain text', async () => {
-    news.posts = [
-      homePost('n1', 'Great news — a new student is joining Full Day (4Y)!', THIRD),
-      homePost('n2', 'Great news — a new student has joined Half Day (5Y)!', FIRST),
-      homePost('n3', 'Great news — a new student is joining Kindy (6Y)!', OLDER),
-    ];
-    showHome();
-    expect(await screen.findByText('Great news — a new student is joining Full Day (4Y)!')).toBeTruthy();
-    expect(bold(THIRD)).toEqual([{ text: '3 new enrolments', ...STRONG }]);
-    expect(bold(FIRST)).toEqual([{ text: 'first new enrolment', ...STRONG }]);
-    expect(bold(OLDER)).toEqual([]);
-    expect(bodyOf(OLDER).textContent).toBe(OLDER);
+  it('on Home’s School news banner, shows “3 new enrolments” and “first new enrolment” in bold dark text, and an older post as plain text', async () => {
+    // Home shows one post at a time (the newest), so each is shown on its own.
+    // Home leaves out a leading “Started …” sentence (the board keeps it), so FIRST reads from “Say hello”.
+    for (const [id, title, body, shown, want] of [
+      ['n1', 'Great news — a new student is joining Full Day (4Y)!', THIRD, THIRD, [{ text: '3 new enrolments', ...STRONG }]],
+      ['n2', 'Great news — a new student has joined Half Day (5Y)!', FIRST, 'Say hello and give them a warm welcome. Our first new enrolment in December!', [{ text: 'first new enrolment', ...STRONG }]],
+      ['n3', 'Great news — a new student is joining Kindy (6Y)!', OLDER, OLDER, []],
+    ] as const) {
+      news.posts = [homePost(id, title, body)];
+      const home = showHome();
+      expect(await screen.findByText(title)).toBeTruthy();
+      expect(bold(shown)).toEqual(want);
+      if (want.length === 0) expect(bodyOf(shown).textContent).toBe(shown); // no total: the text exactly as written
+      home.unmount();
+    }
   });
 
   it('on the Notices board, shows the total in bold dark text the same way, and an older post as plain text', () => {
@@ -81,13 +85,20 @@ describe('School news — the month’s total in bold, on Home and on the board 
   it('shows a post in the shorter wording beside an older “Great news” one, each total in bold, each text as written (AC-NB-91)', async () => {
     const NOW_THIRD = 'Starts Mon 4 Jan 2027. That\'s 3 new enrolments in December so far!';
     const NOW_FIRST = 'Started Mon 30 Nov. Our first new enrolment in December!';
-    news.posts = [homePost('n1', 'New student joining Full Day (4Y)', NOW_THIRD), homePost('n2', 'Great news — a new student is joining Kindy (6Y)!', FIRST)];
+    // Home: the newest (shorter wording) shows, its total in bold; the older “Great news” one waits on the board.
+    news.posts = [homePost('n1', 'New student joining Full Day (4Y)', NOW_THIRD, 1), homePost('n2', 'Great news — a new student is joining Kindy (6Y)!', FIRST, 60)];
     const home = showHome();
     expect(await screen.findByText('New student joining Full Day (4Y)')).toBeTruthy();
-    expect(screen.getByText('Great news — a new student is joining Kindy (6Y)!')).toBeTruthy();
-    expect(bold(NOW_THIRD)).toEqual([{ text: '3 new enrolments', ...STRONG }]);
-    expect(bold(FIRST)).toEqual([{ text: 'first new enrolment', ...STRONG }]);
+    // On Home without its “Starts …” sentence.
+    expect(bold('That\'s 3 new enrolments in December so far!')).toEqual([{ text: '3 new enrolments', ...STRONG }]);
+    expect(screen.queryByText(/Starts Mon 4 Jan/)).toBeNull();
+    expect(screen.queryByText('Great news — a new student is joining Kindy (6Y)!')).toBeNull();
     home.unmount();
+    news.posts = [homePost('n2', 'Great news — a new student is joining Kindy (6Y)!', FIRST)]; // once it is the newest
+    const oldOnHome = showHome();
+    expect(await screen.findByText('Great news — a new student is joining Kindy (6Y)!')).toBeTruthy();
+    expect(bold('Say hello and give them a warm welcome. Our first new enrolment in December!')).toEqual([{ text: 'first new enrolment', ...STRONG }]);
+    oldOnHome.unmount();
     const rows = [
       showBoardRow(boardPost('b1', 'New student joined Half Day (5Y)', NOW_FIRST)),
       showBoardRow(boardPost('b2', 'Great news — a new student is joining Full Day (4Y)!', THIRD)),

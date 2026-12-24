@@ -11,6 +11,8 @@ function routeFor(path: string): string | null {
   if (at < 0) return null;
   return APP.slice(at, APP.indexOf('/>', APP.indexOf('</', at)) + 2);
 }
+/** A route written on one line, as App.tsx writes its redirects. */
+const routeLine = (path: string) => APP.split('\n').find(l => l.includes(`<Route path="${path}"`))?.trim() ?? null;
 /** The staff-app address pattern the page frame uses. */
 const surface = () => new RegExp(APP.match(/const TEACHER_SURFACE = \/(.+)\/;/)![1].replace(/\\\//g, '/'));
 
@@ -22,10 +24,16 @@ describe('Routes added by onboarding by week, My strengths and the lunch break',
     expect(routeFor('/hr/onboarding')).toContain('<RequireModule module={MODULES.HR}><RequireView view="HR_SEE_ALL_STAFF">');
   });
 
-  it('puts My onboarding and My strengths in the staff app, at /teachers/:id/…', () => {
-    expect(routeFor('/teachers/:id/my-onboarding')).toContain('<TeacherMyOnboardingPage />');
+  it('puts My strengths in the staff app, and sends the old My onboarding address to My training’s Onboarding tab, replacing it, Back going Home', () => {
+    expect(routeLine('/teachers/:id/my-onboarding')).toBe('<Route path="/teachers/:id/my-onboarding" element={<Navigate to="../my-training?tab=onboarding" relative="path" replace state={FIRST_ENTRY_STATE} />} />');
+    expect(APP).not.toContain('TeacherMyOnboardingPage');
     expect(routeFor('/teachers/:id/my-strengths')).toContain('<MyStrengthsPage />');
     for (const path of ['/teachers/t-1/my-onboarding', '/teachers/t-1/my-strengths']) expect(surface().test(path), path).toBe(true);
+  });
+
+  it('sends the old staff Medical claims address to My Pay, replacing it, Back going Home — no staff claims page is left (BR-MED-34; AC-MED-15)', () => {
+    expect(routeLine('/teachers/:id/my-compensation/medical')).toBe('<Route path="/teachers/:id/my-compensation/medical" element={<Navigate to=".." relative="path" replace state={FIRST_ENTRY_STATE} />} />');
+    expect(APP).not.toContain('TeacherMyMedicalClaimsPage');
   });
 
   it('opens Settings → Lunch break at /settings/lunch-break and sends the old Working day address there, replacing it', () => {

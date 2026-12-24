@@ -19,7 +19,7 @@ import { classesWithoutRoom, outsideNotice, periodChanged, periodProblem, pickOn
 const DESKTOP_H = 36;
 const labelLook: React.CSSProperties = { display: 'block', marginBottom: 8, fontSize: 13, fontWeight: 600, color: '#334155' };
 
-export default function SubjectPeriodFields({ value, onChange, lessonMinutes, subjectName, branchClasses, subjectClasses, labelStyle = labelLook }: {
+export default function SubjectPeriodFields({ value, onChange, lessonMinutes, subjectName, branchClasses, subjectClasses, labelStyle = labelLook, fill }: {
   value: SubjectPeriod; onChange: (p: SubjectPeriod) => void;
   /** The lesson length as the form has it now (null = not set → 60 min). */
   lessonMinutes: number | null;
@@ -30,6 +30,8 @@ export default function SubjectPeriodFields({ value, onChange, lessonMinutes, su
   subjectClasses: Pick<Classroom, 'id' | 'name' | 'startMinute' | 'endMinute'>[];
   /** The form's own label look (Settings' is smaller). */
   labelStyle?: React.CSSProperties;
+  /** In a column of its own (the Planner's two-column pop-up): both lines fill the column, edge to edge. */
+  fill?: boolean;
 }) {
   const { isMobile } = useIsMobile();
   const H = isMobile ? 44 : DESKTOP_H;
@@ -38,7 +40,7 @@ export default function SubjectPeriodFields({ value, onChange, lessonMinutes, su
   const noRoom = classesWithoutRoom(value, lessonMinutes, subjectName, subjectClasses);
   const select: React.CSSProperties = {
     height: H, padding: '0 8px', fontSize: 13, border: `1px solid ${problem ? '#b91c1c' : '#e2e8f0'}`, borderRadius: 6, background: '#fff',
-    color: '#0f172a', fontFamily: 'inherit', boxSizing: 'border-box', ...(isMobile ? { flex: 1, minWidth: 0 } : { minWidth: 112 }),
+    color: '#0f172a', fontFamily: 'inherit', boxSizing: 'border-box', ...(isMobile || fill ? { flex: 1, minWidth: 0 } : { minWidth: 112 }),
   };
   const time = (which: 'start' | 'end', label: string) => (
     <select aria-label={label} value={value[which] ?? ''} aria-invalid={problem ? true : undefined} aria-describedby={problem ? problemId : undefined}
@@ -50,13 +52,13 @@ export default function SubjectPeriodFields({ value, onChange, lessonMinutes, su
   return (
     <div>
       <span style={labelStyle}>Allowed times</span>
-      <Segmented label="Allowed times" fit={!isMobile} height={isMobile ? 44 : undefined}
+      <Segmented label="Allowed times" fit={!isMobile && !fill} height={isMobile ? 44 : undefined}
         options={[{ key: 'any', text: 'Any time' }, { key: 'only', text: 'Only between' }]}
         isOn={k => (k === 'only') === value.only} onPick={k => { if ((k === 'only') !== value.only) onChange(pickOnly(k === 'only', branchClasses)); }} />
       {value.only && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
           {time('start', 'Allowed from')}
-          <span style={{ fontSize: 13, color: '#64748b' }}>to</span>
+          <span style={{ fontSize: 13, color: '#64748b' }}>and</span>
           {time('end', 'Allowed until')}
         </div>
       )}
