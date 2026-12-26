@@ -11,7 +11,7 @@ import { CALM } from '../../api/refresh.js';
 
 // Home → "School news", a compact banner above Next class (user, 2026-12-24): a new child is joining — for everyone to celebrate.
 // Shows the newest post from the last 3 days only; × hides it for this person on this device (others still see it).
-// Only the class and start date (never the child's name). Hiding a post for everyone is on the Notices board. "See all" opens the Notices tab on New students,
+// Only the class (never the child's name; the start date is stripped — user, 2026-12-24). Hiding a post for everyone is on the Notices board. "See all" opens the Notices tab on New students,
 // which shows every post still showing (and counts it seen there — not here, BR-NB-39).
 // Dressed as a welcome (UI-CONVENTIONS §5): the card tinted in the New students colour, each tile wearing a heart. Home
 // doesn't know what's been read, so the heart doesn't pop here (only on the board's unread rows).
@@ -47,17 +47,27 @@ export function SchoolNewsCard({ teacherId, noticesHref }: { teacherId: string; 
     border: 'none', background: 'none', color: ON_TINT, cursor: 'pointer', borderRadius: 12, fontSize: 15,
   };
 
+  const text = (
+    <>
+      <span style={{ display: 'block', fontSize: 14, fontWeight: 800, color: C.strong, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.title}</span>
+      <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', marginTop: 2, fontSize: 13, color: C.text, lineHeight: 1.35 }}>
+        <NewsBody body={withoutStartDate(p.body)} />
+      </span>
+    </>
+  );
+
   return (
     <section aria-label="School news" style={{ marginBottom: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px', background: tone.tint, border: `1px solid ${tone.tintBorder}`, borderRadius: 16 }}>
         <WelcomeTile color={look.color} icon={look.icon} size={36} />
-        <Link to={noticesHref ? seeAllHref(noticesHref, p.category?.id) : '#'} aria-label={`${p.title}. Open school news`}
-          style={{ flex: 1, minWidth: 0, textDecoration: 'none', color: 'inherit', pointerEvents: noticesHref ? 'auto' : 'none' }}>
-          <span style={{ display: 'block', fontSize: 14, fontWeight: 800, color: C.strong, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.title}</span>
-          <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', marginTop: 2, fontSize: 13, color: C.text, lineHeight: 1.35 }}>
-            <NewsBody body={withoutStartDate(p.body)} />
-          </span>
-        </Link>
+        {noticesHref ? (
+          <Link to={seeAllHref(noticesHref, p.category?.id)} aria-label={`${p.title}. Open school news`}
+            style={{ flex: 1, minWidth: 0, textDecoration: 'none', color: 'inherit' }}>
+            {text}
+          </Link>
+        ) : (
+          <div style={{ flex: 1, minWidth: 0 }}>{text}</div>
+        )}
         <button type="button" onClick={dismiss} aria-label="Dismiss this news" title="Dismiss" style={iconBtn}>
           <FontAwesomeIcon icon={faXmark} />
         </button>

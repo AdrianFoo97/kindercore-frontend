@@ -73,7 +73,10 @@ describe('My strengths — the person’s own page', () => {
     const top = await screen.findByRole('region', { name: 'Shown most' });
     expect(within(top).getByText('Love')).toBeTruthy();
     expect(within(top).getByText('Recognised 12 times')).toBeTruthy();
-    expect(top.textContent).toBe('Shown mostLoveRecognised 12 times');
+    // No visible heading over the top value (user, 2026-12-26): “Shown most” is its name for screen readers only.
+    expect(top.textContent).toBe('LoveRecognised 12 times');
+    expect(screen.queryByRole('heading', { name: 'Shown most' })).toBeNull();
+    expect(screen.queryByText('Shown most')).toBeNull();
     // Its own icon in place of the heart, hidden from screen readers (AC-PTS-302, 306).
     expect(iconsIn(top)).toEqual(['hand-holding-heart']);
     expect(top.querySelector('svg')!.closest('[aria-hidden="true"]')).not.toBeNull();
@@ -157,13 +160,14 @@ describe('My strengths — the person’s own page', () => {
     page('t-1');
     const band = await screen.findByRole('note');
     // Before the reply names them it says “their”; the strengths reply carries the name.
-    await waitFor(() => expect(band.textContent).toContain('Viewing Amelia’s strengths. From points given. Not an appraisal.'));
+    await waitFor(() => expect(band.textContent).toContain('Viewing Amelia’s values in action. From points given. Not an appraisal.'));
   });
 
   it('says it couldn’t load their strengths, with a way to try again', async () => {
     api.fails = true;
     page('t-1');
     expect(await screen.findByRole('button', { name: /retry|try again/i })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Couldn’t load your values in action.');
   });
 });
 

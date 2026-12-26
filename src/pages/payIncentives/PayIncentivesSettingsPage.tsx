@@ -74,16 +74,18 @@ function TrainingForm({ saved, isMobile }: { saved: RequiredTraining; isMobile: 
   const saver = useSaver('Couldn’t save the training. Check it before trying again.');
 
   const edit = (next: CourseDraft[]) => { setCourses(next); saver.clearFailure(); };
-  const amountWrong = amountProblem(amount, 0, 'Enter the allowance.');
-  const problem = amountWrong ?? coursesProblem(courses, min);
-  const missing = !!problem && (amount.trim() === '' || amountUnfinished(amount) || min.trim() === '' || courses.some(c => !c.name.trim()));
   const optionalCount = courses.filter(c => !c.mandatory).length;
+  // No optional courses: none can be needed, and the box shows 0 (off).
+  const minUsed = optionalCount === 0 ? '0' : min;
+  const amountWrong = amountProblem(amount, 0, 'Enter the allowance.');
+  const problem = amountWrong ?? coursesProblem(courses, minUsed);
+  const missing = !!problem && (amount.trim() === '' || amountUnfinished(amount) || minUsed.trim() === '' || courses.some(c => !c.name.trim()));
 
   const save = () => {
     const sen = senOf(amount);
     if (problem || sen === null) return;
     void saver.run(() => saveRequiredTraining({
-      allowanceSen: sen, minOptional: Number(min.trim()),
+      allowanceSen: sen, minOptional: Number(minUsed.trim()),
       courses: courses.map(c => ({ ...(c.id ? { id: c.id } : {}), name: c.name.trim(), mandatory: c.mandatory })),
     }));
   };
@@ -127,9 +129,13 @@ function TrainingForm({ saved, isMobile }: { saved: RequiredTraining; isMobile: 
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: HR.strong }}>
         <label htmlFor={`${ids}-min`} style={{ fontWeight: 600 }}>At least</label>
-        <input id={`${ids}-min`} inputMode="numeric" autoComplete="off" value={min} onChange={e => { setMin(e.target.value); saver.clearFailure(); }}
-          style={{ ...fieldStyle(isMobile), width: 72, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }} />
-        <span>{optionalCount === 1 ? 'of the 1 optional course' : `of the ${optionalCount} optional courses`}</span>
+        <input id={`${ids}-min`} inputMode="numeric" autoComplete="off" value={minUsed} readOnly={optionalCount === 0}
+          aria-disabled={optionalCount === 0 || undefined} onChange={e => { if (optionalCount === 0) return; setMin(e.target.value); saver.clearFailure(); }}
+          style={{
+            ...fieldStyle(isMobile), width: 72, textAlign: 'center', fontVariantNumeric: 'tabular-nums',
+            ...(optionalCount === 0 ? { background: '#f1f5f9', color: HR.muted, cursor: 'default' } : {}),
+          }} />
+        <span>{optionalCount === 0 ? 'No optional courses' : optionalCount === 1 ? 'of the 1 optional course' : `of the ${optionalCount} optional courses`}</span>
       </div>
 
       <SaveRow problem={problem} missing={missing} failure={saver.failure} busy={saver.busy} isMobile={isMobile} />
@@ -144,14 +150,17 @@ function TiersForm({ saved, holders, isMobile }: { saved: Tier[]; holders: Recor
   const edit = (next: TierDraft[]) => { setTiers(next); saver.clearFailure(); };
   const set = (key: string, patch: Partial<TierDraft>) => edit(tiers.map(t => (t.key === key ? { ...t, ...patch } : t)));
 
-  const problem = tiersProblem(tiers, a => amountProblem(a, 0, 'Enter the amount.'));
+  const amountOf = (a: string) => amountProblem(a, 0, 'Enter the amount.');
+  const fieldProblem = tiersProblem(tiers, amountOf);
+  // Removing a tier someone holds: refused here, in the server's words, before Save.
+  const problem = tiersProblem(tiers, amountOf, { saved, holders });
   // Held tiers whose amount is being changed: saving rewrites their holders' Qualification Allowance.
   const repriced = tiers.reduce((n, t) => {
     const was = saved.find(x => x.id === t.id);
     return was && senOf(t.amount) !== null && senOf(t.amount) !== was.amountSen ? n + (holders[t.id] ?? 0) : n;
   }, 0);
   const payChange = problem ? null : repricedHoldersText(repriced);
-  const missing = !!problem && tiers.some(t => !t.name.trim() || t.amount.trim() === '' || amountUnfinished(t.amount));
+  const missing = !!problem && problem === fieldProblem && tiers.some(t => !t.name.trim() || t.amount.trim() === '' || amountUnfinished(t.amount));
 
   const save = () => {
     if (problem) return;

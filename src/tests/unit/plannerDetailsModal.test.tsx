@@ -107,7 +107,8 @@ describe('Planner — Details: the teacher pop-up', () => {
     pickSplit('2 × 30 min');
     fireEvent.click(screen.getByRole('link', { name: 'Edit' }));
     fireEvent.click(within(question()).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(where()).toBe('/teachers/amy?focus=hours'));
+    // The save, then the move: allow for a busy machine (1 s ran out in the full run, 2026-12-26).
+    await waitFor(() => expect(where()).toBe('/teachers/amy?focus=hours'), { timeout: 5000 });
     expect(api.updateTeacher).toHaveBeenCalledWith('amy', { lunchParts: 2 });
   });
 

@@ -19,7 +19,7 @@ export default function MyStrengthsPage() {
   const q = useQuery({ queryKey: strengthsKey(id), queryFn: () => fetchStrengths(id), enabled: !!id });
   // The strengths reply names them — someone above them without HR can't read their points to get the name.
   const name = q.data?.name ?? null;
-  const whose = isOwner ? 'your strengths' : name ? `${name}’s strengths` : 'their strengths';
+  const whose = isOwner ? 'your values in action' : name ? `${name}’s values in action` : 'their values in action';
 
   const body = () => {
     if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what={whose} />;
@@ -53,7 +53,7 @@ export default function MyStrengthsPage() {
 
   return (
     <RewardsFrame title="My values in action">
-      {!isOwner && <ViewOnlyBand name={name} preview={preview} text={`${preview ? 'Preview of' : 'Viewing'} ${name ? `${name}’s` : 'their'} strengths. From points given. Not an appraisal.`} />}
+      {!isOwner && <ViewOnlyBand name={name} preview={preview} text={`${preview ? 'Preview of' : 'Viewing'} ${name ? `${name}’s` : 'their'} values in action. From points given. Not an appraisal.`} />}
       {body()}
     </RewardsFrame>
   );
@@ -62,8 +62,7 @@ export default function MyStrengthsPage() {
 /** The value they're known for: its tile, name and count. No level names, bar or "more to" (user, 2026-12-23 / 24). */
 function KnownFor({ s }: { s: Strength }) {
   return (
-    <section aria-labelledby="strengths-top" style={sectionGap}>
-      <SectionLabel id="strengths-top">Shown most</SectionLabel>
+    <section aria-label="Shown most" style={sectionGap}>
       <div style={{ ...card, padding: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <span aria-hidden style={{
@@ -73,7 +72,7 @@ function KnownFor({ s }: { s: Strength }) {
             <FontAwesomeIcon icon={iconFor(s.icon)} />
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontSize: 22, fontWeight: 800, color: RC.text, letterSpacing: '-0.01em', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{s.name}</span>
+            <span style={{ display: 'block', fontSize: 20, fontWeight: 800, color: RC.text, letterSpacing: '-0.01em', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{s.name}</span>
             <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
               <span style={{ fontSize: 13, color: RC.sub }}>Recognised {timesLabel(s.count)}</span>
             </span>

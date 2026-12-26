@@ -75,6 +75,9 @@ const problem = () => card().queryByRole('alert')?.textContent?.trim() ?? null;
 /** The line a screen reader reads with a box. */
 const readWith = (box: HTMLElement) => document.getElementById(box.getAttribute('aria-describedby') ?? '')?.textContent?.trim() ?? null;
 
+// The Company page renders all its settings cards; with the full run’s other files 5 s ran out (2026-12-26).
+vi.setConfig({ testTimeout: 15_000 });
+
 describe('Settings → Company — core values keep their ids', () => {
   it('sends a renamed, a moved and a new value with the right ids, on the list they were made on (BR-PTS-156)', async () => {
     server.company_core_values = [INTEGRITY, KINDNESS, LOVE];

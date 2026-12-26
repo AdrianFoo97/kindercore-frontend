@@ -38,21 +38,27 @@ export function IconButton({ icon, label, onClick, disabled, isMobile, danger }:
   );
 }
 
-/** Save, and beside it what's wrong: grey while something is still to fill in, red when what's typed is wrong or it failed. */
-export function SaveRow({ problem, missing, failure, busy, isMobile, label = 'Save', extra }: {
+/**
+ * Save, and beside it what's wrong: grey while something is still to fill in, red when what's typed is wrong or it failed.
+ * `align: 'end'` puts the button on the right edge (the reason to its left) — the staff record, where every Save is there.
+ */
+export function SaveRow({ problem, missing, failure, busy, isMobile, label = 'Save', extra, align = 'start' }: {
   problem: string | null; missing: boolean; failure: string | null; busy: boolean; isMobile: boolean; label?: string; extra?: ReactNode;
+  align?: 'start' | 'end';
 }) {
   const off = !!problem || busy;
   const message = failure ?? problem;
   const red = !!failure || (!!problem && !missing);
+  const reason = message && <span role={red ? 'alert' : undefined} style={{ fontSize: 12, color: red ? HR.red : HR.muted }}>{message}</span>;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: align === 'end' ? 'flex-end' : 'flex-start' }}>
+      {align === 'end' && reason}
       <button type="submit" aria-disabled={off || undefined} title={problem ?? undefined} style={{
         minHeight: isMobile ? 44 : 36, padding: '0 16px', border: 'none', borderRadius: 8, background: problem ? '#f1f5f9' : HR.accent,
         color: problem ? HR.muted : '#fff', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: off ? 'default' : 'pointer',
       }}>{busy ? 'Saving…' : label}</button>
       {extra}
-      {message && <span role={red ? 'alert' : undefined} style={{ fontSize: 12, color: red ? HR.red : HR.muted }}>{message}</span>}
+      {align === 'start' && reason}
     </div>
   );
 }

@@ -46,9 +46,9 @@ export function trainingProgress(p: Pick<PersonIncentives, 'courses' | 'complete
   };
 }
 
-/** "3 of 5 optional done (need 2)". */
-export const optionalLine = (t: Pick<TrainingProgress, 'optionalDone' | 'optionalTotal' | 'need'>): string =>
-  `${t.optionalDone} of ${t.optionalTotal} optional done (need ${t.need})`;
+/** "At least 2 optional courses (1 done)". */
+export const optionalLine = (t: Pick<TrainingProgress, 'optionalDone' | 'need'>): string =>
+  `At least ${t.need} optional ${t.need === 1 ? 'course' : 'courses'} (${t.optionalDone} done)`;
 
 /** "RM 100 – RM 500 / month · ongoing" (one tier, or all the same: "RM 100 / month · ongoing"); null with no tiers. */
 export function tierRangeText(tiers: Pick<Tier, 'amountSen'>[]): string | null {
@@ -115,7 +115,20 @@ export function coursesProblem(courses: CourseDraft[], min: string): string | nu
 
 export interface TierDraft { key: string; id?: string; name: string; condition: string; amount: string }
 
-export function tiersProblem(tiers: TierDraft[], amountProblem: (text: string) => string | null): string | null {
+/** The server's refusal, word for word (payIncentives.service saveTiers): a tier someone holds can't be removed. */
+export const heldTierText = (name: string, n: number): string =>
+  `${name} is given to ${n === 1 ? '1 staff member' : `${n} staff members`}. Choose another tier on their staff record before removing it.`;
+
+export function tiersProblem(
+  tiers: TierDraft[], amountProblem: (text: string) => string | null,
+  /** The saved tiers and how many people hold each: removing a held one is refused before Save, as the server would. */
+  held?: { saved: Pick<Tier, 'id' | 'name'>[]; holders: Record<string, number> },
+): string | null {
+  if (held) {
+    const kept = new Set(tiers.map(t => t.id).filter(Boolean));
+    const gone = held.saved.find(t => !kept.has(t.id) && (held.holders[t.id] ?? 0) > 0);
+    if (gone) return heldTierText(gone.name, held.holders[gone.id]);
+  }
   if (tiers.length > PAY_INCENTIVE_LIMITS.tiers) return `List at most ${PAY_INCENTIVE_LIMITS.tiers} tiers.`;
   if (tiers.some(t => !t.name.trim())) return 'Give every tier a qualification name.';
   if (tiers.some(t => t.name.trim().length > PAY_INCENTIVE_LIMITS.tierName)) return `Qualification names can be at most ${PAY_INCENTIVE_LIMITS.tierName} characters.`;

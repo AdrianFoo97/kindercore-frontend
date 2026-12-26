@@ -493,7 +493,7 @@ function AllowanceRow({
             marginLeft: 8, fontSize: 10, fontWeight: 600,
             color: C.muted, textTransform: 'uppercase', letterSpacing: '0.05em',
           }}>
-            {setByTier ? 'Set by their qualification tier' : 'Sum of sub-types'}
+            {setByTier ? 'Auto · Tier' : 'Sum of sub-types'}
           </span>
         )}
       </span>

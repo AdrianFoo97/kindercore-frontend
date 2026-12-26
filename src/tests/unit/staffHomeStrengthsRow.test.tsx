@@ -63,8 +63,9 @@ async function showHome(settled: 'success' | 'error' | 'pending') {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await screen.findByRole('region', { name: /^Aisyah/ }); // the identity card, with her name
-  await waitFor(() => expect(client.getQueryState(strengthsKey('t-me'))?.status).toBe(settled));
+  // Home’s first render loads its whole page: allow for a busy machine (1 s ran out in the full run, 2026-12-26).
+  await screen.findByRole('region', { name: /^Aisyah/ }, { timeout: 5000 }); // the identity card, with her name
+  await waitFor(() => expect(client.getQueryState(strengthsKey('t-me'))?.status).toBe(settled), { timeout: 5000 });
 }
 /** No strengths row of any kind on Home: no link to My strengths, none of its words, no error. */
 function expectNoStrengthsRow() {

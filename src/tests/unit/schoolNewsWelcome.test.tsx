@@ -125,6 +125,19 @@ describe('Home → School news, opening the board', () => {
     const link = await screen.findByRole('link', { name: `${FULL_DAY}. Open school news` });
     expect(link.getAttribute('href')).toBe('/teachers/t-me/notices');
   });
+
+  it('is plain text, not a link, where there is no board to open', async () => {
+    news.posts = [post('n1', FULL_DAY)];
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter><SchoolNewsCard teacherId="t-me" /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const title = await screen.findByText(FULL_DAY);
+    expect(title.closest('a')).toBeNull();
+    expect(title.parentElement!.tagName).toBe('DIV');
+    expect(screen.queryByRole('link')).toBeNull();
+  });
 });
 
 describe('Home → School news, × hides it for this person on this device', () => {

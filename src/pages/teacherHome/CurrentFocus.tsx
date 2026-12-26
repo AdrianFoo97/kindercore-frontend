@@ -4,8 +4,8 @@ import { faBullseye, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { HOME_CARD, SectionHeader } from './SectionHeader.js';
 
 // Home → Current focus (user's mock-up, 2026-12-24): the next step toward their next role, one row — a target tile,
-// the step's name, an amber "Required" chip when it's required, and a chevron to My career. The next role's name sits
-// on the heading's right. Hidden when there's no next step (top role, or every step done).
+// the step's name, an amber "Required" chip when it's required, and a chevron to My career. No role name beside the
+// heading (user, 2026-12-24). Hidden when there's no next step (top role, or every step done).
 
 interface StepLike { title: string; positionId: string; required: boolean; displayOrder: number; progress?: { status?: string } | null }
 

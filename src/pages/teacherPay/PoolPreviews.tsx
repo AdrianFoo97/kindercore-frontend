@@ -19,8 +19,7 @@ export default function PoolPreviews({ teacherId }: { teacherId: string }) {
   const annual = useAnnualBonusSummary(teacherId);
   return (
     <section aria-labelledby="pay-pools">
-      <h2 id="pay-pools" style={{ margin: '0 4px', fontSize: 20, fontWeight: 800, color: C.text, letterSpacing: '-0.01em' }}>Team pools</h2>
-      <p style={{ margin: '4px 4px 12px', fontSize: 13, color: C.muted }}>These totals are shared by the team.</p>
+      <h2 id="pay-pools" style={{ margin: '0 4px 12px', fontSize: 20, fontWeight: 800, color: C.text, letterSpacing: '-0.01em' }}>Team pools</h2>
       {team.isLoading || team.isError ? (
         <LoadState loading={team.isLoading} error={team.isError} onRetry={team.refetch} what="the pools" />
       ) : (

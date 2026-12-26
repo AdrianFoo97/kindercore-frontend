@@ -12,7 +12,7 @@ import { useToast } from '../components/common/Toast.js';
 import UseRewardSheet from './rewards/UseRewardSheet.js';
 import {
   RC, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, VIEW_ONLY_BAND_ID, StatusPill, card, primaryButton, offStyle, textButton,
-  fmtPts, fmtDay, useRewardsViewer, cancelledDay, usedDay,
+  fmtPts, fmtDay, useRewardsViewer, cancelledDay, usedDay, deliveredDay,
 } from './rewards/rewardsUi.js';
 
 // A redeemed reward (FB-102; UI-CONVENTIONS §5): where it's at, the voucher code to copy, and how to use it. Once
@@ -78,11 +78,11 @@ export default function TeacherRedeemedRewardPage() {
             <FontAwesomeIcon icon={resolveRewardIcon(reward.icon)} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: RC.text, lineHeight: 1.25 }}>{reward.label}</h1>
+            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: RC.text, lineHeight: 1.25 }}>{reward.label}</h1>
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
               <StatusPill {...status} />
               <span style={{ fontSize: 13, color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
-                Redeemed {fmtDay(reward.redeemedDate)} · {fmtPts(reward.pointsSpent)} pts
+                {reward.status === 'delivered' || reward.status === 'use_requested' || reward.status === 'used' ? `Received ${fmtDay(deliveredDay(reward))}` : `Redeemed ${fmtDay(reward.redeemedDate)}`} · {fmtPts(reward.pointsSpent)} pts
               </span>
             </div>
           </div>
@@ -110,7 +110,7 @@ export default function TeacherRedeemedRewardPage() {
             <SectionLabel>Voucher code</SectionLabel>
             <div style={{
               display: 'flex', alignItems: 'center', gap: 8, padding: '8px 8px 8px 16px', flexWrap: 'wrap',
-              border: '1px dashed #c4b5fd', borderRadius: 12, background: RC.accentSoft,
+              border: '1px solid #ddd6fe', borderRadius: 12, background: RC.accentSoft,
             }}>
               <span style={{
                 flex: 1, minWidth: 0, fontSize: 17, fontWeight: 800, color: RC.text, letterSpacing: '0.04em',

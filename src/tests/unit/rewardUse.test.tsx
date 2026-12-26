@@ -170,6 +170,35 @@ describe('Using a reward — after asking', () => {
   });
 });
 
+describe('A received reward’s page — the line under its name, and the voucher code', () => {
+  /** The line under the reward’s name: “Received …” or “Redeemed …”, then the points. */
+  const dayLine = async () => (await screen.findByText(/^(Received|Redeemed) .* · 300 pts$/)).textContent;
+
+  it('says “Received” with the day it was delivered once it’s theirs — delivered, asked to use or used — and “Redeemed” with the day asked for before that or when cancelled', async () => {
+    for (const [status, words] of [
+      ['delivered', 'Received 8 Dec · 300 pts'], ['use_requested', 'Received 8 Dec · 300 pts'], ['used', 'Received 8 Dec · 300 pts'],
+      ['redeemed', 'Redeemed 1 Dec · 300 pts'], ['pending', 'Redeemed 1 Dec · 300 pts'], ['cancelled', 'Redeemed 1 Dec · 300 pts'],
+    ] as const) {
+      api.mine = [received({ status, ...(status === 'redeemed' || status === 'pending' || status === 'cancelled' ? { deliveredAt: null } : {}) })];
+      const { unmount } = openReward();
+      expect(await dayLine(), status).toBe(words);
+      unmount();
+    }
+  });
+
+  it('shows the voucher code under a “Voucher code” heading on the staff scale — 20 px, bold, sentence case, never upper case — in a solid-bordered box', async () => {
+    api.mine = [received({ voucherCode: 'GRAB-1234' })];
+    openReward();
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Voucher code' });
+    expect(heading.style.fontSize).toBe('20px');
+    expect(heading.style.fontWeight).toBe('800');
+    expect(heading.style.textTransform).toBe('');
+    const box = screen.getByText('GRAB-1234').parentElement as HTMLElement;
+    expect(box.style.border).toBe('1px solid rgb(221, 214, 254)');
+    expect(box.style.border).not.toContain('dashed');
+  });
+});
+
 describe('Using a reward — someone else looking (a manager, HR)', () => {
   it('sees Use off, tied to the view-only band that says why, and no Withdraw on one waiting', async () => {
     signedInAs('t-boss');
@@ -208,7 +237,7 @@ describe('Rewards to deliver → Asked to use (HR)', () => {
     ]);
     const rows = screen.getAllByRole('row').slice(1);
     expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Asked', 'Reward', 'Staff', 'For', '']);
-    expect(within(rows[0]).getByText('Friday afternoon')).toBeTruthy();
+    expect(within(rows[0]).getByText('“Friday afternoon”')).toBeTruthy();
     expect(within(rows[0]).getByText('Mia Member')).toBeTruthy();
     expect(within(rows[0]).getByText('18 Dec')).toBeTruthy();
     expect(within(rows[1]).getByText('Any day')).toBeTruthy();
@@ -221,6 +250,7 @@ describe('Rewards to deliver → Asked to use (HR)', () => {
   it('never lets HR answer their own ask — both buttons off with the reason, and a tap does nothing', () => {
     const { onApprove, onDecline } = showList([ask({ id: 'a-own', teacherName: 'Hope HR', isOwn: true })]);
     expect(screen.getByText('Hope HR (you)')).toBeTruthy();
+    expect(screen.getByText('You can’t approve or decline your own reward.')).toBeTruthy();
     for (const name of ['Approve', 'Decline']) {
       const b = screen.getByRole('button', { name });
       expect([b.getAttribute('aria-disabled'), b.getAttribute('title')], name).toEqual(['true', 'You can’t approve or decline your own reward.']);
@@ -268,6 +298,19 @@ describe('Rewards to deliver → declining an ask to use (HR)', () => {
     await waitFor(() => expect(api.decline).toHaveBeenCalledWith('a-1', 'That day is the concert'));
     await waitFor(() => expect(d.onClose).toHaveBeenCalled());
     expect(api.toast).toHaveBeenCalledWith('Use declined');
+  });
+
+  it('is not a red, destructive question — nothing is lost — with Back to leave, and counts the reason near its limit', () => {
+    const d = showDialog();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Keep waiting' })).toBeNull();
+    expect(screen.queryByText(/\/ 500/)).toBeNull();
+    set(d.box(), 'x'.repeat(460));
+    expect(screen.getByText('460 / 500')).toBeTruthy();
+    set(d.box(), 'x'.repeat(501));
+    expect(screen.getByText('501 / 500')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe('Use 500 characters or fewer.');
+    expect(d.decline().disabled).toBe(true);
   });
 
   it('when someone else answered first, says so and closes; with no answer from the server, stays open to try again', async () => {

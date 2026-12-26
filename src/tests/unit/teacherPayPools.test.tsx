@@ -124,7 +124,8 @@ describe('Staff Pay → My Pay — the team pools list', () => {
     expect(year).toHaveAccessibleName('Annual bonus, 2026, In progress, team total RM 4,800');
     expect(year.getAttribute('href')).toBe(ANNUAL);
     expect(screen.getByRole('heading', { level: 2, name: 'Team pools' })).toBeTruthy();
-    expect(screen.getByText('These totals are shared by the team.')).toBeTruthy();
+    // No caption under the heading (no-subtitle rule, design review 2026-12-25).
+    expect(screen.queryByText('These totals are shared by the team.')).toBeNull();
     expect(api.calls).toBe(1); // both rows come from one request
   });
 
@@ -406,7 +407,7 @@ describe('Staff Pay — My Pay’s two link cards and what stays hidden this rel
   const savedPay = { ...compensationData };
   afterEach(() => { Object.assign(compensationData, savedPay); });
   it('makes the Monthly pay card one link to Pay Breakdown and the Performance score card one link to Benefits & Perks — no separate rows for them', async () => {
-    Object.assign(compensationData, { basicSalary: 2_400, levelIncentive: 0, allowances: [] });
+    Object.assign(compensationData, { basicSalary: 2_400, levelIncentive: 0, allowances: [], appraisalScore: 72, appraisalScored: true });
     open(MY_PAY);
     await screen.findByText('Monthly pay');
     const to = (href: string) => screen.getAllByRole('link').filter(l => l.getAttribute('href') === href);
@@ -418,9 +419,45 @@ describe('Staff Pay — My Pay’s two link cards and what stays hidden this rel
     expect(tier).toHaveLength(1);
     // Each says where it goes in its name (the › is drawn; the words are for screen readers).
     expect(pay[0]).toHaveAccessibleName('Monthly pay RM 2,400. See breakdown');
-    expect(tier[0]).toHaveAccessibleName(/^Performance score \d+ of 100, .+\. See benefits$/);
+    expect(tier[0]).toHaveAccessibleName(/^Performance score 72 of 100, .+\. See benefits$/);
     expect(screen.queryByRole('link', { name: /^Pay Breakdown/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /^Benefits & Perks/ })).toBeNull();
+  });
+
+  /** My Pay’s Performance score card: the link, what it shows (without the screen-reader words) and its track. */
+  const performanceCard = async () => {
+    const link = (await screen.findAllByRole('link')).find(l => l.getAttribute('href') === '/teachers/t-me/my-compensation/benefits')!;
+    const shown = link.querySelector('[aria-hidden]') as HTMLElement;
+    const lastLine = shown.lastElementChild as HTMLElement;
+    return { link, shown, track: lastLine.previousElementSibling as HTMLElement };
+  };
+
+  it('shows the score out of 100, its tier and a track filled to the score once they have an appraised month', async () => {
+    Object.assign(compensationData, { appraisalScore: 72, appraisalScored: true });
+    open(MY_PAY);
+    const { link, shown, track } = await performanceCard();
+    expect(link.textContent).toMatch(/^Performance score 72 of 100, .+\. See benefits/);
+    const tierName = link.textContent!.match(/^Performance score 72 of 100, (.+)\. See benefits/)![1];
+    expect(shown.textContent).toContain('72/100');
+    expect(shown.textContent).toContain(tierName); // the tier chip
+    expect(shown.textContent).not.toContain('No score yet');
+    expect(shown.textContent).not.toContain('Your first appraisal sets your tier.');
+    const widths = [...track.children].map(c => (c as HTMLElement).style.width);
+    expect(widths).toContain('72%'); // the fill
+    expect(widths).toContain('20px'); // the dot where they are
+  });
+
+  it('says “No score yet” before their first appraised month — no 0/100, no tier, an empty track and “Your first appraisal sets your tier.”', async () => {
+    Object.assign(compensationData, { appraisalScore: 0, appraisalScored: false });
+    open(MY_PAY);
+    const { link, shown, track } = await performanceCard();
+    expect(link).toHaveAccessibleName('No performance score yet. See benefits');
+    // Only the title, the words and the line — no score, no tier chip (a new joiner never reads a failing grade).
+    expect(shown.textContent).toBe('Performance scoreNo score yetYour first appraisal sets your tier.');
+    const widths = [...track.children].map(c => (c as HTMLElement).style.width);
+    expect(widths).not.toContain('0%');
+    expect(widths).not.toContain('20px');
+    expect(track.children).toHaveLength(2); // the grey track and the High Performer mark only
   });
 
   it('keeps the pool cards on My Pay only — Home’s cards and Benefits’ Shared Rewards stay held back (FB-133)', async () => {

@@ -151,7 +151,7 @@ export default function TeacherPayPage() {
         </Link>
 
         {/* ── Performance score: their appraisal against the tiers; one link to Benefits & Perks. */}
-        <PerformanceCard score={score} rules={benefitRules} to={`/teachers/${id}/my-compensation/benefits`} />
+        <PerformanceCard score={score} scored={compensationData.appraisalScored} rules={benefitRules} to={`/teachers/${id}/my-compensation/benefits`} />
 
         {/* ── The team pools at the foot: guaranteed pay first, a variable pool never above it. */}
         {SHOW_TEACHER_POOLS_ON_PAY && id && (

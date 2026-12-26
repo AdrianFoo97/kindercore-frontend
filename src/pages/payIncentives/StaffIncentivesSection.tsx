@@ -13,7 +13,7 @@ import {
   type Course, type PersonIncentives, type Semester,
 } from '../../api/payIncentives.js';
 import { failText, fieldStyle } from '../medicalClaims/claimUi.js';
-import { moneyText, optionalLine, semesterText, tierPayChangeText, trainingProgress } from './incentiveWords.js';
+import { moneyText, semesterText, tierPayChangeText, trainingProgress } from './incentiveWords.js';
 import { HR, LoadFailed, SaveRow } from './payIncentivesUi.js';
 
 // The staff record's Salary section, below the allowances: which required-training courses the person finished in a
@@ -147,17 +147,16 @@ function TrainingCard({ teacherId, d, own, isMobile, loading, draft, onDraft, on
         {listed.length === 0 && history.length === 0 ? <SetUpLine text="No required training set up" /> : (
           <>
             {group('Mandatory', listed.filter(c => c.mandatory))}
-            {group('Optional', listed.filter(c => !c.mandatory))}
+            {group(progress.need > 0 ? `Optional · at least ${progress.need}` : 'Optional', listed.filter(c => !c.mandatory))}
             {group('Removed from the list', history, true)}
             {!progress.nothingRequired && (
               <p style={{ margin: 0, fontSize: 13, color: HR.text, fontVariantNumeric: 'tabular-nums' }}>
-                {progress.need > 0 && <>{optionalLine(progress)}{' · '}</>}
-                {progress.met} / {progress.total} met{' · '}
-                <strong style={{ color: progress.eligible ? '#047857' : HR.text }}>{!progress.eligible ? 'In progress' : d.allowanceSen > 0 ? `Eligible for ${moneyText(d.allowanceSen)}` : 'All met'}</strong>
+                {progress.met} of {progress.total} met{' · '}
+                <strong style={{ color: progress.eligible ? '#047857' : HR.text }}>{!progress.eligible ? 'In progress' : d.allowanceSen > 0 ? 'Eligible' : 'All met'}</strong>
               </p>
             )}
             {own ? <p style={{ margin: 0, fontSize: 12, color: HR.muted }}>{OWN}</p>
-              : listed.length > 0 && <SaveRow problem={null} missing={false} failure={failure} busy={busy || loading} isMobile={isMobile} />}
+              : listed.length > 0 && <SaveRow label="Save training" align="end" problem={null} missing={false} failure={failure} busy={busy || loading} isMobile={isMobile} />}
           </>
         )}
       </form>
@@ -197,7 +196,7 @@ function TierCard({ teacherId, d, own, isMobile }: { teacherId: string; d: Perso
             <select aria-label="Qualification incentive tier" value={tierId} disabled={own} onChange={e => { setTierId(e.target.value); setFailure(null); }}
               style={{ ...fieldStyle(isMobile), width: '100%', maxWidth: isMobile ? undefined : 480, cursor: own ? 'default' : 'pointer' }}>
               <option value="">None</option>
-              {d.tiers.map(t => <option key={t.id} value={t.id}>{t.name}{t.condition ? ` · ${t.condition}` : ''} · {moneyText(t.amountSen)} a month</option>)}
+              {d.tiers.map(t => <option key={t.id} value={t.id}>{`${t.name} · ${moneyText(t.amountSen)} a month`}</option>)}
             </select>
             {payChange && (
               <p style={{ display: 'flex', alignItems: 'flex-start', gap: 6, margin: 0, fontSize: 13, color: HR.text }}>
@@ -205,7 +204,7 @@ function TierCard({ teacherId, d, own, isMobile }: { teacherId: string; d: Perso
               </p>
             )}
             {own ? <p style={{ margin: 0, fontSize: 12, color: HR.muted }}>{OWN}</p>
-              : <SaveRow problem={null} missing={false} failure={failure} busy={busy} isMobile={isMobile} />}
+              : <SaveRow label="Save tier" align="end" problem={null} missing={false} failure={failure} busy={busy} isMobile={isMobile} />}
           </>
         )}
       </form>

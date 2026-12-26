@@ -99,6 +99,7 @@ export const compensationData = {
   // Missing levels default to 0 in lookups (level 0 = no incentive).
   incentiveByLevel: {} as Record<number, number>,
   appraisalScore: 0,                   // 0–100 · their latest appraised month (same as Home's High Performer)
+  appraisalScored: false,              // false = no appraised month yet (the 0 above is then not a real score)
   yearsOfService: 0,                   // computed from teacher.createdAt
   // Promotion fields — populated from fetchTeacherCareer so MoneyQuests
   // can render a "Get promoted" card with the live readiness gates.
@@ -418,6 +419,7 @@ export function useCompensationData(id: string | undefined) {
   // Their tier is decided by their LATEST appraised month — the same score Home's
   // High Performer uses, so the two never disagree.
   const latest = latestScore(appraisalData?.items ?? []);
+  compensationData.appraisalScored = latest != null;
   if (latest != null) {
     compensationData.appraisalScore = Math.round(latest);
   }
@@ -428,6 +430,7 @@ export function useCompensationData(id: string | undefined) {
     const n = parseInt(scoreOverride, 10);
     if (!isNaN(n) && n >= 0 && n <= 100) {
       compensationData.appraisalScore = n;
+      compensationData.appraisalScored = true;
     }
   }
 
@@ -2170,7 +2173,6 @@ function RequiredTrainingCard({ state }: { state: IncentivesState }) {
     icon: faBookOpen,
     title: 'Complete all required training',
     description: 'Allowance paid the following semester after completing this semester’s required training.',
-    policyNote: 'Paid out the following semester.',
   };
   if (state.kind !== 'ready') {
     return <BenefitCard {...common} amount={incentivesWaitText(state)} amountMuted hideBadge status="locked" requirements={[]}
@@ -2253,24 +2255,25 @@ function QualificationTierStrip({ tiers, yourTierId }: { tiers: Tier[]; yourTier
             }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 15, fontWeight: 600, color: C.text, overflowWrap: 'anywhere' }}>{tier.name}</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: C.text, overflowWrap: 'anywhere' }}>{tier.name}</span>
                   {yours && (
                     <span style={{
-                      fontSize: 13, fontWeight: 600, color: C.primary, background: '#fff', border: `1px solid ${C.primaryBorder}`,
-                      borderRadius: 999, padding: '1px 8px', whiteSpace: 'nowrap',
+                      display: 'inline-flex', alignItems: 'center', height: 20, boxSizing: 'border-box', padding: '0 8px',
+                      fontSize: 11, fontWeight: 600, color: C.primary, background: '#fff', border: `1px solid ${C.primaryBorder}`,
+                      borderRadius: 999, whiteSpace: 'nowrap',
                     }}>Your tier</span>
                   )}
                 </div>
                 {tier.condition && (
-                  <div style={{ marginTop: 2, fontSize: 13, fontWeight: 500, color: C.muted, overflowWrap: 'anywhere' }}>{tier.condition}</div>
+                  <div style={{ marginTop: 2, fontSize: 12, fontWeight: 500, color: '#64748b', overflowWrap: 'anywhere' }}>{tier.condition}</div>
                 )}
               </div>
               <div style={{
-                fontSize: 15, fontWeight: 700, color: C.text,
+                fontSize: 13, fontWeight: 700, color: C.text,
                 fontVariantNumeric: 'tabular-nums',
                 whiteSpace: 'nowrap',
               }}>
-                {moneyText(tier.amountSen)}<span style={{ fontSize: 13, fontWeight: 500, color: C.muted, marginLeft: 4 }}>/ mo</span>
+                {moneyText(tier.amountSen)}<span style={{ fontSize: 12, fontWeight: 500, color: C.muted, marginLeft: 4 }}>/ mo</span>
               </div>
             </li>
           );

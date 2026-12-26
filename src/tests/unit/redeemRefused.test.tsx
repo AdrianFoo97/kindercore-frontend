@@ -126,7 +126,9 @@ beforeEach(() => {
   api.toast.mockClear();
   localStorage.setItem('user', JSON.stringify({ id: 'u-1', email: 'x@kindertech.test', name: 'X', role: 'USER', teacherId: 't-1' }));
 });
-afterEach(() => { vi.useRealTimers(); });
+// Unmount after every test, so a test that stops early (a timeout) never leaves its page behind for the next ones —
+// in the full run (2026-12-26) one timeout left a second page on screen and the nine tests after it failed.
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('A redeem refused because the price changed (AC-PTS-223, 245)', () => {
   it('says the new price, dearer or cheaper, on the card and on the reward’s page, spends nothing and shows the new price; the next try sends that one', async () => {
@@ -158,7 +160,7 @@ describe('A redeem refused because the price changed (AC-PTS-223, 245)', () => {
       expect(api.redeem.mock.calls[1][3], at).toBe(api.redeem.mock.calls[0][3]);
       cleanup(); api.toast.mockClear();
     }
-  });
+  }, 20_000); // four refusals in a row, each with a reload (~5 s alone)
 
   it('says the price changed, not that the balance did, when the new price is also more than they have', async () => {
     await ask(CARD);

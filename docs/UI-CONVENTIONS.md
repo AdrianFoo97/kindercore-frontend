@@ -1365,6 +1365,19 @@ with a class, never your own override:
   save state after it (no "· Unsaved changes"; agreed 2026-12-17). Its red
   button reads "Discard" — nothing to delete yet (`AppraisalFormEditPage` says "Discard copy" on a copy). Built in `RatingScalePage`,
   `ScoringFormPage` and `AppraisalFormEditPage`.
+- **A short list edited in place, saved as one** (built 1.268.0: Settings → Training & qualification — courses, and
+  qualification tiers; `pages/payIncentives/payIncentivesUi.tsx` `FormCard`, `IconButton`, `SaveRow`; reviewed
+  2026-12-25). Use it when the items are a few short fields and only mean something together (a tier table, a course list
+  with "At least N optional") — the item-by-item list below is for items with their own pop-up. One card per list, its own
+  title (16 / 700) and its own **Save** at the foot. Each row is its boxes, then `faArrowUp` / `faArrowDown` / `faTrash`
+  icon buttons (32 desktop, 44 phone, `title` + `aria-label` "Move up" / "Remove tier"; an arrow that can't move stays in
+  place, `#cbd5e1`, `aria-disabled`, `cursor: default`). Desktop: one line, a tier table gets 12 / 600 `#64748b` column
+  heads; phone: the boxes stack, the buttons on their own line, a hairline between rows. "+ Add course" accent text
+  button under the rows. Nothing leaves until Save, so a remove needs no dialog. Save reads the reason beside it
+  (`SaveRow`: grey while something's still to fill in, red when what's typed is wrong) — **anything the server would refuse
+  is a reason before the press**, e.g. removing a tier someone holds (*open 2026-12-25:* `tiersProblem` doesn't check
+  `holders` yet). A save that changes other people's pay says so above Save (`faCircleInfo` + "Saving changes the
+  Qualification Allowance of 3 staff members.").
 - **An ordered settings list saved item by item** (built: Settings → Operations → Task categories, Settings → Employee
   Relations → Notice categories; shared parts in `pages/settings/orderedList/` — `useListReorder`, `DragHandle`,
   `ReorderArrows`, `ListLoading`, `ReorderAnnouncer`, `openRowProps`, `listRow` / `listCard`; the older How-to guide /
@@ -1811,33 +1824,23 @@ with a class, never your own override:
   2026-12-01). **Career opens from Home's identity card** (`teacherHome/IdentityHero.tsx`, `to` prop): the whole card is one
   link (user, 2026-12-01) with a chevron, like the other Home cards; Career and its pages are spokes (back chevron, Home
   highlighted).
-  **My Pay hub — the two cards are the links** (user, 2026-12-24: "can the breakdown be a link in the your pay card",
-  "link to the benefit"; **designed, not built**; `TeacherPayPage.tsx`). The hub reads: title → **Your pay** card
-  (→ Pay Breakdown) → **tier card** (→ Benefits & Perks) → the two pool cards. The Pay Breakdown and Benefits & Perks
-  rows (`spokes`) go, and so does "+RM … /mo within reach" (user).
-  ```
-  ┌ YOUR PAY  Assistant EI · 4 mo ┐      ┌ CURRENT TIER        NEXT ┐
-  │ RM 1,800 / mo                 │      │ Performer  High Performer│
-  │ Basic                         │      │ ▓▓▓▓▓▓▓▓(70)░░░░          │
-  │               See breakdown › │      │ Reach 80 appraisal to …  │
-  └───────────────────────────────┘      │               See benefits ›│
-  ```
-  - *Each card is one `Link`, the whole card the target* (well over 44 on a phone). The cue is its last line, on its own
-    row, right-aligned, 12 below the line above: **"See breakdown"** / **"See benefits"**, 13/700 `#5a67d8` (the hub's
-    accent, 4.6:1), then 4 and `faChevronRight` 10. It is part of the card's one link, not a second link or tab stop.
-  - *Accessible name:* the card's own words, read in order (the figure is part of what it says), ending with the cue.
-    No `aria-label` that would hide the amount. The tier card's `section aria-label` moves to the link, as the name
-    "Current tier: Performer. See benefits".
-  - *Pressed / hover / focus — no lift, no shadow change:*
-    - pressed (`:active`): background `#f8fafc` (the gold tier: `#fffbeb` over its wash);
-    - hover (pointer only): border `#cbd5e1` (gold tier: `#eab308`);
-    - `:focus-visible`: 2px `#5a67d8` outline, offset 2, following the radius;
-    - `-webkit-tap-highlight-color: transparent`, as the old rows had.
-  - *`TierCard` is shared with Benefits & Perks* (`teacherPay/tier/TierCard.tsx`): a new optional `to` prop. With it,
-    the card is the link and shows "See benefits ›". Without it (Benefits & Perks itself), it stays a plain `section`
-    with no cue, never linking to its own page.
-  - Loading and error are as now. The pool cards keep their chevron card (§ Team pools); radius 18 to match the tier
-    card above, 14 apart, like hero → tier.
+  **My Pay hub** (user, 2026-12-24: "can the breakdown be a link in the your pay card", "link to the benefit", the
+  user's mock-up; *built in 1.268.0, not released; reviewed 2026-12-25* — `TeacherPayPage.tsx`). Title → **Monthly pay**
+  card (→ Pay Breakdown) → **Performance score** card (`teacherPay/tier/PerformanceCard.tsx`, → Benefits & Perks) → **Team
+  pools** (`teacherPay/PoolPreviews.tsx`). No Pay Breakdown / Benefits & Perks rows, no "+RM … /mo within reach".
+  - *A card that is one link* (the pattern, `teacherPay/CardCue.tsx`): the whole card is one `Link` with class
+    `card-link` (`main.tsx`: pressed `#f8fafc`, gold `#fffbeb`; hover border `#cbd5e1`, gold `#eab308`; focus 2px
+    `#5a67d8` offset 2; no lift, no shadow change). The cue is a `faChevronRight` 13 `#64748b` at the top right; the
+    words go to screen readers only, the visible text `aria-hidden` — the name says the figure and the cue: "Monthly
+    pay RM 2,400. See breakdown" · "Performance score 70 of 100, Performer. See benefits".
+  - *Monthly pay:* label 14/700 `#64748b`, the amount the page's one big figure, "Senior EI · 1 mo" under it, the
+    position badge at the right.
+  - *Performance score:* "Performance score" 14/700 muted · the score **24/800** + "/100" 14/700 muted (pay stays the only
+    big figure) · the tier chip 13/800 · an 8 px track with a gold tick at High Performer · "**60 more points** to reach
+    Performer" 13 muted (`#6d28d9` for the number) / "Top tier reached". Benefits & Perks keeps `TierCard` (not a link).
+  - *Team pools:* heading 20/800 → one card of two rows (icon 40, name 15/800, "Q2 2026 · Quarter ended" 13 muted, the
+    team total 15/800 tabular or "Not published yet", chevron); the row's `aria-label` says it all. Profit sharing
+    shows its latest published quarter. Loading / failed: `LoadState` ("Couldn’t load the pools." + Retry).
   *Notices tab:* seg `notices`, label "Notices", icon `faThumbtack` (not `faBullhorn` — that's Marketing's, right beside it in
   the desktop Navbar); every `/teachers/:id/notices/…` page highlights it. Its **unread badge** (unread notices + unread school
   news, BR-NB-12/39; `fetchUnread`, polled every 60 s) is the bell's badge (red `#dc2626`, `badgeText` → "9+"), on the icon's
@@ -1847,27 +1850,9 @@ with a class, never your own override:
   2026-12-23): staff see **the team's published pool and one eligibility line — never their own share** in RM or % (it
   isn't final: months not worked yet, admin can leave people out, HR corrections; payout is by weight only). Only months
   Finance published count; the server sends nothing else (no share, no weight).
-  - *Where — moving to the My Pay hub* (user, 2026-12-24: "should be under my pay, not pay breakdown"; **designed, not
-    built**). The two cards go to the foot of My Pay (`TeacherPayPage.tsx`, `/teachers/:id/my-compensation`): Your pay
-    → tier card → **Profit Sharing Pool · Annual Bonus Pool** (the Breakdown and Benefits rows are gone; the two cards
-    above are those links, see "My Pay hub" under the staff app's navigation above). They sit last because guaranteed pay comes first and a variable pool must
-    never outrank it; the hero's 42 px figure stays the biggest number. They're 14 apart, like hero → tier, and need no
-    section heading (each card's eyebrow names it).
-    - **Same card as before** (`PoolCard`: eyebrow, pool 20/800 `#5b21b6`, "Team pool so far · 1 of 1 published month
-      hit target", `MilestoneTrack` `#7c3aed`, chevron, the whole card one link). Its frame: radius 18 like the tier
-      card, `1px #eceef2` border, padding 16. Move `PoolPreviews` / `PoolCard` out of
-      `TeacherPayBreakdownPage.tsx` into their own file under `pages/teacherPay/`, still behind
-      `SHOW_TEACHER_POOLS_ON_PAY`.
-    - The states don't change: while loading, `LoadState`'s quiet placeholder under the tier card; if it fails, one card for
-      both, "Couldn’t load the pools." + Retry. It sits at the foot, so nothing above it moves.
-    - **Pay Breakdown loses them.** It ends at "Ways your earnings can grow". (The hub's Pay Breakdown row,
-      which said "· team pools", is gone.)
-    - The pool pages' Back goes to where they came from (`useGoBack`), which is now My Pay. Each card opens its page
-      on the current quarter or year (no `?quarter=`).
-
-    *Before this move:* two cards at the foot of Pay → Pay Breakdown, under "Ways your earnings can grow", 16 apart.
-    Home's pool cards and the Benefits block stay behind `SHOW_TEACHER_POOLS`.
-  - *Card* (one `Link`, chevron, padding 16, radius 16): eyebrow "PROFIT SHARING POOL · Q4 2026" / "ANNUAL BONUS POOL ·
+  - *Where:* My Pay's foot (above, "My Pay hub"; user, 2026-12-24: "should be under my pay, not pay breakdown"). Pay
+    Breakdown no longer shows them; it ends at "Ways your earnings can grow". The pool pages' Back goes where they came from.
+  - *The old Pay Breakdown card (before 1.268.0)* (one `Link`, chevron, padding 16, radius 16): eyebrow "PROFIT SHARING POOL · Q4 2026" / "ANNUAL BONUS POOL ·
     2026" (12/700 caps `#64748b`) · the pool (`formatMoney`, 20/800 `#5b21b6`, tabular) · "Team pool so far · 1 of 1
     published month hit target" (12/600) · `MilestoneTrack` in `#7c3aed` only (no streak green), with its `label` prop
     (`role="img"`; the words from `profitSharing/publishState.ts` `poolTrackLabel`). No share row, no "months left" line.

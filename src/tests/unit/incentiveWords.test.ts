@@ -74,7 +74,8 @@ describe('Pay incentives — where a person is with this semester’s required t
       mandatory: [{ id: 'First aid', name: 'First aid', done: true }, { id: 'Child safety', name: 'Child safety', done: true }],
       optionalTotal: 3, optionalDone: 2, need: 2, met: 3, total: 3, eligible: true,
     });
-    expect(optionalLine(p)).toBe('2 of 3 optional done (need 2)');
+    expect(optionalLine(p)).toBe('At least 2 optional courses (2 done)');
+    expect(optionalLine({ need: 1, optionalDone: 0 })).toBe('At least 1 optional course (0 done)');
   });
 
   it('is in progress with a mandatory course missing, however many optional ones are done', () => {
@@ -166,6 +167,12 @@ describe('Pay incentives — what stops HR’s settings being saved', () => {
   it('lets good tiers through, and needs a name, names and conditions of at most 120, no two the same, and at most 20', () => {
     expect(tiersProblem([tierDraft('Diploma', '100.00', 'CGPA > 3'), tierDraft('Degree', '300')], noAmountProblem)).toBeNull();
     expect(tiersProblem([], noAmountProblem)).toBeNull();
+    // A tier someone holds can't be removed — the server's own sentence, before Save.
+    const saved = [{ id: 'd', name: 'Diploma' }, { id: 'g', name: 'Degree' }];
+    expect(tiersProblem([{ ...tierDraft('Degree'), id: 'g' }], noAmountProblem, { saved, holders: { d: 1 } }))
+      .toBe('Diploma is given to 1 staff member. Choose another tier on their staff record before removing it.');
+    expect(tiersProblem([{ ...tierDraft('Diploma'), id: 'd' }], noAmountProblem, { saved, holders: { d: 3 } })).toBeNull();
+    expect(tiersProblem([], noAmountProblem, { saved, holders: {} })).toBeNull();
     expect(tiersProblem([tierDraft(' ')], noAmountProblem)).toBe('Give every tier a qualification name.');
     expect(tiersProblem([tierDraft('x'.repeat(121))], noAmountProblem)).toBe('Qualification names can be at most 120 characters.');
     expect(tiersProblem([tierDraft('Degree', '1', 'c'.repeat(121))], noAmountProblem)).toBe('Conditions can be at most 120 characters.');

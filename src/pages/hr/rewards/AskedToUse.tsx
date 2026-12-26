@@ -18,6 +18,10 @@ import { OWN_USE, personWord } from './rewardsHrUi.js';
 // ask first, all of it. Nobody answers their own.
 
 const REASON_MAX = POINTS_LIMITS.reasonMax;
+/** The counter shows this close to the limit, as on Cancel. */
+const REASON_COUNT_FROM = REASON_MAX - 50;
+/** The person's own words, quoted so they never read as the reward's description. */
+const quoted = (note: string) => `“${note}”`;
 const askedDay = (r: HrRedemption) => (r.useRequestedAt ? malaysiaDay(new Date(r.useRequestedAt)) : r.redeemedDate);
 const staffName = (r: HrRedemption) => `${r.teacherName ?? 'Unknown'}${r.isOwn ? ' (you)' : ''}`;
 
@@ -93,12 +97,16 @@ function Table({ rows, today, highlight, highlightRef, approving, onApprove, onD
                     <Tile icon={r.icon} />
                     <span style={{ minWidth: 0 }}>
                       <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: HR.strong }}>{r.label}</span>
-                      {r.useNote && <span style={{ ...sub, color: HR.text, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{r.useNote}</span>}
+                      {r.useNote && <span style={{ ...sub, color: HR.text, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{quoted(r.useNote)}</span>}
                       <span style={{ ...sub, fontVariantNumeric: 'tabular-nums' }}>{r.redemptionCode}</span>
                     </span>
                   </span>
                 </td>
-                <td style={{ ...cell, fontSize: 13, color: HR.text }}>{staffName(r)}</td>
+                <td style={{ ...cell, fontSize: 13, color: HR.text }}>
+                  {staffName(r)}
+                  {/* The buttons' reason in words, not only a tooltip. */}
+                  {r.isOwn && <span style={sub}>{OWN_USE}</span>}
+                </td>
                 <td style={{ ...cell, fontSize: 13, color: HR.text, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{forDay(r)}</td>
                 <td style={{ ...cell, padding: '8px 16px', textAlign: 'right' }}>
                   <span style={{ display: 'inline-flex' }}><Buttons r={r} approving={approving} onApprove={onApprove} onDecline={onDecline} /></span>
@@ -126,7 +134,7 @@ function Cards({ rows, today, highlight, highlightRef, approving, onApprove, onD
             </div>
             <div style={{ marginTop: 4, fontSize: 13, color: HR.text }}>{staffName(r)} · For {forDay(r)}</div>
             <div style={{ marginTop: 2, fontSize: 13, color: HR.muted }}>Asked {fmtDay(askedDay(r))} · {daysAgoText(askedDay(r), today)}</div>
-            {r.useNote && <p style={{ margin: '6px 0 0', fontSize: 13, color: HR.text, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{r.useNote}</p>}
+            {r.useNote && <p style={{ margin: '6px 0 0', fontSize: 13, color: HR.text, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{quoted(r.useNote)}</p>}
             {r.isOwn && <p style={{ margin: '6px 0 0', fontSize: 13, color: HR.muted }}>{OWN_USE}</p>}
             <div style={{ marginTop: 10 }}><Buttons r={r} approving={approving} onApprove={onApprove} onDecline={onDecline} mobile /></div>
           </div>
@@ -187,8 +195,8 @@ export function DeclineUseDialog({ row, onDone, onClose }: { row: HrRedemption; 
     onClose();
   };
   return (
-    <ConfirmDialog size="md" destructive title={`Decline ${row.teacherName ? whose : 'this'} ${row.label}?`}
-      confirmLabel="Decline" loadingLabel="Declining…" loading={busy} cancelLabel="Keep waiting" disabled={!reason.trim() || tooLong}
+    <ConfirmDialog size="md" title={`Decline ${row.teacherName ? whose : 'this'} ${row.label}?`}
+      confirmLabel="Decline" loadingLabel="Declining…" loading={busy} cancelLabel="Back" disabled={!reason.trim() || tooLong}
       onConfirm={() => void decline()} onCancel={onClose}
       message={
         <div style={{ textAlign: 'left' }}>
@@ -198,7 +206,12 @@ export function DeclineUseDialog({ row, onDone, onClose }: { row: HrRedemption; 
             <textarea ref={box} rows={4} value={reason} onChange={e => setReason(e.target.value)} aria-invalid={tooLong}
               style={{ ...fieldStyle(isMobile), width: '100%', padding: '8px 12px', resize: 'vertical', ...(tooLong ? { borderColor: HR.red } : {}) }} />
           </label>
-          {tooLong && <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: HR.red }}>Use {REASON_MAX} characters or fewer.</p>}
+          {(tooLong || reason.length > REASON_COUNT_FROM) && (
+            <div style={{ display: 'flex', gap: 8, marginTop: 4, fontSize: 12 }}>
+              <span role={tooLong ? 'alert' : undefined} style={{ flex: 1, color: HR.red }}>{tooLong ? `Use ${REASON_MAX} characters or fewer.` : ''}</span>
+              <span style={{ color: tooLong ? HR.red : HR.muted, fontVariantNumeric: 'tabular-nums' }}>{reason.length} / {REASON_MAX}</span>
+            </div>
+          )}
           {failure && <p role="alert" style={{ margin: '8px 0 0', fontSize: 12, color: HR.red }}>{failure}</p>}
         </div>
       } />

@@ -116,12 +116,12 @@ export function RewardsFrame({ title, children }: { title?: string; children: Re
 
 export const sectionGap: CSSProperties = { marginBottom: 24 };
 
-/** Home's section eyebrow: 11 / 800, uppercase. `flush`: no margin of its own, inside a row that spaces it. */
+/** Section heading on the staff scale: 20 / 800, sentence case (matches Home, My Pay, Rewards). `flush`: no margin of its own, inside a row that spaces it. */
 export function SectionLabel({ id, children, flush = false }: { id?: string; children: ReactNode; flush?: boolean }) {
   return (
     <h2 id={id} style={{
-      margin: flush ? 0 : '0 2px 8px', fontSize: 11, fontWeight: 800, color: RC.sub,
-      textTransform: 'uppercase', letterSpacing: '0.09em',
+      margin: flush ? 0 : '0 2px 12px', fontSize: 20, fontWeight: 800, color: RC.text,
+      letterSpacing: '-0.01em', lineHeight: 1.25,
     }}>
       {children}
     </h2>

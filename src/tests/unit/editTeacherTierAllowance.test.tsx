@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Teacher } from '../../types/index.js';
 
 // The staff record's Salary section when a qualification tier sets the Qualification Allowance (1.268.0; user, 2026-12-24:
-// "Tier sets the allowance"). With a tier, the row is read-only with "Set by their qualification tier" and the Save
+// "Tier sets the allowance"). With a tier, the row is read-only with "Auto · Tier" and the Save
 // Allowances send leaves it out (the server keeps it, and refuses a different amount); with no tier it's an allowance
 // like any other. The page renders for real; only the server's answers, the reader's access and the screen size are faked.
 
@@ -98,11 +98,11 @@ beforeEach(() => {
 afterEach(() => localStorage.removeItem('user'));
 
 describe('The staff record’s Salary section — a Qualification Allowance set by a tier', () => {
-  it('shows the Qualification Allowance read-only with “Set by their qualification tier” when they have a tier, and leaves it out of Save Allowances', async () => {
+  it('shows the Qualification Allowance read-only with “Auto · Tier” when they have a tier, and leaves it out of Save Allowances', async () => {
     server.tierId = 'tier-deg';
     open();
     const qual = await rowOf('Qualification Allowance');
-    await waitFor(() => expect(qual.label).toHaveTextContent('Set by their qualification tier'));
+    await waitFor(() => expect(qual.label).toHaveTextContent('Auto · Tier'));
     expect(qual.input).toBeDisabled();
     expect(qual.input.value).toBe('300');
     const meal = await rowOf('Meal Allowance');
@@ -120,7 +120,7 @@ describe('The staff record’s Salary section — a Qualification Allowance set 
     const qual = await rowOf('Qualification Allowance');
     await waitFor(() => expect(qual.input.value).toBe('300'));
     expect(qual.input).not.toBeDisabled();
-    expect(qual.label).not.toHaveTextContent('Set by their qualification tier');
+    expect(qual.label).not.toHaveTextContent('Auto · Tier');
     fireEvent.change(qual.input, { target: { value: '250' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Allowances' }));
     await waitFor(() => expect(server.saved).toHaveLength(1));

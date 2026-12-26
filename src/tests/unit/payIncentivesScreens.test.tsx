@@ -199,6 +199,31 @@ describe('Settings → Training & qualification', () => {
     expect(within(tiers).getByText('Saving changes the Qualification Allowance of 3 staff members.')).toBeInTheDocument();
   });
 
+  it('keeps Save off, with the server’s reason beside it, when a tier someone holds is removed', async () => {
+    const user = userEvent.setup();
+    api.settings.mockResolvedValue({ training: TRAINING, tiers: TIERS, holders: { 'tier-dip': 2 } });
+    wrap(<PayIncentivesSettingsPage />);
+    const tiers = await findForm('Qualification incentive');
+    await user.click(within(tiers).getAllByRole('button', { name: 'Remove tier' })[0]);
+    expect(within(tiers).getByRole('alert')).toHaveTextContent('Diploma is given to 2 staff members. Choose another tier on their staff record before removing it.');
+    expect(within(tiers).getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(within(tiers).getByRole('button', { name: 'Save' }));
+    expect(api.saveTiers).not.toHaveBeenCalled();
+  });
+
+  it('shows the optional minimum as 0, off, with “No optional courses” when every course is mandatory', async () => {
+    const user = userEvent.setup();
+    wrap(<PayIncentivesSettingsPage />);
+    const training = await findForm('Required training');
+    for (const n of [2, 3]) await user.click(within(within(training).getByRole('radiogroup', { name: `Course ${n} kind` })).getByRole('radio', { name: 'Mandatory' }));
+    const min = within(training).getByLabelText('At least');
+    expect(min).toHaveValue('0');
+    expect(min).toHaveAttribute('aria-disabled', 'true');
+    expect(min).toHaveAttribute('readonly');
+    expect(within(training).getByText('No optional courses')).toBeInTheDocument();
+    expect(within(training).getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled');
+  });
+
   it('names the tier whose amount is wrong and keeps Save off', async () => {
     const user = userEvent.setup();
     wrap(<PayIncentivesSettingsPage />);
@@ -227,10 +252,11 @@ describe('The staff record’s Salary section — required training and qualific
     expect(api.person).toHaveBeenCalledWith('t-ann', null);
     expect(within(card).getByRole('checkbox', { name: 'First aid' })).toBeChecked();
     expect(within(card).getByRole('checkbox', { name: 'Phonics' })).not.toBeChecked();
-    expect(card).toHaveTextContent('0 of 2 optional done (need 1) · 1 / 2 met · In progress');
+    expect(within(card).getByText('Optional · at least 1')).toBeInTheDocument();
+    expect(card).toHaveTextContent('1 of 2 met · In progress');
     await user.click(within(card).getByRole('checkbox', { name: 'Montessori' }));
-    expect(card).toHaveTextContent('1 of 2 optional done (need 1) · 2 / 2 met · Eligible for RM 200');
-    await user.click(within(card).getByRole('button', { name: 'Save' }));
+    expect(card).toHaveTextContent('2 of 2 met · Eligible');
+    await user.click(within(card).getByRole('button', { name: 'Save training' }));
     await waitFor(() => expect(api.saveCompletions).toHaveBeenCalledWith('t-ann', '2026-S2', ['c-aid', 'c-monte']));
   });
 
@@ -238,7 +264,7 @@ describe('The staff record’s Salary section — required training and qualific
     api.person.mockResolvedValue(record({ allowanceSen: 0, completedCourseIds: ['c-aid', 'c-phonics'] }));
     wrap(<StaffIncentivesSection teacherId="t-ann" />);
     const card = await findSection('Required training');
-    expect(card).toHaveTextContent('2 / 2 met · All met');
+    expect(card).toHaveTextContent('2 of 2 met · All met');
     expect(card).not.toHaveTextContent('Eligible for');
   });
 
@@ -254,7 +280,7 @@ describe('The staff record’s Salary section — required training and qualific
     const old = within(card).getByRole('checkbox', { name: 'Old safety course' });
     expect(old).toBeChecked();
     expect(old).toBeDisabled();
-    await user.click(within(card).getByRole('button', { name: 'Save' }));
+    await user.click(within(card).getByRole('button', { name: 'Save training' }));
     await waitFor(() => expect(api.saveCompletions).toHaveBeenCalledWith('t-ann', '2026-S2', ['c-aid']));
   });
 
@@ -283,12 +309,12 @@ describe('The staff record’s Salary section — required training and qualific
     const card = await findSection('Qualification incentive');
     const select = within(card).getByRole('combobox', { name: 'Qualification incentive tier' });
     expect(select).toHaveValue('tier-dip');
-    expect([...select.querySelectorAll('option')].map(o => o.textContent)).toEqual(['None', 'Diploma · CGPA > 3 · RM 100 a month', 'Degree · RM 300 a month']);
+    expect([...select.querySelectorAll('option')].map(o => o.textContent)).toEqual(['None', 'Diploma · RM 100 a month', 'Degree · RM 300 a month']);
     await user.selectOptions(select, 'tier-deg');
-    await user.click(within(card).getByRole('button', { name: 'Save' }));
+    await user.click(within(card).getByRole('button', { name: 'Save tier' }));
     await waitFor(() => expect(api.saveTier).toHaveBeenCalledWith('t-ann', 'tier-deg'));
     await user.selectOptions(within(sectionOf('Qualification incentive')).getByRole('combobox', { name: 'Qualification incentive tier' }), '');
-    await user.click(within(sectionOf('Qualification incentive')).getByRole('button', { name: 'Save' }));
+    await user.click(within(sectionOf('Qualification incentive')).getByRole('button', { name: 'Save tier' }));
     await waitFor(() => expect(api.saveTier).toHaveBeenLastCalledWith('t-ann', null));
   });
 
@@ -312,7 +338,7 @@ describe('The staff record’s Salary section — required training and qualific
     const tier = sectionOf('Qualification incentive');
     for (const box of within(training).getAllByRole('checkbox')) expect(box).toBeDisabled();
     expect(within(tier).getByRole('combobox', { name: 'Qualification incentive tier' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
     expect(screen.getAllByText('This is your own record. Someone else in HR records these for you.')).toHaveLength(2);
   });
 
@@ -324,7 +350,7 @@ describe('The staff record’s Salary section — required training and qualific
     expect(sectionOf('Qualification incentive')).toHaveTextContent('No qualification tiers set up · Open Settings');
     for (const link of screen.getAllByRole('link', { name: 'Open Settings' })) expect(link).toHaveAttribute('href', '/settings/training-qualification');
     expect(screen.queryByRole('combobox', { name: 'Semester' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
   });
 
   it('says so when the record can’t be loaded, and Retry loads it', async () => {
@@ -350,7 +376,7 @@ describe('Earn more — the Required training and Qualification cards', () => {
     expect(api.person).toHaveBeenCalledWith('t-ann', null);
     expect(within(card).getByText('Eligible')).toBeInTheDocument();
     expect(within(card).getByText('First aid')).toBeInTheDocument();
-    expect(within(card).getByText('1 of 2 optional done (need 1)')).toBeInTheDocument();
+    expect(within(card).getByText('At least 1 optional course (1 done)')).toBeInTheDocument();
     expect(card).toHaveTextContent('2 / 2 met');
   });
 
