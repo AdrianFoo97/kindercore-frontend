@@ -14,7 +14,6 @@ import { TEACHER_TOPBAR_SPACE } from '../components/common/TeacherTopBar.js';
 import { MilestoneTrack, remainingLabel, type MonthDotState } from '../components/common/MilestoneTrack.js';
 import { useAnnualBonusSummary } from '../hooks/useAnnualBonusSummary.js';
 import { useTeamPoolSummary } from '../hooks/useTeamPoolSummary.js';
-import { MyOnboardingCard } from './teacherHome/MyOnboardingCard.js';
 import { MyAppraisalTasksCard } from './teacherHome/MyAppraisalTasksCard.js';
 import { SchoolNewsCard } from './teacherHome/SchoolNewsCard.js';
 import { NextUpCard } from './teacherHome/NextUpCard.js';
@@ -245,7 +244,6 @@ export default function TeacherHomePage() {
 
         {/* To-dos: appraisals waiting for them (score, sign off, read), then onboarding (new joiners only) */}
         {id && <MyAppraisalTasksCard teacherId={id} sectionLabelStyle={HOME_HEADING} />}
-        {id && <MyOnboardingCard teacherId={id} sectionLabelStyle={HOME_HEADING} />}
 
         {/* Shortcuts: the school's daily work, then their own pay and growth */}
         {id && <QuickActions teacherId={id} group="operations" />}

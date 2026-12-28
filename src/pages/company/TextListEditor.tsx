@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faGripVertical, faPen, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
-import { firstFreeIcon, iconOptionOf } from '../../constants/coreValueIcons.js';
+import { iconOptionOf, suggestIcon } from '../../constants/coreValueIcons.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useOnScreen } from '../../hooks/useOnScreen.js';
 import { useToast } from '../../components/common/Toast.js';
@@ -60,9 +60,9 @@ export default function TextListEditor({ title, subtitle, items, isAdmin, onSave
   const [draft, setDraft] = useState<{ rows: KeyedRow[]; before: TextRow[] } | null>(null);
   const list = draft?.rows ?? withKeys(items);
   const [newItem, setNewItem] = useState('');
-  /** The add row's icon once picked; until then the first of the set no value has. */
+  /** The add row's icon once picked; until then one the typed name suggests, else the first of the set no value has. */
   const [newIcon, setNewIcon] = useState<string | null>(null);
-  const addIcon = newIcon ?? firstFreeIcon(list.map(row => row.icon));
+  const addIcon = newIcon ?? suggestIcon(newItem, list.map(row => row.icon));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState<number | null>(null);

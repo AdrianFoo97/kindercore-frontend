@@ -148,3 +148,37 @@ describe('Onboarding periods — a tick saves that one task', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 });
+
+describe('Onboarding periods — the tick box', () => {
+  /** The box drawn beside a task's real checkbox. */
+  const drawn = (name: string) => box(name).nextElementSibling as HTMLElement;
+
+  it('keeps the real checkbox, invisible over the drawn box, so a tap or a keyboard still ticks it and a screen reader reads it', async () => {
+    show();
+    const input = box('Meet your buddy');
+    expect(input.type).toBe('checkbox');
+    expect(input.style.opacity).toBe('0');
+    expect(drawn('Meet your buddy').getAttribute('aria-hidden')).toBe('true');
+    expect(drawn('Meet your buddy').classList.contains('kc-tick-box')).toBe(true);
+    fireEvent.click(input);
+    expect(onTick).toHaveBeenCalledWith(expect.objectContaining({ task: 'Meet your buddy' }), true);
+    expect(box('Meet your buddy').checked).toBe(true);
+    await saves[0].ok();
+  });
+
+  it('strikes through a done task’s words, and only a done task’s', () => {
+    show();
+    expect(screen.getByText('Set up payroll').style.textDecoration).toBe('line-through');
+    expect(screen.getByText('Meet your buddy').style.textDecoration).toBe('none');
+  });
+
+  it('bounces the tick only when it’s tapped — never on a list that just loaded', async () => {
+    const view = show();
+    expect(view.container.querySelectorAll('.kc-tick-pop, .kc-tick-mark')).toHaveLength(0);
+    fireEvent.click(box('Meet your buddy'));
+    expect(drawn('Meet your buddy').classList.contains('kc-tick-pop')).toBe(true);
+    expect(drawn('Meet your buddy').querySelector('.kc-tick-mark')).not.toBeNull();
+    expect(drawn('Set up payroll').classList.contains('kc-tick-pop')).toBe(false);
+    await saves[0].ok();
+  });
+});

@@ -114,7 +114,7 @@ function Progress({ data, ticked }: { data: MyOnboardingPageData; ticked: Map<st
       </p>
       {/* The words above say the same; the bar is only a picture of them. */}
       <div aria-hidden style={{ height: 6, borderRadius: 999, background: TRACK, marginTop: 8, overflow: 'hidden' }}>
-        <div style={{ width: `${Math.round((done / total) * 100)}%`, height: '100%', borderRadius: 999, background: VIOLET }} />
+        <div style={{ width: `${Math.round((done / total) * 100)}%`, height: '100%', borderRadius: 999, background: VIOLET, transition: 'width 350ms cubic-bezier(.2,.8,.2,1)' }} />
       </div>
     </div>
   );

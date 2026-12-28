@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import IconChoices from '../../components/common/IconChoices.js';
 import { CORE_VALUE_ICONS, CORE_VALUE_ICONS_PER_ROW, iconOptionOf } from '../../constants/coreValueIcons.js';
@@ -7,7 +7,7 @@ import type { ShownCoreValue } from '../../types/index.js';
 import { sharedIconLine } from './coreValueIconWords.js';
 
 // A core value's icon on Settings → Company (UI-CONVENTIONS §5 "Core value icons"; BR-PTS-270 to 275): a button that opens
-// the 20 icons (IconChoices). One pick changes the row on screen only; the list's Save stores it. Two values may share an
+// the 62 icons (IconChoices, searchable). One pick changes the row on screen only; the list's Save stores it. Two values may share an
 // icon: the caption says so, nothing stops it.
 
 const STYLE_ID = 'core-value-icon-css';
@@ -43,12 +43,14 @@ export default function CoreValueIconButton({ icon, valueName, others, disabled,
   useLayoutEffect(ensureStyles, []);
 
   const close = (refocus: boolean) => { setOpen(false); if (refocus) btn.current?.focus(); };
+  // Icons another value has: a dot on the tile.
+  const marked = useMemo(() => new Set(others.map(v => iconOptionOf(v.icon).key)), [others]);
   const sharedWith = (key: string) => sharedIconLine(others.filter(v => iconOptionOf(v.icon).key === key).map(v => v.name));
   return (
     <>
       <button ref={btn} type="button" className="cv-icon-btn" disabled={disabled}
         aria-label={valueName === null ? 'Icon for the new core value' : `Change the icon for ${valueName}`}
-        aria-haspopup="listbox" aria-expanded={open} title="Change icon"
+        aria-haspopup="dialog" aria-expanded={open} title="Change icon"
         onClick={() => (open ? close(false) : setOpen(true))}
         style={{
           width: size, height: size, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0,
@@ -58,7 +60,8 @@ export default function CoreValueIconButton({ icon, valueName, others, disabled,
         <FontAwesomeIcon icon={shown.icon} aria-hidden />
       </button>
       {open && (
-        <IconChoices anchor={btn} options={CORE_VALUE_ICONS} perRow={CORE_VALUE_ICONS_PER_ROW} chosen={shown.key}
+        <IconChoices anchor={btn} options={CORE_VALUE_ICONS} perRow={CORE_VALUE_ICONS_PER_ROW[isMobile ? 'phone' : 'desktop']} chosen={shown.key}
+          searchable marked={marked}
           title={valueName === null ? 'Icon for the new core value' : `Icon for ${valueName}`} noteFor={sharedWith} phone={isMobile}
           onChoose={key => { close(true); if (key !== shown.key) onPick(key); }} onClose={close} />
       )}

@@ -110,6 +110,9 @@ export default function TeacherMyCareerPage() {
   const requiredCompleted = readiness.missions.completed;
   const requiredTotal = readiness.missions.total;
   const requiredRemaining = Math.max(0, requiredTotal - requiredCompleted);
+  // The next step on the path (Senior EI → Supervisor) shows whenever there is one, even before any promotion
+  // missions are set for it (user, 2026-12-28); the progress bar only when there are missions to count.
+  const showPath = !!currentPosition && isCurrentInLadder && !isFinalStage && !!nextPosition;
 
   // Stage X of Y framing — only meaningful when on the ladder.
   const ladderIdx = currentPosition && isCurrentInLadder
@@ -280,14 +283,14 @@ export default function TeacherMyCareerPage() {
             The card sits below the hero badge so the progress block
             reads as "the next thing to act on" while the identity
             block above answers "where am I right now". */}
-        {(missions.length > 0 || focusMissions.length === 0 || (requiredTotal > 0 && !isFinalStage && currentPosition)) && (
+        {(missions.length > 0 || focusMissions.length === 0 || showPath) && (
           <div style={s.softCard}>
             {/* Promotion progress — single continuous bar with the
                 percentage as the headline. The View Career Map CTA
                 sits below so the section reads as a self-contained
                 "progress + next action" block at the top of the
                 tray. */}
-            {requiredTotal > 0 && !isFinalStage && currentPosition && (() => {
+            {showPath && currentPosition && (() => {
               const BADGE_THUMB = 44;
               const SEGMENT_HEIGHT = 8;
               // Vertical offset that lifts the segmented bar up to
@@ -372,6 +375,12 @@ export default function TeacherMyCareerPage() {
                       flex: 1, minWidth: 0,
                       marginTop: SEG_OFFSET_TOP - 18,
                     }}>
+                      {requiredTotal === 0 ? (
+                        <div aria-hidden style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 18 }}>
+                          <div style={{ flex: 1, height: 2, borderRadius: 999, background: `${C.primary}33` }} />
+                          <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 11, color: C.primary }} />
+                        </div>
+                      ) : (<>
                       {/* "Promotion Progress" eyebrow above the bar
                           — muted grey, names what the bar measures. */}
                       <div style={{
@@ -432,6 +441,7 @@ export default function TeacherMyCareerPage() {
                       }}>
                         {missionPct}%
                       </div>
+                      </>)}
                     </div>
 
                     {/* Next rank column — gold, name in primary deep.

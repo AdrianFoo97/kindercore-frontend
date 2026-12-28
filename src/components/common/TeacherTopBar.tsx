@@ -240,6 +240,10 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
       : tail.endsWith('/edit') ? 'Edit notice' : tail.endsWith('/read-list') ? 'Read list' : tail.endsWith('/history') ? 'History' : 'Notice';
     return { title, showBack: true, backTo: GO_BACK };
   }
+  if (tail === 'my-training/onboarding') {
+    // Opened from the Onboarding card in My training — real history back.
+    return { title: 'Onboarding', showBack: true, backTo: GO_BACK };
+  }
   if (tail === 'my-training') {
     // Opened from Home's quick actions — real history back.
     return { title: 'My Training', showBack: true, backTo: GO_BACK };

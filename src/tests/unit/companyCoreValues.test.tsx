@@ -94,8 +94,8 @@ describe('Settings → Company — core values keep their ids', () => {
     expect(names()).toEqual(['Love', 'Care', 'Joy']);
     fireEvent.click(button('Save Changes'));
     await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    // A new value starts on the first icon no value has yet: all three show the heart, so the hand holding a heart (BR-PTS-272).
-    expect(sent()).toEqual([[LOVE, { id: 'cv-2', name: 'Care' }, { id: undefined, name: 'Joy', icon: 'hand-heart' }], [INTEGRITY, KINDNESS, LOVE], []]);
+    // A new value's icon is suggested from its name: "Joy" gets the smile (BR-PTS-272; AC-PTS-319).
+    expect(sent()).toEqual([[LOVE, { id: 'cv-2', name: 'Care' }, { id: undefined, name: 'Joy', icon: 'smile' }], [INTEGRITY, KINDNESS, LOVE], []]);
     expect(api.patchSetting).not.toHaveBeenCalled();
     expect(saveBar()).toBeNull();
 
@@ -105,7 +105,8 @@ describe('Settings → Company — core values keep their ids', () => {
     enter(joy);
     fireEvent.click(button('Save Changes'));
     await waitFor(() => expect(api.saveCoreValues).toHaveBeenCalledTimes(2));
-    expect(sent(1)[0]).toEqual([LOVE, { id: 'cv-2', name: 'Care' }, { id: 'cv-Joy', name: 'Fun', icon: 'hand-heart' }]);
+    // A rename keeps the saved icon: the suggestion is only for a value being added.
+    expect(sent(1)[0]).toEqual([LOVE, { id: 'cv-2', name: 'Care' }, { id: 'cv-Joy', name: 'Fun', icon: 'smile' }]);
   });
 
   it('renames a value to a name another one has, once that other one is removed — the renamed value’s id gets the name', async () => {
@@ -500,20 +501,121 @@ describe('Settings → Company — each core value’s icon (ADR 0056; BR-PTS-27
     expect(rows().map(iconOn)).toEqual(['heart', 'heart']);
   });
 
-  it('offers exactly the 20 icons, in their 4 rows of 5, each with its word label — none that means rank or status — opening on the one picked (AC-PTS-305)', async () => {
+  it('offers exactly the 62 icons under their 9 headings, in order, each with its word label — none that means rank or status — opening on the one picked, with the focus in the search box (AC-PTS-305)', async () => {
     await open();
     fireEvent.click(button('Change the icon for Kindness'));
-    const tiles = within(picker()).getAllByRole('option');
-    expect(tiles.map(t => t.getAttribute('aria-label'))).toEqual([
-      'Heart', 'Hand holding a heart', 'Hands holding a child', 'Helping hand', 'Dove',
-      'Group of people', 'Handshake', 'Speech bubbles', 'Listening ear', 'Globe',
-      'Gem', 'Scales', 'Anchor', 'Compass', 'Target',
-      'Seedling', 'Open book', 'Light bulb', 'Palette', 'Smile',
+    const groups = within(picker()).getAllByRole('group');
+    const groupName = (g: HTMLElement) => document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent;
+    const labelsIn = (g: HTMLElement) => within(g).getAllByRole('option').map(t => t.getAttribute('aria-label'));
+    expect(groups.map(g => [groupName(g), labelsIn(g)])).toEqual([
+      ['Care & kindness', ['Heart', 'Hand holding a heart', 'Helping hand', 'Open hands', 'Warm drink']],
+      ['Children & family', ['Hands holding a child', 'Two children', 'Child reaching up', 'Baby', 'Pram', 'Family under a roof']],
+      ['Teamwork & communication', ['Group of people', 'Handshake', 'Two people carrying a box', 'Clapping hands', 'Puzzle piece', 'Speech bubbles', 'Listening ear']],
+      ['Integrity & trust', ['Scales', 'Anchor', 'Fingerprint', 'Raised hand']],
+      ['Growth & learning', ['Seedling', 'Stairs', 'Open book', 'Person reading', 'Pencil', 'Graduation cap', 'Brain', 'Flask', 'Light bulb']],
+      ['Excellence & purpose', ['Gem', 'Target', 'Compass', 'Mountain and sun', 'Rocket', 'Flame', 'Stopwatch']],
+      ['Joy & creativity', ['Smile', 'Laughing face', 'Sun', 'Rainbow', 'Palette', 'Paintbrush', 'Music notes', 'Shapes', 'Building blocks']],
+      ['Wellbeing & safety', ['Dove', 'Lotus flower', 'Leaf', 'Heartbeat', 'Apple', 'Water drop', 'Umbrella', 'First aid kit']],
+      ['Community & world', ['Globe', 'Hands around a circle', 'Person in a circle', 'Languages', 'Bridge', 'Tree', 'Recycle arrows']],
     ]);
-    expect(tiles.map(t => t.getAttribute('aria-label')).join(' ')).not.toMatch(/shield|star|medal|award|trophy|crown|lock|ring|tick|check/i);
-    expect(picker().style.gridTemplateColumns).toMatch(/^repeat\(5,/);
+    const tiles = within(picker()).getAllByRole('option');
+    expect(tiles).toHaveLength(62);
+    expect(tiles.map(t => t.getAttribute('aria-label')).join(' | ')).not.toMatch(/\b(shield|star|medal|award|trophy|crown|lock|ring|tick|check|magnifying|hourglass|flag|eye|house|bullhorn|link|gift|key)\b/i);
+    // A desktop: 9 to a row, so every group fits one row.
+    expect((groups[0].querySelector('[style*="grid-template-columns"]') as HTMLElement).style.gridTemplateColumns).toMatch(/^repeat\(9,/);
     expect(tiles.filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.getAttribute('aria-label'))).toEqual(['Heart']);
-    expect(document.activeElement).toBe(tiles[0]);
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search icons' }));
+  });
+
+  it('marks an icon another value has with a dot, explained as “Used by another value” — the value’s own icon has none (AC-PTS-304)', async () => {
+    server.company_core_values = [{ ...INTEGRITY, icon: 'gem' }, KINDNESS];
+    await open();
+    fireEvent.click(button('Change the icon for Kindness'));
+    const dotted = within(picker()).getAllByRole('option').filter(t => t.querySelector('span')).map(t => t.getAttribute('aria-label'));
+    expect(dotted).toEqual(['Gem']);
+    expect(within(document.body).getByText('Used by another value')).toBeInTheDocument();
+  });
+
+  it('shows no dot and no key when no other value has an icon from the set', async () => {
+    server.company_core_values = [{ ...INTEGRITY, icon: 'trophy' }, KINDNESS];
+    await open();
+    fireEvent.click(button('Change the icon for Integrity'));
+    // Kindness has no icon, so it shows the heart: the heart is used by another value.
+    expect(within(picker()).getAllByRole('option').filter(t => t.querySelector('span')).map(t => t.getAttribute('aria-label'))).toEqual(['Heart']);
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search icons' }), { key: 'Escape' });
+    cleanup();
+    server.company_core_values = [{ ...INTEGRITY, icon: 'gem' }];
+    await open();
+    fireEvent.click(button('Change the icon for Integrity'));
+    expect(within(picker()).getAllByRole('option').filter(t => t.querySelector('span'))).toEqual([]);
+    expect(within(document.body).queryByText('Used by another value')).toBeNull();
+  });
+
+  it('searches by word: “team” shows Group of people and Two people carrying a box in one grid with no headings and says how many; “art” shows Palette, not Heart (AC-PTS-318)', async () => {
+    await open();
+    fireEvent.click(button('Change the icon for Kindness'));
+    const search = screen.getByRole('searchbox', { name: 'Search icons' });
+    type(search, 'team');
+    const found = within(picker()).getAllByRole('option').map(t => t.getAttribute('aria-label'));
+    expect(found).toContain('Group of people');
+    expect(found).toContain('Two people carrying a box');
+    expect(within(picker()).queryAllByRole('group')).toEqual([]);
+    expect(within(document.body).getByText(`${found.length} icons`)).toBeInTheDocument();
+    type(search, 'art');
+    const art = within(picker()).getAllByRole('option').map(t => t.getAttribute('aria-label'));
+    expect(art).toContain('Palette');
+    expect(art).not.toContain('Heart');
+  });
+
+  it('says “No icons match “unicorn”.” with Clear search, keeps the chosen icon, and shows the 9 groups again once cleared (AC-PTS-318)', async () => {
+    await open();
+    fireEvent.click(button('Change the icon for Kindness'));
+    type(screen.getByRole('searchbox', { name: 'Search icons' }), 'unicorn');
+    expect(within(document.body).getByText('No icons match “unicorn”.')).toBeInTheDocument();
+    expect(screen.queryByRole('listbox', { name: /^Icon for / })).toBeNull();
+    // The line's own Clear search (the box's × is called the same).
+    fireEvent.click(within(document.body).getAllByRole('button', { name: 'Clear search' }).find(b => b.textContent === 'Clear search')!);
+    expect((screen.getByRole('searchbox', { name: 'Search icons' }) as HTMLInputElement).value).toBe('');
+    expect(within(picker()).getAllByRole('group')).toHaveLength(9);
+    expect(within(picker()).getAllByRole('option').filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.getAttribute('aria-label'))).toEqual(['Heart']);
+    expect(saveBar()).toBeNull();
+  });
+
+  it('picks the first result with Return in the search box on a desktop', async () => {
+    await open();
+    fireEvent.click(button('Change the icon for Kindness'));
+    const search = screen.getByRole('searchbox', { name: 'Search icons' });
+    type(search, 'seedling');
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(screen.queryByRole('listbox', { name: /^Icon for / })).toBeNull();
+    expect(iconOn(rowOf('Kindness'))).toBe('seedling');
+  });
+
+  it('suggests a new value’s icon from its name as it’s typed — “Growth-minded” gets Seedling — and once an icon is picked, typing no longer changes it (AC-PTS-319)', async () => {
+    await open();
+    const addIconOn = () => card().getByRole('button', { name: 'Icon for the new core value' }).querySelector('svg[data-icon]')?.getAttribute('data-icon');
+    type(addBox(), 'Growth-minded');
+    expect(addIconOn()).toBe('seedling');
+    type(addBox(), 'Teamwork');
+    expect(addIconOn()).toBe('people-group');
+    fireEvent.click(card().getByRole('button', { name: 'Icon for the new core value' }));
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Icon for the new core value' })).getByRole('option', { name: 'Gem' }));
+    expect(addIconOn()).toBe('gem');
+    type(addBox(), 'Teamwork and growth');
+    expect(addIconOn()).toBe('gem');
+    fireEvent.click(button('Add'));
+    fireEvent.click(button('Save Changes'));
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
+    expect(sent()[0][2]).toEqual({ id: undefined, name: 'Teamwork and growth', icon: 'gem' });
+  });
+
+  it('gives a new value whose name suggests nothing the first icon no value has', async () => {
+    server.company_core_values = [{ ...INTEGRITY, icon: 'heart' }, { ...KINDNESS, icon: 'hand-heart' }];
+    await open();
+    add('Ikhlas');
+    fireEvent.click(button('Save Changes'));
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
+    expect(sent()[0][2]).toEqual({ id: undefined, name: 'Ikhlas', icon: 'helping-hand' });
   });
 
   it('saves the icon an admin picks with the list, and shows it on the row (AC-PTS-301)', async () => {

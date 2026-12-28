@@ -5,8 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Staff Home's order of cards (user's mock-up, 2026-12-24): who they are → a new child joining (a slim banner, above Next
 // class) → what's next today → to-dos → shortcuts → their next step → events. So: identity, School news, Next up, the
-// to-dos (appraisals, then onboarding), the two groups of shortcuts (Around school, then Pay & growth), Current focus,
-// then Upcoming events. (school-events.md BR-EV-26 still
+// to-dos (appraisals; a new joiner's onboarding is a card on My training since 2026-12-28, not on Home), the two groups
+// of shortcuts (Around school, then Pay & growth), Current focus, then Upcoming events. (school-events.md BR-EV-26 still
 // says Coming up sits before Next up — older.)
 // The real Home page runs; each card on it is a stand-in naming itself (the cards have their own tests), and the server
 // calls Home makes for itself answer with nothing.
@@ -14,7 +14,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const card = (name: string) => () => <div data-card={name}>{name}</div>;
 vi.mock('../../pages/teacherHome/IdentityHero.js', () => ({ default: card('Identity') }));
 vi.mock('../../pages/teacherHome/QuickActions.js', () => ({ QuickActions: ({ group }: { group: string }) => <div data-card={`Quick actions: ${group}`}>{group}</div> }));
-vi.mock('../../pages/teacherHome/MyOnboardingCard.js', () => ({ MyOnboardingCard: card('My onboarding') }));
 vi.mock('../../pages/teacherHome/MyAppraisalTasksCard.js', () => ({ MyAppraisalTasksCard: card('My appraisals') }));
 vi.mock('../../pages/teacherHome/SchoolNewsCard.js', () => ({ SchoolNewsCard: card('School news') }));
 vi.mock('../../pages/teacherHome/ComingUpCard.js', () => ({ ComingUpCard: ({ teacherId }: { teacherId: string }) => <div data-card="Coming up">Coming up for {teacherId}</div> }));
@@ -42,7 +41,7 @@ describe('Staff Home — the order of its cards', () => {
     expect(await screen.findByText('Coming up for t-me')).toBeTruthy();
     const order = [...document.querySelectorAll('[data-card]')].map(c => c.getAttribute('data-card'));
     expect(order).toEqual([
-      'Identity', 'School news', 'Next up', 'My appraisals', 'My onboarding', 'Quick actions: operations', 'Quick actions: hr', 'Current focus', 'Coming up',
+      'Identity', 'School news', 'Next up', 'My appraisals', 'Quick actions: operations', 'Quick actions: hr', 'Current focus', 'Coming up',
     ]);
   });
 });

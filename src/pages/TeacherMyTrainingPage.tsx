@@ -1,8 +1,8 @@
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChalkboardUser, faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faChalkboardUser, faChevronRight, faCircleExclamation, faRocket } from '@fortawesome/free-solid-svg-icons';
 import { fetchMyTraining, recordTrainingGiven, trainingKey, type TrainingItem } from '../api/sop-observations.js';
 import FormModal from '../components/common/FormModal.js';
 import SegmentedControl, { type Segment } from '../components/common/SegmentedControl.js';
@@ -10,12 +10,12 @@ import { useToast } from '../components/common/Toast.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import { useDelayedFlag } from '../hooks/useDelayedFlag.js';
-import MyOnboardingPanel, { myOnboardingQuery } from './staffOnboarding/MyOnboardingPanel.js';
+import { myOnboardingQuery } from './staffOnboarding/MyOnboardingPanel.js';
 import { useOthersStaffApp } from '../hooks/useOthersStaffApp.js';
 import { ViewOnlyBand } from './rewards/rewardsUi.js';
 import { useStaffName } from './staffApp/OthersAppOnly.js';
 import {
-  TRAINING_STATUS, defaultTab, pickTab, showsOnboarding, sortTraining, todayDay, trainedOnProblem, type TrainingTab,
+  TRAINING_STATUS, showsOnboarding, sortTraining, todayDay, trainedOnProblem, type TrainingTab,
 } from './teacherHome/myTraining.js';
 
 const C = {
@@ -39,15 +39,8 @@ export default function TeacherMyTrainingPage() {
   const { state } = useLocation();
   const [params, setParams] = useSearchParams();
   const training = useQuery({ queryKey: trainingKey(id), queryFn: () => fetchMyTraining(id) });
-  // Shares Home's card copy (same key and options).
+  // Shares the onboarding panel's copy (same key and options).
   const onboarding = useQuery(myOnboardingQuery(id));
-  // The segment it opens on when the address asks for none — worked out once, when the onboarding answer is in, so
-  // ticking the last task doesn't swap the segment under the finger.
-  const [opening, setOpening] = useState<TrainingTab | null>(() => (onboarding.isPending ? null : defaultTab(onboarding.data)));
-  useEffect(() => {
-    if (opening === null && !onboarding.isPending) setOpening(defaultTab(onboarding.data));
-  }, [opening, onboarding.isPending, onboarding.data]);
-  const slow = useDelayedFlag(opening === null);
   /** The training a trainer is recording as given (the sheet is open for it). */
   const [recording, setRecording] = useState<TrainingItem | null>(null);
   // Someone else's app (View Staff App): their training, read-only — "Record training given" would record it as the
@@ -55,13 +48,15 @@ export default function TeacherMyTrainingPage() {
   const others = useOthersStaffApp(id);
   const name = useStaffName(id, others);
 
-  const tab = opening === null ? null : pickTab(params.get('tab'), opening, onboarding.data);
+  // Two segments only: a new joiner's onboarding is training they receive, so it sits on Trainee, above their SOP
+  // training (user, 2026-12-28). An old ?tab=onboarding link opens Trainee.
+  const tab: TrainingTab = params.get('tab') === 'trainer' ? 'trainer' : 'trainee';
+  const withOnboarding = tab === 'trainee' && showsOnboarding(onboarding.data);
   const openCount = (list: TrainingItem[] | undefined) => {
     const n = (list ?? []).filter(i => i.status !== 'CERTIFIED').length;
     return n > 0 ? n : undefined;
   };
   const segments: Segment<TrainingTab>[] = [
-    ...(showsOnboarding(onboarding.data) ? [{ key: 'onboarding' as const, label: 'Onboarding' }] : []),
     { key: 'trainee', label: 'Trainee', count: openCount(training.data?.asTrainee) },
     { key: 'trainer', label: 'Trainer', count: openCount(training.data?.asTrainer) },
   ];
@@ -72,26 +67,25 @@ export default function TeacherMyTrainingPage() {
     <div style={{ padding: `${TEACHER_CONTENT_TOP} 16px 32px`, background: C.bg, minHeight: '100%', fontFamily: 'Nunito, system-ui, sans-serif' }}>
       <div style={{ maxWidth: CONTENT_MAX, margin: '0 auto' }}>
         <h1 style={{ margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800, color: C.text, letterSpacing: '-0.02em' }}>My training</h1>
-        {tab === null ? (slow && <LoadingSpinner label="Loading your training" />) : (
-          <>
-            {/* Failed with nothing to show: Trainee and Trainer work as ever; Onboarding waits for a Retry. */}
-            {onboarding.isError && !onboarding.data && (
-              <p role="alert" style={{ margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 14, color: C.sub }}>
-                <FontAwesomeIcon icon={faCircleExclamation} style={{ fontSize: 13, color: C.amber }} />
-                Couldn’t check your onboarding.
-                <button type="button" onClick={() => void onboarding.refetch()} style={retryButton}>Retry</button>
-              </p>
-            )}
-            <div style={{ marginBottom: 16 }}>
-              <SegmentedControl segments={segments} value={tab} onChange={choose} ariaLabel="My training" accent={C.accent} />
-            </div>
-            {/* The Onboarding panel brings its own. */}
-            {others && tab !== 'onboarding' && <ViewOnlyBand name={name} preview={false} text={`Viewing ${name ? `${name}’s` : 'their'} training. Only ${name ?? 'they'} can record training given.`} />}
-            {tab === 'onboarding' ? <MyOnboardingPanel teacherId={id} /> : (
-              <TrainingList asTrainer={tab === 'trainer'} q={training} onRecord={others ? null : setRecording} />
-            )}
-          </>
+        <div style={{ marginBottom: 16 }}>
+          <SegmentedControl segments={segments} value={tab} onChange={choose} ariaLabel="My training" accent={C.accent} />
+        </div>
+        {others && <ViewOnlyBand name={name} preview={false} text={`Viewing ${name ? `${name}’s` : 'their'} training. Only ${name ?? 'they'} can record training given.`} />}
+        {/* Failed with nothing to show: SOP training works as ever; onboarding waits for a Retry. */}
+        {tab === 'trainee' && onboarding.isError && !onboarding.data && (
+          <p role="alert" style={{ margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 14, color: C.sub }}>
+            <FontAwesomeIcon icon={faCircleExclamation} style={{ fontSize: 13, color: C.amber }} />
+            Couldn’t check your onboarding.
+            <button type="button" onClick={() => void onboarding.refetch()} style={retryButton}>Retry</button>
+          </p>
         )}
+        {/* A new joiner's onboarding is one more card in the list, above their SOP training (user, 2026-12-28). */}
+        {withOnboarding && onboarding.data && (
+          <ul style={{ listStyle: 'none', margin: '0 0 10px', padding: 0 }}>
+            <OnboardingRow teacherId={id} groups={onboarding.data.groups} />
+          </ul>
+        )}
+        <TrainingList asTrainer={tab === 'trainer'} q={training} onRecord={others ? null : setRecording} />
       </div>
       {recording && !others && <RecordTrainingSheet teacherId={id} item={recording} onClose={() => setRecording(null)} />}
     </div>
@@ -132,6 +126,48 @@ function TrainingList({ asTrainer, q, onRecord }: {
     <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
       {items.map(i => <TrainingRow key={i.id} item={i} asTrainer={asTrainer} onRecord={onRecord && (() => onRecord(i))} />)}
     </ul>
+  );
+}
+
+/**
+ * The onboarding checklist as a card above the SOP training, set apart from them (user, 2026-12-28): a violet card with
+ * its own icon and a progress bar. Tapping it opens the checklist.
+ */
+function OnboardingRow({ teacherId, groups }: { teacherId: string; groups: { tasks: { done: boolean }[] }[] }) {
+  const tasks = groups.flatMap(g => g.tasks);
+  const done = tasks.filter(t => t.done).length;
+  const finished = done === tasks.length;
+  const left = tasks.length - done;
+  const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+  return (
+    <li>
+      <Link to={`/teachers/${teacherId}/my-training/onboarding`} aria-label={`Onboarding, ${done} of ${tasks.length} done`} style={{
+        display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: 'inherit', WebkitTapHighlightColor: 'transparent',
+        background: C.accentSoft, border: `1px solid #ddd6fe`, borderRadius: 14, padding: '14px',
+      }}>
+        <span aria-hidden style={{
+          width: 40, height: 40, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: C.accent, color: '#fff', fontSize: 17,
+        }}>
+          <FontAwesomeIcon icon={faRocket} />
+        </span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 800, color: C.text }}>Onboarding</span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: finished ? C.green : C.accent, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+              {finished ? 'Done' : `${done} of ${tasks.length} done`}
+            </span>
+          </span>
+          <span aria-hidden style={{ display: 'block', height: 6, borderRadius: 999, background: '#ede9fe', marginTop: 8, overflow: 'hidden' }}>
+            <span style={{ display: 'block', height: '100%', width: `${pct}%`, borderRadius: 999, background: finished ? C.green : C.accent }} />
+          </span>
+          <span style={{ display: 'block', fontSize: 13, color: C.muted, marginTop: 6 }}>
+            {finished ? 'All tasks ticked' : `${left} ${left === 1 ? 'task' : 'tasks'} to do`}
+          </span>
+        </span>
+        <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 12, color: C.accent, flexShrink: 0 }} />
+      </Link>
+    </li>
   );
 }
 

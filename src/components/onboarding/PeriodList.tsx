@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronRight, faCircleCheck, faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faChevronRight, faCircleCheck, faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
 import type { DatedTask, OnboardingGroup, OnboardingList } from '../../api/staffOnboarding.js';
 import { ApiError } from '../../api/client.js';
 import { groupId, longDay, opensOpen, periodCount, periodDates, periodName } from '../../pages/staffOnboarding/periods.js';
@@ -22,6 +22,16 @@ const keyOf = (t: Pick<DatedTask, 'list' | 'index'>) => `${t.list}:${t.index}`;
 
 /** A 409 the page answers by loading the latest list (the steps changed, or onboarding finished / they left). */
 export const needsReload = (e: unknown) => e instanceof ApiError && e.status === 409;
+
+/** The tick's animation: the box gives a small bounce and the tick grows in; a focus ring for the keyboard. Off when reduced motion is asked for. */
+const TICK_CSS = `
+.kc-tick-input:focus-visible + .kc-tick-box { outline: 2px solid #7c3aed; outline-offset: 2px; }
+@keyframes kc-tick-pop { 0% { transform: scale(1); } 35% { transform: scale(0.82); } 70% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes kc-tick-mark { 0% { transform: scale(0) rotate(-20deg); opacity: 0; } 60% { transform: scale(1.2) rotate(0); opacity: 1; } 100% { transform: scale(1); } }
+.kc-tick-pop { animation: kc-tick-pop 320ms cubic-bezier(.3,.7,.4,1.4); }
+.kc-tick-mark { animation: kc-tick-mark 280ms 60ms cubic-bezier(.3,.7,.4,1.4) both; }
+@media (prefers-reduced-motion: reduce) { .kc-tick-pop, .kc-tick-mark { animation: none; } }
+`;
 
 export default function PeriodList({ groups, today, accent, touch = false, listHeadings = false, onTick, onReload, readOnly = false }: {
   groups: OnboardingGroup[];
@@ -85,6 +95,7 @@ export default function PeriodList({ groups, today, accent, touch = false, listH
 
   return (
     <div style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: touch ? 18 : 12, overflow: 'hidden' }}>
+      <style>{TICK_CSS}</style>
       {groups.map((raw, gi) => {
         const g = shownGroup(raw);
         const id = groupId(g.key);
@@ -140,16 +151,34 @@ function TaskRow({ task, big, touch, accent, isMobile, readOnly, overdueText, fa
   overdueText: string | null; failed: boolean; onTick: (done: boolean) => void;
 }) {
   const box = touch ? 24 : 18;
+  /** Counts this row's taps, so the tick animates only when the person ticks — never on load. */
+  const [pop, setPop] = useState(0);
   const link = task.linkLabel && task.linkUrl
     ? <ChecklistLinkButton label={task.linkLabel} url={task.linkUrl} accent={accent} size={big ? 'lg' : 'md'} /> : null;
   return (
     <div style={{ padding: '4px 0' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: big ? 48 : 36 }}>
         <label style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, minHeight: big ? 48 : 36, cursor: readOnly ? 'default' : 'pointer' }}>
-          <input type="checkbox" checked={task.done} disabled={readOnly} onChange={e => onTick(e.target.checked)}
-            aria-label={overdueText ? `${task.task}, ${overdueText}` : undefined}
-            style={{ width: box, height: box, margin: 0, flexShrink: 0, accentColor: accent, cursor: readOnly ? 'default' : 'pointer' }} />
-          <span style={{ fontSize: touch ? 15 : 14, color: task.done ? C.muted : C.text, lineHeight: 1.4 }}>{task.task}</span>
+          {/* The real checkbox stays for keyboard and screen readers; the box drawn beside it animates the tick. */}
+          <span style={{ position: 'relative', width: box, height: box, flexShrink: 0 }}>
+            <input type="checkbox" checked={task.done} disabled={readOnly}
+              onChange={e => { setPop(p => p + 1); onTick(e.target.checked); }}
+              aria-label={overdueText ? `${task.task}, ${overdueText}` : undefined}
+              className="kc-tick-input"
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, opacity: 0, cursor: readOnly ? 'default' : 'pointer' }} />
+            <span key={pop} aria-hidden className={pop ? 'kc-tick-box kc-tick-pop' : 'kc-tick-box'} style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center', width: box, height: box, borderRadius: touch ? 7 : 5,
+              border: `2px solid ${task.done ? accent : '#94a3b8'}`, background: task.done ? accent : '#fff', color: '#fff',
+              transition: 'background-color 160ms ease, border-color 160ms ease', pointerEvents: 'none',
+            }}>
+              {task.done && <FontAwesomeIcon icon={faCheck} className={pop ? 'kc-tick-mark' : undefined} style={{ fontSize: touch ? 13 : 10 }} />}
+            </span>
+          </span>
+          <span style={{
+            fontSize: touch ? 15 : 14, color: task.done ? C.muted : C.text, lineHeight: 1.4,
+            textDecoration: task.done ? 'line-through' : 'none', textDecorationColor: '#cbd5e1',
+            transition: 'color 200ms ease',
+          }}>{task.task}</span>
         </label>
         {task.description && <ChecklistStepInfo text={task.description} size={big ? 'lg' : 'md'} />}
         {link && !isMobile && link}

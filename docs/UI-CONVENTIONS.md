@@ -991,33 +991,107 @@ with a class, never your own override:
   - **Core value icons** (user, 2026-12-23: "allow user to choose icon for core value"; *agreed, not built*). Each value
     `{ id, name, icon }`, `icon` a key from one fixed set; none or unknown → `heart` (so every value today shows the heart).
     - *The set* (`constants/coreValueIcons.ts`, key · Font Awesome solid · label = what the picture is, never a value's
-      name), 20 in 4 rows of 5, each a meaning group, no headings:
-      `heart` faHeart "Heart" · `hand-heart` faHandHoldingHeart "Hand holding a heart" · `child` faHandsHoldingChild "Hands
-      holding a child" · `helping-hand` faHandshakeAngle "Helping hand" · `dove` faDove "Dove" /
-      `people` faPeopleGroup "Group of people" · `handshake` faHandshake "Handshake" · `speech` faComments "Speech bubbles" ·
-      `ear` faEarListen "Listening ear" · `globe` faEarthAsia "Globe" /
-      `gem` faGem "Gem" · `scales` faScaleBalanced "Scales" · `anchor` faAnchor "Anchor" · `compass` faCompass
-      "Compass" · `target` faBullseye "Target" /
-      `seedling` faSeedling "Seedling" · `book` faBookOpen "Open book" · `bulb` faLightbulb "Light bulb" · `palette`
-      faPalette "Palette" · `smile` faFaceSmile "Smile".
-      **Never** shield, star, medal, trophy, crown, lock, ring or check (that's rank, skill badges and status, §5 "My strengths").
+      name). **62 in 9 groups** (user, 2026-12-28: "if every company core value is different, how would you make new icon
+      each time?" → approved a larger set with search; *agreed, not built* — built today: the first 20 in 4 rows of 5, no
+      headings). The 20 keys never change (saved values use them); a key names the picture, never a value. The server's
+      `CORE_VALUE_ICONS` lists the same keys in the same order (parity test). Each icon also has `words` for search (what
+      people would type: "team", "honest", "tree"). New keys marked +:
+      **Care & kindness** `heart` faHeart "Heart" · `hand-heart` faHandHoldingHeart "Hand holding a heart" · `helping-hand`
+      faHandshakeAngle "Helping hand" · +`open-hands` faHandsHolding "Open hands" · +`warm-drink` faMugHot "Warm drink" /
+      **Children & family** `child` faHandsHoldingChild "Hands holding a child" · +`children` faChildren "Two children" ·
+      +`child-reaching` faChildReaching "Child reaching up" · +`baby` faBaby "Baby" · +`pram` faBabyCarriage "Pram" ·
+      +`family` faPeopleRoof "Family under a roof" /
+      **Teamwork & communication** `people` faPeopleGroup "Group of people" · `handshake` faHandshake "Handshake" · +`carry`
+      faPeopleCarryBox "Two people carrying a box" · +`clapping` faHandsClapping "Clapping hands" · +`puzzle` faPuzzlePiece
+      "Puzzle piece" · `speech` faComments "Speech bubbles" · `ear` faEarListen "Listening ear" /
+      **Integrity & trust** `scales` faScaleBalanced "Scales" · `anchor` faAnchor "Anchor" · +`fingerprint` faFingerprint
+      "Fingerprint" · +`raised-hand` faHand "Raised hand" /
+      **Growth & learning** `seedling` faSeedling "Seedling" · +`stairs` faStairs "Stairs" · `book` faBookOpen "Open book" ·
+      +`reader` faBookOpenReader "Person reading" · +`pencil` faPencil "Pencil" · +`graduation-cap` faGraduationCap
+      "Graduation cap" · +`brain` faBrain "Brain" · +`flask` faFlask "Flask" · `bulb` faLightbulb "Light bulb" /
+      **Excellence & purpose** `gem` faGem "Gem" · `target` faBullseye "Target" · `compass` faCompass "Compass" · +`peak`
+      faMountainSun "Mountain and sun" · +`rocket` faRocket "Rocket" · +`flame` faFire "Flame" · +`stopwatch` faStopwatch
+      "Stopwatch" /
+      **Joy & creativity** `smile` faFaceSmile "Smile" · +`laughing-face` faFaceLaughBeam "Laughing face" · +`sun` faSun "Sun"
+      · +`rainbow` faRainbow "Rainbow" · `palette` faPalette "Palette" · +`paintbrush` faPaintbrush "Paintbrush" · +`music`
+      faMusic "Music notes" · +`shapes` faShapes "Shapes" · +`blocks` faCubes "Building blocks" /
+      **Wellbeing & safety** `dove` faDove "Dove" · +`lotus` faSpa "Lotus flower" · +`leaf` faLeaf "Leaf" · +`heartbeat`
+      faHeartPulse "Heartbeat" · +`apple` faAppleWhole "Apple" · +`water-drop` faDroplet "Water drop" · +`umbrella`
+      faUmbrella "Umbrella" · +`first-aid` faKitMedical "First aid kit" /
+      **Community & world** `globe` faEarthAsia "Globe" · +`hands-circle` faHandsHoldingCircle "Hands around a circle" ·
+      +`universal-access` faUniversalAccess "Person in a circle" · +`languages` faLanguage "Languages" · +`bridge` faBridge
+      "Bridge" · +`tree` faTree "Tree" · +`recycle` faRecycle "Recycle arrows".
+      **Never** shield, star, medal, trophy, crown, lock, ring or check (that's rank, skill badges and status, §5 "My strengths"),
+      nor an icon that already means something else in the app: magnifying glass (the picker's search), hourglass (waiting,
+      §5 Rewards), flag (the next career step), eye (view only), house (Home), bullhorn (Notices), link, gift (rewards), key.
+    - *Starting icon* (`suggestIcon`, live as the name is typed, until the admin picks one): a word in the name suggests icons
+      (`NAME_HINTS`, first matching hint wins; each hint lists up to 3 icons, and the first one **no other value has** is
+      taken, else its first). Stems match at the **start of a word** (`\b`), so "Heart" or "Smart start" never hits "art".
+      No hint → the first icon of the set no value has (all used → `heart`).
     - *Editor* (this card; admin look): each row grip · **icon button** · name · pencil · ×. The button 28 × 28 (44 × 44
       phone), radius 6, no border, icon 14 `#475569`, hover `#f1f5f9`, focus `2px solid #5a67d8` offset 2, `aria-label`
       "Change the icon for Kindness", `aria-haspopup`, `title` "Change icon"; off while saving (`cursor: default`). Not an
-      admin: the icon alone, not a button. The add row: icon button · box · Add — it starts on the first icon of the set no
-      value has (all used → `heart`), `aria-label` "Icon for the new core value"; Add takes it.
-    - *Picker*: desktop a popover under the button (flips up when there's no room), white, `1px #e2e8f0`, radius 8,
-      static shadow `0 4px 16px rgba(15,23,42,.12)`, padding 12: tiles 36 × 36 radius 6, 4 apart, 8 between the 4 rows
-      (220 wide). Phone a bottom sheet "Icon for Kindness" ("Icon for the new core value"), tiles 44, 8 apart, 12 between
-      rows (252 wide), Cancel only. Tile: icon 16 `#475569`, hover `#f1f5f9`; chosen `#eef2ff` + `2px solid #5a67d8`, icon
-      `#5a67d8`. Under the grid, 8 above, 12 `#64748b`: the focused tile's label (else the chosen one's), and when another
-      value has it, "Integrity has this icon too." — allowed, never blocked. `role="listbox"` (labelled "Icon for
-      Kindness"), tiles `role="option"` + `aria-selected` + `aria-label` "Hand holding a heart"; opens with focus on the
-      chosen tile; arrows move (left / right 1, up / down 5), Home / End; Return / Space / a click chooses and closes;
-      Escape, Tab or a click outside closes with no change; focus back to the icon button.
+      admin: the icon alone, not a button. The add row: icon button · box · Add — it starts on the *Starting icon* above,
+      `aria-label` "Icon for the new core value"; Add takes it.
+    - *Picker* — `IconChoices`. **A small set (the earning rule / reward form's 9) keeps the plain grid**: desktop a popover
+      under the button (flips up when there's no room), white, `1px #e2e8f0`, radius 8, static shadow
+      `0 4px 16px rgba(15,23,42,.12)`, padding 12: tiles 36 × 36 radius 6, 4 apart, 8 between rows. Phone a bottom sheet,
+      the title 13 `#64748b`, tiles 44, 8 apart, 12 between rows, Cancel at the bottom. Opens with focus on the chosen tile;
+      arrows move (left / right 1, up / down a row), Home / End; Return / Space / a click chooses and closes; Escape, Tab or
+      a click outside closes with no change.
+      **A large set (the core values' 62) is searchable and grouped** (*agreed 2026-12-28, not built*). Its size is
+      **fixed while open** — filtering never makes it shrink, jump or flip:
+      ```
+      desktop popover, 380 wide          phone sheet, full width, 85dvh (max 720)
+      ┌────────────────────────────┐     ┌────────────────────────────────┐
+      │ [⌕ Search icons        ×]  │     │              ━━                │
+      │ Care & kindness            │     │ Cancel   Icon for Kindness     │
+      │ ♥ ♥ ✋ ✋ ☕                 │     │ [⌕ Search icons            ×] │
+      │ Children & family          │     │ Care & kindness                │
+      │ ...       (scrolls, 320)   │     │ ♥  ♥  ✋  ✋  ☕               │
+      │────────────────────────────│     │ ...  6 per row (scrolls)      │
+      │ Hand holding a heart       │     │────────────────────────────────│
+      │ Integrity has this icon too│     │ Heart · ● Used by another value│
+      └────────────────────────────┘     └────────────────────────────────┘
+      ```
+      - *Desktop*: padding 12; **search** 356 × 32, radius 6, `1px #e2e8f0`, 13 px `#0f172a`, placeholder "Search icons"
+        `#64748b`, `faMagnifyingGlass` 12 `#64748b` 10 from the left (text 30 in), focus as `.pts-input:focus` (border
+        `#5a67d8` + `0 0 0 3px #eef2ff`); with text, a clear button at the right, `faXmark` 12 `#64748b` in 28 × 28,
+        `aria-label` "Clear search", out of the Tab order. 8 below, the **scroll region**: 320 tall (`overflow-y: auto`,
+        `overscroll-behavior: contain`) — shorter when the window has less room (never under 160), so the popover always
+        fits on a 1280 × 800 laptop without the page scrolling. **9 tiles a row** (36, 4 apart: every group is one row).
+        Group **heading** 12/600 `#64748b`, sentence case, 8 above its tiles, 16 between groups. Then a hairline
+        `#eceef2` (8 above and below) and the **caption**, 12 `#64748b`, two lines always held.
+      - *Phone*: sheet radius 14 top, grabber, **header** 44: Cancel top-left (16 px `#5a67d8`, 44 tall), title centred
+        16/600 `#0f172a` "Icon for Kindness" ("Icon for the new core value"), one line, "…" when long; no Done (a tap
+        chooses). **Search** 16 in from each side, 8 under the header, 44 tall, 16 px (no iOS zoom), radius 10, clear
+        44 × 44; `enterKeyHint="search"`, no autocorrect / capitalise; the keyboard's Search just hides the keyboard.
+        **Not focused on open** (the keyboard would cover the icons): focus on the chosen tile. **6 tiles a row** (44, 8
+        apart, 304 wide, centred; 8 between rows), heading 13/600 `#64748b` on the grid's left edge, 24 between groups.
+        Caption 13 `#64748b` above the safe area, hairline above it.
+      - *Tiles* as the small set: icon 16 `#475569`, hover `#f1f5f9`; **chosen** `#eef2ff` + inset `2px #5a67d8` ring,
+        icon `#5a67d8`, `aria-selected` (the ring marks it, not the colour). **Used by another value**: a 6 px dot
+        `#64748b` (`#5a67d8` on the chosen tile) 3 from the top-right corner (5 on a phone) — allowed, never blocked.
+      - *Caption*: line 1 the focused tile's label, else the chosen one's. Line 2 "Integrity has this icon too." /
+        "Integrity and Care have this icon too." when that icon is used by another value; else, when any tile has a dot,
+        the key "● Used by another value" (the same 6 px dot); else empty. Only line 2 is read out (`aria-live`).
+      - *Search*: filters as you type, no button, starts empty each time. Lower case, accents and punctuation dropped;
+        **each typed word must start a word** of the icon's label, its `words` or its group heading ("art" finds Palette,
+        never Heart; "team" finds Group of people, Two people carrying a box…). Results: one grid in set order, **no
+        headings**; the region scrolls back to the top on each change; a hidden `aria-live` says "8 icons" / "1 icon".
+        Nothing matches: in the region, 16 from its top, 13 `#475569` "No icons match “unicorn”." and 8 below a text button
+        "Clear search" 13/600 `#5a67d8` (28 tall, 44 on a phone) — clears and puts focus back in the box. The chosen icon
+        stays chosen while filtered out.
+      - *Keys (desktop)*: opens with **focus in the search box**, the chosen tile scrolled into view. In the box: ↓ or Tab
+        → the grid (the chosen tile if shown, else the first); Return chooses the first result while there's text (no
+        text: nothing); Escape clears the text, or closes when empty; Shift+Tab closes. In the grid (`role="listbox"`,
+        one Tab stop, `role="group"` per heading, `aria-labelledby` it): ← / → one tile in set order; ↑ / ↓ the same
+        column in the row above / below (each group starts a row; a shorter row takes its last tile); ↑ from the top row
+        → the box; Home / End; Return / Space / a click chooses and closes; typing a letter goes to the box with that
+        letter; Shift+Tab → the box; Tab, Escape or a click outside closes with no change. Focus back to the icon button.
     - A chosen icon is a change like a rename: the row shows it at once, Save / Cancel appear, nothing is stored until Save.
     - *Where it shows* — always beside the value's name, never alone, never coloured by value: Known for tile (18, violet
-      tile); Also recognised for rows (14 `#64748b`); Home "Known for" row (13 `#7c3aed`); Leaderboard (11 `#64748b`);
+      tile); Also recognised for rows (14 `#64748b`); Home "Known for" row (13 `#7c3aed`); ~~Leaderboard~~ (its badge is gone, BR-PTS-279);
       `CoreValuesLine` — How to earn, Point history, the Nominate form, the timeline (11 `#64748b`). **Not** in admin tables,
       the staff record, the rule form's picker, the Grant points hint or notifications (names only). A value no longer
       in the list (on a moment or a strength) shows the heart. The icon comes from today's list by id, as the name does.
@@ -2182,7 +2256,7 @@ with a class, never your own override:
     the one recognised last, unsaid. Nothing → "Nothing here yet." + "When you’re recognised for a core value, it shows
     here." (no core values set up: "Your school hasn’t added its core values."). Failed "Couldn’t load your strengths." +
     Retry. A level lost with a removed grant: just the new count, no message.
-  - *Leaderboard* (step two): the top value's name only — its icon (§5 "Core value icons"; `faHeart` by default) 11 `#64748b` + 13 `#475569`, under the name on the podium (2
+  - ~~*Leaderboard* (step two)~~ — **gone** (user, 2026-12-27; BR-PTS-279; built on dev, not released). Was: the top value's name only — its icon (§5 "Core value icons"; `faHeart` by default) 11 `#64748b` + 13 `#475569`, under the name on the podium (2
     lines, then "…"), beside the movement in rows and Your place; not on climbers. No count or level; the order never
     changes; none → nothing. Screen reader "Known for Love".
   - *Staff record*: its own **Strengths** section (⋯ menu, `faHeart`, `?tab=strengths`, after Career History), view-only, admin

@@ -167,6 +167,7 @@ import ScheduleNewPage from './pages/appraisals/ScheduleNewPage.js';
 import AppraisalTasksPage from './pages/appraisals/AppraisalTasksPage.js';
 import AppraisalRunPage from './pages/appraisals/AppraisalRunPage.js';
 import TeacherMyTrainingPage from './pages/TeacherMyTrainingPage.js';
+import TeacherMyOnboardingPage from './pages/staffOnboarding/TeacherMyOnboardingPage.js';
 import CriterionMarksPage from './pages/appraisals/CriterionMarksPage.js';
 import { loginUrlReturningTo } from './utils/loginReturn.js';
 import { isSignedIn } from './api/client.js';
@@ -567,6 +568,7 @@ export default function App() {
               separate, still-open gap tracked in CLAUDE.md's known debt. */}
           <Route path="/teachers/:id/home" element={<ErrorBoundary><TeacherHomePage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-training" element={<ErrorBoundary><TeacherMyTrainingPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/my-training/onboarding" element={<ErrorBoundary><TeacherMyOnboardingPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/settings" element={<ErrorBoundary><TeacherMySettingsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/settings/notifications" element={<ErrorBoundary><TeacherNotificationSettingsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/settings/report-bug" element={<ErrorBoundary><TeacherReportBugPage /></ErrorBoundary>} />
@@ -594,7 +596,7 @@ export default function App() {
           <Route path="/teachers/:id/my-strengths" element={<ErrorBoundary><MyStrengthsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-strengths/moments" element={<ErrorBoundary><MomentsPage /></ErrorBoundary>} />
           {/* Onboarding is a segment of My training now; old links and bookmarks land there (Back falls back to Home). */}
-          <Route path="/teachers/:id/my-onboarding" element={<Navigate to="../my-training?tab=onboarding" relative="path" replace state={FIRST_ENTRY_STATE} />} />
+          <Route path="/teachers/:id/my-onboarding" element={<Navigate to="../my-training/onboarding" relative="path" replace state={FIRST_ENTRY_STATE} />} />
           <Route path="/teachers/:id/my-career" element={<ErrorBoundary><TeacherMyCareerPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-career/journey" element={<ErrorBoundary><TeacherMyJourneyPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-career/skill-badges" element={<ErrorBoundary><TeacherSkillBadgesPage /></ErrorBoundary>} />

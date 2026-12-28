@@ -24,6 +24,7 @@ const career = vi.hoisted(() => ({ data: null as unknown }));
 vi.mock('../../api/career-missions.js', async orig => ({ ...(await orig<typeof import('../../api/career-missions.js')>()), fetchTeacherCareer: async () => career.data }));
 vi.mock('../../api/teacher-appraisals.js', async orig => ({ ...(await orig<typeof import('../../api/teacher-appraisals.js')>()), fetchTeacherAppraisals: async () => ({ items: [] }) }));
 vi.mock('../../api/sop-observations.js', async orig => ({ ...(await orig<typeof import('../../api/sop-observations.js')>()), fetchMyTraining: async () => ({ asTrainer: [], asTrainee: [] }) }));
+// A new joiner still onboarding: Home has no onboarding card for them any more (it's a card on My training, 2026-12-28).
 vi.mock('../../api/staffOnboarding.js', async orig => ({ ...(await orig<typeof import('../../api/staffOnboarding.js')>()), fetchMyOnboardingPage: async () => ({
   name: 'Tina', status: 'onboarding', today: DAY, dayOne: '2026-12-07', started: true, stepsKey: 'k1',
   groups: [{ key: 'week1', state: 'open', start: '2026-12-07', due: '2026-12-13', tasks: [{ task: 'Read the handbook', done: false, list: 'own', index: 0, overdue: false }] }],
@@ -80,11 +81,11 @@ describe('Staff Home — its headings', () => {
   it('titles every section with a real heading, under the page’s own, in the order they’re shown', async () => {
     career.data = { nextPosition: NEXT, missions: [quest('q1', 'Lead a parent workshop', true)] };
     showHome();
-    for (const name of ['My onboarding', 'Appraisals', 'Upcoming events', 'Current focus']) await screen.findByText(name, {}, { timeout: 5000 });
+    for (const name of ['Appraisals', 'Upcoming events', 'Current focus']) await screen.findByText(name, {}, { timeout: 5000 });
     await screen.findByRole('region', { name: 'School news' });
     expect(screen.getAllByRole('heading', { level: 1 }).map(h => h.textContent)).toEqual(['Home']);
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
-      'Appraisals', 'My onboarding', 'Around school', 'Pay & growth', 'Current focus', 'Upcoming events', 'Profit sharing pool', 'Annual bonus pool',
+      'Appraisals', 'Around school', 'Pay & growth', 'Current focus', 'Upcoming events', 'Profit sharing pool', 'Annual bonus pool',
     ]);
     // Next up is one compact card, and School news a slim banner named by its section — neither has a heading of its own.
     expect(screen.queryByRole('heading', { name: /Next up|School news/ })).toBeNull();

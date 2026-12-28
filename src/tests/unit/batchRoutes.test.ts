@@ -3,7 +3,8 @@ import APP from '../../App.tsx?raw';
 
 // The addresses this batch added or moved, as written in App.tsx: a joiner's onboarding page for HR (FB-109), My onboarding
 // and My strengths in the staff app (FB-109, FB-116), and Settings → Lunch break with the old Working day address sent
-// there (FB-126). Read from the source, as notificationRoutes.test.ts does, so a guard dropped from a route shows here.
+// there (FB-126). Since 2026-12-28 the old My onboarding address opens My training's Onboarding page. Read from the
+// source, as notificationRoutes.test.ts does, so a guard dropped from a route shows here.
 
 /** The <Route …> element for a path, as written in App.tsx. */
 function routeFor(path: string): string | null {
@@ -24,11 +25,11 @@ describe('Routes added by onboarding by week, My strengths and the lunch break',
     expect(routeFor('/hr/onboarding')).toContain('<RequireModule module={MODULES.HR}><RequireView view="HR_SEE_ALL_STAFF">');
   });
 
-  it('puts My strengths in the staff app, and sends the old My onboarding address to My training’s Onboarding tab, replacing it, Back going Home', () => {
-    expect(routeLine('/teachers/:id/my-onboarding')).toBe('<Route path="/teachers/:id/my-onboarding" element={<Navigate to="../my-training?tab=onboarding" relative="path" replace state={FIRST_ENTRY_STATE} />} />');
-    expect(APP).not.toContain('TeacherMyOnboardingPage');
+  it('puts My strengths and My training’s Onboarding page in the staff app, and sends the old My onboarding address to that page, replacing it, Back going Home', () => {
+    expect(routeLine('/teachers/:id/my-onboarding')).toBe('<Route path="/teachers/:id/my-onboarding" element={<Navigate to="../my-training/onboarding" relative="path" replace state={FIRST_ENTRY_STATE} />} />');
+    expect(routeFor('/teachers/:id/my-training/onboarding')).toContain('<TeacherMyOnboardingPage />');
     expect(routeFor('/teachers/:id/my-strengths')).toContain('<MyStrengthsPage />');
-    for (const path of ['/teachers/t-1/my-onboarding', '/teachers/t-1/my-strengths']) expect(surface().test(path), path).toBe(true);
+    for (const path of ['/teachers/t-1/my-onboarding', '/teachers/t-1/my-training/onboarding', '/teachers/t-1/my-strengths']) expect(surface().test(path), path).toBe(true);
   });
 
   it('sends the old staff Medical claims address to My Pay, replacing it, Back going Home — no staff claims page is left (BR-MED-34; AC-MED-15)', () => {

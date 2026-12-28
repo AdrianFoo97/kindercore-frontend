@@ -2,36 +2,27 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { ICON_ACCENT as ACCENT, ICON_BORDER as BORDER, ensureIconChoiceStyles } from './iconChoiceStyles.js';
+import SearchableIconChoices from './SearchableIconChoices.js';
 
 // The grid of icons to choose one from (UI-CONVENTIONS §5 "Core value icons" → Picker): a popover under its button on a
 // desktop (flips up when there's no room), a bottom sheet on a phone with Cancel only. A listbox: it opens on the chosen
 // tile; arrows move (left / right 1, up / down one row), Home / End; Return / Space / a click chooses and closes; Escape,
-// Tab or a click outside closes with no change. Used by the core value icons and the earning rule / reward form.
+// Tab or a click outside closes with no change. Used by the earning rule / reward form. A large set (the core values') is
+// `searchable`: grouped, with a search box (SearchableIconChoices).
 
-/** `key` is what's stored; `label` says what the picture is: the hover and screen-reader text, and the caption. */
-export interface IconChoice { key: string; icon: IconDefinition; label: string }
+/**
+ * `key` is what's stored; `label` says what the picture is: the hover and screen-reader text, and the caption. A searchable
+ * set also has its `group` (the heading it's drawn under) and `words` (lower case, what people would search it by).
+ */
+export interface IconChoice { key: string; icon: IconDefinition; label: string; group?: string; words?: string }
 
-const ACCENT = '#5a67d8';
-const BORDER = '#e2e8f0';
 const POPOVER_GAP = 4;
 const EDGE = 8;
-const STYLE_ID = 'icon-choices-css';
 /** Tile size, the gap between tiles and between rows: desktop and phone. */
 const GRID = { desktop: { tile: 36, gap: 4, rowGap: 8 }, phone: { tile: 44, gap: 8, rowGap: 12 } } as const;
 
-/** One stylesheet for every tile: hover tints only where there's a pointer that hovers. */
-function ensureStyles(): void {
-  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
-  const el = document.createElement('style');
-  el.id = STYLE_ID;
-  el.textContent = `
-    @media (hover: hover) { .icon-choice:not([aria-selected="true"]):hover { background: #f1f5f9; } }
-    .icon-choice:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: 2px; }
-  `;
-  document.head.appendChild(el);
-}
-
-export default function IconChoices({ anchor, options, perRow, chosen, title, noteFor, phone, onChoose, onClose }: {
+export interface IconChoicesProps {
   /** The button it opens from: the popover sits under it. */
   anchor: React.RefObject<HTMLButtonElement | null>;
   options: readonly IconChoice[];
@@ -45,7 +36,18 @@ export default function IconChoices({ anchor, options, perRow, chosen, title, no
   onChoose: (key: string) => void;
   /** `refocus`: put focus back on the button (not after a click elsewhere, which moves it there). */
   onClose: (refocus: boolean) => void;
-}) {
+  /** A large set (the core values'): a search box, the icons under their group headings, a fixed-size scroll area. */
+  searchable?: boolean;
+  /** Searchable only: icons another item already has — a small dot on the tile (allowed, never blocked). */
+  marked?: ReadonlySet<string>;
+}
+
+export default function IconChoices(props: IconChoicesProps) {
+  return props.searchable ? <SearchableIconChoices {...props} /> : <PlainIconChoices {...props} />;
+}
+
+/** The small set's plain grid (the earning rule / reward form's 9). */
+function PlainIconChoices({ anchor, options, perRow, chosen, title, noteFor, phone, onChoose, onClose }: IconChoicesProps) {
   const panel = useRef<HTMLDivElement>(null);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -53,7 +55,7 @@ export default function IconChoices({ anchor, options, perRow, chosen, title, no
   const [focused, setFocused] = useState(chosen);
   const grid = phone ? GRID.phone : GRID.desktop;
   const width = perRow * grid.tile + (perRow - 1) * grid.gap;
-  useLayoutEffect(ensureStyles, []);
+  useLayoutEffect(ensureIconChoiceStyles, []);
 
   // Under the button, or above it when there's no room below — measured after render, so the flip uses the real height.
   useLayoutEffect(() => {
