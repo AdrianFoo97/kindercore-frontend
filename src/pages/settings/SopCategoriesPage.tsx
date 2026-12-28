@@ -90,7 +90,7 @@ export default function SopCategoriesPage({ embedded = false }: { embedded?: boo
     await confirm({
       entityType: 'Category',
       entityName: cat.name,
-      consequence: 'Any How-To Guides currently labelled with this category will simply lose that label — nothing else is affected.',
+      consequence: 'Any How-To Guides currently labelled with this category will simply lose that category — nothing else is affected.',
       actionLabel: 'Delete',
       onConfirm: async () => {
         await deleteCategory(cat.id);

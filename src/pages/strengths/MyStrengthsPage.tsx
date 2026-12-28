@@ -34,15 +34,14 @@ export default function MyStrengthsPage() {
         </EmptyCard>
       );
     }
-    const others = values.filter(v => v.id !== top?.id);
+    // Only the value they're known for; the other values aren't listed under it (user, 2026-12-27). Until one is shown
+    // often enough to be "known for", the values they've been recognised for are listed instead, so the page isn't empty.
     return (
       <>
-        {top && <KnownFor s={top} />}
-        {others.length > 0 && (
-          <section aria-labelledby="strengths-others" style={sectionGap}>
-            <SectionLabel id="strengths-others">{top ? 'Also shown' : 'Shown'}</SectionLabel>
+        {top ? <KnownFor s={top} /> : (
+          <section aria-label="Shown" style={sectionGap}>
             <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
-              {others.map((s, i) => <ValueRow key={s.id} s={s} first={i === 0} />)}
+              {values.map((s, i) => <ValueRow key={s.id} s={s} first={i === 0} />)}
             </ul>
           </section>
         )}
@@ -59,7 +58,8 @@ export default function MyStrengthsPage() {
   );
 }
 
-/** The value they're known for: its tile, name and count. No level names, bar or "more to" (user, 2026-12-23 / 24). */
+/** The value they're known for: its tile, name and count. No level names, bar or "more to" (user, 2026-12-23 / 24),
+ *  and no visible heading (user, 2026-12-27). */
 function KnownFor({ s }: { s: Strength }) {
   return (
     <section aria-label="Shown most" style={sectionGap}>

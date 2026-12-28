@@ -10,7 +10,9 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { FRESH, NOTIFICATION_REFRESHES, arrivedKinds } from '../../api/refresh.js';
 import { badgeText, isAppLink } from './notificationDisplay.js';
 import NotificationList from './NotificationList.js';
+import { useToast } from './Toast.js';
 import type { NotificationGroup } from './notificationGroups.js';
+import { appTeacherId, viewedStaffId } from '../../utils/staffAppWindow.js';
 
 // The bell in the top bar: important things that need someone to act (a new
 // lead, a job application, staff waiting for approval, an incident). Clicking
@@ -19,13 +21,26 @@ import type { NotificationGroup } from './notificationGroups.js';
 
 const QUERY_KEY = ['notifications'];
 
-/** Where the gear goes: staff → their teacher-app page; anyone else → My Notifications. */
+/** Where the gear goes: staff (or the person a View Staff App window shows) → their staff-app page; anyone else → My Notifications. */
 function notificationSettingsPath(): string {
-  try {
-    const u = JSON.parse(localStorage.getItem('user') ?? 'null') as { role?: string; teacherId?: string | null } | null;
-    if (u?.teacherId) return `/teachers/${encodeURIComponent(u.teacherId)}/settings/notifications`;
-  } catch { /* fall through */ }
-  return '/notifications/settings';
+  const teacherId = appTeacherId();
+  return teacherId ? `/teachers/${encodeURIComponent(teacherId)}/settings/notifications` : '/notifications/settings';
+}
+
+/**
+ * The bell on someone ELSE's staff app (an admin through View Staff App, a manager looking at a team member): shown but
+ * switched off, no badge, nothing fetched — notifications are always the signed-in person's, so it would show the viewer's
+ * own, not theirs (user, 2026-12-28). A tap says why.
+ */
+export function OffBell() {
+  const { showToast } = useToast();
+  return (
+    <button type="button" aria-disabled="true" aria-label="Notifications (the signed-in person’s only)"
+      onClick={() => showToast('Notifications are the signed-in person’s', 'info')}
+      style={{ ...s.hitTeacher, cursor: 'default' }}>
+      <span style={{ ...s.bellBtnTeacher, opacity: 0.45 }}><FontAwesomeIcon icon={faBell} /></span>
+    </button>
+  );
 }
 
 /** `teacher`: the frosted round button of the teacher app's top bar (next to its ⋯). */
@@ -34,6 +49,9 @@ export default function NotificationBell({ variant = 'navbar' }: { variant?: 'na
   const qc = useQueryClient();
   const { isMobile } = useIsMobile();
   const [open, setOpen] = useState(false);
+  // A View Staff App window shows the person's bell as they see it, read-only: opening, closing or tapping one marks
+  // nothing read (ADR 0067; user, 2026-12-28).
+  const viewOnly = !!viewedStaffId();
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   // Which notifications this person's roles give them — none means no bell at all.
@@ -57,6 +75,7 @@ export default function NotificationBell({ variant = 'navbar' }: { variant?: 'na
   const teacherLook = variant === 'teacher';
   const unread = data?.unread ?? 0;
   const badge = badgeText(unread);
+  const cannotReadAll = unread === 0 || viewOnly;
 
   useEffect(() => {
     if (!open) return;
@@ -90,7 +109,7 @@ export default function NotificationBell({ variant = 'navbar' }: { variant?: 'na
 
   const openOne = async (n: AppNotification) => {
     setOpen(false);
-    if (!n.readAt) {
+    if (!n.readAt && !viewOnly) {
       markNotificationRead(n.id).finally(() => qc.invalidateQueries({ queryKey: QUERY_KEY }));
     }
     if (isAppLink(n.link)) navigate(n.link);
@@ -98,7 +117,7 @@ export default function NotificationBell({ variant = 'navbar' }: { variant?: 'na
   const openGroup = (g: NotificationGroup) => {
     setOpen(false);
     const unreadIds = g.items.filter(n => !n.readAt).map(n => n.id);
-    if (unreadIds.length) void Promise.all(unreadIds.map(markNotificationRead)).finally(() => qc.invalidateQueries({ queryKey: QUERY_KEY }));
+    if (unreadIds.length && !viewOnly) void Promise.all(unreadIds.map(markNotificationRead)).finally(() => qc.invalidateQueries({ queryKey: QUERY_KEY }));
     if (g.link && isAppLink(g.link)) navigate(g.link);
   };
   /**
@@ -108,7 +127,7 @@ export default function NotificationBell({ variant = 'navbar' }: { variant?: 'na
    */
   const dismiss = () => {
     setOpen(false);
-    if (unread > 0) void readAll();
+    if (unread > 0 && !viewOnly) void readAll();
   };
   // The listeners above are set up once per opening; they call the latest dismiss through this.
   const dismissRef = useRef(dismiss);
@@ -152,14 +171,14 @@ export default function NotificationBell({ variant = 'navbar' }: { variant?: 'na
         portal(<div ref={panelRef} role="dialog" aria-modal={isMobile || undefined} aria-label="Notifications" style={{ ...s.panel, ...panelPosition }}>
           <style>{'.notif-row:hover { background: #f1f5f9 !important; } .notif-row:focus-visible { outline: 2px solid #4f5bd5; outline-offset: -2px; }'}</style>
           {isMobile ? (
-            <PhoneHeader unread={unread} onBack={goBack} onReadAll={() => void readAll()}
+            <PhoneHeader unread={unread} canReadAll={!cannotReadAll} onBack={goBack} onReadAll={() => void readAll()}
               onSettings={() => { setOpen(false); navigate(settingsPath); }} />
           ) : (
             <div style={s.header}>
               <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Notifications</span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <button type="button" onClick={readAll} disabled={unread === 0}
-                  style={{ ...s.linkBtn, opacity: unread === 0 ? 0.45 : 1, cursor: unread === 0 ? 'default' : 'pointer' }}>
+                <button type="button" onClick={readAll} disabled={cannotReadAll}
+                  style={{ ...s.linkBtn, opacity: cannotReadAll ? 0.45 : 1, cursor: cannotReadAll ? 'default' : 'pointer' }}>
                   Mark all as read
                 </button>
                 <button type="button" onClick={() => { setOpen(false); navigate(settingsPath); }}
@@ -198,15 +217,15 @@ export default function NotificationBell({ variant = 'navbar' }: { variant?: 'na
  * top (back; mark all read; settings), then the page title in the big
  * left-aligned "magazine" style.
  */
-function PhoneHeader({ unread, onBack, onReadAll, onSettings }: {
-  unread: number; onBack: () => void; onReadAll: () => void; onSettings: () => void;
+function PhoneHeader({ unread, canReadAll, onBack, onReadAll, onSettings }: {
+  unread: number; canReadAll: boolean; onBack: () => void; onReadAll: () => void; onSettings: () => void;
 }) {
   return (
     <div style={{ padding: '4px 4px 0' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <GlassButton icon={faChevronLeft} label="Back" onClick={onBack} />
         <span style={{ display: 'flex' }}>
-          <GlassButton icon={faCheckDouble} label={unread ? 'Mark all as read' : 'All read'} onClick={onReadAll} disabled={unread === 0} />
+          <GlassButton icon={faCheckDouble} label={unread ? 'Mark all as read' : 'All read'} onClick={onReadAll} disabled={!canReadAll} />
           <GlassButton icon={faGear} label="Notification settings" onClick={onSettings} />
         </span>
       </div>

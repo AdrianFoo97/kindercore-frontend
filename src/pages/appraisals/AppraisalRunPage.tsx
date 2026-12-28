@@ -29,6 +29,7 @@ import { ACTION_BAR_SPACE, type RunStep } from './RunActions.js';
 import { RunSteps } from './RunSteps.js';
 import { RunActions } from './RunActions.js';
 import { ADMIN, TEACHER, card, type RunPalette } from './runTheme.js';
+import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
 
 /**
  * One appraisal: the exact form version it's scored on, the scores, and the
@@ -44,6 +45,10 @@ export default function AppraisalRunPage() {
   const { id = '' } = useParams<{ id: string }>();
   const [params] = useSearchParams();
   const inTeacherApp = params.get('app') === 'teacher';
+  // Opened inside someone else's staff app (View Staff App, or their My appraisal with ?view=only): `run.can` is the
+  // VIEWER's rights, so it's read-only there — no scoring, submit, sign-off or confirming (user, 2026-12-28).
+  const othersApp = useOthersStaffApp();
+  const viewOnly = othersApp || params.get('view') === 'only';
   const palette = inTeacherApp ? TEACHER : ADMIN;
   const { isMobile } = useIsMobile();
   const { data: run, isPending, error } = useQuery({ queryKey: runKey(id), queryFn: () => fetchAppraisalRun(id), retry: false });
@@ -58,11 +63,14 @@ export default function AppraisalRunPage() {
             {(error as Error).message || 'Couldn’t open this appraisal.'}
           </div>
         )}
-        {run && <RunEditor key={run.id} run={run} palette={palette} mobile={isMobile} inTeacherApp={inTeacherApp} />}
+        {run && <RunEditor key={run.id} run={viewOnly ? readOnlyRun(run) : run} palette={palette} mobile={isMobile} inTeacherApp={inTeacherApp} />}
       </div>
     </div>
   );
 }
+
+/** The run with every right off — what anyone sees of it in someone else's staff app. */
+const readOnlyRun = (run: AppraisalRun): AppraisalRun => ({ ...run, can: { score: false, signOff: false, acknowledge: false, cancel: false } });
 
 function RunEditor({ run, palette: p, mobile, inTeacherApp }: { run: AppraisalRun; palette: RunPalette; mobile: boolean; inTeacherApp: boolean }) {
   const qc = useQueryClient();

@@ -1,4 +1,5 @@
 import { loginUrlReturningTo, saveLoginNotice } from '../utils/loginReturn.js';
+import { STAFF_APP_SIGNED_OUT_EVENT, VIEW_AS_READ_ONLY, VIEW_ONLY_REFUSED_EVENT, viewAsHeaders, viewedStaffId } from '../utils/staffAppWindow.js';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
@@ -34,8 +35,9 @@ export const isStaleRefusal = (e: unknown): boolean => e instanceof ApiError && 
 // scripts never see it, so an injected script can't steal it. Every request
 // must include cookies, and changing requests carry the app's own header,
 // which the server requires so another website can't act as the signed-in
-// person (see the backend's csrf.middleware).
-export const APP_REQUEST_HEADERS: Record<string, string> = { 'X-Requested-With': 'KinderCore' };
+// person (see the backend's csrf.middleware). A View Staff App window also says whose app it shows, so the server
+// answers as that person, read-only (ADR 0067).
+export const APP_REQUEST_HEADERS: Record<string, string> = { 'X-Requested-With': 'KinderCore', ...viewAsHeaders() };
 
 /** fetch options for any call to the API outside apiFetch (uploads, downloads). */
 export function withSession(init: RequestInit = {}): RequestInit {
@@ -72,6 +74,12 @@ export async function apiFetch<T>(
     const err = await res.json().catch(() => ({ message: 'Request failed' }));
     const body = err as { message?: string; code?: string; errors?: { message: string }[] };
 
+    // A View Staff App window: the admin's session ended. Never the login page there (signing in would replace the
+    // admin's saved sign-in, which the main window shares) — the window says to close it.
+    if (res.status === 401 && viewedStaffId()) {
+      window.dispatchEvent(new Event(STAFF_APP_SIGNED_OUT_EVENT));
+      throw new ApiError('Signed out — close this window.', 401, 'SESSION_EXPIRED');
+    }
     // Auto-logout on expired/invalid token (but not on the login endpoint)
     if (res.status === 401 && !path.includes('/auth/login')) {
       localStorage.removeItem('user');
@@ -81,6 +89,7 @@ export async function apiFetch<T>(
       throw new ApiError('Session expired. Please sign in again.', 401, 'SESSION_EXPIRED');
     }
 
+    if (body.code === VIEW_AS_READ_ONLY) window.dispatchEvent(new Event(VIEW_ONLY_REFUSED_EVENT));
     const detail = Array.isArray(body.errors) && body.errors.length > 0
       ? ': ' + body.errors.map(e => e.message).join(', ')
       : '';
@@ -118,8 +127,9 @@ export function sendForm<T>(
     xhr.onload = () => {
       let body: any = null;
       try { body = JSON.parse(xhr.responseText); } catch { /* 204 or not JSON */ }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(body as T);
-      else reject(new ApiError(xhr.status === 413 ? 'That file is too large to upload.' : body?.message ?? o.fallback, xhr.status, body?.code, body ?? undefined));
+      if (xhr.status >= 200 && xhr.status < 300) { resolve(body as T); return; }
+      if (body?.code === VIEW_AS_READ_ONLY) window.dispatchEvent(new Event(VIEW_ONLY_REFUSED_EVENT));
+      reject(new ApiError(xhr.status === 413 ? 'That file is too large to upload.' : body?.message ?? o.fallback, xhr.status, body?.code, body ?? undefined));
     };
     xhr.onerror = () => reject(new ApiError('Unable to connect to server.', 0, 'NETWORK_ERROR'));
     xhr.send(form);

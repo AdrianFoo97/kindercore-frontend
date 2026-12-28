@@ -26,6 +26,8 @@ vi.mock('../../api/personalTasks.js', async importOriginal => ({
   fetchPersonalTasks: async () => ({ managersCanSee: false, tasks: [] }),
 }));
 const { default: TeacherTimetablePage } = await import('../../pages/timetable/TeacherTimetablePage.js');
+// The first page drawn in a file takes ~3 s alone; with the other timetable files running, 5 s ran out (2026-12-27).
+vi.setConfig({ testTimeout: 15_000 });
 // jsdom has no scrollIntoView (every browser does); today's grid opens at now with it (checked in staffTimetableFocus).
 Element.prototype.scrollIntoView = function () { /* nothing to scroll in jsdom */ };
 

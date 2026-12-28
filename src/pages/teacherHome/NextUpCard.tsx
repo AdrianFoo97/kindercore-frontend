@@ -46,11 +46,7 @@ export function NextUpCard({ teacherId }: { teacherId: string }) {
           {isTask && <><FontAwesomeIcon icon={taskIcon(b.icon)} aria-hidden style={{ fontSize: 13, color: 'inherit', marginRight: 6 }} /><span style={SR_ONLY}>Task, </span></>}
           {b.title}{sub && <> · {sub}</>}
         </div>
-        {next.then && (
-          <div style={{ marginTop: 2, fontSize: 13, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            Then {next.then.kind === 'task' && <><FontAwesomeIcon icon={taskIcon(next.then.icon)} aria-hidden style={{ fontSize: 11, marginRight: 4 }} /><span style={SR_ONLY}>Task, </span></>}{next.then.title}{where(next.then) ? ` · ${where(next.then)}` : ''}, {clock(next.then.startMinute)}
-          </div>
-        )}
+        {/* No "Then …" line under it (user, 2026-12-28). */}
       </div>
       <span style={{ flexShrink: 0, fontSize: 14, fontWeight: 700, color: '#334155', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{when}</span>
       <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 13, color: '#94a3b8', flexShrink: 0 }} />

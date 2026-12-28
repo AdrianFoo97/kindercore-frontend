@@ -105,6 +105,20 @@ describe('Staff app — the tab bar on a phone', () => {
     expect(path).toBe('/teachers/t-me/home');
   });
 
+  it('keeps the tab bar on Guides in an admin’s View Staff App window, every tab opening the person’s own pages', () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u-ada', role: 'ADMIN', teacherId: null }));
+    window.name = 'kc-staff-app-t-amy';
+    try {
+      for (const [name, page] of [['Home', '/teachers/t-amy/home'], ['Timetable', '/teachers/t-amy/timetable'], ['Notices', '/teachers/t-amy/notices'], ['Ranking', '/teachers/t-amy/leaderboard']]) {
+        const r = openAt('/operations/sops?app=teacher');
+        expect(tabs()).toEqual(['Home', 'Timetable', 'Notices', 'Ranking', 'Guides']);
+        fireEvent.click(screen.getByRole('button', { name }));
+        expect(path, name).toBe(page);
+        r.unmount();
+      }
+    } finally { window.name = ''; }
+  });
+
   it('puts the unread count on the Notices tab, read out as “Notices, 3 unread”', async () => {
     fake.unread = 3;
     openAt('/teachers/t-me/home');

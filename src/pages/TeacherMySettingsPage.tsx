@@ -17,6 +17,9 @@ import ProfilePhotoButton from './profile/ProfilePhotoButton.js';
 
 import DisplayNameEditor from './profile/DisplayNameEditor.js';
 import { shownName, useSignedInUser } from '../utils/signedInUser.js';
+import { useOthersStaffApp } from '../hooks/useOthersStaffApp.js';
+import StaffAvatar from '../components/common/StaffAvatar.js';
+import { ViewOnlyBand } from './rewards/rewardsUi.js';
 function fmtBirthday(iso: string) {
   return new Date(iso).toLocaleDateString('en-MY', { day: '2-digit', month: 'short', year: 'numeric' });
 }
@@ -53,6 +56,9 @@ export default function TeacherMySettingsPage() {
 
   // Kept up to date — a new display name shows straight away.
   const currentUser = useSignedInUser();
+  // Someone else's app (View Staff App): their profile from their staff record, read-only — never the viewer's own
+  // name, email, photo or settings (user, 2026-12-28).
+  const others = useOthersStaffApp(id);
 
   const { data: career } = useQuery({
     queryKey: ['teacher-career', id],
@@ -71,13 +77,18 @@ export default function TeacherMySettingsPage() {
 
   // Whether they're on the Leaderboard, where their photo shows — the Leaderboard's own query.
   const { data: board } = useQuery({ queryKey: ['points-standings', id, 'current'], queryFn: () => fetchStandings(id!), enabled: !!id });
+  // Their own Leaderboard row: the name they chose and their photo (someone else's app only).
+  const boardRow = board ? [...board.rows, ...(board.me ? [board.me] : [])].find(r => r.teacherId === id) ?? null : null;
+  const fullName = others ? teacher?.name ?? null : currentUser?.name ?? null;
+  const headName = others ? boardRow?.displayName ?? teacher?.name ?? null : null;
 
   const rows: { icon: IconDefinition; label: string; value: string }[] = [
     // Their full name — what records use (the name above can be a display name they chose).
-    ...(currentUser?.name ? [{ icon: faIdCard, label: 'Full name', value: currentUser.name }] : []),
+    ...(fullName ? [{ icon: faIdCard, label: 'Full name', value: fullName }] : []),
     ...(teacher?.dob ? [{ icon: faCakeCandles, label: 'Birthday', value: fmtBirthday(teacher.dob) }] : []),
     ...(teacher?.phone ? [{ icon: faPhone, label: 'Phone', value: teacher.phone }] : []),
-    ...(currentUser?.email ? [{ icon: faEnvelope, label: 'Email', value: currentUser.email }] : []),
+    // The email is the signed-in account's — not known for someone else (the staff list doesn't carry it).
+    ...(!others && currentUser?.email ? [{ icon: faEnvelope, label: 'Email', value: currentUser.email }] : []),
     ...(positionName ? [{ icon: faBriefcase, label: 'Position', value: positionName }] : []),
   ];
 
@@ -113,6 +124,8 @@ export default function TeacherMySettingsPage() {
           </h1>
         )}
 
+        {others && <ViewOnlyBand name={teacher?.name} preview={false} what="profile" />}
+
         {/* ── Profile ──────────────────────────────────────────── */}
         <div style={{
           display: 'flex', alignItems: 'center', gap: 14,
@@ -120,18 +133,24 @@ export default function TeacherMySettingsPage() {
           borderRadius: 18, padding: '18px', marginBottom: 16,
           boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
         }}>
-          <ProfilePhotoButton name={shownName(currentUser) || '?'} accent={C.pAccent} />
+          {others ? (
+            <StaffAvatar teacherId={id!} name={headName ?? '?'} color={teacher?.color ?? C.pAccent} size={56} photo={boardRow?.photo} />
+          ) : (
+            <ProfilePhotoButton name={shownName(currentUser) || '?'} accent={C.pAccent} />
+          )}
           <div style={{ flex: 1, minWidth: 0 }}>
-            {currentUser
-              ? <DisplayNameEditor user={currentUser} accent={C.pAccent} textColor={C.textStrong} />
-              : <div style={{ fontSize: 18, fontWeight: 800, color: C.textStrong }}>Account</div>}
+            {others
+              ? <div style={{ fontSize: 18, fontWeight: 800, color: C.textStrong, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{headName ?? 'Staff member'}</div>
+              : currentUser
+                ? <DisplayNameEditor user={currentUser} accent={C.pAccent} textColor={C.textStrong} />
+                : <div style={{ fontSize: 18, fontWeight: 800, color: C.textStrong }}>Account</div>}
             {positionName && (
               <div style={{ fontSize: 13.5, fontWeight: 700, color: C.pAccent, marginTop: 2 }}>
                 {positionName}
               </div>
             )}
             {board?.onBoard && (
-              <p style={{ margin: '4px 0 0', fontSize: 13, lineHeight: 1.4, color: C.muted }}>All staff see your photo on the Leaderboard.</p>
+              <p style={{ margin: '4px 0 0', fontSize: 13, lineHeight: 1.4, color: C.muted }}>All staff see {others ? 'their' : 'your'} photo on the Leaderboard.</p>
             )}
           </div>
         </div>
@@ -168,6 +187,8 @@ export default function TeacherMySettingsPage() {
 
         {/* Report a Bug lives in the ⋯ menu now (TeacherTopBar), next to My Profile. */}
 
+        {/* The viewer's own settings and account — not in someone else's app. */}
+        {!others && <>
         <button type="button" onClick={() => navigate(`/teachers/${id}/settings/notifications`)} style={{
           display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 52, marginBottom: 16, padding: '14px 16px',
           background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 14, cursor: 'pointer',
@@ -207,6 +228,7 @@ export default function TeacherMySettingsPage() {
           <FontAwesomeIcon icon={faArrowRightFromBracket} />
           Logout
         </button>
+        </>}
       </div>
     </div>
   );

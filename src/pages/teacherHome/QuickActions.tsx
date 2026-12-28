@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { fetchMyTraining, trainingKey } from '../../api/sop-observations.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
+import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
 import { MODULES } from '../../constants/authModules.js';
 import { trainingToGive } from './myTraining.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -49,7 +50,7 @@ function actionGroups(teacherId: string, toTrain: number, canOpenGuides: boolean
         }] : []),
       ],
       // Their How-To Guide suggestions (new guides + improvements) and where each stands. The page needs the Operation
-      // module (like the Guides tab) — no access, no link.
+      // module (like the Guides tab) — no access, no link. They're the signed-in person's ideas, so never in someone else's app.
       link: canOpenGuides ? { to: '/operations/sops/my-suggestions?app=teacher', label: 'My guide ideas', icon: faLightbulb } : undefined,
     },
     {
@@ -77,13 +78,14 @@ export function QuickActions({ teacherId, group }: { teacherId: string; group: Q
   const navigate = useNavigate();
   const id = useId();
   const { hasModule } = usePermissions();
+  const own = !useOthersStaffApp(teacherId);
   // Training they've been asked to give shows as a count, so a trainer knows someone is waiting. Both groups share
   // this query by its key, so placing them apart doesn't fetch twice.
   const training = useQuery({ queryKey: trainingKey(teacherId), queryFn: () => fetchMyTraining(teacherId), retry: false, ...CALM });
   // Shown while the rules load or if they fail (the form has its own states); hidden once none can be requested.
   const rules = useQuery({ queryKey: ['points-rules'], queryFn: fetchEarningRules, enabled: group === 'operations' });
   const canRequestPoints = !rules.data || rules.data.some(r => r.active && (r.staffCanRequest || r.staffCanRequestSelf));
-  const g = actionGroups(teacherId, training.data ? trainingToGive(training.data) : 0, hasModule(MODULES.OPERATION), canRequestPoints)
+  const g = actionGroups(teacherId, training.data ? trainingToGive(training.data) : 0, own && hasModule(MODULES.OPERATION), canRequestPoints)
     .find(x => x.key === group);
   if (!g) return null;
   return (

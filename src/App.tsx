@@ -2,6 +2,8 @@ import { Component, ReactNode, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Navbar from './components/common/Navbar.js';
 import TeacherMobileNav, { teacherNavMatch, TEACHER_NAV_SPACE } from './components/common/TeacherMobileNav.js';
+import ViewOnlyPill, { StaffAppSignedOut } from './components/common/ViewOnlyPill.js';
+import { viewedStaffId } from './utils/staffAppWindow.js';
 import TeacherTopBar from './components/common/TeacherTopBar.js';
 import { useIsMobile } from './hooks/useIsMobile.js';
 import { FIRST_ENTRY_STATE } from './hooks/useGoBack.js';
@@ -209,7 +211,7 @@ import ImportCandidatesPage from './pages/candidates/ImportCandidatesPage.js';
 import RecruitmentSettingsPage from './pages/settings/RecruitmentSettingsPage.js';
 import { APP_VERSION, LAST_UPDATED } from './version.js';
 import MissionImportPage from './pages/settings/missionImport/MissionImportPage.js';
-import { teacherWash } from './components/common/teacherPageBg.js';
+import { TEACHER_PALE, teacherWash } from './components/common/teacherPageBg.js';
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null };
@@ -292,7 +294,8 @@ function ProtectedLayout() {
     if (!signedIn) forgetBeforePlanner();
     else if (!FULL_SCREEN.test(pathname)) rememberBeforePlanner(pathname + search);
   }, [signedIn, pathname, search]);
-  if (!signedIn) return <Navigate to={loginUrlReturningTo(pathname + search)} replace />;
+  // A View Staff App window never shows the login page (ADR 0067): signing in there would replace the admin's sign-in.
+  if (!signedIn) return viewedStaffId() ? <StaffAppSignedOut /> : <Navigate to={loginUrlReturningTo(pathname + search)} replace />;
   const teacherSurface = isTeacherSurface(pathname, search);
   // The floating teacher chrome (top bar + bottom tab capsule) is a
   // phone-first pattern — on desktop these routes fall back to the
@@ -316,9 +319,9 @@ function ProtectedLayout() {
           // text): without it, such text is placed against the page itself and makes the whole window scroll too.
           position: 'relative',
           paddingBottom: showBottomNavSpace ? TEACHER_NAV_SPACE : undefined,
-          // Same grey as the page, so the space kept free under the floating
-          // bottom nav doesn't show as a white strip.
-          background: '#f8fafc',
+          // Same colour as the page (the staff app's pale violet on a phone), so the space kept free under the floating
+          // bottom nav doesn't show as a strip of another colour.
+          background: showTeacherChrome ? TEACHER_PALE : '#f8fafc',
           // Collapses TEACHER_CONTENT_TOP to 0 on every teacher page when
           // the real Navbar (in-flow, not floating) is what's showing —
           // see TeacherTopBar.tsx's TEACHER_CONTENT_TOP comment.
@@ -329,12 +332,13 @@ function ProtectedLayout() {
         {/* Every staff-app page on a phone gets the violet wash behind its title (teacherPageBg — the one copy); a page
             with its own taller hero marks its root data-own-wash. Painted on the page's root, so it scrolls with it. */}
         {showTeacherChrome && <style>{`.teacher-wash > :first-child:not([data-own-wash]) { background-image: ${teacherWash('title')} !important; }`}</style>}
-        <div className={showTeacherChrome ? 'teacher-wash' : undefined} style={{ flex: 1, background: '#f8fafc' }}>
+        <div className={showTeacherChrome ? 'teacher-wash' : undefined} style={{ flex: 1, background: showTeacherChrome ? TEACHER_PALE : '#f8fafc' }}>
           <Outlet />
         </div>
         <AppFooter />
       </div>
       {showTeacherChrome && <TeacherMobileNav />}
+      <ViewOnlyPill />
       {/* Admin screens sign out after a while unused (office computers); the teacher app doesn't. */}
       {!teacherSurface && <IdleSignOut />}
     </div>

@@ -183,3 +183,27 @@ describe('My onboarding — the Home card (BR-ONB-35)', () => {
     }
   });
 });
+
+describe('My onboarding — in an admin’s View Staff App window (ADR 0067)', () => {
+  beforeEach(() => { localStorage.setItem('user', JSON.stringify({ id: 'u-ada', email: 'ada@kindertech.test', name: 'Ada', role: 'ADMIN', teacherId: null })); window.name = 'kc-staff-app-t-tina'; });
+  afterEach(() => { window.name = ''; });
+
+  it('shows the joiner’s list as they see it on My training, with nothing that can be ticked — a tap sends nothing', async () => {
+    openPage();
+    expect(await screen.findByText('1 of 5 done')).toBeTruthy();
+    expect(screen.getByText('Meet your buddy')).toBeTruthy();
+    const boxes = screen.queryAllByRole('checkbox') as HTMLInputElement[];
+    for (const b of boxes) expect(b.disabled, b.getAttribute('aria-label') ?? '').toBe(true);
+    for (const b of boxes) await act(async () => { fireEvent.click(b); });
+    expect(server.ticks).toEqual([]);
+  });
+
+  it('shows their Home card with each due task switched off — nothing can be ticked from the window', async () => {
+    openCard();
+    await screen.findByText('Read the handbook');
+    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
+    // Switched off, as a browser shows it: a disabled box can’t be tapped (and the server refuses a tick from the window anyway).
+    expect(boxes.map(b => b.disabled)).toEqual([true, true, true]);
+    expect(boxes.map(b => b.checked)).toEqual([false, false, false]);
+  });
+});

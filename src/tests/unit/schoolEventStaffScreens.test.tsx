@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
@@ -251,6 +251,24 @@ describe('School events — the event’s own page in the staff app', () => {
     await screen.findByText('Sports day');
     await new Promise(r => setTimeout(r, 50));
     expect(fake.markEventSeen).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing when it is opened in someone else’s staff app — a manager on their page, or an admin’s View Staff App window', async () => {
+    fake.fetchStaffEvent.mockResolvedValue(staffEvent({ version: 3 }));
+    localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'me@kindertech.test', name: 'Mei', role: 'USER', teacherId: 't-me' }));
+    try {
+      show('/teachers/t-amy/notices/events/e1', <TeacherEventPage />, '/teachers/:id/notices/events/:eventId');
+      await screen.findByText('Sports day');
+      cleanup();
+      window.name = 'kc-staff-app-t-amy';
+      show('/teachers/t-amy/notices/events/e1', <TeacherEventPage />, '/teachers/:id/notices/events/:eventId');
+      await screen.findByText('Sports day');
+      await new Promise(r => setTimeout(r, 50));
+      expect(fake.markEventSeen).not.toHaveBeenCalled();
+    } finally {
+      window.name = '';
+      localStorage.removeItem('user');
+    }
   });
 
   it('when it changed since it loaded (409), reloads it and marks the new version seen', async () => {

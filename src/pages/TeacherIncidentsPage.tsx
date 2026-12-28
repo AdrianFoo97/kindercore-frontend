@@ -12,6 +12,8 @@ import TeacherFab, { TEACHER_FAB_CLEARANCE } from '../components/common/TeacherF
 import SegmentedControl from '../components/common/SegmentedControl.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { ON_RETURN } from '../api/refresh.js';
+import { OthersAppBand } from './staffApp/OthersAppOnly.js';
+import { useOthersStaffApp } from '../hooks/useOthersStaffApp.js';
 
 // Teacher app → My Incident Reports: what this teacher has filed and where
 // each one stands (status only — the office's follow-up notes, comments and
@@ -46,6 +48,8 @@ const retryBtn: React.CSSProperties = {
 
 export default function TeacherIncidentsPage() {
   const { id } = useParams<{ id: string }>();
+  // Someone else's app (View Staff App): their incident reports, read-only — nothing filed or changed as the viewer (user, 2026-12-28).
+  const others = useOthersStaffApp(id);
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
   const { data: reports = [], isLoading, isError, refetch } = useQuery({ queryKey: ['my-incidents'], queryFn: fetchMyIncidents, ...ON_RETURN });
@@ -70,8 +74,10 @@ export default function TeacherIncidentsPage() {
         }}>
           Incident Log
         </h1>
-        {/* Phone: the floating "+" above the nav. Wider screens: a full-width button here. */}
-        {isMobile ? (
+        {/* Phone: the floating "+" above the nav. Wider screens: a full-width button here. Neither in someone else's app. */}
+        {others ? (
+          <OthersAppBand what="incident reports" action="report an incident" />
+        ) : isMobile ? (
           <TeacherFab label="Report an Incident" onClick={() => navigate(`/teachers/${id}/incidents/new`)} />
         ) : (
           <button type="button" onClick={() => navigate(`/teachers/${id}/incidents/new`)} style={{

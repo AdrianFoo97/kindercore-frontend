@@ -968,11 +968,11 @@ export default function SopTemplateStepsPage() {
                 className="sop-cat-add"
                 onClick={() => setCategoryMenuOpen(o => !o)}
                 style={s.categoryAddChip}
-                aria-label="Add label"
-                title="Add label"
+                aria-label="Add category"
+                title="Add category"
               >
                 <FontAwesomeIcon icon={faPlus} style={{ fontSize: 9, marginRight: 5 }} />
-                Label
+                Category
               </button>
             )}
 
@@ -1736,7 +1736,7 @@ function StepDrawer({ drawer, templateId, steps, sections, allTemplates, hidden,
                       onClick={() => setLinkCategoryFilter('ALL')}
                       style={{ ...drawerS.filterChip, ...(linkCategoryFilter === 'ALL' ? drawerS.filterChipActive : {}) }}
                     >
-                      All labels
+                      All categories
                     </button>
                     {linkableCategories.map(c => {
                       const active = linkCategoryFilter === c.id;

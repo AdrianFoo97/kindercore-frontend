@@ -1,14 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MyTimetable, MyTimetableBlock } from '../../api/staffTimetable.js';
 
 // Staff app → Timetable on a phone opens at now (user, 2026-12-01: "focus on the current time", "it should be at the
-// center"): today's grid scrolls the now line to the middle of the screen, a frame after opening. It does so only when the
-// page opens or the Timetable tab is tapped again — never when the view (Mine / By class), the day or the person changes
-// ("changing the filter shouldn't"). The now line is a dot that screen readers hear as "Now, 9:15 AM". The page and the
-// tab bar run for real; the timetable and unread requests are faked, and jsdom's missing scrollIntoView is recorded.
+// center"): the Schedule (an hour grid, the default since 2026-12-28) scrolls so today's now line sits a third of the way
+// down the screen, a frame after opening; the Planner (a list) brings the row holding now to the middle. It does so only
+// when the page opens or the Timetable tab is tapped again — never when the view (Mine / By class), the day or the person
+// changes ("changing the filter shouldn't"). The now line is decorative; screen readers hear "Now" on the block or row
+// holding it. The page and the tab bar run for real; the timetable and unread requests are faked, and jsdom's missing
+// scrollIntoView is recorded.
 
 const api = vi.hoisted(() => ({ fetchStaffTimetable: vi.fn<(id: string) => Promise<MyTimetable>>() }));
 vi.mock('../../api/staffTimetable.js', async orig => ({
@@ -46,15 +48,21 @@ const timetable = (blocks: MyTimetableBlock[]): MyTimetable => ({
   teacherName: 'Tina', blocks, workHours: { startMinute: 480, endMinute: 1020, days: [] },
   branches: [{ name: 'Bukit Indah', timetable: 'Term 1', publishedAt: null, openMinute: 480, closeMinute: 1080 }],
 });
+let where = '';
+function Address() { const l = useLocation(); where = l.pathname + l.search; return null; }
+// The phone opens on the Schedule; the Planner's own opening at now is the last block.
 const show = (address = '/teachers/t-tina/timetable') => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryRouter initialEntries={[address]}>
-      <Routes><Route path="/teachers/:id/timetable" element={<><TeacherTimetablePage /><TeacherMobileNav /></>} /></Routes>
+      <Routes><Route path="/teachers/:id/timetable" element={<><TeacherTimetablePage /><TeacherMobileNav /><Address /></>} /></Routes>
     </MemoryRouter>
   </QueryClientProvider>,
 );
 /** Scrolls to the middle (the now line) so far. */
 const centred = () => scrolls.filter(s => s.opts?.block === 'center');
+/** The Schedule's now line (aria-hidden), and the block it marks for screen readers. */
+const nowLine = () => document.querySelector('[data-now-line]');
+const nowBlock = () => document.querySelector('li[aria-current="time"]');
 /** Lets a few animation frames pass. */
 const frames = () => act(async () => { await new Promise(r => setTimeout(r, 60)); });
 
@@ -64,23 +72,27 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-02T09:15:00')); // Wednesday, 9:15 AM
   api.fetchStaffTimetable.mockResolvedValue(timetable([block({}), block({ dayOfWeek: 4, title: 'Art' })]));
   localStorage.setItem('user', JSON.stringify({ id: 'u-tina', teacherId: 't-tina' }));
+  localStorage.removeItem('kc-timetable-mode');
 });
-afterEach(() => { vi.useRealTimers(); api.fetchStaffTimetable.mockReset(); localStorage.removeItem('user'); });
+afterEach(() => { vi.useRealTimers(); api.fetchStaffTimetable.mockReset(); localStorage.removeItem('user'); localStorage.removeItem('kc-timetable-mode'); });
 
 describe('Staff Timetable — opens at now', () => {
-  it('marks now on today’s grid with a dot a screen reader hears as “Now, 9:15 AM”', async () => {
+  it('marks now on today’s Schedule with a line, and the block holding it as “Now” for screen readers', async () => {
     show();
     expect(await screen.findByText('Science')).toBeTruthy();
-    expect(screen.getByText('Now, 9:15 AM')).toBeTruthy();
+    expect(nowLine()!.getAttribute('aria-hidden')).toBe('true');
+    expect(nowBlock()!.textContent).toContain('Now, Science');
   });
 
-  it('opening the page scrolls the now line to the middle of the screen, at once', async () => {
+  it('opening the page brings the now line a third of the way down the screen, at once', async () => {
     show();
     await screen.findByText('Science');
     await waitFor(() => expect(centred()).toHaveLength(1));
     const [{ el, opts }] = centred();
     expect(opts).toEqual({ block: 'center', behavior: 'auto' });
-    expect((el as HTMLElement).style.top).toBe('80px'); // 9:15 is 1¼ hours below 8 AM
+    // What's centred runs from the now line (9:15 is 1¼ hours below 8 AM, 64 px an hour) down a third of the screen.
+    expect((el as HTMLElement).style.top).toBe('80px');
+    expect((el as HTMLElement).style.height).toContain('33vh');
   });
 
   it('doesn’t scroll on another day, or when now is outside the timetable’s hours', async () => {
@@ -135,7 +147,7 @@ describe('Staff Timetable — opens at now', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Whose timetable' }), { target: { value: 'class' } });
     fireEvent.change(await screen.findByRole('combobox', { name: 'Class' }), { target: { value: 'c-n1' } });
     expect(await screen.findByText('Maths')).toBeTruthy();
-    expect(screen.getByText('Now, 9:15 AM')).toBeTruthy(); // now is on this grid…
+    expect(nowLine()).not.toBeNull(); // now is on this grid…
     await frames();
     expect(centred()).toHaveLength(0); // …but it isn't what the tap opened, so nothing moves
   });
@@ -162,7 +174,7 @@ describe('Staff Timetable — opens at now', () => {
     await screen.findByText('Science');
     expect(screen.queryByText(/^Now,/)).toBeNull();
     vi.setSystemTime(new Date('2026-12-02T08:00:30')); // the page’s clock ticks at the next minute
-    expect(await screen.findByText('Now, 8:00 AM')).toBeTruthy();
+    await waitFor(() => expect(nowLine()).not.toBeNull()); // the line appears at 8:00
     await frames();
     expect(centred()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Timetable' }));
@@ -177,5 +189,77 @@ describe('Staff Timetable — opens at now', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Timetable' }));
     await waitFor(() => expect(centred()).toHaveLength(2));
     expect(centred()[1].opts).toEqual({ block: 'center', behavior: 'smooth' });
+  });
+});
+
+describe('Staff Timetable — the Planner opens at now too, and the tab keeps Schedule or Planner', () => {
+  const LIST = '/teachers/t-tina/timetable';
+  /** The Planner's row a scroll was aimed at. */
+  const rowOf = (el: Element) => el.closest('li') as HTMLElement;
+  beforeEach(() => { localStorage.setItem('kc-timetable-mode', 'planner'); });
+  const picked = () => screen.getByRole('tablist', { name: 'Schedule or planner' }).querySelector('[aria-selected="true"]')!.textContent;
+
+  it('opening the Planner brings the row holding now — Science, 9 to 10 — to the middle of the screen, at once', async () => {
+    show(LIST);
+    await screen.findByText('Science');
+    expect(screen.queryByText(/^Now,/)).toBeNull(); // the Planner's list, not the Schedule's grid
+    await waitFor(() => expect(centred()).toHaveLength(1));
+    const [{ el, opts }] = centred();
+    expect(opts).toEqual({ block: 'center', behavior: 'auto' });
+    expect(rowOf(el).textContent).toContain('Science');
+    expect(rowOf(el).getAttribute('aria-current')).toBe('time');
+  });
+
+  it('in the Planner, doesn’t scroll on another day or after the day ends', async () => {
+    const friday = show(`${LIST}?day=4`);
+    await screen.findByText('Art');
+    await frames();
+    expect(centred()).toHaveLength(0);
+    friday.unmount();
+
+    vi.setSystemTime(new Date('2026-12-02T19:30:00')); // after work ends at 5 PM
+    show(LIST);
+    await screen.findByText('Science');
+    await frames();
+    expect(centred()).toHaveLength(0);
+  });
+
+  it('in the Planner, changing the day or the view never scrolls again — tapping the Timetable tab does, smoothly, and stays in the Planner', async () => {
+    show(LIST);
+    await screen.findByText('Science');
+    await waitFor(() => expect(centred()).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Friday' }));
+    await screen.findByText('Art');
+    fireEvent.click(screen.getByRole('tab', { name: 'Wednesday, today' }));
+    await screen.findByText('Science');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Whose timetable' }), { target: { value: 'class' } });
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Class' }), { target: { value: 'c-n1' } });
+    await screen.findByText('Maths');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Whose timetable' }), { target: { value: 'mine' } });
+    await screen.findByText('Science');
+    await frames();
+    expect(centred()).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Timetable' }));
+    await waitFor(() => expect(centred()).toHaveLength(2));
+    expect(centred()[1].opts).toEqual({ block: 'center', behavior: 'smooth' });
+    expect(rowOf(centred()[1].el).textContent).toContain('Science');
+    expect(where).toBe(LIST);
+    expect(picked()).toBe('Planner');
+  });
+
+  it('tapping the Timetable tab on the Schedule stays on the Schedule (the day and view reset) and brings now into view on the grid', async () => {
+    localStorage.setItem('kc-timetable-mode', 'schedule');
+    show(`${LIST}?day=4`);
+    await screen.findByText('Art');
+    await frames();
+    expect(centred()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Timetable' }));
+    await waitFor(() => expect(where).toBe(LIST));
+    await waitFor(() => expect(nowLine()).not.toBeNull());
+    await waitFor(() => expect(centred()).toHaveLength(1));
+    expect((centred()[0].el as HTMLElement).style.top).toBe('80px');
+    expect(picked()).toBe('Schedule');
   });
 });

@@ -11,6 +11,9 @@ import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import { useDelayedFlag } from '../hooks/useDelayedFlag.js';
 import MyOnboardingPanel, { myOnboardingQuery } from './staffOnboarding/MyOnboardingPanel.js';
+import { useOthersStaffApp } from '../hooks/useOthersStaffApp.js';
+import { ViewOnlyBand } from './rewards/rewardsUi.js';
+import { useStaffName } from './staffApp/OthersAppOnly.js';
 import {
   TRAINING_STATUS, defaultTab, pickTab, showsOnboarding, sortTraining, todayDay, trainedOnProblem, type TrainingTab,
 } from './teacherHome/myTraining.js';
@@ -47,6 +50,10 @@ export default function TeacherMyTrainingPage() {
   const slow = useDelayedFlag(opening === null);
   /** The training a trainer is recording as given (the sheet is open for it). */
   const [recording, setRecording] = useState<TrainingItem | null>(null);
+  // Someone else's app (View Staff App): their training, read-only — "Record training given" would record it as the
+  // viewer (user, 2026-12-28).
+  const others = useOthersStaffApp(id);
+  const name = useStaffName(id, others);
 
   const tab = opening === null ? null : pickTab(params.get('tab'), opening, onboarding.data);
   const openCount = (list: TrainingItem[] | undefined) => {
@@ -78,20 +85,23 @@ export default function TeacherMyTrainingPage() {
             <div style={{ marginBottom: 16 }}>
               <SegmentedControl segments={segments} value={tab} onChange={choose} ariaLabel="My training" accent={C.accent} />
             </div>
+            {/* The Onboarding panel brings its own. */}
+            {others && tab !== 'onboarding' && <ViewOnlyBand name={name} preview={false} text={`Viewing ${name ? `${name}’s` : 'their'} training. Only ${name ?? 'they'} can record training given.`} />}
             {tab === 'onboarding' ? <MyOnboardingPanel teacherId={id} /> : (
-              <TrainingList asTrainer={tab === 'trainer'} q={training} onRecord={setRecording} />
+              <TrainingList asTrainer={tab === 'trainer'} q={training} onRecord={others ? null : setRecording} />
             )}
           </>
         )}
       </div>
-      {recording && <RecordTrainingSheet teacherId={id} item={recording} onClose={() => setRecording(null)} />}
+      {recording && !others && <RecordTrainingSheet teacherId={id} item={recording} onClose={() => setRecording(null)} />}
     </div>
   );
 }
 
 /** Trainee or Trainer: loading, the error with Retry, nothing yet, or the list. */
 function TrainingList({ asTrainer, q, onRecord }: {
-  asTrainer: boolean; onRecord: (i: TrainingItem) => void;
+  /** Null in someone else's app: nothing to record there. */
+  asTrainer: boolean; onRecord: ((i: TrainingItem) => void) | null;
   q: { data?: { asTrainee: TrainingItem[]; asTrainer: TrainingItem[] }; isPending: boolean; isError: boolean; refetch: () => unknown };
 }) {
   const slow = useDelayedFlag(q.isPending);
@@ -120,13 +130,13 @@ function TrainingList({ asTrainer, q, onRecord }: {
   }
   return (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {items.map(i => <TrainingRow key={i.id} item={i} asTrainer={asTrainer} onRecord={() => onRecord(i)} />)}
+      {items.map(i => <TrainingRow key={i.id} item={i} asTrainer={asTrainer} onRecord={onRecord && (() => onRecord(i))} />)}
     </ul>
   );
 }
 
-function TrainingRow({ item: i, asTrainer, onRecord }: { item: TrainingItem; asTrainer: boolean; onRecord: () => void }) {
-  const toRecord = asTrainer && i.status === 'PENDING_TRAINER';
+function TrainingRow({ item: i, asTrainer, onRecord }: { item: TrainingItem; asTrainer: boolean; onRecord: (() => void) | null }) {
+  const toRecord = asTrainer && i.status === 'PENDING_TRAINER' && !!onRecord;
   const st = TRAINING_STATUS[i.status];
   const tone = st.done ? { fg: C.green, bg: C.greenSoft } : { fg: C.amber, bg: C.amberSoft };
   const who = asTrainer ? `Trainee: ${i.teacherName}` : i.trainerName ? `Trainer: ${i.trainerName}` : 'No trainer yet';
@@ -146,7 +156,7 @@ function TrainingRow({ item: i, asTrainer, onRecord }: { item: TrainingItem; asT
       </Link>
       {/* The trainer's part: say they've given it — then the assessor marks each step. */}
       {toRecord && (
-        <button type="button" onClick={onRecord} style={{
+        <button type="button" onClick={onRecord!} style={{
           marginTop: 6, width: '100%', minHeight: 44, border: 'none', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit',
           fontSize: 14, fontWeight: 800, background: C.accentSoft, color: C.accent,
         }}>

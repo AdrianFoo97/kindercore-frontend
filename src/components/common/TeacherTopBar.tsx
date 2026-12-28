@@ -8,7 +8,8 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { useScrolledPast } from '../../hooks/useScrolledPast.js';
 import { useManagerAreas, MANAGER_HOME } from '../../pages/manage/useManagerAreas.js';
-import NotificationBell from './NotificationBell.js';
+import NotificationBell, { OffBell } from './NotificationBell.js';
+import { isOthersStaffApp, viewedStaffId } from '../../utils/staffAppWindow.js';
 import StaffMoreMenu from './StaffMoreMenu.js';
 import { teacherNavMatch } from './TeacherMobileNav.js';
 import { readSignedInUser } from '../../utils/signedInUser.js';
@@ -354,7 +355,10 @@ export default function TeacherTopBar() {
   // rather than threading it through TopBarState.
   const teacherIdMatch = pathname.match(/^\/teachers\/([^/]+)\//);
   // Off /teachers/:id (e.g. the Guides list), the signed-in teacher's own id.
-  const menuTeacherId = teacherIdMatch?.[1] ?? readSignedInUser()?.teacherId ?? null;
+  const menuTeacherId = teacherIdMatch?.[1] ?? viewedStaffId() ?? readSignedInUser()?.teacherId ?? null;
+  // A manager looking at someone else's /teachers/:id page: the bell would be the viewer's own, so it's switched off.
+  // A View Staff App window shows the person's own bell, read-only (the server answers as them; ADR 0067).
+  const othersApp = isOthersStaffApp(teacherIdMatch?.[1], readSignedInUser()?.teacherId);
   // Top-right bell + "⋯" (StaffMoreMenu — the same one the manager view uses):
   // My Profile (with Logout), Report a Bug, Request a Feature, and "Manager
   // view" first for anyone who manages something. On every tab root, the
@@ -455,13 +459,14 @@ export default function TeacherTopBar() {
           position: 'fixed', right: 40, zIndex: 45,
           top: `calc(env(safe-area-inset-top) + ${(TEACHER_TOPBAR_HEIGHT - 44) / 2}px)`,
         }}>
-          <NotificationBell variant="teacher" />
+          {othersApp && !viewedStaffId() ? <OffBell /> : <NotificationBell variant="teacher" />}
         </div>
       )}
       {showMoreMenu && (
         <div style={{ position: 'fixed', right: 8, zIndex: 45, top: `calc(env(safe-area-inset-top) + ${(TEACHER_TOPBAR_HEIGHT - 32) / 2}px)` }}>
           <StaffMoreMenu teacherId={menuTeacherId} font={FONT}
-            viewSwitch={canManage ? { to: MANAGER_HOME, label: 'Manager view', icon: faBriefcase } : null} />
+            // Manager view is the viewer's own switch, so it stays off in someone else's app (View Staff App).
+            viewSwitch={canManage && !othersApp ? { to: MANAGER_HOME, label: 'Manager view', icon: faBriefcase } : null} />
         </div>
       )}
       {bar.showBack && (

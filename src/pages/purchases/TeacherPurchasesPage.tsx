@@ -21,6 +21,8 @@ import PurchaseHistory from './PurchaseHistory.js';
 import { PURCHASE_STATUS_LABEL, PURCHASE_STATUS_LOOK, fmtMoment, fmtRM, isOpen } from './purchaseDisplay.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { ON_RETURN } from '../../api/refresh.js';
+import { OthersAppBand } from '../staffApp/OthersAppOnly.js';
+import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
 
 // Teacher app → Requests: ask for something to be bought, and see where each
 // request stands — waiting for approval, approved, bought, or not buying
@@ -57,6 +59,8 @@ const matches = (r: PurchaseRequest, f: Filter) => (f === 'DONE' ? !isOpen(r.sta
 
 export default function TeacherPurchasesPage() {
   const { id } = useParams<{ id: string }>();
+  // Someone else's app (View Staff App): their requests, read-only — nothing filed or changed as the viewer (user, 2026-12-28).
+  const others = useOthersStaffApp(id);
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
   const { data: requests = [], isLoading, isError, refetch } = useQuery({ queryKey: ['my-purchase-requests'], queryFn: fetchMyPurchaseRequests, ...ON_RETURN });
@@ -94,8 +98,10 @@ export default function TeacherPurchasesPage() {
         <h1 style={{ margin: '0 0 16px', paddingLeft: 4, fontSize: isMobile ? 30 : 24, fontWeight: 800, color: C.textStrong, letterSpacing: '-0.02em' }}>
           Requests
         </h1>
-        {/* Phone: the floating "+" above the nav. Wider screens: a full-width button here. */}
-        {isMobile ? (
+        {/* Phone: the floating "+" above the nav. Wider screens: a full-width button here. Neither in someone else's app. */}
+        {others ? (
+          <OthersAppBand what="requests" action="request or change items" />
+        ) : isMobile ? (
           <TeacherFab label="Request an Item" onClick={() => navigate(`/teachers/${id}/purchases/new`)} />
         ) : (
           <button type="button" onClick={() => navigate(`/teachers/${id}/purchases/new`)} style={{
@@ -149,7 +155,7 @@ export default function TeacherPurchasesPage() {
                 )}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {items.map(r => (
-                    <RequestCard key={r.id} request={r}
+                    <RequestCard key={r.id} request={r} readOnly={others}
                       onEdit={() => navigate(`/teachers/${id}/purchases/${r.id}/edit`)}
                       onWithdraw={() => setWithdrawing(r)}
                       onRecord={() => setRecordOf(r)}
@@ -187,8 +193,10 @@ export default function TeacherPurchasesPage() {
   );
 }
 
-function RequestCard({ request: r, onEdit, onWithdraw, onRecord, onBoughtMyself }: {
+function RequestCard({ request: r, readOnly, onEdit, onWithdraw, onRecord, onBoughtMyself }: {
   request: PurchaseRequest; onEdit: () => void; onWithdraw: () => void; onRecord: () => void; onBoughtMyself: () => void;
+  /** Someone else's app: the record only — no Mark as bought, Edit or Withdraw. */
+  readOnly: boolean;
 }) {
   const look = PURCHASE_STATUS_LOOK[r.status];
   // Only while it's waiting for approval — once approved it's locked.
@@ -232,13 +240,13 @@ function RequestCard({ request: r, onEdit, onWithdraw, onRecord, onBoughtMyself 
         </button>
         <div style={{ flex: 1 }} />
         {/* Their own self-buy, once approved: mark it bought (cost + receipt), or update those after. */}
-        {selfBuy && (r.status === 'APPROVED' || r.status === 'BOUGHT') && (
+        {!readOnly && selfBuy && (r.status === 'APPROVED' || r.status === 'BOUGHT') && (
           <button type="button" onClick={onBoughtMyself} className="tap" style={pillBtn(r.status === 'BOUGHT' ? '#0f766e' : '#fff', r.status === 'BOUGHT' ? '#f0fdfa' : '#0f766e')}>
             <FontAwesomeIcon icon={r.status === 'BOUGHT' ? faReceipt : faCheck} style={{ fontSize: 10.5 }} />
             {r.status === 'BOUGHT' ? (r.cost != null ? 'Cost & receipt' : 'Add cost & receipt') : 'Mark as bought'}
           </button>
         )}
-        {editable && (
+        {!readOnly && editable && (
           <>
             <button type="button" onClick={onEdit} className="tap" style={pillBtn(C.pAccent, C.pSoft)}>
               <FontAwesomeIcon icon={faPen} style={{ fontSize: 10.5 }} /> Edit

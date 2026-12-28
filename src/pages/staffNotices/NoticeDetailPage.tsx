@@ -13,6 +13,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useGoBack } from '../../hooks/useGoBack.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
+import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
 import CategoryTile from './CategoryTile.js';
 import { NoticeMenu } from './NoticeMenu.js';
 import { NoticeFiles, NoticeText, STAFF_THEME as T, StateCard, StatusPill, cardStyle } from './NoticeParts.js';
@@ -30,20 +31,23 @@ export default function NoticeDetailPage() {
   const qc = useQueryClient();
   const { isMobile } = useIsMobile();
   const { hasView } = usePermissions();
-  const poster = hasView(POST_NOTICES_VIEW);
+  // In someone else's staff app (View Staff App) the notice is read-only: nothing is marked seen and there's no "I've
+  // read this" (both are the person's own acts), and the poster's tools (menu, read list, Draft/Withdrawn) stay off — they're the viewer's, not the person's.
+  const own = !useOthersStaffApp(id);
+  const poster = own && hasView(POST_NOTICES_VIEW);
   const q = useQuery({ queryKey: noticeKey(noticeId), queryFn: () => fetchNotice(noticeId), retry: false });
 
   // Opening it = seen (only a posted one in their audience counts — the server checks). The badge refreshes, and the
   // board row loses its dot at once (only that row: refetching the board would clear the school-news dots too).
   const markedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!q.data || q.data.status !== 'POSTED' || q.data.seenAt || markedFor.current === noticeId) return;
+    if (!own || !q.data || q.data.status !== 'POSTED' || q.data.seenAt || markedFor.current === noticeId) return;
     markedFor.current = noticeId;
     void markNoticeSeen(noticeId).then(() => {
       void qc.invalidateQueries({ queryKey: noticeUnreadKey });
       qc.setQueryData<BoardItem[]>(noticeBoardKey, items => items?.map(i => (i.type === 'NOTICE' && i.id === noticeId ? { ...i, seen: true } : i)));
     }).catch(() => { /* not in its audience (a poster opening any notice) */ });
-  }, [q.data, noticeId, qc]);
+  }, [own, q.data, noticeId, qc]);
 
   return (
     <div style={{
@@ -54,7 +58,7 @@ export default function NoticeDetailPage() {
         {q.isPending ? <LoadingSpinner />
           : q.isError ? <StateCard t={T} title="This notice isn’t available." body="It may have been withdrawn or deleted."
               action={{ label: 'Back to Notices', onClick: () => navigate(`/teachers/${id}/notices`) }} />
-          : <NoticeView n={q.data} poster={poster} base={`/teachers/${id}/notices`} onGone={goBack} />}
+          : <NoticeView n={q.data} own={own} poster={poster} base={`/teachers/${id}/notices`} onGone={goBack} />}
       </div>
     </div>
   );
@@ -65,7 +69,7 @@ export default function NoticeDetailPage() {
  * its files, and — when it asks this person — "I've read this" as the card's footer, after the reading. Posters get
  * their summary as a row above the card.
  */
-function NoticeView({ n, poster, base, onGone }: { n: Notice; poster: boolean; base: string; onGone: () => void }) {
+function NoticeView({ n, own, poster, base, onGone }: { n: Notice; own: boolean; poster: boolean; base: string; onGone: () => void }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { isMobile } = useIsMobile();
@@ -125,7 +129,7 @@ function NoticeView({ n, poster, base, onGone }: { n: Notice; poster: boolean; b
         {rule}
         <NoticeText text={n.body} t={T} size={isMobile ? 17 : 15} />
         <NoticeFiles noticeId={n.id} files={n.attachments} t={T} />
-        {n.status === 'POSTED' && n.asksConfirm && (confirmed || n.canConfirm) && (
+        {own && n.status === 'POSTED' && n.asksConfirm && (confirmed || n.canConfirm) && (
           <>
             {rule}
             <div aria-live="polite">

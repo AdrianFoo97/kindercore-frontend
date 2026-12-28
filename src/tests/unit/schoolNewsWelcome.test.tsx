@@ -154,6 +154,24 @@ describe('Home → School news, × hides it for this person on this device', () 
     expect(news.hidden).toEqual([]); // nothing sent to the server — others still see it
   });
 
+  it('shows no × on someone else’s Home (a manager looking, or an admin’s View Staff App window) — hiding it is the person’s own choice', async () => {
+    news.posts = [post('n1', FULL_DAY)];
+    localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'me@kindertech.test', name: 'Mei', role: 'USER', teacherId: 't-me' }));
+    show('t-amy');
+    expect(await screen.findByRole('link', { name: `${FULL_DAY}. Open school news` })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Dismiss this news' })).toBeNull();
+    cleanup();
+    window.name = 'kc-staff-app-t-amy';
+    try {
+      show('t-amy');
+      expect(await screen.findByRole('link', { name: `${FULL_DAY}. Open school news` })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Dismiss this news' })).toBeNull();
+    } finally { window.name = ''; }
+    cleanup();
+    show('t-me');
+    expect(await screen.findByRole('button', { name: 'Dismiss this news' })).toBeTruthy();
+  });
+
   it('after dismissing the newest, shows the next newest still within 3 days', async () => {
     news.posts = [post('n1', HALF_DAY, 20), post('n2', FULL_DAY, 1)];
     show();

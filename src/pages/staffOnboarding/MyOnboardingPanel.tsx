@@ -7,6 +7,7 @@ import {
 } from '../../api/staffOnboarding.js';
 import PeriodList from '../../components/onboarding/PeriodList.js';
 import { LoadState, RC, ViewOnlyBand, useRewardsViewer } from '../rewards/rewardsUi.js';
+import { viewedStaffId } from '../../utils/staffAppWindow.js';
 import { showsOnboarding } from '../teacherHome/myTraining.js';
 import { fullDay } from './periods.js';
 
@@ -70,7 +71,8 @@ export default function MyOnboardingPanel({ teacherId }: { teacherId: string }) 
       {changed && <ChangedBand onClose={() => setChanged(false)} />}
       <Progress data={q.data} ticked={ticked} />
       <div style={{ marginTop: 16 }}>
-        <PeriodList groups={q.data.groups} today={q.data.today} accent={VIOLET} touch onTick={onTick} onReload={onReload} />
+        <PeriodList groups={q.data.groups} today={q.data.today} accent={VIOLET} touch onTick={onTick} onReload={onReload}
+          readOnly={!!viewedStaffId() /* View Staff App: their list as they see it, nothing ticked (ADR 0067) */} />
       </div>
     </>
   );

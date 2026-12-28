@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // are faked, and the identity card is replaced by one that shows the colour it is given.
 
 vi.mock('../../pages/teacherHome/IdentityHero.js', () => ({
-  default: ({ avatarColor }: { avatarColor: string }) => <span data-testid="avatar-colour">{avatarColor}</span>,
+  default: ({ avatarColor, ownPhoto }: { avatarColor: string; ownPhoto: boolean }) => <span data-testid="avatar-colour" data-own-photo={String(ownPhoto)}>{avatarColor}</span>,
 }));
 vi.mock('../../pages/teacherHome/useHighPerformer.js', () => ({ useIsHighPerformer: () => () => false }));
 vi.mock('../../hooks/useMissionTargets.js', () => ({ useMissionTargets: () => ({ isTargeted: () => false, toggle: () => {}, canPinMore: true }) }));
@@ -69,6 +69,31 @@ describe('Staff Home — the avatar colour', () => {
     staff.list = null;
     showHome();
     expect((await screen.findByTestId('avatar-colour')).textContent).toBe('#94a3b8');
+  });
+});
+
+describe('Staff Home — whose photo the identity card loads', () => {
+  const ownPhoto = async () => (await screen.findByTestId('avatar-colour')).getAttribute('data-own-photo');
+
+  it('loads the signed-in person’s own photo on their own Home only — never on someone else’s, where it would be the viewer’s', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'x@kindertech.test', name: 'Tina', role: 'USER', teacherId: 't-me' }));
+    try {
+      showHome();
+      expect(await ownPhoto()).toBe('true');
+      cleanup();
+      localStorage.setItem('user', JSON.stringify({ id: 'u-boss', email: 'b@kindertech.test', name: 'Boss', role: 'USER', teacherId: 't-boss' }));
+      showHome();
+      expect(await ownPhoto()).toBe('false');
+    } finally { localStorage.removeItem('user'); }
+  });
+
+  it('loads the person’s own photo in an admin’s View Staff App window for them (the server answers as them)', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u-ada', email: 'a@kindertech.test', name: 'Ada', role: 'ADMIN', teacherId: null }));
+    window.name = 'kc-staff-app-t-me';
+    try {
+      showHome();
+      expect(await ownPhoto()).toBe('true');
+    } finally { window.name = ''; localStorage.removeItem('user'); }
   });
 });
 

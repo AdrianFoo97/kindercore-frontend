@@ -58,7 +58,7 @@ export default function GuideBasicsStep(p: Props) {
         </button>
       </Field>
 
-      <Field label="Labels" optional hint="Help teachers find this guide later.">
+      <Field label="Categories" optional hint="Help teachers find this guide later.">
         {p.labels}
       </Field>
 

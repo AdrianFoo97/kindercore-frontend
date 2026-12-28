@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
-import { PAGE_BG, TEACHER_WASH, teacherPageBg, teacherWash } from '../../components/common/teacherPageBg';
+import { PAGE_BG, TEACHER_PALE, TEACHER_WASH, TEACHER_WASH_FULL, teacherPageBg, teacherWash } from '../../components/common/teacherPageBg';
 import { FormSwitch } from '../../components/common/FormRow';
 
 // The staff app's look on a phone (user, 2026-12-01: every page has Guides' colour design): a soft violet wash behind the
-// page title that fades into the page grey, with no hard line; a computer gets flat grey. And the on / off switch takes
+// page title that eases into a pale violet all the way down — never the grey (user, 2026-12-27: “bottom should have the
+// violet too”), with no hard line; a computer gets flat grey. And the on / off switch takes
 // the surface's accent — violet in the staff app, the admin indigo by default.
 
 /** The gradient's colour stops, in order, as [colour, where]. */
@@ -23,22 +24,25 @@ describe('Staff app — the violet wash behind a page title', () => {
     expect(teacherPageBg(true, 'hero')).toBe(teacherWash('hero'));
   });
 
-  it('rises from page grey to violet and back to grey, below the notch — never two stops at one point (no hard line)', () => {
-    for (const depth of ['title', 'hero'] as const) {
-      const s = stops(teacherWash(depth));
-      expect(s.map(([c]) => c), depth).toEqual([PAGE_BG, TEACHER_WASH, TEACHER_WASH, PAGE_BG, PAGE_BG]);
-      expect(s[0][1]).toBe('0');
-      expect(s[4][1]).toBe('100%');
-      const at = s.slice(0, 4).map(([, w]) => px(w));
-      for (let i = 1; i < at.length; i++) expect(at[i], `${depth} stop ${i}`).toBeGreaterThan(at[i - 1]);
-      for (const [, w] of s.slice(1, 4)) expect(w).toContain('env(safe-area-inset-top)');
+  it('holds violet behind the title, then eases into a pale violet that stays to the foot — never the grey, and never two stops at one point (no hard line)', () => {
+    expect(TEACHER_PALE).toBe('#f5f3ff');
+    for (const css of [teacherWash('title'), teacherWash('hero'), TEACHER_WASH_FULL]) {
+      const s = stops(css);
+      expect(s.map(([c]) => c), css).toEqual([TEACHER_WASH, TEACHER_WASH, TEACHER_PALE, TEACHER_PALE]);
+      expect(css).not.toContain(PAGE_BG);
+      expect([s[0][1], s[3][1]]).toEqual(['0', '100%']);
+      // The easing runs below the notch, downwards.
+      expect(px(s[2][1]), css).toBeGreaterThan(px(s[1][1]));
+      for (const [, w] of s.slice(1, 3)) expect(w).toContain('env(safe-area-inset-top)');
     }
   });
 
   it('reaches further down behind a hero card than behind a title', () => {
-    const end = (depth: 'title' | 'hero') => px(stops(teacherWash(depth))[3][1]);
-    expect(end('title')).toBe(190);
-    expect(end('hero')).toBeGreaterThan(end('title'));
+    const eased = (depth: 'title' | 'hero') => px(stops(teacherWash(depth))[2][1]);
+    expect(eased('title')).toBe(310); // 190 + 120: fully pale by then
+    expect(eased('hero')).toBe(410);
+    expect(px(stops(teacherWash('title'))[1][1])).toBe(120);
+    expect(px(stops(teacherWash('hero'))[1][1])).toBe(220);
   });
 });
 

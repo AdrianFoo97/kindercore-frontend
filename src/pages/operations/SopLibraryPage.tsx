@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faPlus, faMagnifyingGlass,
-  faClipboardCheck, faChevronRight, faListCheck, faLayerGroup, faClockRotateLeft, faStar, } from '@fortawesome/free-solid-svg-icons';
+  faClipboardCheck, faChevronRight, faListCheck, faLayerGroup, faClockRotateLeft, } from '@fortawesome/free-solid-svg-icons';
 import { fetchTemplates } from '../../api/sop-templates.js';
 import { fetchSteps } from '../../api/sop-steps.js';
 import { fetchCategories } from '../../api/sop-categories.js';
@@ -65,9 +65,6 @@ function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-MY', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-
-/** The favourite star's colour — the same amber as the star on a guide's own page. */
-const FAVOURITE_STAR = '#d97706';
 
 export default function SopLibraryPage() {
   const navigate = useNavigate();
@@ -144,7 +141,7 @@ export default function SopLibraryPage() {
   });
   const labelSummary = useMemo(() => labelSummaries(categories, templates), [categories, templates]);
   const openLabelInfo = openLabel === NO_LABEL
-    ? { name: 'No label', color: '#cbd5e1', count: labelSummary.unlabelled }
+    ? { name: 'No category', color: '#cbd5e1', count: labelSummary.unlabelled }
     : labelSummary.labels.find(l => l.id === openLabel);
 
   // On Favourites the label filter only offers labels your favourite guides use;
@@ -225,6 +222,8 @@ export default function SopLibraryPage() {
   // of this page's own admin convention (everything inside one white
   // sheet with a plain-text counter), which only applies outside the
   // teacher app now.
+  // The staff app's cards (the user's mock-up, 2026-12-27): white, radius 14, hairline, 16 inside; a 56 px tile in the
+  // label's colour, the title 17/800, one line of purpose, the label chips, the star top-right.
   const listWrapStyle: React.CSSProperties = themeIsTeacher
     ? {}
     : { ...s.card, ...(isMobile ? sMobile.card : null) };
@@ -232,12 +231,7 @@ export default function SopLibraryPage() {
     ? { fontSize: 11, fontWeight: 800, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 10 }
     : s.cardSub;
   const rowStyle: React.CSSProperties = themeIsTeacher
-    ? {
-        // Compact: a list people scan — less padding, a smaller tile, one line of purpose.
-        display: 'flex', gap: 12, alignItems: 'center', padding: '10px 8px 10px 12px',
-        border: `1px solid ${C.cardBorder}`, borderRadius: 14, background: C.card,
-        cursor: 'pointer', boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
-      }
+    ? { ...T.card, alignItems: 'flex-start' }
     : { ...s.templateRow, ...(isMobile ? sMobile.templateRow : null) };
   const emptyBoxStyle = (padding: string): React.CSSProperties => themeIsTeacher
     ? { padding, textAlign: 'center', background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 16 }
@@ -249,12 +243,18 @@ export default function SopLibraryPage() {
   // search taking the width and the filter as a compact trigger next to
   // it, same footprint as a typical mobile search-and-filter bar.
   const filterRowStyle: React.CSSProperties = themeIsTeacher
-    // Search gets its own full row (room to type); sort + labels share the row below.
-    ? { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }
+    // The search takes the row; the label filter is a square button beside it. Sort sits on the count line below.
+    ? { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }
     : { ...s.toolbar, ...(isMobile ? sMobile.toolbar : null) };
   const searchWrapStyle: React.CSSProperties = themeIsTeacher
-    ? { position: 'relative', flex: '1 1 100%', minWidth: 0 }
+    ? { position: 'relative', flex: 1, minWidth: 0 }
     : { ...s.searchWrap, ...(isMobile ? sMobile.searchWrap : null) };
+  // The search names what it searches: "Search favourites", "Search all guides", "Search labels", "Search Health".
+  const searchScope = showLabelsList ? 'categories' : openLabel ? openLabelInfo?.name ?? 'this category' : view === 'favorites' ? 'favourites' : 'all guides';
+  // The count line shows only over a list of guides (not the labels, loading or "No favourites yet").
+  const showCountLine = themeIsTeacher && !showLabelsList && templates.length > 0 && !templatesLoading && !favorites.isLoading
+    && !(view === 'favorites' && favorites.ids.length === 0);
+  const pickedLabelName = pickedLabel === 'ALL' ? null : filterLabels.find(l => l.id === pickedLabel)?.name ?? null;
 
   // With the in-page heading/subheading hidden (themeIsTeacher — the
   // floating TeacherTopBar already carries the title), this strip is the
@@ -313,7 +313,7 @@ export default function SopLibraryPage() {
             color: '#334155', letterSpacing: '-0.02em',
           }}>
             {/* An open label takes the title (the top bar's back button returns to all labels). */}
-            {openLabel ? openLabelInfo?.name ?? 'Label' : 'Guides'}
+            {openLabel ? openLabelInfo?.name ?? 'Category' : 'Guides'}
           </h1>
         ) : (
           <div style={{ marginBottom: isMobile ? 16 : 18 }}>
@@ -327,7 +327,7 @@ export default function SopLibraryPage() {
             <SegmentedControl<LibraryView>
               ariaLabel="Show guides" value={view} accent={themeIsTeacher ? TEACHER_ACCENT.accent : C.primary}
               onChange={v => setLibraryParams({ view: v })}
-              segments={[{ key: 'favorites', label: 'Favourites' }, { key: 'guides', label: 'All guides' }, { key: 'labels', label: 'Labels' }]}
+              segments={[{ key: 'favorites', label: 'Favourites' }, { key: 'guides', label: 'All guides' }, { key: 'labels', label: 'Categories' }]}
             />
           </div>
         )}
@@ -336,26 +336,26 @@ export default function SopLibraryPage() {
           {/* One toolbar for both views — it searches / sorts guides or labels. */}
           {templates.length > 0 && (
             <div style={searchWrapStyle}>
-              <FontAwesomeIcon icon={faMagnifyingGlass} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 12.5, color: C.mutedSoft }} />
+              <FontAwesomeIcon icon={faMagnifyingGlass} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: themeIsTeacher ? 15 : 12.5, color: C.mutedSoft }} />
               <input
                 type="search"
                 value={showLabelsList ? labelQuery : search}
                 onChange={e => (showLabelsList ? setLabelQuery : setSearch)(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Escape') (showLabelsList ? setLabelQuery : setSearch)(''); }}
-                placeholder={showLabelsList ? 'Search labels…' : 'Search guides…'}
-                aria-label={showLabelsList ? 'Search labels' : 'Search guides'}
-                style={s.searchInput}
+                placeholder={themeIsTeacher ? `Search ${searchScope}` : showLabelsList ? 'Search categories…' : 'Search guides…'}
+                aria-label={themeIsTeacher ? `Search ${searchScope}` : showLabelsList ? 'Search categories' : 'Search guides'}
+                style={themeIsTeacher ? T.search : s.searchInput}
               />
             </div>
           )}
 
           {/* Labels are always A–Z — no sort to pick there. */}
-          {templates.length > 1 && !showLabelsList && (
-            <SopSortSelect<SopSort> options={SOP_SORTS} value={sort} onChange={setSort} label="Sort guides" grow={themeIsTeacher || isMobile} />
+          {!themeIsTeacher && templates.length > 1 && !showLabelsList && (
+            <SopSortSelect<SopSort> options={SOP_SORTS} value={sort} onChange={setSort} label="Sort guides" grow={isMobile} />
           )}
 
           {filterLabels.length > 0 && view !== 'labels' && (
-            <SopLabelFilter labels={filterLabels} value={pickedLabel} onChange={setCategoryFilter} compact={themeIsTeacher} fullWidth={isMobile} />
+            <SopLabelFilter labels={filterLabels} value={pickedLabel} onChange={setCategoryFilter} iconOnly={themeIsTeacher} fullWidth={isMobile} />
           )}
 
           {/* Desktop/admin surface only — restricted to roles actually
@@ -372,12 +372,22 @@ export default function SopLibraryPage() {
           )}
         </div>
 
+        {/* Staff app: "4 guides" (and the label it's filtered to) with the sort beside it, as quiet text. */}
+        {showCountLine ? (
+          <div style={T.countLine}>
+            <span style={{ minWidth: 0 }}>
+              {sortedTemplates.length} guide{sortedTemplates.length === 1 ? '' : 's'}{pickedLabelName && !openLabel ? ` in ${pickedLabelName}` : ''}
+            </span>
+            {templates.length > 1 && <SopSortSelect<SopSort> options={SOP_SORTS} value={sort} onChange={setSort} label="Sort guides" quiet />}
+          </div>
+        ) : themeIsTeacher && <div style={{ height: 12 }} />}
+
         {/* The staff app's Guides list is the same for every position — no "+" here;
             adding and editing guides is in the manager view (Manage Guides). */}
 
         <div style={listWrapStyle}>
           {openLabel && !themeIsTeacher && (
-            <SopLabelHeader name={openLabelInfo?.name ?? 'Label'} color={openLabelInfo?.color ?? '#94a3b8'}
+            <SopLabelHeader name={openLabelInfo?.name ?? 'Category'} color={openLabelInfo?.color ?? '#94a3b8'}
               onAllLabels={() => setLibraryParams({ view: 'labels' })} />
           )}
           {templatesLoading || favorites.isLoading ? (
@@ -386,11 +396,11 @@ export default function SopLibraryPage() {
             <SopLabelsList labels={findLabels(labelSummary.labels, labelQuery)} unlabelled={labelSummary.unlabelled}
               query={labelQuery} onOpen={id => setLibraryParams({ view: 'labels', label: id })}
               look={{
-                row: rowStyle,
-                icon: { ...s.catIconWrap, ...(themeIsTeacher ? { width: 44, height: 44, fontSize: 17 } : null) },
-                title: { fontSize: 14.5, fontWeight: 600, color: C.text },
-                meta: s.metaItem,
-                count: themeIsTeacher ? undefined : countLabelStyle,
+                row: themeIsTeacher ? { ...T.card, alignItems: 'center' } : rowStyle,
+                icon: themeIsTeacher ? T.tile : s.catIconWrap,
+                title: themeIsTeacher ? T.title : { fontSize: 14.5, fontWeight: 600, color: C.text },
+                meta: themeIsTeacher ? T.sub : s.metaItem,
+                count: themeIsTeacher ? T.labelsCount : countLabelStyle,
                 empty: emptyBoxStyle('48px 20px'),
                 chevronColor: C.mutedSoft,
               }} />
@@ -403,7 +413,7 @@ export default function SopLibraryPage() {
               <p style={{ margin: '0 0 16px', fontSize: 13, color: C.muted, maxWidth: 360, marginLeft: 'auto', marginRight: 'auto' }}>
                 Capture the first one — a simple, shared way for the team to do a task well and consistently.
               </p>
-              <button onClick={() => navigate(`${addSopPath}${detailPathSuffix}`)} style={s.primaryBtnGhost}>
+              <button onClick={() => navigate(`${addSopPath}${detailPathSuffix}`)} style={themeIsTeacher ? T.ghost : s.primaryBtnGhost}>
                 <FontAwesomeIcon icon={faPlus} style={{ marginRight: 6 }} />
                 {isAdmin ? 'Add the first How-To Guide' : 'Suggest the first How-To Guide'}
               </button>
@@ -412,12 +422,12 @@ export default function SopLibraryPage() {
             <div style={emptyBoxStyle('48px 20px')}>
               <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 700, color: C.text }}>No favourites yet</h3>
               <p style={{ margin: '0 0 16px', fontSize: 13, color: C.muted }}>Tap the star on a guide you use often to keep it here.</p>
-              <button onClick={() => setLibraryParams({ view: 'guides' })} style={s.primaryBtnGhost}>Show all guides</button>
+              <button onClick={() => setLibraryParams({ view: 'guides' })} style={themeIsTeacher ? T.ghost : s.primaryBtnGhost}>Show all guides</button>
             </div>
           ) : filteredTemplates.length === 0 ? (
             <div style={emptyBoxStyle('48px 20px')}>
               <p style={{ margin: 0, fontSize: 13, color: C.muted }}>
-                {search ? `No How-To Guides match "${search}".` : 'No How-To Guides with this label yet.'}
+                {search ? `No How-To Guides match "${search}".` : 'No How-To Guides in this category yet.'}
               </p>
             </div>
           ) : (
@@ -427,7 +437,7 @@ export default function SopLibraryPage() {
                   {filteredTemplates.length} How-To Guide{filteredTemplates.length === 1 ? '' : 's'}
                 </div>
               )}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: themeIsTeacher ? 8 : 10, marginTop: themeIsTeacher ? 0 : 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: themeIsTeacher ? 0 : 12 }}>
                 {pagedTemplates.map(t => {
                   const tMeta = meta[t.id];
                   return (
@@ -437,54 +447,34 @@ export default function SopLibraryPage() {
                       onClick={() => navigate(`/operations/sops/${t.id}${detailPathSuffix}`)}
                       style={rowStyle}
                     >
-                      <div style={{
-                        ...s.catIconWrap,
-                        // Square, not stretched to the content column's height.
-                        ...(themeIsTeacher ? { width: 38, height: 38, fontSize: 15, borderRadius: 10 } : null),
-                      }}>
+                      <div style={themeIsTeacher ? { ...T.tile, ...tileTint(t.categories?.[0]?.color) } : s.catIconWrap}>
                         <FontAwesomeIcon icon={resolveSopIcon(t.icon)} />
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         {themeIsTeacher ? (
-                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' as const, gap: 8 }}>
-                            <span style={{ fontSize: 15, fontWeight: 600, color: C.text, lineHeight: 1.3 }}>
-                              {t.title}
-                              {/* A favourite: a small star after its name (favourite it from the guide's own page). */}
-                              {favorites.isFavorite(t.id) && (
-                                <FontAwesomeIcon icon={faStar} aria-label="Favourite" title="Favourite" style={{ marginLeft: 6, fontSize: 12, color: FAVOURITE_STAR, verticalAlign: '0.05em' }} />
-                              )}
-                            </span>
+                          <>
+                            <span style={{ ...T.title, display: 'block' }}>{t.title}</span>
+                            {/* One line of purpose (the full one is on the guide itself). */}
+                            {t.goal && <p style={{ ...T.sub, margin: '4px 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.goal}</p>}
                             {(t.categories ?? []).length > 0 && (() => {
                               const visibleCats = t.categories!.slice(0, 3);
                               const extra = t.categories!.length - visibleCats.length;
                               return (
-                                <div style={{ ...s.categoryChipRow, marginTop: 0 }}>
+                                <div style={{ ...s.categoryChipRow, gap: 6, marginTop: 8 }}>
                                   {visibleCats.map(c => (
-                                    <span key={c.id} title={c.name} style={{ ...s.categoryChip, background: `${c.color}1c`, color: c.color }}>
+                                    <span key={c.id} title={c.name} style={{ ...s.categoryChip, ...T.chip, background: `${c.color}1f`, color: c.color }}>
                                       {c.name}
                                     </span>
                                   ))}
-                                  {extra > 0 && (
-                                    <span style={{ ...s.categoryChip, background: C.divider, color: C.mutedSoft }}>
-                                      +{extra}
-                                    </span>
-                                  )}
+                                  {extra > 0 && <span style={{ ...s.categoryChip, ...T.chip, background: C.divider, color: C.muted }}>+{extra}</span>}
                                 </div>
                               );
                             })()}
-                          </div>
+                          </>
                         ) : (
                           <span style={{ fontSize: 14.5, fontWeight: 600, color: C.text }}>{t.title}</span>
                         )}
-                        {t.goal && (
-                          <p style={{
-                            ...s.templateGoal,
-                            // Teacher app: one line (the full purpose is on the guide itself).
-                            ...(themeIsTeacher ? { marginTop: 2, display: 'block', whiteSpace: 'nowrap', textOverflow: 'ellipsis', WebkitLineClamp: 'unset' } : null),
-                          }}>
-                            {t.goal}
-                          </p>
-                        )}
+                        {!themeIsTeacher && t.goal && <p style={s.templateGoal}>{t.goal}</p>}
                         {!themeIsTeacher && (t.categories ?? []).length > 0 && (
                           <div style={s.categoryChipRow}>
                             {t.categories!.map(c => (
@@ -524,9 +514,9 @@ export default function SopLibraryPage() {
                           </div>
                         )}
                       </div>
-                      {/* Teacher app: no star on the list — favourite a guide from its own page (the star by its title). */}
-                      {!themeIsTeacher && <FavoriteStarButton title={t.title} on={favorites.isFavorite(t.id)} onToggle={on => favorites.toggle(t.id, on)} style={s.shareBtn} />}
-                      <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: C.mutedSoft, marginLeft: 4, flexShrink: 0 }} />
+                      {/* The star: filled amber on a favourite; tapping it (44 px) stars or unstars without opening the guide. */}
+                      <FavoriteStarButton title={t.title} on={favorites.isFavorite(t.id)} onToggle={on => favorites.toggle(t.id, on)} style={themeIsTeacher ? T.star : s.shareBtn} />
+                      {!themeIsTeacher && <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: C.mutedSoft, marginLeft: 4, flexShrink: 0 }} />}
                     </div>
                   );
                 })}
@@ -609,6 +599,39 @@ const s: Record<string, React.CSSProperties> = {
   metaItem: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: C.mutedSoft, fontWeight: 500 },
   metaDot: { width: 3, height: 3, borderRadius: '50%', background: C.mutedSoft, flexShrink: 0 },
 };
+
+// The staff app's Guides (themeIsTeacher), to the user's mock-up of 2026-12-27; the staff font scale.
+const T: Record<string, React.CSSProperties> = {
+  card: {
+    display: 'flex', gap: 12, padding: '12px 16px', border: `1px solid ${C.cardBorder}`, borderRadius: 14, background: C.card,
+    cursor: 'pointer', boxShadow: '0 1px 3px rgba(15,23,42,0.05)', WebkitTapHighlightColor: 'transparent',
+  },
+  tile: {
+    // Quieter than before (user, 2026-12-28: "the guide title is taking too much focus"): a 44 px tile, a 15/700 title.
+    width: 44, height: 44, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+    fontSize: 18, background: 'var(--sop-accent-soft)', color: 'var(--sop-accent)',
+  },
+  title: { fontSize: 15, fontWeight: 700, color: C.text, lineHeight: 1.3 },
+  sub: { fontSize: 13, color: C.muted, lineHeight: 1.4 },
+  chip: { fontSize: 13, fontWeight: 700, padding: '3px 10px', maxWidth: '100%' },
+  // Its own 44 px tap area, nudged into the card's corner.
+  star: {
+    width: 44, height: 44, margin: '-12px -12px 0 0', flexShrink: 0, border: 'none', background: 'transparent', borderRadius: 12,
+    display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
+  },
+  search: {
+    width: '100%', height: 44, padding: '0 14px 0 40px', fontSize: 16, fontFamily: 'inherit',
+    border: `1px solid ${C.cardBorder}`, borderRadius: 12, outline: 'none', color: C.text, boxSizing: 'border-box', background: '#fff',
+  },
+  countLine: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, marginBottom: 8, padding: '0 4px', fontSize: 15, color: C.muted },
+  labelsCount: { fontSize: 15, color: C.muted, padding: '0 4px' },
+  ghost: {
+    minHeight: 44, padding: '0 18px', borderRadius: 12, border: '1px solid var(--sop-accent-border)',
+    background: 'var(--sop-accent-soft)', color: 'var(--sop-accent)', fontWeight: 700, fontSize: 15, fontFamily: 'inherit', cursor: 'pointer',
+  },
+};
+/** A guide's tile in its first label's colour; the violet tile when it has none. */
+const tileTint = (color?: string | null): React.CSSProperties => (color ? { background: `${color}1f`, color } : {});
 
 // Mobile overrides, merged onto the base styles via useIsMobile so the
 // layout reacts to live window resize (see TeacherMissionBoardPage.tsx for

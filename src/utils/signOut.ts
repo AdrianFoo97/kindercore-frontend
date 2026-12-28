@@ -1,4 +1,5 @@
 import { logout } from '../api/auth.js';
+import { viewedStaffId } from './staffAppWindow.js';
 
 export const LOGIN_PATH = '/login';
 
@@ -15,6 +16,8 @@ export async function signOut(
   go: (url: string) => void = url => window.location.replace(url),
   endSession: () => Promise<unknown> = logout,
 ): Promise<void> {
+  // A View Staff App window shares the admin's sign-in: leaving it only closes the window (ADR 0067).
+  if (viewedStaffId()) { window.close(); return; }
   // A failed request (offline) still signs out locally; the cookie then expires on its own.
   try { await endSession(); } catch { /* signed out locally regardless */ }
   storage.removeItem('user');

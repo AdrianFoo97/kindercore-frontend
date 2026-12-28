@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faChevronDown } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faChevronDown, faSliders } from '@fortawesome/free-solid-svg-icons';
 
 // How-To Guides → "All labels ▾": filter the guide list to one label. A
 // dropdown (not a row of pills) so it stays one control however many labels
@@ -10,7 +10,7 @@ const C = { border: '#eef0f4', text: '#0f172a', textSub: '#475569', muted: '#647
 
 interface Label { id: string; name: string; color: string }
 
-export default function SopLabelFilter({ labels, value, onChange, compact, fullWidth }: {
+export default function SopLabelFilter({ labels, value, onChange, compact, fullWidth, iconOnly }: {
   labels: Label[];
   /** 'ALL' or a label id. */
   value: string;
@@ -18,6 +18,8 @@ export default function SopLabelFilter({ labels, value, onChange, compact, fullW
   /** The teacher app's narrow toolbar. */
   compact?: boolean;
   fullWidth?: boolean;
+  /** The staff app: a 44 px square filter button; the picked label's name is in the page's count line and the button's name. */
+  iconOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -35,20 +37,33 @@ export default function SopLabelFilter({ labels, value, onChange, compact, fullW
 
   return (
     <div ref={ref} onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}
-      style={compact ? { position: 'relative', flexShrink: 0, width: 132 } : { position: 'relative', ...(fullWidth ? { width: '100%' } : null) }}>
+      style={iconOnly ? { position: 'relative', flexShrink: 0 } : compact ? { position: 'relative', flexShrink: 0, width: 132 } : { position: 'relative', ...(fullWidth ? { width: '100%' } : null) }}>
       <style>{`.sop-catfilter-trigger:hover { border-color: var(--sop-accent-border) !important; background: var(--sop-accent-soft) !important; }
         .sop-catfilter-item:hover { background: ${C.divider} !important; }`}</style>
+      {iconOnly ? (
+        <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open}
+          aria-label={selected ? `Filter by category: ${selected.name}` : 'Filter by category'} title="Filter by category"
+          style={{
+            position: 'relative', width: 44, height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            border: `1px solid ${selected ? 'var(--sop-accent-border)' : C.border}`, background: selected ? 'var(--sop-accent-soft)' : '#fff',
+            color: 'var(--sop-accent)', fontSize: 17, cursor: 'pointer', fontFamily: 'inherit', WebkitTapHighlightColor: 'transparent',
+          }}>
+          <FontAwesomeIcon icon={faSliders} />
+          {selected && <span aria-hidden style={{ ...dot, position: 'absolute', top: 8, right: 8, background: selected.color, boxShadow: '0 0 0 2px #fff' }} />}
+        </button>
+      ) : (
       <button type="button" className="sop-catfilter-trigger" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open}
         style={{ ...trigger, ...(compact ? { width: '100%', minWidth: 0, padding: '0 10px' } : fullWidth ? { width: '100%' } : null) }}>
         {selected && <span style={{ ...dot, background: selected.color }} />}
-        <span style={ellipsis}>{selected ? selected.name : 'All labels'}</span>
+        <span style={ellipsis}>{selected ? selected.name : 'All categories'}</span>
         <FontAwesomeIcon icon={faChevronDown} style={{ fontSize: 9, color: C.muted, marginLeft: 'auto', paddingLeft: 6, flexShrink: 0 }} />
       </button>
+      )}
       {open && (
-        <div role="listbox" aria-label="Filter by label" style={{ ...menu, ...(compact ? { width: 220, left: 'auto', right: 0 } : fullWidth ? { width: '100%' } : null) }}>
-          <Option selected={value === 'ALL'} onPick={() => pick('ALL')}>All labels</Option>
+        <div role="listbox" aria-label="Filter by category" style={{ ...menu, ...(compact || iconOnly ? { width: 220, left: 'auto', right: 0 } : fullWidth ? { width: '100%' } : null) }}>
+          <Option tall={iconOnly} selected={value === 'ALL'} onPick={() => pick('ALL')}>All categories</Option>
           {labels.map(l => (
-            <Option key={l.id} selected={value === l.id} onPick={() => pick(l.id)}>
+            <Option key={l.id} tall={iconOnly} selected={value === l.id} onPick={() => pick(l.id)}>
               <span style={{ ...dot, background: l.color }} />{l.name}
             </Option>
           ))}
@@ -58,9 +73,10 @@ export default function SopLabelFilter({ labels, value, onChange, compact, fullW
   );
 }
 
-function Option({ selected, onPick, children }: { selected: boolean; onPick: () => void; children: React.ReactNode }) {
+/** `tall`: 44 high with 15 px text, for a finger (the staff app). */
+function Option({ selected, onPick, children, tall }: { selected: boolean; onPick: () => void; children: React.ReactNode; tall?: boolean }) {
   return (
-    <button type="button" role="option" aria-selected={selected} className="sop-catfilter-item" onClick={onPick} style={item}>
+    <button type="button" role="option" aria-selected={selected} className="sop-catfilter-item" onClick={onPick} style={tall ? { ...item, minHeight: 44, fontSize: 15 } : item}>
       <span style={{ width: 14 }}>{selected && <FontAwesomeIcon icon={faCheck} style={{ fontSize: 10, color: 'var(--sop-accent)' }} />}</span>
       {children}
     </button>

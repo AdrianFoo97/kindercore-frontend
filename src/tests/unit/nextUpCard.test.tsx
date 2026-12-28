@@ -36,7 +36,7 @@ const visibleText = (el: HTMLElement) => { const c = el.cloneNode(true) as HTMLE
 const srOnly = (el: HTMLElement) => el.style.position === 'absolute' && el.style.width === '1px' && el.style.overflow === 'hidden';
 
 describe('Staff Home — Next up', () => {
-  it('during a lesson says “Now”, shows it, “Until” when it ends, and what follows — tapping opens the timetable', async () => {
+  it('during a lesson says “Now”, shows it and “Until” when it ends — no “Then …” line for what follows — tapping opens the timetable', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-30T09:15:00')); // a Monday
     fetchStaffTimetable.mockResolvedValue(timetable([
@@ -50,9 +50,9 @@ describe('Staff Home — Next up', () => {
     const card = screen.getByRole('link');
     expect(card.getAttribute('href')).toBe('/teachers/t-tina/timetable?day=0'); // Monday's lesson → Monday's timetable
     expect(card.textContent).toContain('Math · N1');
-    // A task is said to be one to screen readers (“Task, ”) — not written on the card; it has its icon instead (BR-TCAT-18).
-    expect(card.textContent).toContain('Then Task, Lunch Break, 10:30 AM');
-    expect(visibleText(card)).toContain('Then Lunch Break, 10:30 AM');
+    // No “Then …” line under it (user, 2026-12-28: "no need to show then") — what follows isn't on the card at all.
+    expect(card.textContent).not.toContain('Then');
+    expect(card.textContent).not.toContain('Lunch Break');
     expect(fetchStaffTimetable).toHaveBeenCalledWith('t-tina');
   });
 
@@ -86,7 +86,7 @@ describe('Staff Home — Next up', () => {
     expect(said[0].previousElementSibling?.tagName.toLowerCase()).toBe('svg'); // the task's icon, just before — decoration; the words say it
     expect(visibleText(card)).not.toContain('Task');
     expect(visibleText(card)).toContain('Lunch Break');
-    expect(visibleText(card)).toContain('Then Malay · N1, 11 AM');
+    expect(card.textContent).not.toMatch(/Then|Malay/); // no line for the lesson after it
     unmount();
 
     // During the Malay lesson the bar is the plain colour.

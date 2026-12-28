@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNow } from './useNow.js';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCalendarXmark, faChevronDown, faCircleExclamation, faPlus, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faCalendarXmark, faChevronDown, faPlus, faUser } from '@fortawesome/free-solid-svg-icons';
 import {
   TIMETABLE_CLASSES_KEY, classTimetableKey, fetchClassTimetable, fetchStaffTimetable, fetchTimetableClasses, fetchTimetableTeam,
   staffTimetableKey, timetableTeamKey, type ClassTimetableBlock, type MyTimetableBlock, type OpenHours, type WorkHours,
 } from '../../api/staffTimetable.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { useSignedInUser } from '../../utils/signedInUser.js';
-import TeacherFab, { TEACHER_FAB_CLEARANCE } from '../../components/common/TeacherFab.js';
+import SegmentedControl from '../../components/common/SegmentedControl.js';
 import PersonalTaskSheet, { type SheetTarget } from './PersonalTaskSheet.js';
 import ShortBlockButton, { SHORT_BLOCK_MINUTES } from './ShortBlockButton.js';
 import FormModal from '../../components/common/FormModal.js';
@@ -25,6 +25,11 @@ import { SR_ONLY } from '../../utils/srOnly.js';
 import { clock } from '../planner/timeline.js';
 import { WEEK_DAYS, blocksOn, clashLabels, classNowOrNext, dayFromParam, hourSpan, offHours, schoolHours, sideBySide, teacherLine, timeRange } from './timetableView.js';
 import { CALM } from '../../api/refresh.js';
+import { TEACHER_WASH_FULL } from '../../components/common/teacherPageBg.js';
+import { ClashMark, DayCard, type GridItem } from './DayCard.js';
+import { DayCalendar } from './DayCalendar.js';
+import { DayList } from './DayList.js';
+import { useFocusNow, type FocusNow } from './focusNow.js';
 
 // Staff app → Timetable (a tab): the branch's PUBLISHED timetable, read-only, plus the person's own personal tasks
 // (personal-tasks.md; shown to them and the people above them in the reporting line, never part of the school timetable).
@@ -79,22 +84,29 @@ export default function TeacherTimetablePage() {
   const canAdd = view === 'mine' && isOwn;
   const [sheet, setSheet] = useState<{ teacherId: string; target: SheetTarget } | null>(null);
   const addTask = () => setSheet({ teacherId: id, target: { kind: 'add', day } });
+  const planTask = (startMinute: number, durationMinutes: number) => setSheet({ teacherId: id, target: { kind: 'add', day, startMinute, durationMinutes } });
+  // A phone shows the day as a list: the Schedule (what's on — the default), or, on your own Mine, the Planner (the free
+  // time and Add task too). The choice is remembered on this device (user, 2026-12-28); the hour grid is a desktop's.
+  const [mode, setMode] = useTimetableMode();
+  const look: Look = { phone: isMobile, planner: isMobile && canAdd && mode === 'planner' };
 
   const views: { key: View; label: string }[] = [{ key: 'mine', label: 'Mine' }, { key: 'class', label: 'By class' }, ...(hasTeam ? [{ key: 'team' as View, label: 'My team' }] : [])];
   return (
     <div style={{
-      paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingLeft: isMobile ? 16 : 32, paddingRight: isMobile ? 16 : 32, paddingBottom: 40 + (canAdd && isMobile ? TEACHER_FAB_CLEARANCE : 0),
-      minHeight: '100vh', fontFamily: '"Nunito", "Segoe UI", Roboto, Arial, sans-serif', color: C.text, background: C.bg,
-    }}>
+      paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingLeft: isMobile ? 16 : 32, paddingRight: isMobile ? 16 : 32, paddingBottom: 40,
+      minHeight: '100vh', fontFamily: '"Nunito", "Segoe UI", Roboto, Arial, sans-serif', color: C.text,
+      // A phone: violet all the way down, as the Leaderboard (user's mock-up, 2026-12-27).
+      background: isMobile ? TEACHER_WASH_FULL : C.bg,
+    }} data-own-wash={isMobile || undefined}>
       <div style={{ maxWidth: isMobile ? 640 : 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <h1 style={{ flex: 1, margin: 0, paddingLeft: 4, fontSize: isMobile ? 30 : 24, fontWeight: 800, color: C.strong, letterSpacing: '-0.02em' }}>Timetable</h1>
+          <h1 style={{ flex: isMobile ? 'none' : 1, margin: 0, paddingLeft: 4, fontSize: isMobile ? 30 : 24, fontWeight: 800, color: C.strong, letterSpacing: '-0.02em' }}>Timetable</h1>
           {canAdd && !isMobile && (
             <button type="button" onClick={addTask} className="kc-addtask" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 16px', border: 'none', borderRadius: 999, background: C.accent, color: '#fff', fontSize: 14, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' }}>
               <FontAwesomeIcon icon={faPlus} aria-hidden />Add task
             </button>
           )}
-          <WhoseSelect options={views} value={view} onChange={v => set({ view: v === 'mine' ? null : v })} />
+          <WhoseSelect plain={isMobile} options={views} value={view} onChange={v => set({ view: v === 'mine' ? null : v })} />
         </div>
         {view === 'class' && <ClassPicker value={classId} loading={own.loading} onChange={c => set({ class: c })} />}
         {view === 'team' && (
@@ -102,19 +114,40 @@ export default function TeacherTimetablePage() {
             options={(team.data ?? []).map(p => ({ value: p.id, label: p.name }))} />
         )}
         <DayStrip value={day} onChange={d => set({ day: String(d) })} />
-        {view === 'mine' && <PersonDay teacherId={id} day={day} whose="your" focus={focus}
+        {isMobile && canAdd && (
+          <SegmentedControl<Mode> ariaLabel="Schedule or planner" accent={C.accent} value={mode} onChange={setMode}
+            segments={[{ key: 'schedule', label: 'Schedule' }, { key: 'planner', label: 'Planner' }]} />
+        )}
+        {view === 'mine' && <PersonDay teacherId={id} day={day} whose="your" focus={focus} look={look} onPlan={canAdd ? planTask : undefined}
           onOpen={isOwn ? task => setSheet({ teacherId: id, target: { kind: 'edit', task } }) : undefined} onAdd={canAdd ? addTask : undefined} />}
         {view === 'team' && hasTeam && (() => {
           const who = params.get('who') ?? team.data![0].id;
-          return <PersonDay teacherId={who} day={day} whose="their" focus={focus} onOpen={task => setSheet({ teacherId: who, target: { kind: 'view', task } })} />;
+          return <PersonDay teacherId={who} day={day} whose="their" focus={focus} look={look} onOpen={task => setSheet({ teacherId: who, target: { kind: 'view', task } })} />;
         })()}
-        {view === 'class' && !own.loading && <ClassDay classId={classId} day={day} focus={focus} />}
+        {view === 'class' && !own.loading && <ClassDay classId={classId} day={day} focus={focus} look={look} />}
       </div>
       <style>{PTASK_CSS}</style>
-      {canAdd && isMobile && <TeacherFab label="Add task" onClick={addTask} />}
       {sheet && <SheetHost teacherId={sheet.teacherId} target={sheet.target} onClose={() => setSheet(null)} />}
     </div>
   );
+}
+
+type Mode = 'schedule' | 'planner';
+const MODE_KEY = 'kc-timetable-mode';
+
+/**
+ * Schedule or Planner on a phone, remembered on this device (user, 2026-12-28) — so a tap of the Timetable tab, or coming
+ * back another day, keeps it. Schedule when nothing (or nothing readable) is stored; storage may be blocked.
+ */
+function useTimetableMode(): [Mode, (m: Mode) => void] {
+  const [mode, setMode] = useState<Mode>(() => {
+    try { return localStorage.getItem(MODE_KEY) === 'planner' ? 'planner' : 'schedule'; } catch { return 'schedule'; }
+  });
+  const choose = (m: Mode) => {
+    setMode(m);
+    try { localStorage.setItem(MODE_KEY, m); } catch { /* not remembered — this visit still switches */ }
+  };
+  return [mode, choose];
 }
 
 /**
@@ -157,12 +190,14 @@ function SheetHost({ teacherId, target, onClose }: { teacherId: string; target: 
 }
 
 /** One person's day (yours, or a team member's): their school blocks and their personal tasks on this weekday. */
-function PersonDay({ teacherId, day, whose, focus, onOpen, onAdd }: {
-  teacherId: string; day: number; whose: 'your' | 'their'; focus: FocusNow;
+function PersonDay({ teacherId, day, whose, focus, look, onOpen, onAdd, onPlan }: {
+  teacherId: string; day: number; whose: 'your' | 'their'; focus: FocusNow; look: Look;
   /** Tapping a personal task: your own opens to change it; a team member's opens read-only. */
   onOpen?: (task: PersonalTask) => void;
   /** Your own Mine: the empty day offers "Add task". */
   onAdd?: () => void;
+  /** Your own Mine: the Planner's free time offers "Add task" on it. */
+  onPlan?: (startMinute: number, durationMinutes: number) => void;
 }) {
   const q = useQuery({ queryKey: staffTimetableKey(teacherId), queryFn: () => fetchStaffTimetable(teacherId), enabled: !!teacherId, ...CALM });
   const t = useQuery({ queryKey: personalTasksKey(teacherId), queryFn: () => fetchPersonalTasks(teacherId), enabled: !!teacherId, retry: false });
@@ -179,8 +214,9 @@ function PersonDay({ teacherId, day, whose, focus, onOpen, onAdd }: {
   const notice = !published ? 'No timetable published yet.' : offDay ? `${they} work on ${WEEK_DAYS[day]}s.` : null;
   const failedLine = tasksFailed && <TasksFailed whose={whose} onRetry={() => void t.refetch()} />;
   if (!blocks.length && !tasks.length) {
-    // Tasks work without a published timetable (BR-PTASK-20), so your own empty day always offers Add on a day you work.
-    const add = onAdd && !offDay ? { label: 'Add task', onClick: onAdd } : undefined;
+    // Tasks work without a published timetable (BR-PTASK-20), so your own empty day offers Add: on a computer on a day you
+    // work; on a phone in the Planner, on any day (BR-PTASK-21) — the Schedule only shows what's on, never Add.
+    const add = onAdd && (look.phone ? look.planner : !offDay) ? { label: 'Add task', onClick: onAdd } : undefined;
     // Tasks didn't load: don't claim the day is free — only that it has no lessons.
     const freeTitle = tasksFailed ? `No lessons on ${WEEK_DAYS[day]}.` : `Nothing planned on ${WEEK_DAYS[day]}.`;
     const empty = !published
@@ -193,20 +229,40 @@ function PersonDay({ teacherId, day, whose, focus, onOpen, onAdd }: {
   // School blocks first, so where they overlap a personal task sits to their right.
   const items = [...blocks.map(b => myItem(b, manyBranches)), ...tasks.map(x => personalItem(x, whose, q.data.workHours, onOpen))];
   const clashes = clashLabels(items, it => it.kind === 'personal');
+  const shown = items.map((it, i) => ({ ...it, clashes: clashes[i] }));
+  const { startMinute: from, endMinute: to } = q.data.workHours;
+  // Their working hours on a day they work: the Schedule reaches them and shades the rest; the Planner shows the free time in them.
+  const work = !offDay && from != null && to != null ? { from, to } : null;
   return (
     <>
       {failedLine}
-      <DayGrid day={day} hours={published ? q.data.branches : [NO_HOURS]} work={q.data.workHours} offLabel="Not working" notice={notice} focus={focus}
-        items={items.map((it, i) => ({ ...it, clashes: clashes[i] }))} />
+      <Day day={day} look={look} onAdd={onAdd}
+        phone={() => (look.planner && onPlan
+          ? <DayList items={shown} day={day} notice={notice} focus={focus} work={work} onAdd={onPlan} />
+          : <DayCalendar items={shown} day={day} notice={notice} focus={focus} work={work} />)}
+        grid={() => <DayGrid day={day} hours={published ? q.data.branches : [NO_HOURS]} work={q.data.workHours} offLabel="Not working" notice={notice} focus={focus} items={shown} />} />
     </>
   );
+}
+
+/** `phone`: the day in a card — the Schedule's calendar, or your own Mine's Planner list (`planner`); else a computer's grid. */
+type Look = { phone: boolean; planner: boolean };
+
+/** The day as the phone shows it (the day card with the Schedule or the Planner), or a computer's hour grid. */
+function Day({ day, look, onAdd, phone, grid }: {
+  day: number; look: Look;
+  /** Your own Mine: the Planner's day card offers Add task. */
+  onAdd?: () => void;
+  phone: () => React.ReactNode; grid: () => React.ReactNode }) {
+  if (!look.phone) return <>{grid()}</>;
+  return <DayCard day={day} onAdd={look.planner ? onAdd : undefined}>{phone()}</DayCard>;
 }
 
 /** No published timetable: the grid spans the default school day (7 AM–7 PM), stretched to fit the tasks (BR-PTASK-20). */
 const NO_HOURS: OpenHours = { openMinute: null, closeMinute: null };
 
 /** One class's day. */
-function ClassDay({ classId, day, focus }: { classId: string | null; day: number; focus: FocusNow }) {
+function ClassDay({ classId, day, focus, look }: { classId: string | null; day: number; focus: FocusNow; look: Look }) {
   const q = useQuery({ queryKey: classTimetableKey(classId ?? ''), queryFn: () => fetchClassTimetable(classId!), enabled: !!classId, ...CALM });
   if (!classId) return <Empty title="Pick a class." body="Its lessons and who teaches them show here." />;
   if (q.isPending) return <LoadingSpinner />;
@@ -215,7 +271,9 @@ function ClassDay({ classId, day, focus }: { classId: string | null; day: number
   const offDay = q.data.workHours.days.length > 0 && !q.data.workHours.days.includes(day);
   const notice = offDay ? `${q.data.className} doesn’t run on ${WEEK_DAYS[day]}s.` : null;
   if (!blocks.length) return <Empty title={notice ?? `No lessons on ${WEEK_DAYS[day]}.`} />;
-  return <DayGrid day={day} hours={[q.data]} work={q.data.workHours} offLabel="Outside class hours" notice={notice} focus={focus} items={blocks.map(classItem)} />;
+  const items = blocks.map(classItem);
+  return <Day day={day} look={look} phone={() => <DayCalendar items={items} day={day} notice={notice} focus={focus} work={null} />}
+    grid={() => <DayGrid day={day} hours={[q.data]} work={q.data.workHours} offLabel="Outside class hours" notice={notice} focus={focus} items={items} />} />;
 }
 
 function ClassPicker({ value, loading, onChange }: { value: string | null; loading: boolean; onChange: (id: string) => void }) {
@@ -228,25 +286,10 @@ function ClassPicker({ value, loading, onChange }: { value: string | null; loadi
     options={q.data.map(c => ({ value: c.id, label: branches ? `${c.name} · ${c.branchName}` : c.name }))} />;
 }
 
-type GridItem = {
-  startMinute: number; durationMinutes: number; color: string; title: React.ReactNode; sub: string | null; subMuted?: boolean;
-  /** A lesson (wash), a school task (stripes) or the person's own task (outline) — three looks, never colour alone. */
-  kind: 'lesson' | 'task' | 'personal';
-  /** How a clash names it ("Science · N1"). */
-  label: string;
-  /** A personal task's clashes (the others' labels) — marked on it and read to screen readers. */
-  clashes?: string[];
-  /** A personal task outside today's working hours (HR changed them, BR-PTASK-27) — marked like a clash. */
-  outside?: boolean;
-  /** Tapping it opens the task (personal tasks only; school blocks stay inert). */
-  onOpen?: () => void;
-  /** A personal task's owner, as screen readers hear it ("Your task" / "Their task"). */
-  whose?: 'your' | 'their';
-};
-
 const myItem = (b: MyTimetableBlock, showBranch: boolean): GridItem => ({
   startMinute: b.startMinute, durationMinutes: b.durationMinutes, color: b.color, kind: b.kind === 'task' ? 'task' : 'lesson',
   label: [b.title, b.className].filter(Boolean).join(' · '),
+  name: b.title, chip: b.className, where: showBranch ? b.branchName : null, icon: b.kind === 'task' ? taskIcon(b.icon) : undefined,
   // A task: striped block (blockFill) + its icon in the text colour; "Task" is said to screen readers, not shown.
   title: <>{b.kind === 'task' && <><FontAwesomeIcon icon={taskIcon(b.icon)} aria-hidden style={{ fontSize: 12, color: 'inherit', marginRight: 6 }} /><span style={SR_ONLY}>Task, </span></>}{b.title}</>,
   sub: [b.className, showBranch ? b.branchName : null].filter(Boolean).join(' · ') || null,
@@ -254,13 +297,14 @@ const myItem = (b: MyTimetableBlock, showBranch: boolean): GridItem => ({
 
 /** A personal task: the person icon leads the title; "Your task" / "Their task" is said to screen readers (BR-PTASK-13). */
 const personalItem = (x: PersonalTask, whose: 'your' | 'their', work: WorkHours, onOpen?: (task: PersonalTask) => void): GridItem => ({
-  startMinute: x.startMinute, durationMinutes: x.durationMinutes, color: '#7c3aed', kind: 'personal', label: x.title, sub: null,
+  startMinute: x.startMinute, durationMinutes: x.durationMinutes, color: '#7c3aed', kind: 'personal', label: x.title, name: x.title, sub: null,
   outside: outsideHours(x, work), onOpen: onOpen && (() => onOpen(x)), whose,
   title: <><FontAwesomeIcon icon={faUser} aria-hidden style={{ fontSize: 12, color: 'inherit', marginRight: 6 }} /><span style={SR_ONLY}>{whose === 'your' ? 'Your' : 'Their'} task, </span>{x.title}</>,
 });
 
 const classItem = (b: ClassTimetableBlock): GridItem => ({
-  startMinute: b.startMinute, durationMinutes: b.durationMinutes, color: b.color, kind: 'lesson', label: b.subject, title: b.subject, sub: teacherLine(b.teachers), subMuted: !b.teachers.length,
+  startMinute: b.startMinute, durationMinutes: b.durationMinutes, color: b.color, kind: 'lesson', label: b.subject, name: b.subject, title: b.subject,
+  sub: teacherLine(b.teachers), beside: teacherLine(b.teachers), subMuted: !b.teachers.length,
 });
 
 const HOUR_PX = 64;
@@ -305,7 +349,7 @@ function DayGrid({ items, day, hours, work, offLabel, notice, focus }: {
         ))}
         {/* The now line crosses over the blocks, with its dot (as Apple Calendar) — never hidden behind one. */}
         {showNow && <div aria-hidden style={{ position: 'absolute', top: y(now.minute) - 1, left: GUTTER, right: 0, height: 2, background: C.accent, pointerEvents: 'none', zIndex: 2 }} />}
-        {anchor}
+        {showNow && <div ref={anchor} aria-hidden style={{ position: 'absolute', top: y(now.minute), height: 0 }} />}
         <ol style={{ listStyle: 'none', margin: 0, padding: 0, position: 'absolute', top: 0, bottom: 0, left: GUTTER, right: 0, zIndex: 1 }}>
           {items.map((it, i) => {
             const { lane, lanes: of } = lanes[i];
@@ -364,53 +408,21 @@ function DayGrid({ items, day, hours, work, offLabel, notice, focus }: {
   );
 }
 
-/**
- * `key`: this opening / tab tap; `done`: the key already used; `scrolledOnce`: the page has scrolled before (later ones are
- * smooth) — both held by the page, so a grid rebuilt for another view doesn't forget; `active`: still showing what was
- * tapped into.
- */
-type FocusNow = { key: string; done: React.MutableRefObject<string | null>; scrolledOnce: React.MutableRefObject<boolean>; active: boolean };
-
-/**
- * Opens today's grid with the now line in the middle of the screen (user, 2026-12-01: "it should be at the center") —
- * or, late in the day with little timetable left below it, scrolled to the end of the timetable (user: no empty space):
- * once per opening of the page or tap of the tab (`focus.key`; `focus.done` is held by the page, so changing the view,
- * class, person or day never scrolls), and only when now is inside the grid's hours (`top` = the now line, else null). Runs after the layout has reset the scroll for a new page (a frame
- * later), so it isn't undone. Instant on first opening, smooth after (instant under reduced motion). Returns the
- * invisible anchor to put in the grid — scrollIntoView finds the layout's scroll box; never window.scrollTo.
- */
-function useFocusNow({ key, done, scrolledOnce, active }: FocusNow, top: number | null) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (done.current === key) return;
-    if (!active) { done.current = key; return; } // the view, class, person or day changed since the tap — never scroll
-    // Now outside the grid's hours: nothing to show — and this opening is used up, so it never scrolls later on its own.
-    if (top === null) { done.current = key; return; }
-    // The tap counts as used only once the scroll has happened — a re-run in between (e.g. the minute ticks) tries again.
-    const frame = requestAnimationFrame(() => {
-      if (done.current === key || !ref.current) return;
-      done.current = key;
-      const smooth = scrolledOnce.current && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      scrolledOnce.current = true;
-      ref.current.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [key, top, done, scrolledOnce, active]);
-  return top === null ? null : <div ref={ref} aria-hidden style={{ position: 'absolute', top, height: 0 }} />;
-}
-
 /** "3:07 PM". */
 const clockTime = (minute: number) => {
   const h = Math.floor(minute / 60);
   return `${h % 12 || 12}:${String(minute % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
-/** Whose timetable — a small pill dropdown beside the title. */
-function WhoseSelect({ options, value, onChange }: { options: { key: View; label: string }[]; value: View; onChange: (v: View) => void }) {
+/**
+ * Whose timetable — a small pill dropdown beside the title. `plain` (a phone): a white pill with no edge, on the violet
+ * wash (user's mock-up, 2026-12-27); the pill shows keyboard focus, not the select.
+ */
+function WhoseSelect({ options, value, onChange, plain }: { options: { key: View; label: string }[]; value: View; onChange: (v: View) => void; plain: boolean }) {
   return (
-    <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-      <select aria-label="Whose timetable" value={value} onChange={e => onChange(e.target.value as View)}
-        style={{ appearance: 'none', minHeight: 44, padding: '0 34px 0 16px', border: `1px solid ${C.border}`, borderRadius: 999, background: C.accentSoft,
+    <span className={plain ? 'kc-whose' : undefined} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', borderRadius: 999 }}>
+      <select aria-label="Whose timetable" value={value} onChange={e => onChange(e.target.value as View)} className={plain ? 'in-frame' : undefined}
+        style={{ appearance: 'none', minHeight: 44, padding: '0 34px 0 16px', border: `1px solid ${C.border}`, borderRadius: 999, background: plain ? C.card : C.accentSoft,
           color: C.accent, fontSize: 15, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' }}>
         {options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
       </select>
@@ -475,7 +487,7 @@ function Empty({ title, body, action }: { title: string; body?: string; action?:
  * focus ring drawn inside — the block clips anything outside it. !important: they beat the inline styles and the
  * app-wide ring (main.tsx), which sits outside.
  */
-const PTASK_CSS = '@media (hover: hover){.kc-ptask:hover{background:#faf5ff!important}.kc-addtask:hover{background:#6d28d9!important}}.kc-ptask:active{filter:brightness(.97)}.kc-ptask:focus-visible{outline:2px solid #7c3aed!important;outline-offset:-2px!important;border-radius:8px}.kc-shortblock:active{filter:brightness(.97)}.kc-shortblock:focus-visible{outline:2px solid #7c3aed!important;outline-offset:-2px!important;border-radius:8px}';
+const PTASK_CSS = '@media (hover: hover){.kc-ptask:hover{background:#faf5ff!important}.kc-addtask:hover{background:#6d28d9!important}.kc-plan-text:hover{background:#ede9fe!important}}.kc-whose:focus-within:has(:focus-visible){outline:2px solid #7c3aed;outline-offset:2px}.kc-ptask:active{filter:brightness(.97)}.kc-ptask:focus-visible{outline:2px solid #7c3aed!important;outline-offset:-2px!important;border-radius:8px}.kc-shortblock:active{filter:brightness(.97)}.kc-shortblock:focus-visible{outline:2px solid #7c3aed!important;outline-offset:-2px!important;border-radius:8px}';
 
 /** A personal task opens when tapped: the whole block is the button (its padding moves inside). Other blocks are inert. */
 function Tappable({ onOpen, padding, children }: { onOpen?: () => void; padding: string; children: React.ReactNode }) {
@@ -485,21 +497,6 @@ function Tappable({ onOpen, padding, children }: { onOpen?: () => void; padding:
       textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer' }}>
       {children}
     </button>
-  );
-}
-
-/**
- * On a personal task that overlaps something: an amber mark at the end of its title line (never cut off by the ellipsis),
- * and the clash read out with the title (screen-reader text right after it).
- */
-function ClashMark({ clashes, outside, whose }: { clashes: string[] | undefined; outside?: boolean; whose: 'your' | 'their' }) {
-  if (!clashes?.length && !outside) return null;
-  return (
-    <>
-      <FontAwesomeIcon icon={faCircleExclamation} aria-hidden style={{ flex: 'none', fontSize: 12, color: '#b45309' }} />
-      {!!clashes?.length && <span style={SR_ONLY}>. Clashes with {clashes.join(', ')}.</span>}
-      {outside && <span style={SR_ONLY}>. Outside {whose} working hours.</span>}
-    </>
   );
 }
 

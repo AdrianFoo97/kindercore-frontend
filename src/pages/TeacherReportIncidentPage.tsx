@@ -10,6 +10,7 @@ import IncidentFormFields, {
 } from '../components/incidents/IncidentFormFields.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import { useToast } from '../components/common/Toast.js';
+import { OwnAppOnly } from './staffApp/OthersAppOnly.js';
 
 // Teacher app → Report an Incident. Replaces the Google Form; the office
 // follows reports up at Operation → Incidents. "Reported by" is the
@@ -20,7 +21,12 @@ const C = {
   pAccent: '#7c3aed', pSoft: '#f5f3ff', pBorder: '#ddd6fe',
 };
 
+/** Only in the person's own app — anyone else's (View Staff App) shows a view-only note instead: nothing is filed as the viewer. */
 export default function TeacherReportIncidentPage() {
+  return <OwnAppOnly title="Report an Incident" action="report an incident"><TeacherReportIncidentPageOwn /></OwnAppOnly>;
+}
+
+function TeacherReportIncidentPageOwn() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();

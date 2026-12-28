@@ -48,4 +48,21 @@ describe('Medical benefit card — whose figures it asks for (ADR 0065)', () => 
     }
     expect(api.mine).not.toHaveBeenCalled();
   });
+
+  it('asks for Ann’s own figures in an admin’s View Staff App window for Ann — the server answers as her (ADR 0067) — and only for her', async () => {
+    signedInAs(null);
+    window.name = 'kc-staff-app-t-ann';
+    try {
+      const { result, unmount } = renderHook(() => useMedicalBenefit('t-ann'), { wrapper });
+      await waitFor(() => expect(result.current.state).toBe('ready'));
+      expect(api.mine).toHaveBeenCalledWith('t-ann');
+      expect(result.current).toMatchObject({ mine: { usedSen: 12000, leftSen: 48000 } });
+      unmount();
+      api.mine.mockClear();
+      // Another person's page opened inside Ann's window: still never their totals.
+      const other = renderHook(() => useMedicalBenefit('t-ben'), { wrapper });
+      await waitFor(() => expect(other.result.current.state).toBe('ready'));
+      expect(api.mine).not.toHaveBeenCalled();
+    } finally { window.name = ''; }
+  });
 });

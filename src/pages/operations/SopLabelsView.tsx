@@ -35,18 +35,18 @@ export function SopLabelsList({ labels, unlabelled, query, look, onOpen }: {
     return (
       <div style={look.empty}>
         <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
-          {searching ? `No labels match "${query.trim()}".` : 'No labels yet — give guides a label to group them here.'}
+          {searching ? `No categories match "${query.trim()}".` : 'No categories yet — give guides a category to group them here.'}
         </p>
       </div>
     );
   }
   return (
     <>
-      {look.count && <div style={look.count}>{labels.length} label{labels.length === 1 ? '' : 's'}</div>}
+      {look.count && <div style={look.count}>{labels.length} {labels.length === 1 ? 'category' : 'categories'}</div>}
       <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: look.count ? 12 : 0 }}>
         {labels.map(l => <LabelRow key={l.id} label={l} look={look} onOpen={() => onOpen(l.id)} />)}
         {showUnlabelled && (
-          <LabelRow label={{ id: NO_LABEL, name: 'No label', color: '#94a3b8', count: unlabelled }} look={look} muted onOpen={() => onOpen(NO_LABEL)} />
+          <LabelRow label={{ id: NO_LABEL, name: 'No category', color: '#94a3b8', count: unlabelled }} look={look} muted onOpen={() => onOpen(NO_LABEL)} />
         )}
       </div>
     </>
@@ -81,7 +81,7 @@ export function SopLabelHeader({ name, color, onAllLabels }: { name: string; col
         display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: 0, border: 'none', background: 'none',
         color: 'var(--sop-accent)', fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer',
       }}>
-        <FontAwesomeIcon icon={faChevronLeft} style={{ fontSize: 11 }} /> All labels
+        <FontAwesomeIcon icon={faChevronLeft} style={{ fontSize: 11 }} /> All categories
       </button>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
         <span style={{ width: 10, height: 10, borderRadius: '50%', background: color, flexShrink: 0 }} />

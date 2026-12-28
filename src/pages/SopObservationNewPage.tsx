@@ -236,7 +236,7 @@ export default function SopObservationNewPage() {
                                 <span style={{ ...s.categoryFilterDot, background: selectedCategory.color }} />
                                 {selectedCategory.name}
                               </>
-                            ) : 'All labels'}
+                            ) : 'All categories'}
                             <FontAwesomeIcon icon={faChevronDown} style={{ fontSize: 9, color: C.mutedSoft, marginLeft: 'auto', paddingLeft: 10 }} />
                           </button>
                           {categoryFilterOpen && (

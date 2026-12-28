@@ -11,6 +11,7 @@ import { useScoreBand } from './appraisals/useScoreBand.js';
 import { HISTORY_PAGE_MONTHS, groupByQuarter, withinLastMonths } from './myAppraisalHistory.js';
 import FormModal from '../components/common/FormModal.js';
 import type { TeacherAppraisal } from '../api/teacher-appraisals.js';
+import { useOthersStaffApp } from '../hooks/useOthersStaffApp.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // My Appraisal — read-only spoke off the Pay hub, right after Benefits &
@@ -42,6 +43,8 @@ const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 
 export default function TeacherMyAppraisalPage() {
   const { id } = useParams<{ id: string }>();
+  // Someone else's app: their appraisal opens read-only, even outside the View Staff App window (?view=only).
+  const runSuffix = useOthersStaffApp(id) ? '&view=only' : '';
   const bandOf = useScoreBand();
   const { data, isLoading } = useQuery({
     queryKey: ['teacher-appraisals', id],
@@ -147,7 +150,7 @@ export default function TeacherMyAppraisalPage() {
               );
               // Scored with a form: opens the appraisal — the exact form it was scored on, and every score.
               return it.engineAppraisalId ? (
-                <Link key={it.id} to={`/appraisals/${it.engineAppraisalId}?app=teacher`} style={{ ...rowStyle, textDecoration: 'none', color: 'inherit' }}>{body}</Link>
+                <Link key={it.id} to={`/appraisals/${it.engineAppraisalId}?app=teacher${runSuffix}`} style={{ ...rowStyle, textDecoration: 'none', color: 'inherit' }}>{body}</Link>
               ) : (
                 <button key={it.id} type="button" onClick={() => setOpenMonth(it)} style={{ ...rowStyle, width: '100%', border: 'none', borderTop: rowStyle.borderTop, background: 'none', font: 'inherit', textAlign: 'left', cursor: 'pointer' }}>{body}</button>
               );

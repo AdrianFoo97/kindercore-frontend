@@ -45,6 +45,8 @@ vi.mock('../../api/personalTasks.js', async orig => ({
 }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: api.mobile, isTablet: false, width: api.mobile ? 390 : 1280 }) }));
 const { default: TeacherTimetablePage } = await import('../../pages/timetable/TeacherTimetablePage.js');
+// Heavy first pages: 5 s ran out with the other related files running (2026-12-27); each passes in ~1–3 s alone.
+vi.setConfig({ testTimeout: 15_000 });
 // jsdom has no scrollIntoView (every browser does); today's grid opens at now with it (checked in staffTimetableFocus).
 Element.prototype.scrollIntoView = function () { /* nothing to scroll in jsdom */ };
 
@@ -122,6 +124,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   localStorage.removeItem('user');
+  localStorage.removeItem('kc-timetable-mode'); // the phone's Schedule / Planner choice
   for (const f of [api.fetchStaffTimetable, api.fetchTimetableTeam, api.fetchPersonalTasks, api.addPersonalTask, api.changePersonalTask, api.deletePersonalTask]) f.mockReset();
 });
 
@@ -143,13 +146,21 @@ describe('Personal tasks — where Add is (BR-PTASK-4, 21)', () => {
     expect(screen.queryByRole('button', { name: 'Add task' })).toBeNull();
   });
 
-  it('on a phone, Add is the round “Add task” button, on every day — even one they don’t work', async () => {
+  it('on a phone, Add is in the Planner — beside the weekday, and on an empty day even one they don’t work — and never in the Schedule', async () => {
     api.mobile = true;
     api.fetchStaffTimetable.mockResolvedValue(timetable([SCIENCE], MON_TO_THU));
-    show('/teachers/t-tina/timetable?day=4');
+    // The Schedule only shows what's on (user, 2026-12-28); the Planner is where a task is added (BR-PTASK-21).
+    const friday = show('/teachers/t-tina/timetable?day=4');
     expect(await screen.findByText('You don’t work on Fridays.')).toBeTruthy();
-    const fab = screen.getByRole('button', { name: 'Add task' });
-    expect(fab.style.position).toBe('fixed');
+    expect(screen.queryByRole('button', { name: /Add task/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Planner' }));
+    const add = await screen.findByRole('button', { name: 'Add task' });
+    expect(add.style.position).not.toBe('fixed'); // no floating “+” any more
+    friday.unmount();
+
+    show('/teachers/t-tina/timetable?day=2'); // Wednesday, the Planner remembered
+    const card = await screen.findByRole('region', { name: 'Wednesday' });
+    expect(within(card).getByRole('button', { name: 'Add task' })).toBeTruthy();
   });
 
   it('keeps plain Monday–Friday day tabs — no dates, no week to step through (AC-PTASK-29)', async () => {

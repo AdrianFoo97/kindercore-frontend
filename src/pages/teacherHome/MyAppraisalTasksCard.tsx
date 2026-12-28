@@ -5,16 +5,22 @@ import { faChevronRight, faClipboardCheck } from '@fortawesome/free-solid-svg-ic
 import { TASKS_KEY, fetchMyAppraisalTasks } from '../../api/appraisal-runs.js';
 import { TODO_HEADING, taskLine } from '../appraisals/appraisalTasks.js';
 import { CALM } from '../../api/refresh.js';
+import { useSignedInUser } from '../../utils/signedInUser.js';
+import { viewedStaffId } from '../../utils/staffAppWindow.js';
 
 // Teacher app → "Appraisals": anything waiting for this person — appraisals
 // they score or sign off (supervisors, principals) and their own to read and
 // confirm. Hidden when there's nothing (and for anyone the list isn't for).
+// The list is the SIGNED-IN person's, so it shows only on their own Home — never when someone else (an admin through
+// View Staff App, a manager) is looking at this person's Home (user, 2026-12-28).
 
 const C = { card: '#ffffff', border: '#ddd6fe', text: '#334155', muted: '#64748b', accent: '#7c3aed', accentSoft: '#f5f3ff', divider: '#eef0f3' };
 
 export function MyAppraisalTasksCard({ teacherId, sectionLabelStyle }: { teacherId: string; sectionLabelStyle: React.CSSProperties }) {
-  const { data: tasks = [] } = useQuery({ queryKey: TASKS_KEY, queryFn: fetchMyAppraisalTasks, retry: false, ...CALM });
-  if (tasks.length === 0) return null;
+  // Their own Home, or the person's in a View Staff App window (the server answers as them; ADR 0067).
+  const own = useSignedInUser()?.teacherId === teacherId || viewedStaffId() === teacherId;
+  const { data: tasks = [] } = useQuery({ queryKey: TASKS_KEY, queryFn: fetchMyAppraisalTasks, retry: false, enabled: own, ...CALM });
+  if (!own || tasks.length === 0) return null;
   return (
     <>
       <h2 style={sectionLabelStyle}>Appraisals</h2>

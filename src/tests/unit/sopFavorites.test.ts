@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { resolveLibraryView, toggleFavorite, viewParam } from '../../pages/operations/sopFavorites';
 
-// Guides → favourites: teachers star the guides they use; the library opens on them.
+// Guides → favourites: teachers star the guides they use; the library opens on them. The Categories tab is still
+// ?view=labels in the address (only the words on screen changed, user 2026-12-27).
 
 describe('Favourite guides', () => {
   it('always opens on Favourites, so the tab never jumps after loading', () => {
@@ -9,7 +10,7 @@ describe('Favourite guides', () => {
     expect(resolveLibraryView('anything-else')).toBe('favorites');
   });
 
-  it('keeps the tab someone chose (All guides or Labels)', () => {
+  it('keeps the tab someone chose (All guides or Categories)', () => {
     expect(resolveLibraryView('all')).toBe('guides');
     expect(resolveLibraryView('labels')).toBe('labels');
     expect(viewParam('guides')).toBe('all');

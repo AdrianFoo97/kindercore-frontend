@@ -614,7 +614,7 @@ export default function SopProposePage() {
       <button type="button" className="sop-propose-cat" onClick={() => setCategoryMenuOpen(o => !o)} aria-expanded={categoryMenuOpen}
         style={{ ...s.categoryAddChip, ...(themeIsTeacher ? { minHeight: 44, padding: '0 16px', fontSize: 14, color: 'var(--sop-accent)', border: '1.5px dashed #c4b5fd', background: '#fff' } : null) }}>
         <FontAwesomeIcon icon={faPlus} style={{ fontSize: 9, marginRight: 5 }} />
-        Add label
+        Add category
       </button>
       {categoryMenuOpen && (
         <div style={s.categoryMenu}>

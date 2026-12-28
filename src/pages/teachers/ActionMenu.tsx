@@ -1,5 +1,5 @@
 import {
-  faRightFromBracket, faPenToSquare, faListCheck, faBriefcase, faCoins, faStar, faHeart, faNotesMedical,
+  faRightFromBracket, faPenToSquare, faListCheck, faBriefcase, faCoins, faStar, faHeart, faNotesMedical, faMobileScreen,
 } from '@fortawesome/free-solid-svg-icons';
 import RowMenu, { type RowMenuEntry, type RowMenuItem } from '../../components/common/RowMenu.js';
 
@@ -18,12 +18,14 @@ interface ActionMenuProps {
   onResign?: () => void;
   /** "Create Onboarding Tasks" — omit to hide (e.g. resigned staff). */
   onStartOnboarding?: () => void;
+  /** Admins: "View Staff App" — opens this person's staff app in a phone-sized window. Omit to hide. */
+  onViewStaffApp?: () => void;
   /** Shown greyed out while they're already on HR → Onboarding. */
   onboardingInProgress?: boolean;
 }
 
 /** A staff row's ⋯ (the shared RowMenu; an action sheet on a phone): the record's sections, then onboarding, then Resign. */
-export function ActionMenu({ name, onEdit, onSection, showPay = true, onResign, onStartOnboarding, onboardingInProgress }: ActionMenuProps) {
+export function ActionMenu({ name, onEdit, onSection, showPay = true, onResign, onStartOnboarding, onboardingInProgress, onViewStaffApp }: ActionMenuProps) {
   const section = (key: RecordSection, label: string, icon: RowMenuItem['icon']): RowMenuItem => ({ icon, label, onClick: () => onSection?.(key) });
   const record: RowMenuItem[] = [
     { icon: faPenToSquare, label: 'Edit', onClick: onEdit },
@@ -34,13 +36,14 @@ export function ActionMenu({ name, onEdit, onSection, showPay = true, onResign, 
       section('appraisals', 'Appraisals', faStar),
     ] : []),
   ];
+  const view: RowMenuItem[] = onViewStaffApp ? [{ icon: faMobileScreen, label: 'View Staff App', onClick: onViewStaffApp }] : [];
   const onboarding: RowMenuItem[] = onStartOnboarding ? [{
     icon: faListCheck, label: 'Create Onboarding Tasks', onClick: onStartOnboarding,
     disabledReason: onboardingInProgress ? 'Onboarding already in progress — see HR → Onboarding' : null,
   }] : [];
   const leaving: RowMenuItem[] = onResign ? [{ icon: faRightFromBracket, label: 'Resign', onClick: onResign, danger: true }] : [];
   // One line between groups, none at the ends.
-  const items = [record, onboarding, leaving].filter(g => g.length > 0)
+  const items = [record, view, onboarding, leaving].filter(g => g.length > 0)
     .flatMap((g, i): RowMenuEntry[] => (i ? ['separator', ...g] : g));
   return <RowMenu label={`Actions for ${name}`} title={name} items={items} />;
 }

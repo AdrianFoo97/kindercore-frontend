@@ -2,15 +2,13 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useLocation, useParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowDown, faArrowUp, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
+import { faArrowDown, faArrowUp, faCircleInfo, faCrown } from '@fortawesome/free-solid-svg-icons';
 import { fetchStandings, fetchTeacherPoints, type BoardPeriod, type BoardRow, type Standings } from '../api/points.js';
 import { CALM } from '../api/refresh.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import SegmentedControl from '../components/common/SegmentedControl.js';
 import StaffAvatar from '../components/common/StaffAvatar.js';
 import { scrollParent } from '../utils/scrollParent.js';
-import { iconFor } from '../constants/coreValueIcons.js';
-import type { ShownCoreValue } from '../types/index.js';
 import {
   RC, RewardsFrame, SectionLabel, LoadState, ViewOnlyBand, card, sectionGap, fmtPts, useRewardsViewer,
 } from './rewards/rewardsUi.js';
@@ -21,6 +19,8 @@ import {
 // Points only — no money (BR-PTS-21).
 
 /** Medal discs and rings for ranks 1–3: the number always shows, so the rank is never colour alone. */
+/** The crown over 1st: the gold medal's colour, so the two read as one. */
+const CROWN = '#f5b301';
 const MEDAL: Record<number, { bg: string; border: string; text: string }> = {
   1: { bg: '#fef3c7', border: '#fcd34d', text: '#92400e' },
   2: { bg: '#f1f5f9', border: '#cbd5e1', text: '#334155' },
@@ -69,7 +69,7 @@ export default function TeacherLeaderboardPage() {
   const name = points.data?.name ?? null;
 
   return (
-    <RewardsFrame title="Leaderboard">
+    <RewardsFrame title="Leaderboard" fullWash>
       {!isOwner && (
         <ViewOnlyBand name={name} preview={preview}
           text={`${preview ? 'Preview of' : 'Viewing'} the Leaderboard as ${name ? `${name} sees` : 'they see'} it.`} />
@@ -118,6 +118,8 @@ function Board({ data, id, isOwner, name, isMobile }: { data: Standings; id: str
                 ))}
               </ul>
             )}
+            {/* The owner in 2nd–4th: what it takes to climb, at the foot of the Top 4 (user, 2026-12-28). */}
+            {isOwner && data.toNext && data.rows.some(r => r.isMe) && <MoveUp toNext={data.toNext} inset />}
           </div>
         </section>
       )}
@@ -127,7 +129,7 @@ function Board({ data, id, isOwner, name, isMobile }: { data: Standings; id: str
       {/* This month only: All time has nothing to climb from, so the section isn't there at all (not "nobody rose"). */}
       {current && !nobody && data.climbers.length > 0 && (
         <section aria-labelledby="lb-climb" style={sectionGap}>
-          <SectionLabel id="lb-climb">Biggest climbers</SectionLabel>
+          <SectionLabel id="lb-climb">Biggest climber</SectionLabel>
           <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
             {data.climbers.map((c, i) => (
               <li key={c.teacherId} style={{
@@ -177,7 +179,12 @@ function Podium({ rows, isOwner, shared, current, isMobile }: {
             padding: '12px 4px', borderRadius: 12, background: bg, minWidth: 0,
           }}>
             <span style={srOnly}>{`${shared(r.rank) ? 'Joint ' : ''}${ordinal(r.rank)}`}</span>
-            <span aria-hidden style={{ position: 'relative', marginTop: big ? 0 : 16, marginBottom: 14 + 8 }}>
+            <span aria-hidden style={{ position: 'relative', marginTop: big ? 18 : 34, marginBottom: 14 + 8 }}>
+              {big && (
+                <FontAwesomeIcon icon={faCrown} style={{
+                  position: 'absolute', left: '50%', top: -22, transform: 'translateX(-50%)', fontSize: 20, color: CROWN,
+                }} />
+              )}
               <StaffAvatar teacherId={r.teacherId} name={r.displayName} color={r.color} photo={r.photo} size={big ? 64 : 48} initialLift={medal ? 8 : undefined}
                 ring={medal ? `0 0 0 2px ${bg}, 0 0 0 4px ${medal.border}` : undefined} />
               {medal && (
@@ -190,7 +197,6 @@ function Podium({ rows, isOwner, shared, current, isMobile }: {
               )}
             </span>
             <Names display={r.displayName} real={r.realName} tinted={you} podium />
-            <KnownFor value={r.knownFor} podium />
             {you && <span style={{ marginTop: 2, fontSize: 13, fontWeight: 700, color: RC.accent }}>You</span>}
             <span style={{ marginTop: 4, fontSize: 15, fontWeight: 800, color: RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
               {fmtPts(r.pts)} pts
@@ -226,6 +232,16 @@ function TeamCard({ data }: { data: Standings }) {
   );
 }
 
+/** "12 more pts to move up to 3rd" — "1 more pt" for one (user, 2026-12-28). Under the owner's place, and at the foot of the
+ *  Top 4 when they're 2nd–4th (BR-PTS-280). */
+function MoveUp({ toNext, inset }: { toNext: { pts: number; rank: number }; inset?: boolean }) {
+  return (
+    <div style={{ borderTop: `1px solid ${RC.hairline}`, padding: inset ? '12px 16px' : '12px 0', fontSize: 13, color: RC.muted }}>
+      <strong style={{ color: '#6d28d9', fontWeight: 800 }}>{fmtPts(toNext.pts)} more {toNext.pts === 1 ? 'pt' : 'pts'}</strong> to move up to {ordinal(toNext.rank)}
+    </div>
+  );
+}
+
 /** The person's own place: the owner's only when it isn't in the top 4; a viewer's always (BR-PTS-44, 47). */
 function Place({ data, isOwner, name, current, nobody }: {
   data: Standings; isOwner: boolean; name: string | null; current: boolean; nobody: boolean;
@@ -251,11 +267,7 @@ function Place({ data, isOwner, name, current, nobody }: {
     body = (
       <>
         <Row r={row} you={isOwner} tinted={false} shared={false} current={current} />
-        {data.toNext && (
-          <div style={{ borderTop: `1px solid ${RC.hairline}`, padding: '12px 0', fontSize: 13, color: RC.muted }}>
-            <strong style={{ color: '#6d28d9', fontWeight: 800 }}>{fmtPts(data.toNext.pts)} more pts</strong> to move up to {ordinal(data.toNext.rank)}
-          </div>
-        )}
+        {data.toNext && <MoveUp toNext={data.toNext} />}
       </>
     );
   }
@@ -278,14 +290,13 @@ function Row({ r, you, tinted = you, shared, current, divider = false }: {
       <Rank rank={r.rank} shared={shared} />
       <StaffAvatar teacherId={r.teacherId} name={r.displayName} color={r.color} photo={r.photo} size={32} />
       <span style={{ flex: 1, minWidth: 0 }}>
-        <Names display={r.displayName} real={r.realName} tinted={tinted} you={you} />
-        {/* The movement, and beside it what they're known for. */}
-        {((current && (r.isNew || r.movement !== null)) || r.knownFor) && (
-          <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, minWidth: 0 }}>
-            {current && <Movement r={r} tinted={tinted} />}
-            <KnownFor value={r.knownFor} />
-          </span>
-        )}
+        {/* A rise or drop sits beside the name (user's mock-up, 2026-12-27); "New this month" is too long for that, so it
+            keeps its own line under the name. */}
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <span style={{ minWidth: 0 }}><Names display={r.displayName} real={r.realName} tinted={tinted} you={you} /></span>
+          {current && !r.isNew && <span style={{ flexShrink: 0 }}><Movement r={r} tinted={tinted} inline /></span>}
+        </span>
+        {current && r.isNew && <Movement r={r} tinted={tinted} />}
       </span>
       <span style={{ fontSize: 15, fontWeight: 800, color: RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
         {fmtPts(r.pts)} pts
@@ -336,32 +347,18 @@ function Rank({ rank, shared }: { rank: number; shared: boolean }) {
 }
 
 /** This month only: a rise, "New", or the person's own drop — the server sends no one else's drop (BR-PTS-45). */
-function Movement({ r, tinted = false, centred = false }: { r: BoardRow; tinted?: boolean; centred?: boolean }) {
+function Movement({ r, tinted = false, centred = false, inline = false }: { r: BoardRow; tinted?: boolean; centred?: boolean; inline?: boolean }) {
   const muted = tinted ? MUTED_ON_TINT : RC.muted;
-  const line = { display: 'flex', alignItems: 'center', justifyContent: centred ? 'center' : undefined, flexWrap: 'wrap', gap: 6, marginTop: 2, fontSize: 13 } as const;
+  const line = { display: 'flex', alignItems: 'center', justifyContent: centred ? 'center' : undefined, flexWrap: 'wrap', gap: 6, marginTop: inline ? 0 : 2, fontSize: 13, fontWeight: 700 } as const;
   if (r.isNew) return <span style={{ ...line, color: muted }}>New this month</span>;
   if (r.movement === null) return null;
   const up = r.movement > 0;
   const n = Math.abs(r.movement);
   return (
     <span style={{ ...line, color: up ? RC.green : muted }}>
-      <FontAwesomeIcon icon={up ? faArrowUp : faArrowDown} style={{ fontSize: 11 }} /> {up ? 'Up' : 'Down'} {n}
+      {/* "↑ 4" (user's mock-up, 2026-12-27); a screen reader hears "Up 4 places since the month before". */}
+      <FontAwesomeIcon icon={up ? faArrowUp : faArrowDown} style={{ fontSize: 11 }} aria-hidden /><span style={srOnly}>{up ? 'Up' : 'Down'} </span>{n}
       <span style={srOnly}>{n === 1 ? ' place' : ' places'} since the month before</span>
-    </span>
-  );
-}
-
-/** "♥ Love": their top core value's icon and name only — no count or level; none → nothing (BR-PTS-196; ADR 0056). */
-function KnownFor({ value, podium = false }: { value: ShownCoreValue | null; podium?: boolean }) {
-  if (!value) return null;
-  const name: CSSProperties = podium
-    ? { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }
-    : { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 };
-  return (
-    <span style={{ display: 'flex', alignItems: podium ? 'flex-start' : 'center', justifyContent: podium ? 'center' : undefined, gap: 5, marginTop: 2, minWidth: 0, maxWidth: '100%', fontSize: 13, color: RC.sub }}>
-      <FontAwesomeIcon icon={iconFor(value.icon)} aria-hidden style={{ fontSize: 11, color: RC.muted, flexShrink: 0, marginTop: podium ? 4 : 0 }} />
-      <span style={srOnly}>Known for </span>
-      <span style={name}>{value.name}</span>
     </span>
   );
 }

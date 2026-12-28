@@ -12,6 +12,8 @@ import { CATEGORY_ICON, STATUS_LOOK } from './facilityLook.js';
 import PrivateAttachments from '../../components/common/PrivateAttachments.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { ON_RETURN } from '../../api/refresh.js';
+import { OthersAppBand } from '../staffApp/OthersAppOnly.js';
+import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
 
 // Teacher app → Facilities: report something broken (door, leaking pipe…)
 // and see where each of your reports stands, with the office's latest note.
@@ -28,6 +30,8 @@ const DEFAULT_STATUSES: FacilityStatus[] = ['OPEN', 'IN_PROGRESS'];
 
 export default function TeacherFacilitiesPage() {
   const { id } = useParams<{ id: string }>();
+  // Someone else's app (View Staff App): their facility reports, read-only — nothing filed or changed as the viewer (user, 2026-12-28).
+  const others = useOthersStaffApp(id);
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
   const { data: reports = [], isLoading, isError, refetch } = useQuery({
@@ -49,8 +53,10 @@ export default function TeacherFacilitiesPage() {
         <h1 style={{ margin: '0 0 16px', paddingLeft: 4, fontSize: isMobile ? 30 : 24, fontWeight: 800, color: C.textStrong, letterSpacing: '-0.02em' }}>
           Facilities
         </h1>
-        {/* Phone: the floating "+" above the nav. Wider screens: a full-width button here. */}
-        {isMobile ? (
+        {/* Phone: the floating "+" above the nav. Wider screens: a full-width button here. Neither in someone else's app. */}
+        {others ? (
+          <OthersAppBand what="facility reports" action="report a facility issue" />
+        ) : isMobile ? (
           <TeacherFab label="Report a Facility Issue" onClick={() => navigate(`/teachers/${id}/facilities/new`)} />
         ) : (
           <button type="button" onClick={() => navigate(`/teachers/${id}/facilities/new`)} style={{

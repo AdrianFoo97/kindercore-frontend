@@ -32,6 +32,7 @@ import { useIsHighPerformer } from './teacherHome/useHighPerformer.js';
 import { useSignedInUser } from '../utils/signedInUser.js';
 import { teacherPageBg } from '../components/common/teacherPageBg.js';
 import { staffAvatarColor } from '../utils/avatarColor.js';
+import { viewedStaffId } from '../utils/staffAppWindow.js';
 import { poolTrackLabel } from './profitSharing/publishState.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -228,7 +229,7 @@ export default function TeacherHomePage() {
 
         {/* ── Identity: photo in a progress ring, rank badge, strengths and progress to the next role ── */}
         <IdentityHero
-          name={isOwnHome(id) && signedIn?.displayName ? signedIn.displayName : firstName} ownPhoto={isOwnHome(id)} avatarColor={myAvatarColor} role={currentRole} stars={stars.filled} badgeUrl={badgeUrl}
+          name={isOwnHome(id) && signedIn?.displayName ? signedIn.displayName : firstName} ownPhoto={isOwnHome(id) || viewedStaffId() === id} avatarColor={myAvatarColor} role={currentRole} stars={stars.filled} badgeUrl={badgeUrl}
           progress={mTotal > 0 || isFinalStage ? {
             pct,
             label: isFinalStage ? 'Top role reached' : mDone >= mTotal ? 'Ready for what’s next' : `${pct}% to ${nextRole ?? 'your next role'}`,

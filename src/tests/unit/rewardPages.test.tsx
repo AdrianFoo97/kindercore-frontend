@@ -71,6 +71,8 @@ const { default: TeacherRewardDetailsPage } = await import('../../pages/TeacherR
 const { default: TeacherRedeemedRewardPage } = await import('../../pages/TeacherRedeemedRewardPage.js');
 const { useRewardsViewer, VIEW_ONLY_BAND_ID, cancelledDay, deliveredDay, endedAt, isWaiting } = await import('../../pages/rewards/rewardsUi.js');
 const { STAFF_REWARD_STATUS } = await import('../../constants/pointsMeta.js');
+// Heavy first pages: 5 s ran out with the other related files running (2026-12-27); each passes in ~1–3 s alone.
+vi.setConfig({ testTimeout: 15_000 });
 
 const reward = (id: string, label: string, cost: number, stock: 'in' | 'limited' | 'out' = 'in') => ({
   id, icon: 'gift', label, sub: null, cost, stock, category: 'treats', active: true,

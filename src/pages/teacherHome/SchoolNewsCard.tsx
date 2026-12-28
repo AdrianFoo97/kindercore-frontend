@@ -8,6 +8,7 @@ import WelcomeTile, { ON_TINT } from '../staffNotices/WelcomeTile.js';
 import NewsBody from '../staffNotices/NewsBody.js';
 import { categoryTone } from '../staffNotices/CategoryTile.js';
 import { CALM } from '../../api/refresh.js';
+import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
 
 // Home → "School news", a compact banner above Next class (user, 2026-12-24): a new child is joining — for everyone to celebrate.
 // Shows the newest post from the last 3 days only; × hides it for this person on this device (others still see it).
@@ -34,6 +35,8 @@ function saveDismissed(teacherId: string, ids: string[]): void {
 export function SchoolNewsCard({ teacherId, noticesHref }: { teacherId: string; noticesHref?: string }) {
   const { data: posts = [] } = useQuery({ queryKey: SCHOOL_NEWS_KEY, queryFn: fetchSchoolNews, retry: false, ...CALM });
   const [dismissed, setDismissed] = useState<string[]>(() => readDismissed(teacherId));
+  // Dismissing is the person's own choice on their device — not something to do in their app for them (View Staff App).
+  const othersApp = useOthersStaffApp(teacherId);
   const recent = posts
     .filter(p => Date.now() - new Date(p.postedAt).getTime() < SHOW_DAYS * DAY_MS && !dismissed.includes(p.id))
     .sort((a, b) => b.postedAt.localeCompare(a.postedAt));
@@ -68,9 +71,11 @@ export function SchoolNewsCard({ teacherId, noticesHref }: { teacherId: string; 
         ) : (
           <div style={{ flex: 1, minWidth: 0 }}>{text}</div>
         )}
-        <button type="button" onClick={dismiss} aria-label="Dismiss this news" title="Dismiss" style={iconBtn}>
-          <FontAwesomeIcon icon={faXmark} />
-        </button>
+        {!othersApp && (
+          <button type="button" onClick={dismiss} aria-label="Dismiss this news" title="Dismiss" style={iconBtn}>
+            <FontAwesomeIcon icon={faXmark} />
+          </button>
+        )}
       </div>
     </section>
   );

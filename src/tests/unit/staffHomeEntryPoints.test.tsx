@@ -115,6 +115,20 @@ describe('Staff Home — quick actions', () => {
     expect(screen.getByText('Now at /operations/sops/my-suggestions?app=teacher')).toBeTruthy();
   });
 
+  it('leaves “My guide ideas” off someone else’s Home — they’re the signed-in person’s own ideas, not the person shown', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'me@kindertech.test', name: 'Mei', role: 'USER', teacherId: 't-me' }));
+    try {
+      showAt(<HomeTiles />);
+      await waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ['my-permissions'] }).map(q => q.state.status)).toEqual(['success']));
+      await screen.findByRole('button', { name: 'Incident log' });
+      expect(guideIdeas()).toBeNull();
+      cleanup();
+      localStorage.setItem('user', JSON.stringify({ id: 'u-1', email: 'one@kindertech.test', name: 'One', role: 'USER', teacherId: 't-1' }));
+      showAt(<HomeTiles />);
+      expect(await screen.findByRole('link', { name: 'My guide ideas' })).toBeTruthy();
+    } finally { localStorage.removeItem('user'); }
+  });
+
   it('draws only the group it is asked for — Around school or Pay & growth — so Home can place each on its own', async () => {
     const around = showAt(<QuickActions teacherId="t-1" group="operations" />);
     await screen.findByRole('link', { name: 'My guide ideas' });

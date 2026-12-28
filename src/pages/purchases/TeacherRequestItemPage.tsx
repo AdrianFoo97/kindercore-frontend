@@ -11,6 +11,7 @@ import PurchaseRequestFields, { TEACHER_PURCHASE_THEME } from './PurchaseRequest
 import { emptyPurchaseDraft, purchaseDraftProblem, purchaseDraftToInput, purchasePhotoProblem, type PurchaseDraft } from './purchaseDisplay.js';
 import RequestPhotosField from './RequestPhotosField.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { OwnAppOnly } from '../staffApp/OthersAppOnly.js';
 
 // Teacher app → Request an Item (/teachers/:id/purchases/new), or edit one
 // still waiting for approval (/teachers/:id/purchases/:requestId/edit). New
@@ -20,7 +21,12 @@ import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 
 const C = { bg: '#f8fafc', textStrong: '#334155', muted: '#64748b', pAccent: '#7c3aed', pSoft: '#f5f3ff', pBorder: '#ddd6fe' };
 
+/** Only in the person's own app — anyone else's (View Staff App) shows a view-only note instead: nothing is filed as the viewer. */
 export default function TeacherRequestItemPage() {
+  return <OwnAppOnly title="Request an Item" action="request or change items"><TeacherRequestItemPageOwn /></OwnAppOnly>;
+}
+
+function TeacherRequestItemPageOwn() {
   const { id, requestId } = useParams<{ id: string; requestId?: string }>();
   const editing = !!requestId;
   const navigate = useNavigate();

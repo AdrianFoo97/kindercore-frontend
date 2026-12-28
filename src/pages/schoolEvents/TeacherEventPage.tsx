@@ -10,6 +10,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import CategoryTile from '../staffNotices/CategoryTile.js';
@@ -29,13 +30,15 @@ export default function TeacherEventPage() {
   const { isMobile } = useIsMobile();
   const q = useQuery({ queryKey: staffEventKey(eventId), queryFn: () => fetchStaffEvent(eventId), retry: false, ...ON_RETURN });
   const spinner = useDelayedFlag(q.isPending);
+  // In someone else's staff app (View Staff App) the event is only read: seen is the signed-in person's, so it isn't sent.
+  const othersApp = useOthersStaffApp(id);
 
   // Opening it = seen (BR-EV-23). The badge refreshes and the board row loses its dot. If it changed since it loaded
   // (409), reload it — the next render sends seen for the new version.
   const markedFor = useRef<string | null>(null);
   const { data, refetch } = q;
   useEffect(() => {
-    if (!data || data.seen || markedFor.current === `${eventId}@${data.version}`) return;
+    if (othersApp || !data || data.seen || markedFor.current === `${eventId}@${data.version}`) return;
     markedFor.current = `${eventId}@${data.version}`;
     markEventSeen(eventId, data.version).then(() => {
       void qc.invalidateQueries({ queryKey: noticeUnreadKey });
@@ -46,7 +49,7 @@ export default function TeacherEventPage() {
       if (err instanceof ApiError && err.status === 409) void refetch();
       else markedFor.current = null;
     });
-  }, [data, refetch, eventId, qc]);
+  }, [othersApp, data, refetch, eventId, qc]);
 
   return (
     <div style={{

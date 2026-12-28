@@ -8,6 +8,8 @@ import { SR_ONLY } from '../../utils/srOnly.js';
 // A small form pop-up, laid out per the design guide:
 //  - Phone (iOS): a bottom sheet — grabber, Cancel top-leading, the main
 //    action top-trailing, swipe down on the grabber to dismiss, safe-area aware.
+//    Opt-in `phone="popup"`: a centred card instead (same header row, no grabber), for a short form over a
+//    busy screen (the staff Timetable's task form, user 2026-12-28).
 //  - Desktop (macOS): a centred dialog — Cancel leading, main action trailing
 //    in the footer; Return = main action, Escape = Cancel.
 // Clicking / tapping the dimmed background does nothing — a stray click must
@@ -73,15 +75,21 @@ interface Props {
    * second dialog). Desktop: replaces the footer's contents. Phone: the strip under the header, before any problem.
    */
   footer?: React.ReactNode;
+  /** Phone only: 'sheet' (default) slides up from the bottom; 'popup' is a centred card with the same header row. Desktop is the same either way. */
+  phone?: 'sheet' | 'popup';
 }
 
 export interface FormModalTab { key: string; label: string; problem?: boolean; content: React.ReactNode }
 
 const SWIPE_CLOSE_PX = 90;
+/** The phone pop-up's entrance: a fade with a slight scale (transform / opacity only), none with reduced motion. */
+const POPUP_CSS = '@keyframes kcPopFade{from{opacity:0}to{opacity:1}}@keyframes kcPopIn{from{opacity:0;transform:scale(0.96)}to{opacity:1;transform:none}}'
+  + '.kc-popup-backdrop{animation:kcPopFade 160ms ease-out}.kc-popup{animation:kcPopIn 200ms cubic-bezier(0.2,0.8,0.2,1)}'
+  + '@media (prefers-reduced-motion: reduce){.kc-popup-backdrop,.kc-popup{animation:none}}';
 const INDIGO = '#5a67d8';
 const DANGER = '#b91c1c';
 
-export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice, noticeAbove, footer }: Props) {
+export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice, noticeAbove, footer, phone = 'sheet' }: Props) {
   const { isMobile } = useIsMobile();
   const [dragY, setDragY] = useState(0);
   const dragStart = useRef<number | null>(null);
@@ -163,6 +171,54 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
       setDragY(0);
       dragStart.current = null;
     };
+    const popup = phone === 'popup';
+    const headerRow = (
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 8, padding: popup ? '6px 8px' : '2px 8px 8px', borderBottom: '1px solid #f1f5f9' }}>
+        <div>{secondary
+          ? <button type="button" id={secondary.id} onClick={secondary.onClick} disabled={secondary.disabled} style={{ ...sheetTextBtn, ...(secondary.disabled ? { color: '#64748b', cursor: 'default' } : {}) }}>{secondary.label}</button>
+          : <button type="button" onClick={requestClose} style={sheetTextBtn}>{cancelText}</button>}</div>
+        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '55vw' }}>{title}</h2>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{primaryButton}</div>
+      </div>
+    );
+    const content = (
+      <>
+        {(header || tabBar) && (
+          <div style={{ padding: '8px 16px 0', borderBottom: tabBar ? hairline : undefined }}>
+            {header && <div style={{ marginBottom: tabBar ? 8 : 0 }}>{header}</div>}
+            {tabBar}
+          </div>
+        )}
+        {problemLine}
+        {noticeAbove && <div role="status" style={{ padding: '12px 16px 0' }}>{noticeAbove}</div>}
+        <div style={{ padding: popup ? '16px 16px 20px' : '16px 16px 24px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', flex: tabs ? 1 : undefined, minHeight: popup ? 0 : undefined }}>
+          {subtitle && <div style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>{subtitle}</div>}
+          {body}
+          {destructive && <button type="button" onClick={destructive.onClick} disabled={destructive.disabled} style={{ ...sheetTextBtn, display: 'block', margin: '24px auto 0', color: DANGER, ...(destructive.disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}>{destructive.label}</button>}
+        </div>
+      </>
+    );
+    if (popup) {
+      // A centred card, 16 px from the sides; it never grows past the screen — the body scrolls inside, so the header's
+      // Cancel / Save stay in view over the time pickers and the keyboard. Fades and scales in (none with reduced motion).
+      return createPortal(
+        <div role="presentation" className="kc-popup-backdrop" style={{
+          position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.4)', zIndex: 1000,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+        }}>
+          <style>{POPUP_CSS}</style>
+          <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="kc-popup" style={{ outline: 'none',
+            width: '100%', maxWidth: 420, maxHeight: 'calc(100dvh - 32px)', ...(tabs ? { height: 'calc(100dvh - 32px)' } : {}),
+            background: '#fff', borderRadius: 20, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+            boxShadow: '0 24px 60px rgba(15,23,42,0.25)',
+          }}>
+            {headerRow}
+            {content}
+          </div>
+        </div>,
+        document.body,
+      );
+    }
     return createPortal(
       <>
         <div role="presentation" style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.4)', zIndex: 1000, animation: 'kcFade 180ms ease-out' }} />
@@ -178,27 +234,9 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
             <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0 2px' }}>
               <span aria-hidden style={{ width: 36, height: 5, borderRadius: 999, background: '#cbd5e1' }} />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 8, padding: '2px 8px 8px', borderBottom: '1px solid #f1f5f9' }}>
-              <div>{secondary
-                ? <button type="button" id={secondary.id} onClick={secondary.onClick} disabled={secondary.disabled} style={{ ...sheetTextBtn, ...(secondary.disabled ? { color: '#64748b', cursor: 'default' } : {}) }}>{secondary.label}</button>
-                : <button type="button" onClick={requestClose} style={sheetTextBtn}>{cancelText}</button>}</div>
-              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '55vw' }}>{title}</h2>
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{primaryButton}</div>
-            </div>
+            {headerRow}
           </div>
-          {(header || tabBar) && (
-            <div style={{ padding: '8px 16px 0', borderBottom: tabBar ? hairline : undefined }}>
-              {header && <div style={{ marginBottom: tabBar ? 8 : 0 }}>{header}</div>}
-              {tabBar}
-            </div>
-          )}
-          {problemLine}
-          {noticeAbove && <div role="status" style={{ padding: '12px 16px 0' }}>{noticeAbove}</div>}
-          <div style={{ padding: '16px 16px 24px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', flex: tabs ? 1 : undefined }}>
-            {subtitle && <div style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>{subtitle}</div>}
-            {body}
-            {destructive && <button type="button" onClick={destructive.onClick} disabled={destructive.disabled} style={{ ...sheetTextBtn, display: 'block', margin: '24px auto 0', color: DANGER, ...(destructive.disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}>{destructive.label}</button>}
-          </div>
+          {content}
         </div>
       </>,
       document.body,

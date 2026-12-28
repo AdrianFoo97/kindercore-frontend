@@ -20,6 +20,8 @@ import { startStaffOnboarding } from '../api/staffOnboarding.js';
 import { TP_C, TP_MOTION, TP_RADIUS } from './teachers/tokens.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { useStaffAccess } from './teachers/staffAccess.js';
+import { usePermissions } from '../hooks/usePermissions.js';
+import { staffAppWindowName } from '../utils/staffAppWindow.js';
 
 interface SalaryEntry {
   calculatedSalary: number;
@@ -38,6 +40,7 @@ export default function TeachersPage() {
   // Team Leads see only the people below them, without pay; whole-school HR
   // also adds staff and runs onboarding (staffAccess.ts).
   const { wholeSchool, seesPay } = useStaffAccess();
+  const { isAdmin } = usePermissions();
 
   const { data: teachers = [], isLoading } = useQuery({
     queryKey: ['planner-teachers'],
@@ -230,6 +233,10 @@ export default function TeachersPage() {
     onResign: () => setResignTarget(t),
     onStartOnboarding: wholeSchool ? () => startOnboardingFor(t) : undefined,
     showPay: seesPay,
+    // Admins: open this person's staff app (what they see on their phone) in a phone-sized window (user, 2026-12-28).
+    onViewStaffApp: isAdmin
+      ? () => { window.open(`/teachers/${t.id}/home`, staffAppWindowName(t.id), 'popup,width=420,height=860'); }
+      : undefined,
   });
 
   if (isLoading) {

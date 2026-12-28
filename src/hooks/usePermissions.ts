@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchMyPermissions } from '../api/me.js';
 import { ModuleKey, ViewKey } from '../constants/authModules.js';
+import { viewedStaffId } from '../utils/staffAppWindow.js';
 
 // Reads the currently logged-in user id straight from localStorage (same
 // place Navbar.tsx reads `user` from) so the query key below can be scoped
@@ -28,7 +29,8 @@ export function usePermissions() {
   // judged from `errorUpdateCount`, not `isError`. And no refetch on mount after an error: the failed card mounting
   // its own observer would otherwise refetch, unmount itself and loop.
   const { data, isPending, isFetching, errorUpdateCount, refetch } = useQuery({
-    queryKey: ['my-permissions', currentUserId()],
+    // A View Staff App window gets the person's grants (the server answers as them, ADR 0067): its own key.
+    queryKey: ['my-permissions', viewedStaffId() ? `view-as:${viewedStaffId()}` : currentUserId()],
     queryFn: fetchMyPermissions,
     retryOnMount: false,
   });

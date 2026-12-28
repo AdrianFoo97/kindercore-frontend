@@ -17,6 +17,7 @@ import { MODULES } from '../../constants/authModules.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
+import { useSignedInUser } from '../../utils/signedInUser.js';
 import CategoryTile from './CategoryTile.js';
 import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
 import { scrollParent } from '../../utils/scrollParent.js';
@@ -75,7 +76,10 @@ export default function TeacherNoticesPage() {
   const { isMobile } = useIsMobile();
   const { showToast } = useToast();
   const { hasView, hasModule } = usePermissions();
-  const poster = hasView(POST_NOTICES_VIEW);
+  // Posting (New notice, Drafts) is the signed-in person's: only on their own app, never on someone else's they're viewing
+  // (View Staff App, user 2026-12-28).
+  const own = useSignedInUser()?.teacherId === id;
+  const poster = own && hasView(POST_NOTICES_VIEW);
   // The badge's summary also says how many drafts there are (posters) — the same query as the tab badge.
   const summary = useQuery({ queryKey: noticeUnreadKey, queryFn: fetchUnread });
   const draftCount = poster ? summary.data?.drafts ?? 0 : 0;
@@ -169,7 +173,8 @@ export default function TeacherNoticesPage() {
   // stays unread until it's drawn (BR-NB-59/66). Each post is sent once; only the badge refreshes, so the dots stay.
   const sent = useRef(new Set<string>());
   // Nothing while the skeleton stands in for a filtered board (the rows aren't on screen yet).
-  const unseenDrawn = waitingForList ? '' : visible.filter((i): i is BoardNews => i.type === 'SCHOOL_NEWS' && !i.seen && !sent.current.has(i.id)).map(i => i.id).join(',');
+  // Not in someone else's staff app (View Staff App): seeing it there isn't the person seeing it.
+  const unseenDrawn = waitingForList || !own ? '' : visible.filter((i): i is BoardNews => i.type === 'SCHOOL_NEWS' && !i.seen && !sent.current.has(i.id)).map(i => i.id).join(',');
   useEffect(() => {
     if (!unseenDrawn) return;
     const ids = unseenDrawn.split(',');
@@ -283,7 +288,7 @@ export default function TeacherNoticesPage() {
             : <NoticeGroups items={visible} t={T} highlightNews={flash?.id} headerEnd={links}
                 onOpen={nid => rows.openKeepingPlace(`/teachers/${id}/notices/${nid}`)}
                 onOpenEvent={eid => rows.openKeepingPlace(`/teachers/${id}/notices/events/${eid}`)}
-                onHideNews={hasModule(MODULES.STUDENTS) ? setHiding : undefined} />}
+                onHideNews={own && hasModule(MODULES.STUDENTS) ? setHiding : undefined} />}
           {/* The next 15 appear as the end comes near (no button, no spinner — they're already here). */}
           {drawnBoard && !waitingForList && rows.count < latestTotal && <LoadMoreSentinel key={rows.count} onReach={rows.showMore} />}
           {board.isError && board.data && (

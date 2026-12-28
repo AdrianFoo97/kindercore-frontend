@@ -56,6 +56,8 @@ interface TeacherRowProps {
   showPay?: boolean;
   /** Staff list ⋯ → a section of the staff record (Operations, Career History, Salary, Appraisals). */
   onSection?: (section: RecordSection) => void;
+  /** Admins: ⋯ → View Staff App. Omit to hide. */
+  onViewStaffApp?: () => void;
 }
 
 /**
@@ -100,7 +102,7 @@ function deriveRow(t: TeacherLike, pos: PositionLike | null | undefined, sal: Sa
 
 export const TeacherRow = memo(function TeacherRow({
   teacher: t, position: pos, salary: sal,
-  onEdit, onSection, onResign, onStartOnboarding, showPay = true,
+  onEdit, onSection, onResign, onStartOnboarding, onViewStaffApp, showPay = true,
 }: TeacherRowProps) {
   const {
     initial, hasSalary, resignedDate, isFutureResign, isCurrentlyActive, hasNotStartedYet, incomplete,
@@ -185,6 +187,7 @@ export const TeacherRow = memo(function TeacherRow({
             onStartOnboarding={isCurrentlyActive ? onStartOnboarding : undefined}
             onboardingInProgress={t.onboardingCompleted === false}
             onSection={onSection}
+            onViewStaffApp={onViewStaffApp}
             showPay={showPay}
           />
         </div>
@@ -200,7 +203,7 @@ export const TeacherRow = memo(function TeacherRow({
  */
 export const TeacherCard = memo(function TeacherCard({
   teacher: t, position: pos, salary: sal,
-  onEdit, onSection, onResign, onStartOnboarding, showPay = true,
+  onEdit, onSection, onResign, onStartOnboarding, onViewStaffApp, showPay = true,
 }: TeacherRowProps) {
   const {
     initial, hasSalary, resignedDate, isFutureResign, isCurrentlyActive, hasNotStartedYet, incomplete,
@@ -259,6 +262,7 @@ export const TeacherCard = memo(function TeacherCard({
           onStartOnboarding={isCurrentlyActive ? onStartOnboarding : undefined}
           onboardingInProgress={t.onboardingCompleted === false}
           onSection={onSection}
+          onViewStaffApp={onViewStaffApp}
           showPay={showPay}
         />
       </div>

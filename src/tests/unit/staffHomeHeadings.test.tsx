@@ -56,11 +56,13 @@ vi.mock('../../api/strengths.js', async orig => ({ ...(await orig<typeof import(
 vi.mock('../../api/points.js', async orig => ({ ...(await orig<typeof import('../../api/points.js')>()), fetchEarningRules: async () => [{ id: 'rule-love', active: true, staffCanRequest: true }] }));
 const { default: TeacherHomePage } = await import('../../pages/TeacherHomePage.js');
 
-afterEach(() => { vi.useRealTimers(); career.data = null; });
+afterEach(() => { vi.useRealTimers(); career.data = null; localStorage.removeItem('user'); });
 
 const showHome = () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(`${DAY}T01:15:00Z`)); // 9:15 AM in Malaysia
+  // Their own Home: the Appraisals to-dos are the signed-in person's, shown on their own Home only.
+  localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'tina@kindertech.test', name: 'Tina', role: 'USER', teacherId: 't-me' }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={['/teachers/t-me/home']}>

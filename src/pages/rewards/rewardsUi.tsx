@@ -6,8 +6,10 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useSignedInUser } from '../../utils/signedInUser.js';
+import { viewedStaffId } from '../../utils/staffAppWindow.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
+import { TEACHER_WASH_FULL } from '../../components/common/teacherPageBg.js';
 import { isOwnRewardsView, isPreview } from './rewardsViewer.js';
 import { malaysiaDay } from '../../utils/malaysiaDate.js';
 import type { PointsRewardItem, RewardRedemption } from '../../api/points.js';
@@ -91,13 +93,16 @@ const STAFF_FONT = '"Nunito", "Segoe UI", Roboto, Arial, sans-serif';
 /**
  * Page frame: phone gutters 16, title 30/800 (24 on wider screens), max 640. A page about one item leaves the title out
  * and makes the item's name its h1 (the top bar already says what kind of page it is).
+ * `fullWash`: on a phone, violet all the way down instead of just behind the title (the Leaderboard).
  */
-export function RewardsFrame({ title, children }: { title?: string; children: ReactNode }) {
+export function RewardsFrame({ title, fullWash = false, children }: { title?: string; fullWash?: boolean; children: ReactNode }) {
   const { isMobile } = useIsMobile();
+  const full = fullWash && isMobile;
   return (
-    <div style={{
+    <div data-own-wash={full || undefined} style={{
       paddingTop: isMobile ? TEACHER_CONTENT_TOP : 32, paddingLeft: isMobile ? 16 : 32,
       paddingRight: isMobile ? 16 : 32, paddingBottom: 24, fontFamily: STAFF_FONT,
+      ...(full ? { background: TEACHER_WASH_FULL, flex: 1 } : null),
     }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
         {title && (
@@ -192,6 +197,8 @@ export const VIEW_ONLY_BAND_ID = 'rewards-view-only';
 export function ViewOnlyBand({ name, preview, item = false, text, what }: {
   name: string | null | undefined; preview: boolean; item?: boolean; text?: ReactNode; what?: string;
 }) {
+  // In the View Staff App window the floating "View only" pill already says it (user, 2026-12-28).
+  if (viewedStaffId()) return null;
   const whose = name ? `${name}’s` : 'someone else’s';
   return (
     <div id={VIEW_ONLY_BAND_ID} role="note" style={{

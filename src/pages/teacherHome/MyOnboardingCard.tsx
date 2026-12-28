@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { staffOnboardingKeys, tickOwnTask, type DatedTask } from '../../api/staffOnboarding.js';
+import { viewedStaffId } from '../../utils/staffAppWindow.js';
 import { needsReload } from '../../components/onboarding/PeriodList.js';
 import ChecklistLinkButton from '../../components/onboarding/ChecklistLinkButton.js';
 import ChecklistStepInfo from '../../components/onboarding/ChecklistStepInfo.js';
@@ -63,6 +64,8 @@ export function MyOnboardingCard({ teacherId, sectionLabelStyle }: { teacherId: 
     }
   };
 
+  // View Staff App: their card as they see it, nothing ticked (ADR 0067).
+  const readOnly = !!viewedStaffId();
   const moreLater = view.laterCount > 0 ? `${view.laterCount} more later` : null;
 
   return (
@@ -91,10 +94,10 @@ export function MyOnboardingCard({ teacherId, sectionLabelStyle }: { teacherId: 
               return (
                 <div key={`${r.task.index}-${r.task.task}`} style={{ padding: '4px 0', borderTop: i ? `1px solid ${C.hairline}` : 'none' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flex: 1, minWidth: 0, minHeight: 48, padding: '12px 0', cursor: 'pointer' }}>
-                      <input type="checkbox" checked={done} onChange={e => tick(r.task, e.target.checked)}
+                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flex: 1, minWidth: 0, minHeight: 48, padding: '12px 0', cursor: readOnly ? 'default' : 'pointer' }}>
+                      <input type="checkbox" checked={done} disabled={readOnly} onChange={e => tick(r.task, e.target.checked)}
                         aria-label={r.overdue ? `${r.task.task}, overdue, ${r.dueLong}` : undefined}
-                        style={{ width: 24, height: 24, margin: 0, flexShrink: 0, accentColor: C.accent, cursor: 'pointer' }} />
+                        style={{ width: 24, height: 24, margin: 0, flexShrink: 0, accentColor: C.accent, cursor: readOnly ? 'default' : 'pointer' }} />
                       <span style={{ minWidth: 0 }}>
                         <span style={{ display: 'block', fontSize: 15, color: done ? C.muted : C.text, lineHeight: 1.4 }}>{r.task.task}</span>
                         {r.dueLine && (

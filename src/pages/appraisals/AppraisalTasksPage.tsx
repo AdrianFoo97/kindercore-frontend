@@ -8,12 +8,14 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { TODO_HEADING, TODO_VERB, groupTasks, taskLine } from './appraisalTasks.js';
 import { ADMIN as p, button } from './runTheme.js';
 import { CALM } from '../../api/refresh.js';
+import { appTeacherId } from '../../utils/staffAppWindow.js';
 
 /** Operation → Appraisals to do: everything waiting for me, by what I have to do. */
 export default function AppraisalTasksPage() {
   const { isMobile } = useIsMobile();
   const { data: tasks = [], isPending, error } = useQuery({ queryKey: TASKS_KEY, queryFn: fetchMyAppraisalTasks, ...CALM });
-  const me = currentTeacherId();
+  // Whose tasks these are: the signed-in person, or the person a View Staff App window shows.
+  const me = appTeacherId();
   const groups = groupTasks(tasks);
 
   return (
@@ -51,8 +53,4 @@ export default function AppraisalTasksPage() {
       </div>
     </div>
   );
-}
-
-function currentTeacherId(): string | null {
-  try { return (JSON.parse(localStorage.getItem('user') ?? 'null') as { teacherId?: string | null } | null)?.teacherId ?? null; } catch { return null; }
 }

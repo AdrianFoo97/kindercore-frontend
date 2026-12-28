@@ -141,6 +141,8 @@ const openBoard = (query = '') => show(`/teachers/t-me/notices${query}`);
 
 beforeEach(() => {
   watchers.length = 0;
+  // Signed in as the page's own teacher: posting and seen marks are theirs on their own Notices only (user, 2026-12-28).
+  localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'me@kindertech.test', name: 'Mei', role: 'USER', teacherId: 't-me' }));
   scrolledTo.length = 0;
   fake.poster = false;
   fake.mobile = false;

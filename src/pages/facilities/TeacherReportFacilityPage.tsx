@@ -10,13 +10,19 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import FacilityIssueFields, { TEACHER_FACILITY_THEME } from './FacilityIssueFields.js';
 import { emptyFacilityDraft, facilityDraftProblem, facilityDraftToInput, type FacilityDraft } from './facilityDisplay.js';
 import { sendingLabel } from '../../components/common/privateFiles.js';
+import { OwnAppOnly } from '../staffApp/OthersAppOnly.js';
 
 // Teacher app → Report a Facility Issue. The office follows it up at
 // Operation → Facilities. "Reported by" is the signed-in teacher.
 
 const C = { bg: '#f8fafc', textStrong: '#334155', muted: '#64748b', pAccent: '#7c3aed', pSoft: '#f5f3ff', pBorder: '#ddd6fe' };
 
+/** Only in the person's own app — anyone else's (View Staff App) shows a view-only note instead: nothing is filed as the viewer. */
 export default function TeacherReportFacilityPage() {
+  return <OwnAppOnly title="Report a Facility Issue" action="report a facility issue"><TeacherReportFacilityPageOwn /></OwnAppOnly>;
+}
+
+function TeacherReportFacilityPageOwn() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();

@@ -11,6 +11,7 @@ import { fetchUnread, noticeUnreadKey } from '../../api/staffNotices.js';
 import { badgeText } from './notificationDisplay.js';
 import { FRESH } from '../../api/refresh.js';
 import { readSignedInUser } from '../../utils/signedInUser.js';
+import { viewedStaffId } from '../../utils/staffAppWindow.js';
 import { isOwnRewardsView } from '../../pages/rewards/rewardsViewer.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -55,7 +56,8 @@ const HOME_SOP_PATH = /^\/operations\/sops\/(?:my-suggestions(?:\/|$)|propose\/?
 
 // Guides has no teacherId in its own URL — the signed-in teacher's id (saved at sign-in) tells the bar's other tabs
 // where to go.
-const currentTeacherId = (): string | null => readSignedInUser()?.teacherId ?? null;
+// In a View Staff App window it's the person shown there (staffAppWindow.ts).
+const currentTeacherId = (): string | null => viewedStaffId() ?? readSignedInUser()?.teacherId ?? null;
 
 /**
  * For a teacher gamified path, which bottom tab is active. Returns

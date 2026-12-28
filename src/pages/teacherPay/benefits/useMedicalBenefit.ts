@@ -3,6 +3,7 @@ import { useDelayedFlag } from '../../../hooks/useDelayedFlag.js';
 import {
   fetchMedicalBenefit, fetchMyMedicalBenefit, medicalBenefitKey, myMedicalBenefitKey, type MyMedicalBenefit, type SchoolLimit,
 } from '../../../api/medicalClaims.js';
+import { appTeacherId } from '../../../utils/staffAppWindow.js';
 
 /**
  * The Medical benefit card's figures — loading, failed (with a retry) or read. With `teacherId` (the person's own
@@ -16,20 +17,11 @@ export type MedicalBenefit =
   | { state: 'failed'; retry: () => void; retrying: boolean }
   | { state: 'ready'; limit: SchoolLimit | null; mine?: MyMedicalBenefit | null };
 
-/** The signed-in person's own staff record id, if they have one. */
-function myTeacherId(): string | null {
-  try {
-    const raw = localStorage.getItem('user');
-    return raw ? (JSON.parse(raw) as { teacherId?: string | null }).teacherId ?? null : null;
-  } catch {
-    return null;
-  }
-}
-
 export function useMedicalBenefit(forTeacherId?: string): MedicalBenefit {
   // Only the person themselves gets their own figures (the server allows no one else); anyone else viewing the page
   // sees the school's limit.
-  const teacherId = forTeacherId && forTeacherId === myTeacherId() ? forTeacherId : undefined;
+  // A View Staff App window shows the person's own figures too (the server answers as them; user, 2026-12-28).
+  const teacherId = forTeacherId && forTeacherId === appTeacherId() ? forTeacherId : undefined;
   // `errorUpdateCount`, not `isError`: React Query 5 clears the error while a query with no data refetches, which would
   // turn a Try again back into "Loading…" instead of "Trying again…".
   const q = useQuery({

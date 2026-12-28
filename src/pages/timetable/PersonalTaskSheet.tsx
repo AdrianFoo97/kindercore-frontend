@@ -21,9 +21,11 @@ import {
 const C = { strong: '#334155', text: '#475569', muted: '#64748b', border: '#e2e8f0', accent: '#7c3aed', red: '#b91c1c', amber: '#b45309' };
 
 type Timed = { startMinute: number; durationMinutes: number; label: string };
+type Slot = { startMinute: number; durationMinutes: number };
 
 export type SheetTarget =
-  | { kind: 'add'; day: number }
+  /** A new task; from a free time's "Add task", it opens on that free time (`durationMinutes` already capped by the caller). */
+  | { kind: 'add'; day: number; startMinute?: number; durationMinutes?: number }
   | { kind: 'edit'; task: PersonalTask }
   | { kind: 'view'; task: PersonalTask };
 
@@ -40,6 +42,7 @@ export default function PersonalTaskSheet({ teacherId, target, work, managersCan
 }) {
   if (target.kind === 'view') return <ReadOnlySheet task={target.task} outside={outsideTheirHoursText(target.task, work)} clashes={clashesOf(target.task, tasks, schoolOn)} onClose={onClose} />;
   return <EditSheet teacherId={teacherId} task={target.kind === 'edit' ? target.task : null} day={target.kind === 'add' ? target.day : target.task.dayOfWeek}
+    slot={target.kind === 'add' && target.startMinute != null ? { startMinute: target.startMinute, durationMinutes: target.durationMinutes ?? 60 } : null}
     work={work} managersCanSee={managersCanSee} tasks={tasks} schoolOn={schoolOn} onClose={onClose} />;
 }
 
@@ -52,21 +55,22 @@ const othersOn = (tasks: PersonalTask[], day: number, except: string | null): Ti
 
 const draftOf = (t: PersonalTask): TaskDraft => ({ title: t.title, dayOfWeek: t.dayOfWeek, startMinute: t.startMinute, endMinute: t.startMinute + t.durationMinutes });
 
-/** A new task opens on the day shown (if they work it), from the start of their hours, for an hour. */
-function newDraft(day: number, work: WorkHours): TaskDraft {
+/** A new task opens on the day shown (if they work it), from the start of their hours, for an hour — or on the free time picked. */
+function newDraft(day: number, work: WorkHours, slot: Slot | null): TaskDraft {
+  if (slot) return { title: '', dayOfWeek: isOffDay(work, day) ? null : day, startMinute: slot.startMinute, endMinute: slot.startMinute + slot.durationMinutes };
   const { startMinute, endMinute } = allowedHours(work);
   return { title: '', dayOfWeek: isOffDay(work, day) ? null : day, startMinute, endMinute: Math.min(startMinute + 60, endMinute) };
 }
 
-function EditSheet({ teacherId, task, day, work, managersCanSee, tasks, schoolOn, onClose }: {
-  teacherId: string; task: PersonalTask | null; day: number; work: WorkHours; managersCanSee: boolean;
+function EditSheet({ teacherId, task, day, slot, work, managersCanSee, tasks, schoolOn, onClose }: {
+  teacherId: string; task: PersonalTask | null; day: number; slot: Slot | null; work: WorkHours; managersCanSee: boolean;
   tasks: PersonalTask[]; schoolOn: (day: number) => Timed[]; onClose: () => void;
 }) {
   const { isMobile } = useIsMobile();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { confirm } = useDeleteDialog();
-  const [draft, setDraft] = useState<TaskDraft>(() => (task ? draftOf(task) : newDraft(day, work)));
+  const [draft, setDraft] = useState<TaskDraft>(() => (task ? draftOf(task) : newDraft(day, work, slot)));
   const [titleTouched, setTitleTouched] = useState(false);
   // Ends follows Starts (keeping the length) only until they set Ends themselves — never changed after that.
   const [endTouched, setEndTouched] = useState(!!task);
@@ -132,6 +136,7 @@ function EditSheet({ teacherId, task, day, work, managersCanSee, tasks, schoolOn
   const label: React.CSSProperties = { display: 'block', marginBottom: 6, fontSize: 13, fontWeight: 700, color: C.strong };
   return (
     <FormModal
+      phone="popup"
       title={task ? 'Edit task' : 'New task'}
       subtitle={managersCanSee ? 'Your managers can see your tasks.' : 'Only you can see your tasks.'}
       onClose={onClose}
@@ -226,7 +231,7 @@ function ClashBox({ lines, readOnly = false }: { lines: string[]; readOnly?: boo
  */
 function ReadOnlySheet({ task, outside, clashes, onClose }: { task: PersonalTask; outside: string | null; clashes: string[]; onClose: () => void }) {
   return (
-    <FormModal title={task.title} subtitle={`Every ${WEEK_DAYS[task.dayOfWeek]} · ${timeRange(task.startMinute, task.durationMinutes)}`} onClose={onClose} width={480}>
+    <FormModal phone="popup" title={task.title} subtitle={`Every ${WEEK_DAYS[task.dayOfWeek]} · ${timeRange(task.startMinute, task.durationMinutes)}`} onClose={onClose} width={480}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {outside && (
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 13, lineHeight: 1.4, color: C.strong }}>

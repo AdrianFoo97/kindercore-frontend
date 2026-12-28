@@ -104,6 +104,8 @@ const openForm = () => show('/teachers/t-me/notices/n1/edit', <NoticeFormPage />
 
 beforeEach(() => {
   fake.log = [];
+  // Signed in as the page's own teacher: posting and seen marks are theirs on their own Notices only (user, 2026-12-28).
+  localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'me@kindertech.test', name: 'Mei', role: 'USER', teacherId: 't-me' }));
   fake.poster = false;
   fake.modules = [];
   scrolledTo.length = 0;
@@ -278,6 +280,15 @@ describe('Staff notices — reading one', () => {
     expect(fake.markNoticeSeen).toHaveBeenCalledTimes(1);
   });
 
+  it('opened in someone else’s app, marks nothing seen and offers no “I’ve read this” — both are the person’s own acts', async () => {
+    fake.fetchNotice.mockResolvedValue(notice({ asksConfirm: true, canConfirm: true, version: 7 }));
+    show('/teachers/t-amy/notices/n1', <NoticeDetailPage />, '/teachers/:id/notices/:noticeId');
+    expect(await screen.findByText('Concert rehearsal')).toBeTruthy();
+    await new Promise(r => setTimeout(r, 50));
+    expect(screen.queryByRole('button', { name: 'I’ve read this' })).toBeNull();
+    expect(fake.markNoticeSeen).not.toHaveBeenCalled();
+  });
+
   it('shows a staff member when it was posted and edited, in Malaysia time — and no poster’s name, even if one came along (AC-NB-10)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-03T02:00:00Z'));
@@ -346,6 +357,35 @@ describe('Staff notices — school news on the board', () => {
     const notice = screen.getByText('Staff meeting').closest('button')!;
     expect(notice.style.background).toBe('transparent');
     expect(notice.querySelector('svg[data-icon="heart"]')).toBeNull();
+  });
+
+  it('on someone else’s Notices (View Staff App, or a manager looking) gives a poster no New notice, Drafts or Hide, and marks no school news seen', async () => {
+    fake.poster = true;
+    fake.modules = ['STUDENTS'];
+    fake.fetchUnread.mockResolvedValue({ unread: 1, waiting: 0, drafts: 2 });
+    fake.fetchBoard.mockResolvedValue(board);
+    fake.markNewsSeen.mockResolvedValue(undefined);
+    show('/teachers/t-amy/notices', <TeacherNoticesPage />, '/teachers/:id/notices');
+    expect(await screen.findByText('Staff meeting')).toBeTruthy();
+    await waitFor(() => expect(fake.fetchUnread).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 50));
+    expect(screen.queryByRole('button', { name: /New notice/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Drafts/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Hide “/ })).toBeNull();
+    expect(fake.markNewsSeen).not.toHaveBeenCalled();
+  });
+
+  it('gives the same poster New notice, Drafts and Hide on their own Notices', async () => {
+    fake.poster = true;
+    fake.modules = ['STUDENTS'];
+    fake.fetchUnread.mockResolvedValue({ unread: 1, waiting: 0, drafts: 2 });
+    fake.fetchBoard.mockResolvedValue(board);
+    fake.markNewsSeen.mockResolvedValue(undefined);
+    show('/teachers/t-me/notices', <TeacherNoticesPage />, '/teachers/:id/notices');
+    expect(await screen.findByRole('button', { name: 'Drafts (2)' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /New notice/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /^Hide “/ }).length).toBeGreaterThan(0);
+    await waitFor(() => expect(fake.markNewsSeen).toHaveBeenCalledWith(['news-1']));
   });
 
   it('sends nothing when all the school news shown was seen already', async () => {

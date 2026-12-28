@@ -67,7 +67,7 @@ describe('My strengths — the words', () => {
 });
 
 describe('My strengths — the person’s own page', () => {
-  it('is titled “My values in action”, shows the value shown most with “Recognised 12 times” — no level, no bar, no “more to” — then the others and the moments — never points', async () => {
+  it('is titled “My values in action”, shows only the value shown most with “Recognised 12 times” — no level, no bar, no “more to”, no other values — then the moments — never points', async () => {
     page('t-1');
     expect(await screen.findByRole('heading', { level: 1, name: 'My values in action' })).toBeTruthy();
     const top = await screen.findByRole('region', { name: 'Shown most' });
@@ -80,13 +80,12 @@ describe('My strengths — the person’s own page', () => {
     // Its own icon in place of the heart, hidden from screen readers (AC-PTS-302, 306).
     expect(iconsIn(top)).toEqual(['hand-holding-heart']);
     expect(top.querySelector('svg')!.closest('[aria-hidden="true"]')).not.toBeNull();
-    // Each other value: its name, and under it “Recognised N times” (with its line, if any) — no count on the right.
-    const others = screen.getByRole('region', { name: 'Also shown' });
-    expect(within(others).getAllByRole('listitem').map(li => li.textContent)).toEqual([
-      'CareRecognised 4 times', 'GritRecognised 6 times · No longer a core value',
-    ]);
-    // Each with its own icon; the removed one the heart (AC-PTS-308).
-    expect(within(others).getAllByRole('listitem').map(iconsIn)).toEqual([['hands-holding-child'], ['heart']]);
+    // Only the top value — the others (Care 4, Grit 6) aren't listed under it (user, 2026-12-27: "i don't think the second
+    // card is needed"), and there is no “Also shown” or “Shown” list.
+    for (const other of ['Care', 'Grit', 'Recognised 4 times', 'Recognised 6 times', 'No longer a core value']) expect(screen.queryByText(other), other).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Also shown' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Shown' })).toBeNull();
+    expect(screen.queryAllByRole('listitem').filter(li => !within(screen.getByRole('region', { name: 'Moments' })).queryAllByRole('listitem').includes(li))).toEqual([]);
     expect(document.body.textContent).not.toMatch(/more to/);
     // No levels, and no key to them.
     expect(document.body.textContent).not.toMatch(/Levels|Starter|Role Model|Champion/);
@@ -98,10 +97,31 @@ describe('My strengths — the person’s own page', () => {
     expect(screen.queryByRole('note')).toBeNull(); // no view-only band on their own page
   });
 
-  it('with no top value lists them all under “Shown”', async () => {
-    api.strengths = { ...STRENGTHS, top: null, values: [OLD] };
+  it('keeps the full gap under the top value, whether or not they have other values', async () => {
+    api.strengths = { ...STRENGTHS, values: [LOVE] };
+    const alone = page('t-1');
+    expect((await screen.findByRole('region', { name: 'Shown most' })).style.marginBottom).toBe('24px');
+    alone.unmount();
+    // With other values too: the same gap, as nothing is listed under it now.
+    api.strengths = STRENGTHS;
     page('t-1');
-    expect(await screen.findByRole('region', { name: 'Shown' })).toBeTruthy();
+    expect((await screen.findByRole('region', { name: 'Shown most' })).style.marginBottom).toBe('24px');
+    expect(screen.queryByText('Care')).toBeNull();
+  });
+
+  it('with no top value yet lists every value they’ve been recognised for under “Shown”, each with its count and icon', async () => {
+    api.strengths = { ...STRENGTHS, top: null, values: [CARE, OLD] };
+    page('t-1');
+    const list = await screen.findByRole('region', { name: 'Shown' });
+    // The page isn't empty before a value is shown often enough to be known for: every value, its count and its icon
+    // (the removed one the heart, AC-PTS-308).
+    expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual([
+      'CareRecognised 4 times', 'GritRecognised 6 times · No longer a core value',
+    ]);
+    expect(within(list).getAllByRole('listitem').map(iconsIn)).toEqual([['hands-holding-child'], ['heart']]);
+    // “Shown” names the list for screen readers only — no visible heading (user, 2026-12-27).
+    expect(within(list).queryByRole('heading')).toBeNull();
+    expect(screen.queryByText('Shown')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Shown most' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Also shown' })).toBeNull();
   });
