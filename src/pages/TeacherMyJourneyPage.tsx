@@ -167,6 +167,7 @@ export default function TeacherMyJourneyPage() {
               missionPct={data.missionPct ?? 0}
               appraisalRequired={data.readiness.appraisal?.required ?? null}
               appraisalCurrent={data.readiness.appraisal?.value ?? null}
+              supervisorRequired={data.readiness.supervisorApproval?.required !== false}
               teacherId={id}
             />
           );

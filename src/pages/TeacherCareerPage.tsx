@@ -416,6 +416,7 @@ export default function TeacherCareerPage() {
               missionsCompleted={readiness.missions.completed}
               missionsTotal={readiness.missions.total}
               missionPct={missionPct}
+              supervisorRequired={readiness.supervisorApproval.required !== false}
             />
           )}
         </div>
@@ -771,7 +772,8 @@ function StageCompletionHero({ teacherName, positionName, nextPositionName, colo
   // Stage-aware completion message — match the spec's exact phrasing
   // so each downstream state has a clear "what's next".
   const appraisalMet = readiness.appraisal.met;
-  const approvalApproved = readiness.supervisorApproval.approved;
+  // Settings → Grow my pay can turn the supervisor gate off; an older server doesn't send `required` (gate on).
+  const approvalApproved = readiness.supervisorApproval.required === false || readiness.supervisorApproval.approved;
   const allDone = appraisalMet && approvalApproved;
   const threshold = readiness.appraisal.required;
   const message = allDone
@@ -969,7 +971,7 @@ function getStageStyle(state: StageState): StageStyleSet {
 // the visuals identical to the HR view.
 export function CareerJourneyVertical({
   ladder, currentPositionId, currentLevel, nextPositionId, isCurrentInLadder,
-  missionsCompleted, missionsTotal, missionPct, appraisalRequired, appraisalCurrent,
+  missionsCompleted, missionsTotal, missionPct, appraisalRequired, appraisalCurrent, supervisorRequired = true,
   teacherId,
 }: {
   ladder: { positionId: string; name: string; titleWeight: number; maxLevel?: number; badgeUrl?: string | null; roleFocus?: string | null; description?: string | null; basicSalary?: number | null; payRangeMin?: number | null; payRangeMax?: number | null }[];
@@ -987,6 +989,8 @@ export function CareerJourneyVertical({
   /** Teacher's current rolling appraisal average, if any. Drives the
    *  progress bar on the appraisal unlock row. */
   appraisalCurrent?: number | null;
+  /** False when Settings → Grow my pay turned the supervisor-approval gate off. */
+  supervisorRequired?: boolean;
   /** Teacher id — drives the "Open Mission Board" footer CTA on the
    *  position detail sheet. */
   teacherId?: string;
@@ -1098,6 +1102,7 @@ export function CareerJourneyVertical({
           missionsTotal={missionsTotal}
           appraisalRequired={appraisalRequired ?? null}
           appraisalCurrent={appraisalCurrent ?? null}
+          supervisorRequired={supervisorRequired}
           teacherId={teacherId}
         />
       ) : null}
@@ -1434,7 +1439,7 @@ export function CareerJourneyVertical({
 
 function MobileJourneyStack({
   ladder, stateFor, currentIdx, currentLevel, nextPositionId,
-  missionsCompleted, missionsTotal, appraisalRequired, appraisalCurrent,
+  missionsCompleted, missionsTotal, appraisalRequired, appraisalCurrent, supervisorRequired = true,
   teacherId,
 }: {
   ladder: { positionId: string; name: string; titleWeight: number; maxLevel?: number; badgeUrl?: string | null; roleFocus?: string | null; description?: string | null; basicSalary?: number | null; payRangeMin?: number | null; payRangeMax?: number | null }[];
@@ -1446,6 +1451,8 @@ function MobileJourneyStack({
   missionsTotal?: number;
   appraisalRequired?: number | null;
   appraisalCurrent?: number | null;
+  /** False when Settings → Grow my pay turned the supervisor-approval gate off. */
+  supervisorRequired?: boolean;
   teacherId?: string;
 }) {
   // Open-detail state — selected badge index. Tapping a badge opens
@@ -2119,6 +2126,7 @@ function MobileJourneyStack({
           missionsTotal={missionsTotal}
           appraisalRequired={appraisalRequired ?? null}
           appraisalCurrent={appraisalCurrent ?? null}
+          supervisorRequired={supervisorRequired}
           teacherId={teacherId}
         />
       )}
@@ -2132,7 +2140,7 @@ function MobileJourneyStack({
 
 function PositionDetailSheet({
   pos, state, stageIndex, totalStages, currentLevel, onClose,
-  missionsCompleted, missionsTotal, appraisalRequired, appraisalCurrent,
+  missionsCompleted, missionsTotal, appraisalRequired, appraisalCurrent, supervisorRequired = true,
   teacherId,
 }: {
   pos: { positionId: string; name: string; maxLevel?: number; badgeUrl?: string | null; roleFocus?: string | null; description?: string | null; basicSalary?: number | null; payRangeMin?: number | null; payRangeMax?: number | null };
@@ -2145,6 +2153,8 @@ function PositionDetailSheet({
   missionsTotal?: number;
   appraisalRequired?: number | null;
   appraisalCurrent?: number | null;
+  /** False when Settings → Grow my pay turned the supervisor-approval gate off. */
+  supervisorRequired?: boolean;
   teacherId?: string;
 }) {
   const stateLabel = state === 'current' ? 'Current Rank'
@@ -2393,11 +2403,13 @@ function PositionDetailSheet({
                     progress: pct,
                   });
                 }
-                conditionRows.push({
-                  done: false,
-                  title: 'Receive supervisor approval',
-                  detail: 'Granted by your Principal or Shadow Principal',
-                });
+                if (supervisorRequired) {
+                  conditionRows.push({
+                    done: false,
+                    title: 'Receive supervisor approval',
+                    detail: 'Granted by your Principal or Shadow Principal',
+                  });
+                }
                 const metCount = conditionRows.filter(c => c.done).length;
                 return (
                   <div style={{

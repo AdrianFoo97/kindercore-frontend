@@ -11157,7 +11157,7 @@ export const TEST_SUITES: TestSuite[] = [
       { name: 'stores words equal to the default as the default, so “Use default text” brings back today’s words (AC-GMP-4)', explains: 'Going back to the default words really goes back to the default.' },
       { name: 'refuses a card that doesn’t exist with 404, and a card that fails its checks with the reason — saving nothing', explains: 'Bad saves are refused with a reason and change nothing.' },
       { name: 'refuses writing Grow my pay through the general settings save with 409 — only its own save checks each card', explains: 'The checks can’t be bypassed through the general settings save.' },
-      { name: 'asks for 75% and a supervisor’s approval before anything is saved', explains: 'The promotion check is unchanged until HR changes it.' },
+      { name: 'asks for 75% and no supervisor’s approval before anything is saved', explains: 'Until HR changes it, promotion needs a 75% average appraisal and no supervisor’s approval — the school starts with that gate off, so nobody is shown a step the app never records.' },
       { name: 'uses the saved mark — 72% meets 70% — and drops the supervisor gate, its blocker and its line, when it’s switched off', explains: 'The Career page’s promotion check follows the Promotion card — one source.' },
       { name: 'shows 69% as below a 70% mark, and keeps the supervisor gate while it’s on', explains: 'The mark is a real boundary, and the gate stays while on.' },
     ],
@@ -11495,11 +11495,16 @@ export const TEST_SUITES: TestSuite[] = [
     file: 'src/tests/unit/teacherCareerSupervisorGate.test.tsx',
     area: 'Career page — the supervisor gate',
     summary:
-      'The staff record’s Career page leaves the supervisor approval gate out of its checklist and count when Grow my pay turns it off, and shows it when it’s on or when an older server sends nothing (AC-GMP-6).',
+      'The staff record’s Career page and the staff app’s My journey leave the supervisor approval gate out (checklist, count, “all missions done” banner, next rank’s unlock conditions) when Grow my pay turns it off, and show it when it’s on or when an older server sends nothing (AC-GMP-6).',
     cases: [
       { name: 'leaves the supervisor gate out of the checklist and its count when Grow my pay turned it off', explains: 'The Career page matches the school’s promotion rules.' },
       { name: 'shows the supervisor gate, Pending, when it’s on', explains: 'The gate shows while it applies.' },
       { name: 'shows the supervisor gate when an older server sends no “required”', explains: 'Nothing disappears during an update.' },
+      { name: 'says “Ready for promotion approval.” once the missions are done and the appraisal is met, when the supervisor gate is off', explains: 'With the gate off, someone who has done everything isn’t told they’re waiting on an approval the school no longer asks for.' },
+      { name: 'still asks for the appraisal first when the gate is off but the appraisal isn’t met yet', explains: 'Turning the gate off doesn’t make anyone look ready before their appraisal reaches the mark.' },
+      { name: 'waits for the supervisor’s approval when the gate is on, or when an older server sends no “required”', explains: 'While the gate applies, the banner still says the supervisor’s approval is the last step.' },
+      { name: 'leaves “Receive supervisor approval” out of the next rank’s conditions and their count when the gate is off', explains: 'On the phone, the next rank’s unlock conditions list only what the school really asks for, so “2 / 2 met” means done.' },
+      { name: 'lists “Receive supervisor approval”, not yet met, when the gate is on or an older server sends no “required”', explains: 'While the gate applies, staff see it as one of the conditions still to meet.' },
     ],
   },
   {
