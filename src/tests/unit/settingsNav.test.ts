@@ -71,9 +71,9 @@ describe('Settings navigation', () => {
     expect(searchSettings('nothing like this')).toEqual([]);
   });
 
-  it('finds Earning rules by “earn” and “rules”, Rewards by “redeem”, “benefits” and “catalogue”, and both by “points” (AC-PTS-160)', () => {
+  it('finds Earning rules by “rules”, Earning rules and Grow my pay by “earn”, Rewards by “redeem”, “benefits” and “catalogue”, and both by “points” (AC-PTS-160)', () => {
     const found = (words: string) => searchSettings(words, visibleGroups(false)).map(r => r.item.key);
-    expect(found('earn')).toEqual(['earning-rules']);
+    expect(found('earn')).toEqual(['grow-my-pay', 'earning-rules']);
     expect(found('rules')).toContain('earning-rules');
     expect(found('rules')).not.toContain('rewards');
     expect(found('redeem')).toEqual(['rewards']);
@@ -223,6 +223,20 @@ describe('Settings navigation', () => {
     expect(as(['FINANCE', 'ANALYSIS'], [])).not.toContain('training-qualification');
     for (const words of ['qualification', 'cgpa', 'mandatory course']) {
       expect(searchSettings(words, visibleGroups(false)).map(r => r.item.key), words).toContain('training-qualification');
+    }
+  });
+  it('lists Grow my pay under Compensation & Benefits, after Training & qualification, for HR with “See pay & salaries” only — found by “earn more” or “commission” (AC-GMP-1)', () => {
+    const compensation = SETTINGS_GROUPS.find(g => g.key === 'compensation')!.items.map(i => i.key);
+    expect(compensation.indexOf('grow-my-pay')).toBe(compensation.indexOf('training-qualification') + 1);
+    expect(itemForPath('/settings/grow-my-pay')?.label).toBe('Grow my pay');
+    expect(SETTINGS_ACCESS['grow-my-pay']).toEqual([{ module: 'HR', fn: 'HR_SEE_PAY' }]);
+    const as = (modules: string[], views: string[]) => visibleGroups(false, SETTINGS_GROUPS, { isAdmin: false, hasAnyModule: modules.length > 0, hasModule: (m: string) => modules.includes(m), hasView: (v: string) => views.includes(v) })
+      .flatMap(g => g.items.map(i => i.key));
+    expect(as(['HR'], ['HR_SEE_PAY'])).toContain('grow-my-pay');
+    expect(as(['HR'], ['HR_SEE_ALL_STAFF'])).not.toContain('grow-my-pay');
+    expect(as(['FINANCE', 'ANALYSIS'], [])).not.toContain('grow-my-pay');
+    for (const words of ['earn more', 'commission']) {
+      expect(searchSettings(words, visibleGroups(false)).map(r => r.item.key), words).toContain('grow-my-pay');
     }
   });
 });

@@ -83,7 +83,8 @@ export interface TeacherCareerData {
     appraisal: { value: number | null; required: number; met: boolean; mock: boolean; recordCount?: number; windowSize?: number };
     safety: { value: number | null; required: number; met: boolean; mock: boolean };
     sopCompliance: { passed: boolean; mock: boolean };
-    supervisorApproval: { approved: boolean; mock: boolean };
+    /** `required` false: Settings → Grow my pay turned the gate off, so it isn't shown or counted. */
+    supervisorApproval: { approved: boolean; mock: boolean; required?: boolean };
     blockers: string[];
     overallReady: boolean;
     isFinalStage: boolean;

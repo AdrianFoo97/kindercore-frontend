@@ -27,6 +27,9 @@ import { useMedicalBenefit } from './teacherPay/benefits/useMedicalBenefit.js';
 import { usePersonIncentives, type IncentivesState } from './payIncentives/usePersonIncentives.js';
 import { moneyText, optionalLine, tierRangeText, trainingProgress } from './payIncentives/incentiveWords.js';
 import type { Tier } from '../api/payIncentives.js';
+import { fetchGrowMyPay, growMyPayKey, type CommissionTier } from '../api/growMyPay.js';
+import { commissionRangeText, commissionTierLabels, growCardText } from './teacherPay/growCards.js';
+import CoursesSheet from './payIncentives/CoursesSheet.js';
 import { formatService } from '../utils/serviceYears.js';
 
 import { latestScore } from './appraisals/scoreBands.js';
@@ -133,24 +136,15 @@ export function computeMonthlyTotal(): number {
 }
 
 // Tier marks come from the score bands (Settings → Performance Management →
-// Score bands: top band = High Performer, next = Performer). Other policy
-// values stay as code constants for now — they can move to settings later.
+// Score bands: top band = High Performer, next = Performer). The "Ways your earnings can grow" numbers come from
+// Settings → Grow my pay (fetchGrowMyPay).
 const DEFAULT_TIER_MARKS = tierMarks(DEFAULT_SCORE_BANDS);
 export const benefitRules = {
   minimumAppraisalForEligibility: DEFAULT_TIER_MARKS.performer,
   highPerformerAppraisalThreshold: DEFAULT_TIER_MARKS.highPerformer,
   loyaltyIncentiveRate: 0.02,
   loyaltyIncentiveCap: 400,
-  trainingAllowancePerDay: 20,
-  petrolAllowancePerTraining: 60,
 };
-
-const enrollmentCommissionTiers: { enrollments: number; rate: number; label: string }[] = [
-  { enrollments: 1, rate: 0.15, label: '1' },
-  { enrollments: 2, rate: 0.20, label: '2' },
-  { enrollments: 3, rate: 0.25, label: '3' },
-  { enrollments: 4, rate: 0.30, label: '4+' },
-];
 
 // Points chip palette — violet to distinguish points from the RM
 // dialect used by the rest of this page (gold/green/blue). Balance
@@ -1483,10 +1477,16 @@ function SalaryLadder({ ladder }: {
   );
 }
 
-export function MoneyQuests({ eligibility: _eligibility }: { eligibility: ReturnType<typeof eligibilityFromAppraisal> }) {
+export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide' }: {
+  eligibility: ReturnType<typeof eligibilityFromAppraisal>;
+  /** With every card hidden: 'hide' leaves the section out (the desktop page); 'say' says so under the title (Earn more). */
+  whenEmpty?: 'hide' | 'say';
+}) {
   const { isMobile } = useIsMobile();
   const { id } = useParams<{ id: string }>();
   const incentives = usePersonIncentives(id);
+  // Which cards show, their words and numbers: Settings → Grow my pay. Nothing until it's in — never a flash of defaults.
+  const grow = useQuery({ queryKey: growMyPayKey, queryFn: fetchGrowMyPay });
   // Anchor id is referenced by the Hero's "Grow your earnings" quick
   // link so teachers can jump straight to this section from the top.
   // Each card represents one earning stream. Mix of "actions" the
@@ -1505,13 +1505,49 @@ export function MoneyQuests({ eligibility: _eligibility }: { eligibility: Return
     ? `${compensationData.promotionAppraisalValue}%`
     : 'Not evaluated';
   const showLevel = compensationData.positionName && !compensationData.isFixedSalary;
+  const header = <SectionHeader eyebrow="Earn More" title="Ways your earnings can grow" />;
+
+  if (grow.isPending) return null;
+  if (!grow.data) {
+    return (
+      <section id="earn-more" style={{ ...s.section, scrollMarginTop: 80 }}>
+        {header}
+        <p style={{ margin: 0, fontSize: 15, color: '#475569' }}>Couldn’t load the ways to earn more.</p>
+        <RetryLine onRetry={() => void grow.refetch()} />
+      </section>
+    );
+  }
+  const g = grow.data;
+  const { cards } = g;
+  const incLevels = Object.keys(compensationData.incentiveByLevel).map(Number).filter(n => Number.isFinite(n));
+  // The cards that show: switched on in Settings, and with something to show (a next position, a level table, tiers).
+  const shows = {
+    promotion: cards.promotion.enabled && !!nextPos,
+    level: cards.level.enabled && !!showLevel && incLevels.length > 0,
+    trainingDay: cards.trainingDay.enabled,
+    enrolment: cards.enrolment.enabled && cards.enrolment.tiers.length > 0,
+    requiredTraining: cards.requiredTraining.enabled,
+    // Hides itself with no tiers — known once the incentives are in (until then it may yet show).
+    qualification: cards.qualification.enabled && (incentives.kind !== 'ready' || tierRangeText(incentives.data.tiers) !== null),
+  };
+  if (!Object.values(shows).some(Boolean)) {
+    if (whenEmpty === 'hide') return null;
+    return (
+      <section id="earn-more" style={{ ...s.section, scrollMarginTop: 80 }}>
+        {header}
+        <p style={{ margin: 0, fontSize: 15, color: '#475569' }}>No ways to earn more are set up yet.</p>
+      </section>
+    );
+  }
+  const promotionText = growCardText(g, 'promotion');
+  const trainingText = growCardText(g, 'trainingDay');
+  const enrolmentText = growCardText(g, 'enrolment');
+  const trainingConditions = cards.trainingDay.conditions ?? g.defaults.trainingDayConditions;
+  const enrolmentConditions = cards.enrolment.conditions ?? g.defaults.enrolmentConditions;
 
   return (
     <section id="earn-more" style={{ ...s.section, scrollMarginTop: 80 }}>
-      <SectionHeader
-        eyebrow="Earn More"
-        title="Ways your earnings can grow"
-      />
+      {header}
 
       {/* Single grid for all earning streams — sub-grouping created
           a lonely card in the "one-time" row. The status badges and
@@ -1521,32 +1557,29 @@ export function MoneyQuests({ eligibility: _eligibility }: { eligibility: Return
         ...s.benefitGrid,
         ...(isMobile ? { gridTemplateColumns: 'minmax(0, 1fr)' } : null),
       }}>
-        {nextPos && (
+        {shows.promotion && (
           <BenefitCard
             icon={faChartLine}
             title={`Get promoted${nextPos ? ` to ${nextPos}` : ''}`}
             amount={promotionAmount}
             status={promotionStatus}
-            description="Step up to the next career stage to permanently lift your base salary. Earned by clearing the required missions, sustaining a strong appraisal, and supervisor approval."
+            description={promotionText.description}
             requirements={[
               {
                 label: `Required missions (${compensationData.promotionMissionsCompleted}/${compensationData.promotionMissionsTotal})`,
                 met: compensationData.promotionMissionsMet,
               },
-              {
-                label: `Average appraisal ≥ ${compensationData.promotionAppraisalRequired}% · currently ${appraisalValueStr}`,
-                met: compensationData.promotionAppraisalMet,
-              },
-              {
-                label: 'Supervisor approval',
-                met: compensationData.promotionSupervisorApproved,
-              },
+              // The mark from Settings → Grow my pay (the server's promotion check reads the same one).
+              { label: `Average appraisal ≥ ${compensationData.promotionAppraisalRequired}% · currently ${appraisalValueStr}`, met: compensationData.promotionAppraisalMet },
+              ...(cards.promotion.needsSupervisorApproval
+                ? [{ label: 'Supervisor approval', met: compensationData.promotionSupervisorApproved }]
+                : []),
             ]}
             extra={<SalaryLadder ladder={compensationData.promotionLadder} />}
-            policyNote="Promotion is recorded by admin once all gates are met."
+            policyNote={promotionText.note}
           />
         )}
-        {showLevel && (() => {
+        {shows.level && (() => {
           // Level promotion = moving up the level ladder WITHIN the same
           // position. RM amounts come from the per-position incentive
           // table. Max level is derived from BOTH the position record's
@@ -1554,11 +1587,7 @@ export function MoneyQuests({ eligibility: _eligibility }: { eligibility: Return
           // in the incentive table — that way mis-configured positions
           // (maxLevel = 0 but incentives exist) still produce sensible
           // numbers instead of "No change" on every row.
-          const incLevels = Object.keys(compensationData.incentiveByLevel)
-            .map(Number).filter(n => Number.isFinite(n));
-          // No incentive table configured for this position → the level
-          // ladder simply doesn't apply, so hide the card.
-          if (incLevels.length === 0) return null;
+          // No incentive table configured for this position → the level ladder doesn't apply (shows.level is off).
           const inferredMax = Math.max(...incLevels, 0);
           const maxLv = Math.max(compensationData.positionMaxLevel, inferredMax);
           const curLv = Math.max(0, compensationData.level ?? 0);
@@ -1570,48 +1599,47 @@ export function MoneyQuests({ eligibility: _eligibility }: { eligibility: Return
           const levelAmount = maxUpside > 0
             ? `Up to +${rm(maxUpside)} / month at next review`
             : 'Max level reached';
+          const levelText = growCardText(g, 'level');
           return (
             <BenefitCard
               icon={faChevronUp}
               title={`Level up within ${compensationData.positionName}`}
               amount={levelAmount}
               status="variable"
-              description="Within your current position your level allowance can move at each review cycle based on your average appraisal score. Strong scores earn 1 or 2 levels up; the RM amount depends on your current level."
+              description={levelText.description}
               requirements={[]}
-              extra={<LevelPromotionTierStrip up1Delta={up1Delta} up2Delta={up2Delta} />}
-              policyNote="Applied at the next review cycle."
+              extra={<LevelPromotionTierStrip up1Delta={up1Delta} up2Delta={up2Delta}
+                performerMark={benefitRules.minimumAppraisalForEligibility} highPerformerMark={benefitRules.highPerformerAppraisalThreshold} />}
+              policyNote={levelText.note}
             />
           );
         })()}
-        <BenefitCard
-          icon={faGraduationCap}
-          title="Attend approved training"
-          amount={`${rm(benefitRules.trainingAllowancePerDay)} / day`}
-          bonus={`${rm(benefitRules.petrolAllowancePerTraining)} drive bonus / trip`}
-          status="eligible"
-          description="Earn an allowance for each approved training day. Teachers who drive and carpool with others earn an additional bonus per trip — paid above petrol cost."
-          requirements={[
-            { label: 'Attended approved training', met: false, optional: true },
-            { label: 'Drives own vehicle (for drive bonus)', met: false, optional: true },
-            { label: 'Carpools with other teachers (for drive bonus)', met: false, optional: true },
-          ]}
-          policyNote="Submit attendance and trip details to HR."
-        />
-        <BenefitCard
-          icon={faUserPlus}
-          title="Enrol new student with full payment"
-          amount="15% – 30% of monthly fees"
-          status="eligible"
-          description="Earn commission for each successfully enrolled student who has made full payment."
-          requirements={[
-            { label: 'Successfully enrolled student', met: false, optional: true },
-            { label: 'Full payment received', met: false, optional: true },
-          ]}
-          extra={<EnrollmentTierStrip />}
-          policyNote="Tracked by HR. Higher rates apply for more enrolments per month."
-        />
-        <RequiredTrainingCard state={incentives} />
-        <QualificationCard state={incentives} />
+        {shows.trainingDay && (
+          <BenefitCard
+            icon={faGraduationCap}
+            title="Attend approved training"
+            amount={`${moneyText(cards.trainingDay.perDaySen)} / day`}
+            bonus={cards.trainingDay.driveBonusSen > 0 ? `${moneyText(cards.trainingDay.driveBonusSen)} drive bonus / trip` : undefined}
+            status="eligible"
+            description={trainingText.description}
+            requirements={trainingConditions.map(label => ({ label, met: false, optional: true }))}
+            policyNote={trainingText.note}
+          />
+        )}
+        {shows.enrolment && (
+          <BenefitCard
+            icon={faUserPlus}
+            title="Enrol new student with full payment"
+            amount={commissionRangeText(cards.enrolment.tiers) ?? ''}
+            status="eligible"
+            description={enrolmentText.description}
+            requirements={enrolmentConditions.map(label => ({ label, met: false, optional: true }))}
+            extra={<EnrollmentTierStrip tiers={cards.enrolment.tiers} />}
+            policyNote={enrolmentText.note}
+          />
+        )}
+        {shows.requiredTraining && <RequiredTrainingCard state={incentives} text={growCardText(g, 'requiredTraining')} />}
+        {shows.qualification && <QualificationCard state={incentives} text={growCardText(g, 'qualification')} />}
       </div>
     </section>
   );
@@ -1964,7 +1992,7 @@ interface BenefitCardProps {
   bonus?: string;
   status: RewardStatus;
   description: string;
-  requirements: { label: string; met: boolean; optional?: boolean }[];
+  requirements: { label: React.ReactNode; met: boolean; optional?: boolean }[];
   policyNote?: string;
   extra?: React.ReactNode;
   /** Optional border override — used when card sits inside a tinted
@@ -2113,8 +2141,10 @@ function BenefitCard({ icon, title, amount, bonus, status, description, requirem
   );
 }
 
-function EnrollmentTierStrip() {
+/** The commission tiers HR set (Settings → Grow my pay), in their order; the last one's label ends in "+". */
+function EnrollmentTierStrip({ tiers }: { tiers: CommissionTier[] }) {
   const { isMobile } = useIsMobile();
+  const labels = commissionTierLabels(tiers);
   return (
     <div style={{
       padding: 12,
@@ -2132,10 +2162,10 @@ function EnrollmentTierStrip() {
       </div>
       <div style={{
         display: 'grid', gap: 6,
-        gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)',
+        gridTemplateColumns: `repeat(${Math.min(tiers.length, isMobile ? 2 : 4)}, 1fr)`,
       }}>
-        {enrollmentCommissionTiers.map(tier => (
-          <div key={tier.label} style={{
+        {tiers.map((tier, i) => (
+          <div key={i} style={{
             padding: '8px 6px',
             background: '#fff',
             border: `1px solid ${C.divider}`,
@@ -2146,14 +2176,14 @@ function EnrollmentTierStrip() {
               fontSize: 10, fontWeight: 700, color: C.muted,
               textTransform: 'uppercase', letterSpacing: '0.06em',
             }}>
-              {tier.label}
+              {labels[i]}
             </div>
             <div style={{
               marginTop: 2, fontSize: 14, fontWeight: 800, color: C.text,
               letterSpacing: '-0.012em',
               fontVariantNumeric: 'tabular-nums',
             }}>
-              {(tier.rate * 100).toFixed(0)}%
+              {tier.ratePct}%
             </div>
           </div>
         ))}
@@ -2168,11 +2198,13 @@ function incentivesWaitText(state: IncentivesState): string {
 }
 
 /** The per-semester allowance for the training HR lists (Settings → Training & qualification). */
-function RequiredTrainingCard({ state }: { state: IncentivesState }) {
+function RequiredTrainingCard({ state, text }: { state: IncentivesState; text: { description: string; note: string | undefined } }) {
+  const [seeAll, setSeeAll] = useState(false);
   const common = {
     icon: faBookOpen,
     title: 'Complete all required training',
-    description: 'Allowance paid the following semester after completing this semester’s required training.',
+    description: text.description,
+    policyNote: text.note,
   };
   if (state.kind !== 'ready') {
     return <BenefitCard {...common} amount={incentivesWaitText(state)} amountMuted hideBadge status="locked" requirements={[]}
@@ -2185,24 +2217,41 @@ function RequiredTrainingCard({ state }: { state: IncentivesState }) {
   }
   const requirements = [
     ...progress.mandatory.map(c => ({ label: c.name, met: c.done })),
-    ...(progress.need > 0 ? [{ label: optionalLine(progress), met: progress.optionalDone >= progress.need }] : []),
+    ...(progress.need > 0 ? [{
+      label: <>{optionalLine(progress)} <SeeAllLink onClick={() => setSeeAll(true)} /></>,
+      met: progress.optionalDone >= progress.need,
+    }] : []),
   ];
+  const sheet = seeAll && <CoursesSheet data={d} onClose={() => setSeeAll(false)} />;
   // No allowance set: the courses still show, but there's nothing to be eligible for.
   if (d.allowanceSen === 0) {
-    return <BenefitCard {...common} amount="No allowance set" amountMuted hideBadge status="locked" requirements={requirements} />;
+    return <>{sheet}<BenefitCard {...common} amount="No allowance set" amountMuted hideBadge status="locked" requirements={requirements} /></>;
   }
-  return <BenefitCard {...common} amount={`${moneyText(d.allowanceSen)} · per semester`} status={progress.eligible ? 'eligible' : 'in-progress'}
-    requirements={requirements} />;
+  return <>{sheet}<BenefitCard {...common} amount={`${moneyText(d.allowanceSen)} · per semester`} status={progress.eligible ? 'eligible' : 'in-progress'}
+    requirements={requirements} /></>;
+}
+
+/** "See all" after the optional-course line: every course this semester, Done or Not done (CoursesSheet). */
+function SeeAllLink({ onClick }: { onClick: () => void }) {
+  const { isMobile } = useIsMobile();
+  // A 44 (phone) / 28 (desktop) hit area from padding, pulled back by a negative margin so the line keeps its height.
+  const pad = isMobile ? 13 : 5;
+  return (
+    <button type="button" onClick={onClick} aria-label="See all courses" style={{
+      padding: `${pad}px 8px`, margin: `-${pad}px -8px -${pad}px 0`, border: 'none', background: 'none',
+      fontSize: 13, fontWeight: 700, color: '#7c3aed', fontFamily: 'inherit', cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
+    }}>See all</button>
+  );
 }
 
 /** The qualification incentive tiers HR sets, with the person's own picked out. Hidden when there are none. */
-function QualificationCard({ state }: { state: IncentivesState }) {
+function QualificationCard({ state, text }: { state: IncentivesState; text: { description: string; note: string | undefined } }) {
   if (state.kind === 'loading') return null;
   const common = {
     icon: faAward,
     title: 'Earn a qualification',
-    description: 'A monthly allowance for an early childhood education qualification, for as long as you hold it.',
-    policyNote: 'Submit qualification documents to HR for verification.',
+    description: text.description,
+    policyNote: text.note,
   };
   if (state.kind === 'failed') {
     return <BenefitCard {...common} amount="Couldn’t load the tiers." amountMuted hideBadge status="locked" requirements={[]}
@@ -2283,16 +2332,19 @@ function QualificationTierStrip({ tiers, yourTierId }: { tiers: Tier[]; yourTier
   );
 }
 
+/** +1 level at the Performer mark, +2 at the High Performer mark (Settings → Score bands), with what each adds. */
 function LevelPromotionTierStrip({
-  up1Delta, up2Delta,
+  up1Delta, up2Delta, performerMark, highPerformerMark,
 }: {
   up1Delta: number;
   up2Delta: number;
+  performerMark: number;
+  highPerformerMark: number;
 }) {
   const fmt = (n: number) => n > 0 ? `+${rm(n)}` : 'No change';
   const tiers = [
-    { key: 'up1', label: '+1 level',  effect: fmt(up1Delta) },
-    { key: 'up2', label: '+2 levels', effect: fmt(up2Delta) },
+    { key: 'up1', label: `Score ${performerMark}+ · +1 level`, effect: fmt(up1Delta) },
+    { key: 'up2', label: `Score ${highPerformerMark}+ · +2 levels`, effect: fmt(up2Delta) },
   ];
   return (
     <div style={{

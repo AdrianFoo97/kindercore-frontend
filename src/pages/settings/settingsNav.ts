@@ -1,6 +1,6 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
-  faAward,
+  faAward, faArrowTrendUp,
   faThumbtack, faBarsProgress, faBookOpen, faBoxesStacked, faBuilding, faChalkboard, faBook, faBullseye, faChalkboardUser, faGift, faTags, faCalendarDays, faClipboardCheck, faClockRotateLeft, faCoins,
   faFileImport, faBullhorn, faGears, faRobot, faGraduationCap, faIdBadge, faLayerGroup, faUserTie, faListCheck, faMessage, faMoneyBillTrendUp, faNotesMedical, faPlug, faReceipt, faSeedling, faTrash,
   faStarHalfStroke, faRankingStar, faTableCells, faSitemap, faUserCheck, faUserPlus, faUserShield, faUsers, faMugHot } from '@fortawesome/free-solid-svg-icons';
@@ -100,6 +100,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         description: 'Limit per person, by month, quarter or year.', keywords: ['hr', 'medical', 'claim', 'clinic', 'limit', 'benefits', 'panel clinic'] },
       { key: 'training-qualification', label: 'Training & qualification', to: '/settings/training-qualification', icon: faBookOpen,
         description: 'Required training for the semester allowance, and qualification tiers.', keywords: ['hr', 'training', 'course', 'courses', 'mandatory', 'optional', 'semester', 'allowance', 'qualification', 'diploma', 'degree', 'cgpa', 'incentive', 'tier'] },
+      { key: 'grow-my-pay', label: 'Grow my pay', to: '/settings/grow-my-pay', icon: faArrowTrendUp,
+        description: 'The ways to earn more that staff see, and their words.', keywords: ['grow', 'earn more', 'promotion', 'level', 'training allowance', 'drive bonus', 'commission', 'enrolment', 'qualification', 'show', 'hide'] },
       // The old Points & rewards page's address opens Earning rules; its reward forms go on to Rewards (PointsRewardsRedirect).
       { key: 'earning-rules', label: 'Earning rules', to: '/settings/earning-rules', icon: faAward, alsoAt: ['/settings/points-rewards'],
         description: 'What staff earn points for, and how many.', keywords: ['hr', 'points', 'rules', 'earn', 'grant'] },
@@ -241,7 +243,7 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   'org-chart': HR_ALL, 'earning-rules': HR_ALL, rewards: HR_ALL, 'career-missions': HR_ALL, 'mission-categories': HR_ALL,
   recruitment: HR_ALL, 'staff-onboarding': HR_ALL,
   'appraisal-forms': HR_ALL, 'scoring-forms': HR_ALL, 'rating-scales': HR_ALL, 'score-bands': HR_ALL, 'talent-matrix': HR_ALL, 'practice-observations': HR_ALL,
-  positions: HR_PAY, payroll: HR_PAY, 'medical-claims': HR_PAY, 'training-qualification': HR_PAY,
+  positions: HR_PAY, payroll: HR_PAY, 'medical-claims': HR_PAY, 'training-qualification': HR_PAY, 'grow-my-pay': HR_PAY,
   // Finance targets drive the Profit Sharing / Annual Bonus reports (Analysis).
   finance: only('ANALYSIS'), 'operating-cost': only('FINANCE'),
   // Whoever may plan the timetable (BR-PLAN-48; ADR 0034).

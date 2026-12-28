@@ -536,12 +536,13 @@ function CareerHero({
       met: readiness.appraisal.met,
       remainingLabel: `Reach average appraisal of ${appraisalThreshold}%`,
     },
-    {
+    // Settings → Grow my pay can turn this gate off (older servers don't send `required`: treat as on).
+    ...(readiness.supervisorApproval.required === false ? [] : [{
       label: 'Supervisor approval',
       value: readiness.supervisorApproval.approved ? 'Approved' : 'Pending',
       met: readiness.supervisorApproval.approved,
       remainingLabel: 'Supervisor approval',
-    },
+    }]),
   ];
   const allMet = gates.every(g => g.met);
   const remainingGates = gates.filter(g => !g.met);

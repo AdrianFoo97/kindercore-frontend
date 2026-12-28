@@ -77,6 +77,8 @@ interface Props {
   footer?: React.ReactNode;
   /** Phone only: 'sheet' (default) slides up from the bottom; 'popup' is a centred card with the same header row. Desktop is the same either way. */
   phone?: 'sheet' | 'popup';
+  /** The phone's Cancel / Close / Back text colour — defaults to the admin indigo (the staff app passes its violet). */
+  accent?: string;
 }
 
 export interface FormModalTab { key: string; label: string; problem?: boolean; content: React.ReactNode }
@@ -89,7 +91,8 @@ const POPUP_CSS = '@keyframes kcPopFade{from{opacity:0}to{opacity:1}}@keyframes 
 const INDIGO = '#5a67d8';
 const DANGER = '#b91c1c';
 
-export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice, noticeAbove, footer, phone = 'sheet' }: Props) {
+export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice, noticeAbove, footer, phone = 'sheet', accent = INDIGO }: Props) {
+  const textBtn: React.CSSProperties = { ...sheetTextBtn, color: accent };
   const { isMobile } = useIsMobile();
   const [dragY, setDragY] = useState(0);
   const dragStart = useRef<number | null>(null);
@@ -131,7 +134,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
 
   const primaryButton = primary && (
     <button type="button" onClick={primary.onClick} disabled={!canSubmit} title={primary.disabled ? primary.hint : undefined} style={isMobile
-      ? { ...sheetTextBtn, fontWeight: 700, color: canSubmit ? (primary.tone ?? INDIGO) : '#94a3b8', cursor: canSubmit ? 'pointer' : 'default' }
+      ? { ...sheetTextBtn, fontWeight: 700, color: canSubmit ? (primary.tone ?? accent) : '#94a3b8', cursor: canSubmit ? 'pointer' : 'default' }
       : modalBtn.primary(!canSubmit, primary.tone)}>
       {primary.label}
     </button>
@@ -175,8 +178,8 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
     const headerRow = (
       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 8, padding: popup ? '6px 8px' : '2px 8px 8px', borderBottom: '1px solid #f1f5f9' }}>
         <div>{secondary
-          ? <button type="button" id={secondary.id} onClick={secondary.onClick} disabled={secondary.disabled} style={{ ...sheetTextBtn, ...(secondary.disabled ? { color: '#64748b', cursor: 'default' } : {}) }}>{secondary.label}</button>
-          : <button type="button" onClick={requestClose} style={sheetTextBtn}>{cancelText}</button>}</div>
+          ? <button type="button" id={secondary.id} onClick={secondary.onClick} disabled={secondary.disabled} style={{ ...textBtn, ...(secondary.disabled ? { color: '#64748b', cursor: 'default' } : {}) }}>{secondary.label}</button>
+          : <button type="button" onClick={requestClose} style={textBtn}>{cancelText}</button>}</div>
         <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '55vw' }}>{title}</h2>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{primaryButton}</div>
       </div>

@@ -193,6 +193,7 @@ import RewardsToDeliverPage from './pages/hr/rewards/RewardsToDeliverPage.js';
 import MedicalClaimsPage from './pages/medicalClaims/MedicalClaimsPage.js';
 import MedicalClaimsSettingsPage from './pages/medicalClaims/MedicalClaimsSettingsPage.js';
 import PayIncentivesSettingsPage from './pages/payIncentives/PayIncentivesSettingsPage.js';
+import GrowMyPaySettingsPage from './pages/growMyPay/GrowMyPaySettingsPage.js';
 import StaffNoticeAdminDetailPage from './pages/staffNotices/StaffNoticeAdminDetailPage.js';
 import PracticeObservationSettingsPage from './pages/settings/PracticeObservationSettingsPage.js';
 import OrgChartPage from './pages/settings/OrgChartPage.js';
@@ -418,6 +419,7 @@ export default function App() {
             <Route path="/settings/lunch-break" element={<ErrorBoundary><WorkingDaySettingsPage /></ErrorBoundary>} />
             <Route path="/settings/medical-claims" element={<ErrorBoundary><MedicalClaimsSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/training-qualification" element={<ErrorBoundary><PayIncentivesSettingsPage /></ErrorBoundary>} />
+            <Route path="/settings/grow-my-pay" element={<ErrorBoundary><GrowMyPaySettingsPage /></ErrorBoundary>} />
             <Route path="/settings/working-day" element={<Navigate to="/settings/lunch-break" replace />} />
             {/* Staff to plan moved into the Planner (ADR 0041) — the old address opens it there. */}
             <Route path="/settings/staff-to-plan" element={<Navigate to="/tools/operations-planner/edit?open=staff-to-plan" replace />} />

@@ -68,4 +68,18 @@ describe('A form pop-up on a phone — sheet or centred pop-up', () => {
     open();
     expect(screen.getByRole('dialog', { name: 'New task' }).outerHTML).toBe(html);
   });
+  it('colours Cancel and the main action in the staff app’s violet when given an accent, and the admin indigo otherwise', () => {
+    // The header row: the title's row, with Cancel and Add.
+    const colours = () => within(within(screen.getByRole('dialog', { name: 'New task' })).getByRole('heading', { level: 2 }).parentElement as HTMLElement)
+      .getAllByRole('button').map(b => b.style.color);
+    const plain = open();
+    expect(colours()).toEqual(['rgb(90, 103, 216)', 'rgb(90, 103, 216)']);
+    plain.unmount();
+    render(
+      <FormModal title="New task" onClose={onClose} primary={{ label: 'Add', onClick: onAdd }} accent="#7c3aed">
+        <label>Title <input /></label>
+      </FormModal>,
+    );
+    expect(colours()).toEqual(['rgb(124, 58, 237)', 'rgb(124, 58, 237)']);
+  });
 });

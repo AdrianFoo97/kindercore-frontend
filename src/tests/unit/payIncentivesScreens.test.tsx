@@ -1,17 +1,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ReactNode } from 'react';
-import { render, screen, within, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, within, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '../../components/common/Toast';
 import { ApiError } from '../../api/client';
 import type { PersonIncentives, RequiredTraining, Tier } from '../../api/payIncentives';
+import type { GrowMyPay } from '../../api/growMyPay';
 
 // Pay incentives on screen (1.268.0): Settings → Compensation & Benefits → Training & qualification (two cards, each with
 // its own Save); the staff record's Salary section (HR ticks the courses a person finished in a semester and picks their
 // tier; on one's own record both are read-only); and the person's own Earn more cards (Required training: Eligible only
 // when every mandatory course and N optional ones are done, otherwise In progress; Qualification incentive: the tiers
-// with "Your tier"). Only the server calls are faked.
+// with "Your tier"). Since 2026-12-28 the Earn more cards come from Settings → Grow my pay (grow-my-pay.md BR-GMP-3 to 17):
+// which cards show, their words (HR's, else the defaults; a blank note shows none) and numbers, with "See all" courses.
+// Only the server calls are faked.
 
 vi.setConfig({ testTimeout: 15_000 });
 
@@ -32,7 +35,33 @@ const record = (over: Partial<PersonIncentives> = {}): PersonIncentives => ({
   completedCourseIds: ['c-aid'], tiers: TIERS, tierId: null, qualificationAllowanceSen: null, ...over,
 });
 
+/** Settings → Grow my pay as the server sends it before anyone saves: every card on, the default words and numbers. */
+const growDefaults = (): GrowMyPay => ({
+  cards: {
+    promotion: { enabled: true, description: null, note: null, appraisalRequired: 75, needsSupervisorApproval: true },
+    level: { enabled: true, description: null, note: null },
+    trainingDay: { enabled: true, description: null, note: null, perDaySen: 2000, driveBonusSen: 6000, conditions: null },
+    enrolment: {
+      enabled: true, description: null, note: null, conditions: null,
+      tiers: [{ enrolments: 1, ratePct: 15 }, { enrolments: 2, ratePct: 20 }, { enrolments: 3, ratePct: 25 }, { enrolments: 4, ratePct: 30 }],
+    },
+    requiredTraining: { enabled: true, description: null, note: null },
+    qualification: { enabled: true, description: null, note: null },
+  },
+  defaults: {
+    promotion: { description: 'Step up to the next career stage.', note: 'Promotion is recorded by admin once all gates are met.' },
+    level: { description: 'Your level allowance can move at each review.', note: 'Applied at the next review cycle.' },
+    trainingDay: { description: 'Earn an allowance for each approved training day.', note: 'Submit attendance and trip details to HR.' },
+    enrolment: { description: 'Earn commission for each enrolled student.', note: 'Tracked by HR.' },
+    requiredTraining: { description: 'Allowance paid the following semester.', note: '' },
+    qualification: { description: 'A monthly allowance for a qualification.', note: 'Submit qualification documents to HR for verification.' },
+    trainingDayConditions: ['Attended approved training', 'Drives own vehicle (for drive bonus)'],
+    enrolmentConditions: ['Successfully enrolled student', 'Full payment received'],
+  },
+});
+
 const api = vi.hoisted(() => ({
+  grow: vi.fn(),
   settings: vi.fn(),
   saveTraining: vi.fn(),
   saveTiers: vi.fn(),
@@ -49,9 +78,16 @@ vi.mock('../../api/payIncentives.js', async orig => ({
   saveCompletions: (id: string, s: string, ids: string[]) => api.saveCompletions(id, s, ids),
   saveTier: (id: string, t: string | null) => api.saveTier(id, t),
 }));
+vi.mock('../../api/growMyPay.js', async orig => ({
+  ...(await orig<typeof import('../../api/growMyPay.js')>()),
+  fetchGrowMyPay: () => api.grow(),
+}));
 const { default: PayIncentivesSettingsPage } = await import('../../pages/payIncentives/PayIncentivesSettingsPage');
 const { default: StaffIncentivesSection } = await import('../../pages/payIncentives/StaffIncentivesSection');
-const { MoneyQuests } = await import('../../pages/TeacherCompensationPage');
+const { MoneyQuests, compensationData, benefitRules } = await import('../../pages/TeacherCompensationPage');
+/** The page's shared figures as they start, put back after each test that sets some. */
+const COMPENSATION_AT_START = structuredClone(compensationData);
+const RULES_AT_START = { ...benefitRules };
 
 function wrap(node: ReactNode, path = '/x') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -86,6 +122,7 @@ const findSection = async (title: string) => (await screen.findByRole('heading',
 
 beforeEach(() => {
   for (const f of Object.values(api)) f.mockReset();
+  api.grow.mockImplementation(async () => growDefaults());
   api.settings.mockResolvedValue({ training: TRAINING, tiers: TIERS, holders: {} });
   api.saveTraining.mockImplementation(async (b: RequiredTraining) => ({ training: b }));
   api.saveTiers.mockImplementation(async (tiers: Tier[]) => ({ tiers }));
@@ -94,7 +131,11 @@ beforeEach(() => {
   api.saveTier.mockResolvedValue(record());
   signedInAs('t-hana');
 });
-afterEach(() => localStorage.removeItem('user'));
+afterEach(() => {
+  localStorage.removeItem('user');
+  Object.assign(compensationData, structuredClone(COMPENSATION_AT_START));
+  Object.assign(benefitRules, RULES_AT_START);
+});
 
 describe('Settings → Training & qualification', () => {
   it('shows the saved allowance, courses and tiers in two cards, each with its own Save', async () => {
@@ -376,7 +417,7 @@ describe('Earn more — the Required training and Qualification cards', () => {
     expect(api.person).toHaveBeenCalledWith('t-ann', null);
     expect(within(card).getByText('Eligible')).toBeInTheDocument();
     expect(within(card).getByText('First aid')).toBeInTheDocument();
-    expect(within(card).getByText('At least 1 optional course (1 done)')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'See all courses' }).parentElement).toHaveTextContent('At least 1 optional course (1 done) See all');
     expect(card).toHaveTextContent('2 / 2 met');
   });
 
@@ -438,5 +479,123 @@ describe('Earn more — the Required training and Qualification cards', () => {
     expect(await cardOf('Earn a qualification')).toHaveTextContent('Couldn’t load the tiers.');
     await user.click(within(card).getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.getByText('Complete all required training').closest('.tcomp-card')).toHaveTextContent('RM 200 · per semester'));
+  });
+});
+
+describe('Earn more — the cards from Settings → Grow my pay (grow-my-pay.md)', () => {
+  const cardOf = async (title: string | RegExp) => (await screen.findByText(title, {}, { timeout: 5000 })).closest('.tcomp-card') as HTMLElement;
+  const showEarnMore = (whenEmpty?: 'hide' | 'say') => wrap(<MoneyQuests eligibility="eligible" whenEmpty={whenEmpty} />, '/teachers/t-ann/earn');
+  const withCards = (change: (g: GrowMyPay) => void) => api.grow.mockImplementation(async () => { const g = growDefaults(); change(g); return g; });
+  /** Someone with a next rank and a level table, as the page fills them in from the server. */
+  const onTheLadder = () => Object.assign(compensationData, {
+    nextPositionName: 'Senior EI', positionName: 'Junior EI', positionMaxLevel: 3, level: 1, isFixedSalary: false,
+    incentiveByLevel: { 1: 100, 2: 160, 3: 280 }, promotionAppraisalRequired: 70, promotionMissionsTotal: 2, promotionMissionsCompleted: 1,
+  });
+
+  it('leaves out a card HR switched off, and shows the others (AC-GMP-2)', async () => {
+    withCards(g => { g.cards.trainingDay.enabled = false; });
+    showEarnMore();
+    expect(await cardOf('Enrol new student with full payment')).toBeInTheDocument();
+    expect(screen.queryByText('Attend approved training')).toBeNull();
+    expect(await cardOf('Complete all required training')).toBeInTheDocument();
+  });
+
+  it('with every card off, says “No ways to earn more are set up yet.” on Earn more, and shows nothing on the pay page', async () => {
+    withCards(g => { for (const c of Object.values(g.cards)) c.enabled = false; });
+    const say = showEarnMore('say');
+    expect(await screen.findByText('No ways to earn more are set up yet.')).toBeInTheDocument();
+    expect(screen.getByText('Ways your earnings can grow')).toBeInTheDocument();
+    say.unmount();
+    const hide = showEarnMore('hide');
+    await waitFor(() => expect(api.grow).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.person).toHaveBeenCalled());
+    // Both answers in and drawn: still nothing.
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    expect(hide.container.textContent?.trim()).toBe('');
+    expect(screen.queryByText('Ways your earnings can grow')).toBeNull();
+  });
+
+  it('shows HR’s words where saved, else the defaults — and no note line for a blank note (AC-GMP-3, 4)', async () => {
+    withCards(g => { g.cards.trainingDay.description = 'Our own words for training days.'; g.cards.trainingDay.note = ''; });
+    showEarnMore();
+    const training = await cardOf('Attend approved training');
+    expect(training).toHaveTextContent('Our own words for training days.');
+    expect(training).not.toHaveTextContent('Earn an allowance for each approved training day.');
+    expect(training).not.toHaveTextContent('Submit attendance and trip details to HR.');
+    const enrolment = await cardOf('Enrol new student with full payment');
+    expect(enrolment).toHaveTextContent('Earn commission for each enrolled student.');
+    expect(enrolment).toHaveTextContent('Tracked by HR.');
+  });
+
+  it('shows the allowance a day HR set and no drive bonus when it’s RM 0, with exactly the condition lines saved (AC-GMP-7, 10)', async () => {
+    withCards(g => { g.cards.trainingDay.perDaySen = 2500; g.cards.trainingDay.driveBonusSen = 0; g.cards.enrolment.conditions = ['Bring the enrolment form to the office', 'Successfully enrolled student']; });
+    showEarnMore();
+    const training = await cardOf('Attend approved training');
+    expect(training).toHaveTextContent('RM 25 / day');
+    expect(training).not.toHaveTextContent('drive bonus / trip');
+    expect(training).toHaveTextContent('Attended approved training');
+    const enrolment = await cardOf('Enrol new student with full payment');
+    expect(enrolment).toHaveTextContent('Bring the enrolment form to the office');
+    expect(enrolment).not.toHaveTextContent('Full payment received');
+  });
+
+  it('reads the commission as the tiers’ range, and labels each tier in HR’s order with “+” on the last (AC-GMP-9)', async () => {
+    withCards(g => { g.cards.enrolment.tiers[3].ratePct = 35; });
+    const first = showEarnMore();
+    const card = await cardOf('Enrol new student with full payment');
+    expect(card).toHaveTextContent('15% – 35% of monthly fees');
+    expect(card).toHaveTextContent('115%220%325%4+35%');
+    first.unmount();
+    withCards(g => { g.cards.enrolment.tiers = [{ enrolments: 2, ratePct: 20 }]; });
+    showEarnMore();
+    const one = await cardOf('Enrol new student with full payment');
+    expect(one).toHaveTextContent('20% of monthly fees');
+    expect(one).toHaveTextContent('2+20%');
+  });
+
+  it('shows the level-up strip from the tier marks: “Score 60+ · +1 level” and “Score 80+ · +2 levels” (AC-GMP-8)', async () => {
+    onTheLadder();
+    Object.assign(benefitRules, { minimumAppraisalForEligibility: 60, highPerformerAppraisalThreshold: 80 });
+    showEarnMore();
+    const card = await cardOf('Level up within Junior EI');
+    expect(within(card).getByText('Score 60+ · +1 level')).toBeInTheDocument();
+    expect(within(card).getByText('Score 80+ · +2 levels')).toBeInTheDocument();
+  });
+
+  it('lists “Supervisor approval” on the promotion card only while HR has it on, beside the saved mark (AC-GMP-5, 6)', async () => {
+    onTheLadder();
+    const on = showEarnMore();
+    const card = await cardOf('Get promoted to Senior EI');
+    expect(card).toHaveTextContent('Average appraisal ≥ 70%');
+    expect(card).toHaveTextContent('Supervisor approval');
+    on.unmount();
+    withCards(g => { g.cards.promotion.needsSupervisorApproval = false; });
+    showEarnMore();
+    const off = await cardOf('Get promoted to Senior EI');
+    expect(off).toHaveTextContent('Average appraisal ≥ 70%');
+    expect(off).not.toHaveTextContent('Supervisor approval');
+  });
+
+  it('opens every course of the semester from “See all”, grouped Mandatory and Optional, each Done or Not done — read only (AC-GMP-12)', async () => {
+    api.person.mockResolvedValue(record({ completedCourseIds: ['c-aid'] }));
+    showEarnMore();
+    const card = await cardOf('Complete all required training');
+    fireEvent.click(await within(card).findByRole('button', { name: 'See all courses' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Courses for Jul – Dec 2026' });
+    const group = (title: string) => within(sheet).getByRole('heading', { name: title }).closest('section') as HTMLElement;
+    const rows = (title: string) => within(group(title)).getAllByRole('listitem').map(li => li.textContent);
+    expect(rows('Mandatory')).toEqual(['First aidDone']);
+    expect(rows('Optional · at least 1')).toEqual(['PhonicsNot done', 'MontessoriNot done']);
+    expect(group('Mandatory')).toHaveTextContent('1 of 1 done');
+    expect(group('Optional · at least 1')).toHaveTextContent('0 of 2 done');
+    expect(within(sheet).queryAllByRole('checkbox')).toEqual([]);
+  });
+
+  it('says it couldn’t load the ways to earn more, with Retry, when Grow my pay can’t be read', async () => {
+    api.grow.mockRejectedValueOnce(new ApiError('Server error', 500));
+    showEarnMore();
+    expect(await screen.findByText('Couldn’t load the ways to earn more.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Retry|Try again/ }));
+    expect(await cardOf('Attend approved training')).toBeInTheDocument();
   });
 });
