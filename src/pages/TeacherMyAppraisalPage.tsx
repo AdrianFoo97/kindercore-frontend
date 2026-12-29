@@ -42,7 +42,6 @@ const C = {
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** The second line's average: their latest appraised months. */
-const RECENT_MONTHS = 3;
 
 /**
  * Year to date as the main figure, and the average of their latest three appraised months under a hairline (user's
@@ -51,13 +50,8 @@ const RECENT_MONTHS = 3;
 function AverageCard({ items, ytdYear, ytdAverage, ytdCount }: {
   items: TeacherAppraisal[]; ytdYear: number | null; ytdAverage: number | null; ytdCount: number;
 }) {
-  const recent = items.slice(0, RECENT_MONTHS);
-  const avg = recent.length ? recent.reduce((t, it) => t + it.score, 0) / recent.length : null;
-  const label = (it: TeacherAppraisal) => `${MONTH_LABELS[it.month]} ${it.year}`;
-  const first = recent[recent.length - 1];
-  const last = recent[0];
-  const range = !first ? '' : first === last ? label(last)
-    : first.year === last.year ? `${MONTH_LABELS[first.month]} – ${label(last)}` : `${label(first)} – ${label(last)}`;
+  // The secondary figure: the average of every month recorded, all years.
+  const avg = items.length ? items.reduce((t, it) => t + it.score, 0) / items.length : null;
   return (
     <section aria-label="Year to date" style={s.avgCard}>
       {/* Two faint rings, bottom right, as in the mock-up. */}
@@ -79,7 +73,7 @@ function AverageCard({ items, ytdYear, ytdAverage, ytdCount }: {
           position: 'relative', marginTop: 16, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.25)',
           display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 14, color: 'rgba(255,255,255,0.9)',
         }}>
-          <span>Last {recent.length === 1 ? 'month' : `${recent.length} months`} · {range}</span>
+          <span>Average · {items.length === 1 ? '1 month' : `all ${items.length} months`}</span>
           <span style={{ fontWeight: 800, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>{avg.toFixed(1)}%</span>
         </div>
       )}

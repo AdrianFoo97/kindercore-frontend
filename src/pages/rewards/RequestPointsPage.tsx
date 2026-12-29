@@ -125,7 +125,7 @@ function RequestForm({ teacherId, options, reload }: { teacherId: string; option
   // Whose count the limit reads: the colleague's, or the asker's own for Myself.
   const personId = self ? teacherId : picked?.teacherId ?? '';
   const rule = options.rules.find(r => r.id === ruleId) ?? null;
-  // A rule picked for the other Who stays picked, red, Send off (never silently dropped).
+  // Only when the rules change under a saved draft: the picked rule no longer fits this Who — red, Send off.
   const ruleWrongWho = !!rule && !allowsWho(rule, who);
   // The rule's limit for this person this month (BR-PTS-220 to 226, 244); null with no limit.
   const limit = personId && !ruleWrongWho ? ruleLimit(options, personId, rule, who) : null;
@@ -161,9 +161,17 @@ function RequestForm({ teacherId, options, reload }: { teacherId: string; option
     // The limit is about this colleague and this rule.
     setRuleLine(l => (l?.atLimit ? null : l));
   };
-  const pickRule = (value: string) => { setRuleId(value); setRuleLine(null); setFormError(null); };
+  // A rule the new Who can't use leaves the box (the list only offers rules that fit), and comes back on switching back.
+  const setAside = useRef<{ who: Who; ruleId: string } | null>(null);
+  const pickRule = (value: string) => { setRuleId(value); setAside.current = null; setRuleLine(null); setFormError(null); };
   // Everything typed stays; the colleague comes back with A colleague. The limit is about this person.
-  const pickWho = (value: Who) => { setWho(value); setWhoLine(null); setFormError(null); setRuleLine(l => (l?.atLimit ? null : l)); };
+  const pickWho = (value: Who) => {
+    if (value === who) return;
+    const current = options.rules.find(r => r.id === ruleId);
+    if (current && !allowsWho(current, value)) { setAside.current = { who, ruleId }; setRuleId(''); }
+    else if (!ruleId && setAside.current?.who === value) { setRuleId(setAside.current.ruleId); setAside.current = null; }
+    setWho(value); setWhoLine(null); setFormError(null); setRuleLine(l => (l?.atLimit ? null : l));
+  };
   const changeFiles = (next: File[]) => { setFiles(next); setFilesLine(null); setFormError(null); };
 
   const refused = (e: ApiError) => {

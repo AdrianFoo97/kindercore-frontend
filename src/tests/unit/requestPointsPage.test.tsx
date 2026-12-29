@@ -490,21 +490,54 @@ describe('Nominate — Myself or a colleague (ADR 0055; BR-PTS-243, 246, 247, 25
     expect(noteBox()).toHaveValue(NOTE);
   });
 
-  it('keeps a rule picked for a colleague when switching to Myself, shown and marked in red, with Send off until another is picked (AC-PTS-287)', async () => {
-    api.options.rules = [HELP, REFLECT];
+  /** The words box, “What you saw” for a colleague or “What you did” for yourself. */
+  const words = () => screen.getByRole('textbox', { name: /^What you (saw|did)$/ });
+
+  it('clears a rule picked for a colleague when switching to Myself — not offered there, no red line, Send off, the words kept — and brings it back on switching back, unless another rule was picked (AC-PTS-287)', async () => {
+    api.options.rules = [HELP, REFLECT, WORKSHOP];
     open();
     await fillIn('Ravi', 'rule-help');
     fireEvent.click(whoChoice('Myself'));
-    expect(ruleBox()).toHaveValue('rule-help');
-    expect(ruleBox()).toHaveAttribute('aria-invalid', 'true');
-    expect(ruleBox()).toHaveAccessibleDescription('“Helped a colleague” can’t be used to nominate yourself. Choose another rule.');
-    expect((within(ruleBox()).getByRole('option', { name: 'Helped a colleague (10)' }) as HTMLOptionElement).disabled).toBe(true);
-    expect(screen.getByRole('textbox', { name: 'What you did' })).toHaveValue(NOTE);
-    expect(sendButton().disabled).toBe(true);
-    expect(sendButton()).not.toHaveAttribute('aria-describedby');
-    pickRule('rule-reflect');
+    // Not usable for yourself, so not there at all: an empty box, nothing red.
+    expect(ruleBox()).toHaveValue('');
     expect(ruleBox()).not.toHaveAttribute('aria-invalid');
+    expect(ruleBox()).not.toHaveAccessibleDescription(/can’t be used/);
+    expect(screen.queryByText(/can’t be used to nominate yourself/)).toBeNull();
+    expect(within(ruleBox()).getAllByRole('option').map(o => o.textContent)).toEqual(['Choose an earning rule', 'Writing reflection (15)', 'Led a parent workshop (50)']);
+    expect(words()).toHaveValue(NOTE);
+    expect(sendButton().disabled).toBe(true);
+    // Back to the colleague: the rule they had picked comes back, ready to send.
+    fireEvent.click(whoChoice('A colleague'));
+    expect(ruleBox()).toHaveValue('rule-help');
+    expect(colleagueBox()).toHaveValue('Ravi');
     expect(sendButton().disabled).toBe(false);
+    // Picking another rule on Myself forgets it: switching back keeps the one picked.
+    fireEvent.click(whoChoice('Myself'));
+    pickRule('rule-workshop');
+    expect(sendButton().disabled).toBe(false);
+    fireEvent.click(whoChoice('A colleague'));
+    expect(ruleBox()).toHaveValue('rule-workshop');
+    expect(words()).toHaveValue(NOTE);
+  });
+
+  it('clears a rule only for yourself on switching to A colleague, and brings it back on Myself — until another rule is picked (AC-PTS-287)', async () => {
+    api.options.rules = [HELP, REFLECT, WORKSHOP];
+    open();
+    await screen.findByRole('combobox', { name: 'Colleague' });
+    fireEvent.click(whoChoice('Myself'));
+    pickRule('rule-reflect');
+    fireEvent.change(words(), { target: { value: NOTE } });
+    fireEvent.click(whoChoice('A colleague'));
+    expect(ruleBox()).toHaveValue('');
+    expect(ruleBox()).not.toHaveAttribute('aria-invalid');
+    expect(within(ruleBox()).queryByRole('option', { name: 'Writing reflection (15)' })).toBeNull();
+    fireEvent.click(whoChoice('Myself'));
+    expect(ruleBox()).toHaveValue('rule-reflect');
+    expect(sendButton().disabled).toBe(false);
+    fireEvent.click(whoChoice('A colleague'));
+    pickRule('rule-help');
+    fireEvent.click(whoChoice('Myself'));
+    expect(ruleBox()).toHaveValue('');
   });
 
   it('doesn’t let a red line under the hidden Colleague field hold Send off on Myself', async () => {

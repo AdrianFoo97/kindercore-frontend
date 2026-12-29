@@ -36,17 +36,19 @@ export function Field({ label, htmlFor, children }: { label: string; htmlFor: st
 }
 
 /** The money box: "RM" inside on the left, tabular, decimal keypad. Keeps exactly what's typed. */
-export function MoneyBox({ id, value, onChange, isMobile, width, invalid, describedBy, ariaLabel, onEnter }: {
+export function MoneyBox({ id, value, onChange, isMobile, width, invalid, describedBy, ariaLabel, onEnter, readOnly }: {
   id: string; value: string; onChange: (v: string) => void; isMobile: boolean; width?: number; invalid?: boolean;
   describedBy?: string; ariaLabel?: string; onEnter?: () => void;
+  /** Shown, not typed in (grey): e.g. a missed month's RM 0.00. */
+  readOnly?: boolean;
 }) {
   return (
     <div style={{ position: 'relative', width: width ?? '100%', maxWidth: '100%' }}>
       <span aria-hidden style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: isMobile ? 16 : 14, fontWeight: 600, color: HR.muted }}>RM</span>
-      <input id={id} inputMode="decimal" autoComplete="off" value={value} placeholder="0.00" aria-invalid={invalid || undefined}
+      <input id={id} inputMode="decimal" autoComplete="off" value={value} placeholder="0.00" aria-invalid={invalid || undefined} readOnly={readOnly} aria-readonly={readOnly || undefined}
         aria-describedby={describedBy} aria-label={ariaLabel}
         onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter(); } }}
-        style={{ ...fieldStyle(isMobile), width: '100%', paddingLeft: 44, fontVariantNumeric: 'tabular-nums', ...(invalid ? { borderColor: HR.red } : {}) }} />
+        style={{ ...fieldStyle(isMobile), width: '100%', paddingLeft: 44, fontVariantNumeric: 'tabular-nums', ...(invalid ? { borderColor: HR.red } : {}), ...(readOnly ? { background: '#f1f5f9', color: '#64748b', cursor: 'default' } : {}) }} />
     </div>
   );
 }

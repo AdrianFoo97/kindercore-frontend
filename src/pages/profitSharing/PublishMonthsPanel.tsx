@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faClockRotateLeft, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faClockRotateLeft, faPenToSquare, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import {
-  PROFIT_PUBLISH_FUNCTION, fetchPublications, publicationsKey, publishMonth, unpublishMonth,
-  type PublicationMonth, type PublicationOverview,
+  PROFIT_PUBLISH_FUNCTION, fetchPublications, publicationsKey, unpublishMonth,
+  type PublicationHistoryRow, type PublicationMonth, type PublicationOverview,
 } from '../../api/profitSharePublish.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useToast } from '../../components/common/Toast.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
-import { MONTH_NAMES, changedSincePublished, publishRowState } from './publishState.js';
+import { MONTH_NAMES, changedSincePublished, publishRowState, reasonLengthProblem } from './publishState.js';
+import PublishMonthDialog from './PublishMonthDialog.js';
 
 // Analysis → Profit Sharing → "Published to staff": each month of the year —
 // its pool now, and whether staff can see it. Staff see a month on Pay only
@@ -22,7 +23,6 @@ const C = {
   card: '#ffffff', border: '#e2e8f0', divider: '#f1f5f9', text: '#0f172a', sub: '#334155', muted: '#64748b',
   accent: '#5a67d8', green: '#047857', greenSoft: '#ecfdf5', amber: '#b45309', amberSoft: '#fffbeb', red: '#b91c1c',
 };
-const MAX_REASON = 500;
 
 const rm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -34,7 +34,7 @@ export default function PublishMonthsPanel({ year }: { year: number }) {
   const { hasView } = usePermissions();
   const canPublish = hasView(PROFIT_PUBLISH_FUNCTION);
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: publicationsKey(year), queryFn: () => fetchPublications(year) });
-  const [confirmPublish, setConfirmPublish] = useState<PublicationMonth | null>(null);
+  const [publishing, setPublishing] = useState<PublicationMonth | null>(null);
   const [takingBack, setTakingBack] = useState<PublicationMonth | null>(null);
   const [reason, setReason] = useState('');
 
@@ -43,11 +43,6 @@ export default function PublishMonthsPanel({ year }: { year: number }) {
     qc.invalidateQueries({ queryKey: ['teacher-pay-pools'] });
     showToast(toast);
   };
-  const publish = useMutation({
-    mutationFn: (m: PublicationMonth) => publishMonth(year, m.monthIdx),
-    onSuccess: next => { setConfirmPublish(null); done(next, 'Published to staff'); },
-    onError: (e: Error) => showToast(e.message || 'Couldn’t publish', 'error'),
-  });
   const takeBack = useMutation({
     mutationFn: (m: PublicationMonth) => unpublishMonth(year, m.monthIdx, reason.trim()),
     onSuccess: next => { setTakingBack(null); setReason(''); done(next, 'Taken back'); },
@@ -58,7 +53,6 @@ export default function PublishMonthsPanel({ year }: { year: number }) {
     <section aria-labelledby="ps-publish-title" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, marginBottom: 24, overflow: 'hidden' }}>
       <div style={{ padding: '16px 24px', borderBottom: `1px solid ${C.divider}` }}>
         <h2 id="ps-publish-title" style={{ margin: 0, fontSize: 15, fontWeight: 700, color: C.text }}>Published to staff · {year}</h2>
-        <p style={{ margin: '4px 0 0', fontSize: 12, color: C.muted }}>Staff see a month’s team pool and annual bonus on Pay only once it’s published here.</p>
       </div>
 
       {isLoading ? (
@@ -72,31 +66,33 @@ export default function PublishMonthsPanel({ year }: { year: number }) {
           <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
             {data.months.map((m, i) => (
               <MonthRow key={m.monthIdx} month={m} first={i === 0} mobile={isMobile} canPublish={canPublish}
-                onPublish={() => setConfirmPublish(m)} onTakeBack={() => { setReason(''); setTakingBack(m); }} />
+                onPublish={() => setPublishing(m)} onTakeBack={() => { setReason(''); setTakingBack(m); }} />
             ))}
           </ol>
           {data.history.length > 0 && <History rows={data.history} />}
         </>
       )}
 
-      {confirmPublish && (
-        <ConfirmDialog
-          title={`Publish ${MONTH_NAMES[confirmPublish.monthIdx]} ${year}?`}
-          message={<>Staff will see {MONTH_NAMES[confirmPublish.monthIdx]}’s team pool of <strong>{rm(confirmPublish.livePool)}</strong> and annual-bonus contribution of <strong>{rm(confirmPublish.liveBonus)}</strong> on Pay, and get a notification. The amounts stay as they are now, even if the figures change later.</>}
-          confirmLabel="Publish" loading={publish.isPending}
-          onConfirm={() => publish.mutate(confirmPublish)} onCancel={() => setConfirmPublish(null)} />
+      {publishing && (
+        <PublishMonthDialog year={year} month={publishing}
+          onRefetch={async () => (await refetch()).data?.months.find(m => m.monthIdx === publishing.monthIdx)}
+          onPublished={next => { setPublishing(null); done(next, 'Published to staff'); }}
+          onClose={() => setPublishing(null)} />
       )}
       {takingBack && (
         <ConfirmDialog
           title={`Take back ${MONTH_NAMES[takingBack.monthIdx]} ${year}?`}
-          destructive confirmLabel="Take back" loading={takeBack.isPending} disabled={!reason.trim()}
+          destructive confirmLabel="Take back" loading={takeBack.isPending} disabled={!reason.trim() || !!reasonLengthProblem(reason)}
           message={
             <>
               <p style={{ margin: '0 0 12px' }}>Staff stop seeing this month’s team pool and annual bonus until it’s published again.</p>
               <label htmlFor="ps-reason" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: C.sub, marginBottom: 6 }}>Reason</label>
-              <textarea id="ps-reason" value={reason} onChange={e => setReason(e.target.value)} maxLength={MAX_REASON} rows={3} autoFocus
-                placeholder="e.g. Operating costs were entered twice"
-                style={{ width: '100%', boxSizing: 'border-box', padding: '8px 12px', fontSize: 14, fontFamily: 'inherit', border: `1px solid #cbd5e1`, borderRadius: 8, resize: 'vertical' }} />
+              <textarea id="ps-reason" value={reason} onChange={e => setReason(e.target.value)} rows={3} autoFocus
+                placeholder="e.g. Operating costs were entered twice" aria-invalid={!!reasonLengthProblem(reason) || undefined}
+                aria-describedby={reasonLengthProblem(reason) ? 'ps-reason-long' : undefined}
+                style={{ width: '100%', boxSizing: 'border-box', padding: '8px 12px', fontSize: isMobile ? 16 : 14, fontFamily: 'inherit', border: `1px solid ${reasonLengthProblem(reason) ? C.red : '#cbd5e1'}`, borderRadius: 8, resize: 'vertical' }} />
+              {/* Flagged, never cut: what was typed stays. */}
+              {reasonLengthProblem(reason) && <p id="ps-reason-long" role="alert" style={{ margin: '6px 0 0', fontSize: 12, color: C.red }}>{reasonLengthProblem(reason)}</p>}
             </>
           }
           onConfirm={() => takeBack.mutate(takingBack)} onCancel={() => setTakingBack(null)} />
@@ -115,12 +111,22 @@ function MonthRow({ month: m, first, mobile, canPublish, onPublish, onTakeBack }
       <span style={{ flex: 1, minWidth: 180, fontSize: 13, color: C.sub }}>
         {state === 'published' && m.published && (
           <>
-            <Pill tone="green" icon={faCheck}>Published · {rm(m.published.poolAmount)} pool · {rm(m.published.annualBonusAmount)} bonus</Pill>
+            <Pill tone="green" icon={faCheck}>Published · {rm(m.published.poolAmount)} pool · {rm(m.published.annualBonusAmount)} bonus{m.published.hit ? '' : ' · target missed'}</Pill>
             <span style={{ marginLeft: 8, fontSize: 12, color: C.muted }}>by {m.published.byName}, {day(m.published.publishedAt)}</span>
+            {m.published.overridden && m.published.reason && (
+              // One line with "…" on a desktop (the whole text on hover), up to two on a phone.
+              <span title={m.published.reason} style={{
+                display: mobile ? '-webkit-box' : 'block', marginTop: 4, fontSize: 12, color: C.muted, overflow: 'hidden',
+                ...(mobile ? { WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const } : { whiteSpace: 'nowrap', textOverflow: 'ellipsis' }),
+              }}>
+                <FontAwesomeIcon icon={faPenToSquare} style={{ fontSize: 11, marginRight: 6 }} />
+                Changed from the suggestion: “{m.published.reason}”
+              </span>
+            )}
             {changedSincePublished(m) && (
               <span style={{ display: 'block', marginTop: 4, fontSize: 12, color: C.amber }}>
                 <FontAwesomeIcon icon={faTriangleExclamation} style={{ marginRight: 6 }} />
-                The figures have changed since — it would be {rm(m.livePool)} pool · {rm(m.liveBonus)} bonus now.
+                The figures have changed since — it would be {rm(m.livePool)} pool · {rm(m.liveBonus)} bonus{m.liveHit ? '' : ' · target missed'} now.
               </span>
             )}
           </>
@@ -128,8 +134,8 @@ function MonthRow({ month: m, first, mobile, canPublish, onPublish, onTakeBack }
         {state === 'ready' && (<><Pill tone="amber">Not published</Pill><span style={{ marginLeft: 8, fontVariantNumeric: 'tabular-nums' }}>{rm(m.livePool)} pool · {rm(m.liveBonus)} bonus{m.liveHit ? '' : ' · target missed'}</span></>)}
         {state === 'not-finished' && <span style={{ color: C.muted }}>Month not finished</span>}
       </span>
-      {canPublish && state === 'ready' && <button type="button" onClick={onPublish} style={primaryBtn}>Publish</button>}
-      {canPublish && state === 'published' && <button type="button" onClick={onTakeBack} style={secondaryBtn}>Take back</button>}
+      {canPublish && state === 'ready' && <button type="button" onClick={onPublish} style={{ ...primaryBtn, minHeight: mobile ? 44 : 32 }}>Publish</button>}
+      {canPublish && state === 'published' && <button type="button" onClick={onTakeBack} style={{ ...secondaryBtn, minHeight: mobile ? 44 : 32 }}>Take back</button>}
     </li>
   );
 }
@@ -154,12 +160,29 @@ function History({ rows }: { rows: PublicationOverview['history'] }) {
       <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, fontSize: 12, color: C.sub }}>
         {rows.map((h, i) => (
           <li key={i} style={{ padding: '4px 0' }}>
-            <strong>{MONTH_NAMES[h.month]}</strong> — {h.action === 'PUBLISHED' ? `published (${rm(h.poolAmount ?? 0)} pool · ${rm(h.annualBonusAmount ?? 0)} bonus)` : `taken back: “${h.reason}”`} · {h.byName}, {day(h.at)}
+            <strong>{MONTH_NAMES[h.month]}</strong> — {h.action === 'PUBLISHED' ? publishedWords(h) : `taken back: “${h.reason}”`} · {h.byName}, {day(h.at)}
           </li>
         ))}
       </ul>
     </details>
   );
+}
+
+/**
+ * "published RM 1,500.00 pool · RM 750.00 bonus · target hit", and when it differed from the suggestion, only what
+ * differed ("· suggested RM 2,424.00 pool") and the reason (": “Two teachers left mid-month.”").
+ */
+function publishedWords(h: PublicationHistoryRow): string {
+  const target = (hit: boolean) => `target ${hit ? 'hit' : 'missed'}`;
+  const chosen = [`${rm(h.poolAmount ?? 0)} pool`, `${rm(h.annualBonusAmount ?? 0)} bonus`, ...(h.hit === null ? [] : [target(h.hit)])];
+  const s = h.overridden ? h.suggested : null;
+  const sen = (n: number | null) => Math.round((n ?? 0) * 100);
+  const differed = s ? [
+    ...(h.hit !== null && s.hit !== h.hit ? [target(s.hit)] : []),
+    ...(sen(s.pool) !== sen(h.poolAmount) ? [`${rm(s.pool)} pool`] : []),
+    ...(sen(s.bonus) !== sen(h.annualBonusAmount) ? [`${rm(s.bonus)} bonus`] : []),
+  ] : [];
+  return `published ${chosen.join(' · ')}${differed.length ? ` · suggested ${differed.join(' · ')}` : ''}${h.overridden && h.reason ? `: “${h.reason}”` : ''}`;
 }
 
 const primaryBtn: React.CSSProperties = {

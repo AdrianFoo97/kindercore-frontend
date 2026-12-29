@@ -1153,8 +1153,11 @@ with a class, never your own override:
        you at the moment." · "No earning rule allows nominating a colleague yet." Neither usable → both off, the colleague
        reason shown, Send off. **Myself** removes the Colleague field (not greyed: it doesn't apply) and the rule list becomes
        the rules that allow it; **What you saw** becomes **What you did**. Changing Who keeps everything typed (the colleague
-       comes back when A colleague is chosen again); a picked rule that doesn't allow the new choice stays picked, red under
-       For "“Love children” can’t be used to nominate yourself. Choose another rule." (/ "… to nominate a colleague."), Send off.
+       comes back when A colleague is chosen again). **A picked rule the new choice can't use is dropped** (user, 2026-12-29:
+       "if can't be useed by myself, then shouldnt show as option"; built 1.268.7, `RequestPointsPage.tsx` `pickWho`): the box
+       goes back to "Choose an earning rule", and For only ever offers rules that fit; switching back brings that rule back
+       unless another was picked meanwhile. The red "“Love children” can’t be used to nominate yourself. Choose another
+       rule." (/ "… to nominate a colleague."), with Send off, is left only for a saved draft whose rules changed meanwhile.
        Myself has no canGrant line (nobody grants themselves; BR-PTS-248).
     1. **Colleague**: `SearchSelect` "Choose a colleague", "No colleagues match.", A–Z. **Names only**; the hint is used just for two
        people with the same name (their branch, or branch and position). `blocked: 'noDecider'` → listed after the pickable ones,
@@ -1986,6 +1989,35 @@ with a class, never your own override:
   - *The top bar's info sheet* (`TeacherTopBar.tsx` `POOL_INFO`, both pages): "This is the team’s pool, not your payout." ·
     "A month shows here once Finance publishes it." · "Your share is worked out at payout." Nothing else — no "How to grow
     the pool" chips (they looked tappable and named nothing staff can act on; removal agreed 2026-12-23).
+- **Publishing a month's pools** (Analysis → Profit Sharing → "Published to staff", `profitSharing/PublishMonthsPanel.tsx`;
+  user, 2026-12-29: "there should show a suggested amount, but user can enter their own amount, and select target hit or
+  miss"; pool and bonus both editable, Missed = RM 0 locked, a reason required when anything differs — *agreed, not built*).
+  - *Dialog*: `FormModal` 480 (phone: sheet, Cancel / **Publish** in the header), title "Publish July 2026", no subtitle.
+    Fields stacked, 16 apart. Each label row: the label 13/600 `#334155` at the left, **the suggestion at the right** — 12
+    `#64748b`, tabular: "Suggested: Hit" · "Suggested RM 2,424.00". It's a value, not advice. When the field differs, the
+    right side is a text button instead, "Use RM 2,424.00" / "Use Hit" (12/600 `#5a67d8`, 28 tall, 44 on a phone), which
+    puts the suggestion back.
+    1. **Target**: `Segmented` "Hit target | Missed target" (`fit` desktop; full width, 44, on a phone), preset from the
+       suggestion.
+    2. **Team pool** and 3. **Annual-bonus contribution**: `MoneyBox` (`medicalClaims/claimUi.tsx`; 160 wide desktop, full
+       width phone), prefilled with the suggestion. Blank → "Enter the team pool." / "Enter the annual-bonus contribution.";
+       not a number of RM with up to 2 decimals, or below 0 → "Enter an amount like 1500.00." (red box). **Missed** shows
+       both as RM 0.00 read-only (`#f1f5f9`, text `#64748b`, `aria-readonly`, `cursor: default`), the suggestion side
+       empty. **What was typed is kept**: Hit again brings back the amounts as they were before Missed.
+    4. **Reason for the change**: only while the target or an amount differs from the suggestion (Missed counts as
+       differing only when the suggestion is Hit). Textarea, 3 rows, required, ≤ 500 — no `maxLength`; over it "Keep the
+       reason to 500 characters (512 now)."; the text is kept if it hides and shows again. Not focused by itself.
+  - *Publish* (primary): off while anything is wrong, the reason in `problemText`: "Give a reason for the change." / the
+    field's message. Busy "Publishing…". `notice` beside it: "Staff see it on Pay and get a notification." Toast
+    "Published to staff". Return publishes when valid; Escape cancels.
+  - *Row, published*: the green pill "Published · RM 1,500.00 pool · RM 750.00 bonus" (" · target missed" added when missed)
+    · "by Aisyah, 29 Dec 2026". When it differs from the suggestion, a second line 12 `#64748b`: `faPenToSquare` 11 +
+    "Changed from the suggestion: “Two teachers left mid-month.”" (one line with "…" on desktop, the whole text in
+    `title`; up to 2 lines on a phone). The amber "figures have changed since" line compares **today's suggestion with
+    the suggestion at publishing**, never with the published amounts (they differ on purpose).
+  - *History*: "**July** — published RM 1,500.00 pool · RM 750.00 bonus · target hit · suggested RM 2,424.00 pool · RM 1,212.00 bonus:
+    “Two teachers left mid-month.” · Aisyah, 29 Dec 2026". The "suggested …" part only when something differed, and it
+    names only what differed ("suggested target hit", "suggested RM 2,424.00 pool").
 - **Medical claims** (user, 2026-12-23: "record their medical claim, there should be a limit set in setting, either monthly,
   quarterly or yearly"; rules `medical-claims.md` BR-MED-1 to 31 — HR records only, one school limit with an own limit per
   person, approved **up to what's left**, paid outside payroll, receipt optional, held with **See pay & salaries**;
