@@ -109,6 +109,15 @@ export const tierMarksFrom = (settings: Record<string, unknown> | undefined): Ti
 export const BAND_TIER_NAMES = ['High Performer', 'Performer'] as const;
 
 /** The latest month's score in a history (any order), or null when there's none. */
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The latest appraised month as "Nov 2026" (months are 0-based, as stored), or null with none. */
+export function latestMonthLabel(items: { year: number; month: number }[]): string | null {
+  if (!items.length) return null;
+  const last = items.reduce((a, b) => (b.year * 12 + b.month > a.year * 12 + a.month ? b : a));
+  return `${SHORT_MONTHS[last.month] ?? ''} ${last.year}`.trim();
+}
+
 export function latestScore(items: { year: number; month: number; score: number }[]): number | null {
   if (!items.length) return null;
   return items.reduce((a, b) => (b.year * 12 + b.month > a.year * 12 + a.month ? b : a)).score;

@@ -65,8 +65,8 @@ function Balance({ teacherId, points, link, pending }: { teacherId: string; poin
         @media (hover: hover) { .rw-browse:hover:not(:active) { filter: brightness(0.96); } }
         .rw-door { -webkit-tap-highlight-color: transparent; }
         .rw-door .rw-door-icon { transition: background 100ms; }
-        .rw-door:active .rw-door-icon { background: #ede9fe; }
-        @media (hover: hover) { .rw-door:hover:not(:active) .rw-door-icon { background: #ede9fe; } }
+        .rw-door:active .rw-door-icon { background: #ddd6fe; }
+        @media (hover: hover) { .rw-door:hover:not(:active) .rw-door-icon { background: #ddd6fe; } }
       `}</style>
       <section aria-label="Points" style={{ ...card, marginBottom: 16, padding: 20, boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
@@ -95,8 +95,9 @@ function Balance({ teacherId, points, link, pending }: { teacherId: string; poin
           Browse rewards <FontAwesomeIcon icon={faArrowRight} aria-hidden />
         </Link>
       </section>
-      <nav aria-label="Rewards pages" style={sectionGap}>
-        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: `repeat(${SPOKES.length}, minmax(0, 1fr))`, gap: 8 }}>
+      {/* On a white card like Home's tiles: on the lilac wash alone the soft tiles hardly showed (user, 2026-12-29). */}
+      <nav aria-label="Rewards pages" style={{ ...sectionGap, ...card, padding: '14px 6px', boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: `repeat(${SPOKES.length}, minmax(0, 1fr))`, gap: 4 }}>
           {SPOKES.map(s => (
             <li key={s.path}>
               <Link to={link(`/teachers/${teacherId}/rewards/${s.path}`)} className="rw-door"
@@ -106,13 +107,13 @@ function Balance({ teacherId, points, link, pending }: { teacherId: string; poin
               }}>
                 <span aria-hidden className="rw-door-icon" style={{
                   position: 'relative', width: 48, height: 48, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  background: RC.accentSoft, color: RC.accent, fontSize: 20,
+                  background: '#ede9fe', color: RC.accent, fontSize: 20,
                 }}>
                   <FontAwesomeIcon icon={s.icon} />
                   {s.path === 'pending' && pending > 0 && (
                     <span style={{
                       position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, padding: '0 6px', boxSizing: 'border-box', borderRadius: 999,
-                      background: RC.accent, color: '#fff', border: '2px solid #f8fafc', fontSize: 11, fontWeight: 800,
+                      background: RC.accent, color: '#fff', border: '2px solid #fff', fontSize: 11, fontWeight: 800,
                       display: 'flex', alignItems: 'center', justifyContent: 'center', fontVariantNumeric: 'tabular-nums',
                     }}>{pending}</span>
                   )}

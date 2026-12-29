@@ -5,8 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // The staff app's bottom tab bar on a phone, drawn for real (staff-noticeboard.md BR-NB-25, AC-NB-24; points-rewards.md
 // BR-PTS-28, 29, AC-PTS-15, 43): Home · Timetable · Notices · Ranking · Guides — Notices took Career's place for every staff
-// member, whatever their roles; Ranking (the Leaderboard) for everyone; Guides only with the Operation module, last, so the
-// others keep their places. The Notices tab carries the unread count. Every tab opens the signed-in person's own pages.
+// member, whatever their roles; Ranking (the Leaderboard) for everyone; Guides for every staff member too (ADR 0068; user,
+// 2026-12-29), last. The Notices tab carries the unread count. Every tab opens the signed-in person's own pages.
 // The unread request, screen width and permissions are faked.
 
 const fake = vi.hoisted(() => ({ modules: new Set<string>(), unread: 0 }));
@@ -48,10 +48,12 @@ describe('Staff app — the tab bar on a phone', () => {
     expect(screen.queryByRole('button', { name: /career/i })).toBeNull();
   });
 
-  it('shows Notices and Ranking to someone without the Operation module too — only Guides goes', () => {
+  it('shows every tab, Guides included, to someone without the Operation module too — the bar is the same for everyone (ADR 0068)', () => {
     fake.modules = new Set();
     openAt('/teachers/t-me/home');
-    expect(tabs()).toEqual(['Home', 'Timetable', 'Notices', 'Ranking']);
+    expect(tabs()).toEqual(['Home', 'Timetable', 'Notices', 'Ranking', 'Guides']);
+    fireEvent.click(screen.getByRole('button', { name: /Guides/ }));
+    expect(path).toBe('/operations/sops');
   });
 
   it('lights Home on My Career, and Notices on a notice — and the Notices tab opens the board', () => {

@@ -32,7 +32,7 @@ import { commissionRangeText, commissionTierLabels, growCardText } from './teach
 import CoursesSheet from './payIncentives/CoursesSheet.js';
 import { formatService } from '../utils/serviceYears.js';
 
-import { latestScore } from './appraisals/scoreBands.js';
+import { latestMonthLabel, latestScore } from './appraisals/scoreBands.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // Design tokens — page-scoped so the compensation surface owns its dialect
 // (deep navy + gold) without leaking into the rest of the app.
@@ -103,6 +103,7 @@ export const compensationData = {
   incentiveByLevel: {} as Record<number, number>,
   appraisalScore: 0,                   // 0–100 · their latest appraised month (same as Home's High Performer)
   appraisalScored: false,              // false = no appraised month yet (the 0 above is then not a real score)
+  appraisalMonth: null as string | null, // "Nov 2026" — the month that score is from (user, 2026-12-29)
   yearsOfService: 0,                   // computed from teacher.createdAt
   // Promotion fields — populated from fetchTeacherCareer so MoneyQuests
   // can render a "Get promoted" card with the live readiness gates.
@@ -414,6 +415,7 @@ export function useCompensationData(id: string | undefined) {
   // High Performer uses, so the two never disagree.
   const latest = latestScore(appraisalData?.items ?? []);
   compensationData.appraisalScored = latest != null;
+  compensationData.appraisalMonth = latestMonthLabel(appraisalData?.items ?? []);
   if (latest != null) {
     compensationData.appraisalScore = Math.round(latest);
   }
@@ -1501,9 +1503,6 @@ export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide' }: {
   const promotionAmount = compensationData.basicSalaryUplift > 0
     ? `+${rm(compensationData.basicSalaryUplift)} / month · ongoing`
     : 'Salary bump · ongoing';
-  const appraisalValueStr = compensationData.promotionAppraisalValue != null
-    ? `${compensationData.promotionAppraisalValue}%`
-    : 'Not evaluated';
   const showLevel = compensationData.positionName && !compensationData.isFixedSalary;
   const header = <SectionHeader eyebrow="Earn More" title="Ways your earnings can grow" />;
 
@@ -1566,11 +1565,18 @@ export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide' }: {
             description={promotionText.description}
             requirements={[
               {
-                label: `Required missions (${compensationData.promotionMissionsCompleted}/${compensationData.promotionMissionsTotal})`,
+                // No required missions set up = nothing to clear: "None required", counted as met (user, 2026-12-29).
+                label: <RequirementFigure label="Required missions" figure={compensationData.promotionMissionsTotal === 0
+                  ? 'None required'
+                  : `${compensationData.promotionMissionsCompleted} / ${compensationData.promotionMissionsTotal}`} />,
                 met: compensationData.promotionMissionsMet,
               },
               // The mark from Settings → Grow my pay (the server's promotion check reads the same one).
-              { label: `Average appraisal ≥ ${compensationData.promotionAppraisalRequired}% · currently ${appraisalValueStr}`, met: compensationData.promotionAppraisalMet },
+              {
+                label: <AppraisalRequirement value={compensationData.promotionAppraisalValue}
+                  required={compensationData.promotionAppraisalRequired} met={compensationData.promotionAppraisalMet} />,
+                met: compensationData.promotionAppraisalMet,
+              },
               ...(cards.promotion.needsSupervisorApproval
                 ? [{ label: 'Supervisor approval', met: compensationData.promotionSupervisorApproved }]
                 : []),
@@ -2012,6 +2018,40 @@ interface BenefitCardProps {
   amountMuted?: boolean;
 }
 
+/** A requirement row's name on the left and where they are on the right, e.g. "Required missions   2 / 3". */
+function RequirementFigure({ label, figure }: { label: string; figure: string }) {
+  return (
+    <span style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+      <span>{label}</span>
+      <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{figure}</span>
+    </span>
+  );
+}
+
+/** Promotion's appraisal gate: their average against the mark, a thin bar with a tick at the mark, and how far to go. */
+function AppraisalRequirement({ value, required, met }: { value: number | null; required: number; met: boolean }) {
+  const shown = value == null ? null : Math.round(value);
+  const toGo = value == null ? null : Math.max(1, Math.ceil(required - value));
+  const fill = met ? C.success : C.primary;
+  return (
+    <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+        <span>Average appraisal</span>
+        <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: met ? C.success : C.text }}>
+          {shown == null ? '—' : `${shown}%`}<span style={{ color: C.muted, fontWeight: 500 }}> / {required}%</span>
+        </span>
+      </span>
+      <span aria-hidden style={{ position: 'relative', display: 'block', height: 4, borderRadius: 2, background: '#e2e8f0', margin: '2px 0' }}>
+        <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.max(0, Math.min(100, value ?? 0))}%`, borderRadius: 2, background: fill, transition: 'width 400ms ease' }} />
+        <span style={{ position: 'absolute', left: `calc(${Math.max(0, Math.min(100, required))}% - 1px)`, top: -3, width: 2, height: 10, borderRadius: 1, background: C.gold }} />
+      </span>
+      <span style={{ fontSize: 11, fontWeight: 600, color: met ? C.success : C.muted }}>
+        {met ? 'Met' : shown == null ? 'No appraisal yet' : `${toGo}% to go`}
+      </span>
+    </span>
+  );
+}
+
 function BenefitCard({ icon, title, amount, bonus, status, description, requirements, policyNote, extra, borderColor, hideBadge, iconAccent, amountMuted }: BenefitCardProps) {
   const isLocked = status === 'locked' || status === 'not-eligible';
   const statusAccent =
@@ -2104,7 +2144,7 @@ function BenefitCard({ icon, title, amount, bonus, status, description, requirem
           }}>
             {requirements.map((r, i) => (
               <li key={i} style={{
-                display: 'flex', alignItems: 'center', gap: 8,
+                display: 'flex', alignItems: 'flex-start', gap: 8,
                 fontSize: 12, fontWeight: 500,
                 color: r.met ? C.text : C.muted,
                 lineHeight: 1.4,

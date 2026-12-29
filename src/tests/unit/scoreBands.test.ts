@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_SCORE_BANDS, bandFor, bandsFrom, bandsProblem, fromDrafts, latestScore, rangeText, scaleSegments, tierMarks, tierMarksFrom, toDrafts } from '../../pages/appraisals/scoreBands';
+import { DEFAULT_SCORE_BANDS, bandFor, bandsFrom, bandsProblem, fromDrafts, latestMonthLabel, latestScore, rangeText, scaleSegments, tierMarks, tierMarksFrom, toDrafts } from '../../pages/appraisals/scoreBands';
 
 // Settings → Score bands: what an appraisal score is called and its colour.
 
@@ -53,6 +53,17 @@ describe('Score bands', () => {
 });
 
 describe('Score bands — the latest appraisal', () => {
+  it('names the latest appraised month — “Nov 2026” from months stored 0-based — in any order, and nothing with none', () => {
+    expect(latestMonthLabel([{ year: 2026, month: 9 }, { year: 2026, month: 10 }, { year: 2025, month: 11 }])).toBe('Nov 2026');
+    expect(latestMonthLabel([{ year: 2027, month: 0 }, { year: 2026, month: 11 }])).toBe('Jan 2027');
+    expect(latestMonthLabel([])).toBeNull();
+  });
+
+  it('gives 82 from November and not 76, the average, for October 70 and November 82 (AC-GMP-18)', () => {
+    const items = [{ year: 2026, month: 10, score: 82 }, { year: 2026, month: 9, score: 70 }];
+    expect([latestScore(items), latestMonthLabel(items)]).toEqual([82, 'Nov 2026']);
+  });
+
   it('reads the latest month’s score from a history in any order', () => {
     expect(latestScore([{ year: 2026, month: 9, score: 70 }, { year: 2026, month: 10, score: 85 }, { year: 2025, month: 11, score: 90 }])).toBe(85);
     expect(latestScore([])).toBeNull();

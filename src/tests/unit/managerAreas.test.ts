@@ -73,7 +73,9 @@ describe('Manager view — the areas', () => {
       const route = routeFor(area.path);
       expect(route, `${area.label}: ${area.path} isn't a route in App.tsx`).not.toBeNull();
       if (!area.module) continue;
-      expect(route!.match(/RequireModule module=\{MODULES\.(\w+)\}/)?.[1], `${area.label} module`).toBe(area.module);
+      // The guide pages (RequireGuides) are open to every staff member, and otherwise to the Operation module (ADR 0068).
+      const module = route!.includes('<RequireGuides>') ? 'OPERATION' : route!.match(/RequireModule module=\{MODULES\.(\w+)\}/)?.[1];
+      expect(module, `${area.label} module`).toBe(area.module);
       const view = route!.match(/RequireView view="(\w+)"/)?.[1];
       // The page may be open to the whole module (showing a manager its full list); the tile can ask for more, never less.
       if (view) expect(area.view, `${area.label} function`).toBe(view);

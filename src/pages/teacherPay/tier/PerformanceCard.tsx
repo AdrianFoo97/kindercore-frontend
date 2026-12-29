@@ -13,7 +13,7 @@ import { SR_ONLY } from '../../../utils/srOnly.js';
 
 const C = { card: '#ffffff', border: '#eceef2', text: '#0f172a', strong: '#334155', muted: '#64748b', track: '#e8eaee' };
 
-export default function PerformanceCard({ score, scored = true, rules, to }: { score: number; scored?: boolean; rules: TierRules; to: string }) {
+export default function PerformanceCard({ score, scored = true, month, rules, to }: { score: number; scored?: boolean; month?: string | null; rules: TierRules; to: string }) {
   const tier = tierFor(score, rules);
   const high = tier.key === 'high';
   const pct = Math.max(0, Math.min(100, score));
@@ -30,11 +30,15 @@ export default function PerformanceCard({ score, scored = true, rules, to }: { s
       background: C.card, border: `1px solid ${C.border}`, borderRadius: 20, padding: '18px 20px 20px',
       boxShadow: '0 1px 2px rgba(15,23,42,0.05), 0 6px 16px rgba(15,23,42,0.06)',
     }}>
-      <span style={SR_ONLY}>{scored ? `Performance score ${score} of 100, ${tier.label}. ` : 'No performance score yet. '}See benefits</span>
+      <span style={SR_ONLY}>{scored ? `Performance score ${score} of 100${month ? ` from the ${month} appraisal` : ''}, ${tier.label}. ` : 'No performance score yet. '}See benefits</span>
       <div aria-hidden>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={{ fontSize: 14, fontWeight: 700, color: C.muted }}>Performance score</span>
-          <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 13, color: C.muted }} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            {/* The score is their latest appraised month, not an average: say which (user, 2026-12-29). */}
+            {scored && month && <span style={{ fontSize: 13, color: C.muted, whiteSpace: 'nowrap' }}>{month} appraisal</span>}
+            <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 13, color: C.muted }} />
+          </span>
         </div>
         <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           {scored ? (

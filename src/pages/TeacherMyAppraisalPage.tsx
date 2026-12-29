@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronRight, faClipboardCheck } from '@fortawesome/free-solid-svg-icons';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { MyAppraisalTasksCard } from './teacherHome/MyAppraisalTasksCard.js';
 import { fetchTeacherAppraisals } from '../api/teacher-appraisals.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
@@ -40,6 +40,52 @@ const C = {
 };
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The second line's average: their latest appraised months. */
+const RECENT_MONTHS = 3;
+
+/**
+ * Year to date as the main figure, and the average of their latest three appraised months under a hairline (user's
+ * mock-up and wording, 2026-12-29). Recorded months only — a month with no appraisal isn't counted as 0.
+ */
+function AverageCard({ items, ytdYear, ytdAverage, ytdCount }: {
+  items: TeacherAppraisal[]; ytdYear: number | null; ytdAverage: number | null; ytdCount: number;
+}) {
+  const recent = items.slice(0, RECENT_MONTHS);
+  const avg = recent.length ? recent.reduce((t, it) => t + it.score, 0) / recent.length : null;
+  const label = (it: TeacherAppraisal) => `${MONTH_LABELS[it.month]} ${it.year}`;
+  const first = recent[recent.length - 1];
+  const last = recent[0];
+  const range = !first ? '' : first === last ? label(last)
+    : first.year === last.year ? `${MONTH_LABELS[first.month]} – ${label(last)}` : `${label(first)} – ${label(last)}`;
+  return (
+    <section aria-label="Year to date" style={s.avgCard}>
+      {/* Two faint rings, bottom right, as in the mock-up. */}
+      <span aria-hidden style={{ ...s.ring, width: 260, height: 260, right: -90, bottom: -150 }} />
+      <span aria-hidden style={{ ...s.ring, width: 180, height: 180, right: -50, bottom: -110 }} />
+      <h2 style={{ position: 'relative', margin: 0, fontSize: 17, fontWeight: 700, color: '#fff' }}>Year to date</h2>
+      <div style={{ position: 'relative', marginTop: 10, display: 'flex', alignItems: 'baseline', fontVariantNumeric: 'tabular-nums' }}>
+        <span style={{ fontSize: 44, lineHeight: 1, fontWeight: 800, letterSpacing: '-0.02em' }}>{ytdAverage == null ? '—' : Math.round(ytdAverage)}</span>
+        {ytdAverage != null && <span style={{ fontSize: 24, fontWeight: 800, marginLeft: 2 }}>%</span>}
+      </div>
+      <div style={{ position: 'relative', marginTop: 6, fontSize: 14, color: 'rgba(255,255,255,0.85)' }}>
+        {/* The server always sends this year with a null average when nothing's recorded, so go by the months. */}
+        {items.length === 0 ? 'No appraisals yet'
+          : ytdAverage == null ? `No appraisals in ${ytdYear ?? 'this year'} yet`
+          : `${ytdYear} so far · ${ytdCount} ${ytdCount === 1 ? 'month' : 'months'}`}
+      </div>
+      {avg != null && (
+        <div style={{
+          position: 'relative', marginTop: 16, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.25)',
+          display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 14, color: 'rgba(255,255,255,0.9)',
+        }}>
+          <span>Last {recent.length === 1 ? 'month' : `${recent.length} months`} · {range}</span>
+          <span style={{ fontWeight: 800, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>{avg.toFixed(1)}%</span>
+        </div>
+      )}
+    </section>
+  );
+}
 
 export default function TeacherMyAppraisalPage() {
   const { id } = useParams<{ id: string }>();
@@ -88,21 +134,8 @@ export default function TeacherMyAppraisalPage() {
         {/* One waiting for them to read and confirm shows first. */}
         {id && <MyAppraisalTasksCard teacherId={id} sectionLabelStyle={s.sectionLabel} />}
 
-        {/* ── Summary ─────────────────────────────────────────── */}
-        <div style={s.summaryCard}>
-          <div style={s.summaryIcon}>
-            <FontAwesomeIcon icon={faClipboardCheck} />
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={s.summaryLabel}>Year to date</div>
-            <div style={s.summaryValue}>
-              {ytd?.average != null ? `${Math.round(ytd.average)}%` : '—'}
-            </div>
-            <div style={s.summarySub}>
-              {ytd ? `${ytd.year} so far · ${ytdCount} ${ytdCount === 1 ? 'month' : 'months'}` : 'No records yet'}
-            </div>
-          </div>
-        </div>
+        {/* ── Summary (layout from the user's mock-up, 2026-12-29) ── */}
+        <AverageCard items={items} ytdYear={ytd?.year ?? null} ytdAverage={ytd?.average ?? null} ytdCount={ytdCount} />
 
         {/* ── History ─────────────────────────────────────────── */}
         <h2 style={s.sectionLabel}>History</h2>
@@ -161,7 +194,7 @@ export default function TeacherMyAppraisalPage() {
         )}
         {/* A month recorded by hand (no form behind it): its score and the appraiser's comment. */}
         {openMonth && (
-          <FormModal title={`${MONTH_LABELS[openMonth.month]} ${openMonth.year}`} onClose={() => setOpenMonth(null)}>
+          <FormModal phone="popup" width={420} title={`${MONTH_LABELS[openMonth.month]} ${openMonth.year}`} onClose={() => setOpenMonth(null)}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
               <span style={{ fontSize: 28, fontWeight: 800, color: bandOf(openMonth.score).color }}>{Math.round(openMonth.score)}%</span>
               <span style={{ fontSize: 15, fontWeight: 700, color: bandOf(openMonth.score).color }}>{bandOf(openMonth.score).label}</span>
@@ -193,26 +226,12 @@ const s: Record<string, React.CSSProperties> = {
   },
   inner: { maxWidth: 640, margin: '0 auto' },
 
-  summaryCard: {
-    display: 'flex', alignItems: 'center', gap: 14,
-    background: C.card, border: `1px solid ${C.primaryBorder}`, borderRadius: 18,
-    padding: '16px 18px', marginBottom: 22,
-    boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
+  avgCard: {
+    position: 'relative', overflow: 'hidden', borderRadius: 20, padding: '18px 20px 16px', marginBottom: 24, color: '#fff',
+    background: 'linear-gradient(135deg, #6d28d9 0%, #5b4ee6 55%, #4f46e5 100%)',
+    boxShadow: '0 1px 2px rgba(15,23,42,0.06), 0 8px 20px rgba(79,70,229,0.25)',
   },
-  summaryIcon: {
-    width: 48, height: 48, borderRadius: 14, flexShrink: 0,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    background: C.primarySoft, color: C.primaryDeep, fontSize: 19,
-  },
-  summaryLabel: {
-    fontSize: 11, fontWeight: 800, color: C.primary,
-    textTransform: 'uppercase' as const, letterSpacing: '0.06em',
-  },
-  summaryValue: {
-    fontSize: 26, fontWeight: 800, color: C.textStrong,
-    letterSpacing: '-0.02em', lineHeight: 1.2, marginTop: 2,
-  },
-  summarySub: { fontSize: 12, color: C.muted, marginTop: 2 },
+  ring: { position: 'absolute', borderRadius: '50%', border: '1px solid rgba(255,255,255,0.14)', pointerEvents: 'none' },
 
   sectionLabel: {
     fontSize: 11, fontWeight: 800, color: C.muted,

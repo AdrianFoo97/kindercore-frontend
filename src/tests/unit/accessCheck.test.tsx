@@ -12,7 +12,7 @@ import type { MyPermissions } from '../../api/me.js';
 
 const api = vi.hoisted(() => ({ fetchMyPermissions: vi.fn() }));
 vi.mock('../../api/me.js', () => api);
-const { RequireModule } = await import('../../components/common/RequireModule.js');
+const { RequireGuides, RequireModule } = await import('../../components/common/RequireModule.js');
 const { RequireView } = await import('../../components/common/RequireView.js');
 const { default: NoAccessPage } = await import('../../pages/NoAccessPage.js');
 const { landingPathFor, resolveLandingPath, NO_ACCESS_PATH } = await import('../../utils/landingPath.js');
@@ -110,6 +110,46 @@ describe('Access check — a page’s gate when the read fails', () => {
     open('/hr/points', <RequireView view="HR_POINTS_GRANT"><p>Staff points</p></RequireView>);
     expect(await screen.findByText('Staff points')).toBeInTheDocument();
     expect(screen.queryByText('Couldn’t check your access')).toBeNull();
+  });
+});
+
+describe('Access check — the guide pages (RequireGuides; ADR 0068)', () => {
+  afterEach(() => { window.name = ''; });
+  const guides = () => open('/operations/sops', <RequireGuides><p>Guides</p></RequireGuides>);
+
+  it('opens the guides to any staff member at once — no Operation module, and no wait for the access read', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u-1', teacherId: 't-1' }));
+    api.fetchMyPermissions.mockReturnValue(new Promise(() => {}));
+    guides();
+    expect(screen.getByText('Guides')).toBeInTheDocument();
+  });
+
+  it('opens them in an admin’s View Staff App window too, for the person shown', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u-admin', teacherId: null }));
+    window.name = 'kc-staff-app-t-1';
+    api.fetchMyPermissions.mockReturnValue(new Promise(() => {}));
+    guides();
+    expect(screen.getByText('Guides')).toBeInTheDocument();
+  });
+
+  it('opens them to an office login with no staff record only with the Operation module — else “no access”', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u-ops', teacherId: null }));
+    api.fetchMyPermissions.mockResolvedValueOnce(perms({ modules: ['OPERATION'] }));
+    const withModule = guides();
+    expect(await screen.findByText('Guides')).toBeInTheDocument();
+    withModule.unmount();
+    api.fetchMyPermissions.mockResolvedValueOnce(perms({ modules: ['HR'] }));
+    guides();
+    expect(await screen.findByText('No access page')).toBeInTheDocument();
+    expect(screen.queryByText('Guides')).toBeNull();
+  });
+
+  it('says “Couldn’t check your access” in place to an office login when the read fails — not “no access”', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u-ops', teacherId: null }));
+    api.fetchMyPermissions.mockRejectedValueOnce(new Error('offline'));
+    guides();
+    expect(await screen.findByText('Couldn’t check your access')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('/operations/sops');
   });
 });
 

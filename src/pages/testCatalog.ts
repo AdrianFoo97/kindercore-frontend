@@ -3027,6 +3027,10 @@ export const TEST_SUITES: TestSuite[] = [
       { name: "sends someone who does have access to their own first page: HR to the staff list, a staff member to their Home", explains: "On /no-access, someone who does have access is sent on: HR to the staff list, a staff member to their Home." },
       { name: "shows nothing for the first 250 ms of the read, then “Checking your access” — never “nothing’s assigned” before it knows", explains: "While the read runs, nothing for 250 ms, then “Checking your access” — never “nothing’s assigned” before it knows." },
       { name: "shows “Couldn’t check your access” in place of a module’s page — no trip to “no access” — and Retry opens the page", explains: "A module’s page gate (RequireModule) shows the card in place on a failed read — the address stays, no trip to “no access” — and Retry, once the read answers, opens the page; “Trying again…” is off while it runs." },
+      { name: 'opens the guides to any staff member at once — no Operation module, and no wait for the access read', explains: 'The Guides tab opens for every staff member, the same for everyone (AC-PTS-15).' },
+      { name: 'opens them in an admin’s View Staff App window too, for the person shown', explains: 'An admin seeing someone’s app sees their Guides as they do.' },
+      { name: 'opens them to an office login with no staff record only with the Operation module — else “no access”', explains: 'Office accounts still need the Operation module for the guides.' },
+      { name: 'says “Couldn’t check your access” in place to an office login when the read fails — not “no access”', explains: 'A failed access read is never mistaken for no access.' },
     ],
   },
   {
@@ -5808,6 +5812,8 @@ export const TEST_SUITES: TestSuite[] = [
       { name: "says “No appraisal yet this year” with a dash, never a 0, when she has no score in the period — and follows the school’s minimum, e.g. 75", explains: "With no score yet the card shows a dash, never a 0, and “No appraisal yet this year”; it follows the school’s minimum (75 here), not a fixed 60." },
       { name: "says “No score yet” before their first appraised month — no 0/100, no tier, an empty track and “Your first appraisal sets your tier.”", explains: "Before their first appraised month the Performance score card says “No score yet” and “Your first appraisal sets your tier.” — no 0/100, no tier, an empty track — and its link is named “No performance score yet. See benefits”, so a new joiner never reads a failing grade." },
       { name: "shows the score out of 100, its tier and a track filled to the score once they have an appraised month", explains: "With an appraised month the card shows the score out of 100, its tier chip and a track filled to the score with a dot where they are, named “Performance score 72 of 100, ⟨tier⟩. See benefits”." },
+      { name: 'says which month the score is from — “Nov 2026 appraisal” by the title — to the eye and to a screen reader (AC-GMP-18)', explains: 'Staff know which appraisal their score comes from.' },
+      { name: 'names no month before their first appraised month, even if one is left over', explains: 'A new joiner sees “No score yet”, never a month.' },
     ],
   },
   {
@@ -6622,10 +6628,17 @@ export const TEST_SUITES: TestSuite[] = [
     category: 'HR',
     file: 'src/tests/unit/earnPointsPage.test.tsx',
     area: 'Staff app — Rewards → How to earn points',
-    summary: 'The page where staff read what earns points, rendered for real with only the points requests faked: each rule’s core values and the order (points-rewards.md BR-PTS-153, 156, 160, 216; AC-PTS-172, 175, 239). The card above the rules, for asking points for a colleague, is fe-earn-points-requests.',
+    summary: 'The page where staff read what earns points, rendered for real with only the server’s answers faked: the core values as cards with their count, each opening its activities, each activity opening who can put it forward and what it takes, and a search over every activity (points-rewards.md BR-PTS-281; AC-PTS-320, 239). That nominating is gone from here is fe-earn-points-requests.',
     cases: [
-      { name: 'names each rule’s core values under its description, in the order the school lists them, and says nothing for a rule with none — or from an older server (AC-PTS-172, 175)', explains: 'Staff see which values a rule stands for; a rule with none says nothing about it.' },
-      { name: 'lists the rules with the most points first, then A to Z, and none that is switched off (AC-PTS-239)', explains: 'The order is always the same, also for rules worth the same, and rules that are off don’t show.' },
+      { name: 'shows a card per core value with its count — “Love · 1 activity” — and “Other activities” after the values; a switched-off rule never counts', explains: 'Staff see the school’s values first, each with how many ways to earn it; nothing that earns points goes missing, and a rule that’s off never shows.' },
+      { name: 'opens a value as its own page — its name, its count and its activities — and keeps it in the address', explains: 'Tapping a value shows just its activities, and the address keeps the value so Back and a refresh land on the same page.' },
+      { name: 'opens a row to show “Colleagues can nominate you” and its description under “What it takes”, and closes it again', explains: 'An activity tells staff who can put them forward and what the school asks for.' },
+      { name: 'says “Given by your manager” for a rule nobody may nominate, with no “What it takes” when it has no description', explains: 'Staff aren’t told they can be nominated for something only a manager gives, and no empty heading shows.' },
+      { name: 'says “You can nominate yourself” for a rule that allows it', explains: 'Staff learn they can ask for these points themselves.' },
+      { name: 'finds activities by name or description — “store” finds only the active store-room rule — and says when nothing matches', explains: 'The search finds any activity by its words, shows each one’s values, never a switched-off rule, and says plainly when nothing matches; Escape goes back to the values.' },
+      { name: 'orders the values as Settings lists them, then any others in the order they first appear, and leaves out a value with no active rule', explains: 'The values read in the school’s own order, and an empty value card never shows.' },
+      { name: 'lists a value’s activities with the most points first, then A to Z (AC-PTS-239)', explains: 'The order is always the same, also for rules worth the same points.' },
+      { name: 'says “No ways to earn points yet.” when there is no active rule', explains: 'An empty page says so instead of showing a search over nothing.' },
     ],
   },
   {
@@ -7312,6 +7325,7 @@ export const TEST_SUITES: TestSuite[] = [
       { name: "dates a past reward by when it was received, else when it was cancelled, else its last change", explains: "The moment Past rewards sorts by (BR-PTS-66)." },
       { name: 'says who nominated them for points that came from a colleague’s nomination, and nothing more on an ordinary grant', explains: 'In Point history the person sees who nominated them; an ordinary grant shows nothing extra.' },
       { name: 'says “Your nomination” on points from their own nomination, never naming who approved it', explains: 'Self-nominated points are marked, never naming the approver.' },
+      { name: 'in an admin’s View Staff App window is the person shown, so their own screens show — but not another person’s points, nor the preview (AC-STAFF-49)', explains: 'An admin seeing someone’s app sees their Rewards and Nominate screens as they see them; the server still refuses any change there.' },
     ],
   },
   {
@@ -7567,7 +7581,7 @@ export const TEST_SUITES: TestSuite[] = [
     summary: 'The phone’s bottom tab bar drawn for real (the unread request, screen width and permissions faked): Home · Timetable · Notices · Ranking · Guides — Notices replaced Career for every staff member (staff-noticeboard.md BR-NB-25, AC-NB-24), Ranking (the Leaderboard) is for everyone (points-rewards.md AC-PTS-15, 43), Guides only with the Operation module and last, and the Notices tab carries the unread count. Every tab opens the signed-in person’s own pages, even from a colleague’s.',
     cases: [
       { name: 'shows Home, Timetable, Notices, Ranking and Guides in that order — no Career tab (AC-NB-24, AC-PTS-15)', explains: 'The five tabs, in that order, and no Career tab.' },
-      { name: 'shows Notices and Ranking to someone without the Operation module too — only Guides goes', explains: 'Reading notices and the Leaderboard needs no module, so a staff member without Operation still has both; only Guides is missing, and the others keep their places.' },
+      { name: 'shows every tab, Guides included, to someone without the Operation module too — the bar is the same for everyone (ADR 0068)', explains: 'Every staff member has the same five tabs; Guides no longer disappears for someone whose access role lacks the Operation module (AC-PTS-15), and it opens the guides.' },
       { name: 'lights Home on My Career, and Notices on a notice — and the Notices tab opens the board', explains: 'On My Career, Home is lit (Career opens from Home’s identity card); on a notice, Notices is lit; tapping Home and Notices opens their pages.' },
       { name: 'puts the unread count on the Notices tab, read out as “Notices, 3 unread”', explains: 'With 3 unread the tab shows a red “3” and a screen reader hears “Notices, 3 unread”.' },
       { name: 'opens your own Leaderboard from the Ranking tab, and lights Ranking while it is open (AC-PTS-43)', explains: 'Tapping Ranking on Home opens your own Leaderboard, and on it Ranking is the lit tab.' },
@@ -8759,6 +8773,7 @@ export const TEST_SUITES: TestSuite[] = [
       { name: 'opens a waiting nomination’s photo to exactly those its rule lets in — for a colleague never the person it is about — and answers everyone else “not found”, signed out 401 (ADR 0054, 0055)', explains: 'Every kind of sign-in tries a colleague nomination’s photo and a self-nomination’s: only the right people get it, and the person can’t decide their own.' },
       { name: "lets only whole-school HR and admins approve or decline an ask to use a reward, and only the person themselves ask or take it back — signed out is 401, everyone else 403", explains: "Over HTTP for every persona: approving or declining an ask to use is whole-school HR and admins only, asking or taking it back the owner only; signed out 401, everyone else 403." },
       { name: 'lets only HR with “See pay & salaries” and admins save a Grow my pay card — a teacher, HR without pay and everyone else are refused (403), signed out 401', explains: 'Nobody without pay access can change the pay cards, and the refusal comes before anything is saved.' },
+      { name: 'lets every staff member read and star their favourite guides whatever their access role; an office login without a staff record needs the Operation module (ADR 0068)', explains: 'Every staff member — even one whose role lacks the Operation module — can keep favourite guides; office logins without a staff record still need Operation, and nothing is saved for a guide that isn’t there.' },
     ],
   },
   {
@@ -9445,6 +9460,8 @@ export const TEST_SUITES: TestSuite[] = [
       { name: 'draws the 0–100 scale from the bands, lowest first — and nothing while they can’t be saved', explains: 'The bar at the top of Settings → Score bands shows each band’s share of 0–100 in its colour as you edit (e.g. red 0–60, amber 60–80, green 80–100), and waits while a band is still missing a name or score.' },
       { name: 'reads the latest month’s score from a history in any order', explains: 'The gold ring follows their most recent appraisal, not an older one.' },
       { name: 'makes the top band High Performer and the next band Performer — and follows the bands when they change', explains: 'The marks for High Performer and Performer (Pay tier, benefits, the gold ring on Home) are the lowest scores of the top two score bands, so editing those bands changes who qualifies.' },
+      { name: 'names the latest appraised month — “Nov 2026” from months stored 0-based — in any order, and nothing with none', explains: 'The month named on My Pay is the right one, across a year end too.' },
+      { name: 'gives 82 from November and not 76, the average, for October 70 and November 82 (AC-GMP-18)', explains: 'My Pay’s Performance score is the latest appraisal, as the user asked, not an average.' },
     ],
   },
   {
@@ -9727,6 +9744,7 @@ export const TEST_SUITES: TestSuite[] = [
       { name: "medical claims are HR with “See pay & salaries” on their own staff, the staff app reads none of them, the Benefits card the school’s limit and only the person themselves their own totals — and every HR read of a claim or own limit is written to the access log (BR-MED-27, 31, 34; ADR 0059, 0061, 0063, 0065)", explains: "Pins every medical-claims route’s guard: HR with “See pay & salaries” on their own staff for claims and the own limit, nothing for the staff app, the Benefits card open to anyone signed in (school’s limit only), the person’s own totals (limit, used, left) to the person themselves only — not their team lead or HR — and every HR read in the access log. A new or loosened route fails this (BR-MED-27, 31, 34; ADR 0059, 0061, 0063)." },
       { name: "asking to use a received reward, and taking the ask back, are the person’s own; approving or declining it is whole-school HR’s (1.268.0)", explains: "Asking to use a received reward and taking the ask back are guarded as the owner’s own; approving or declining is whole-school HR’s." },
       { name: "the training and qualification settings are HR with “See pay & salaries”; a person’s training and tier are read by them or HR with pay on their team — logged as staff pay — and changed only by HR with pay on their team (1.268.0)", explains: "The six training & qualification addresses carry the right guards: settings for HR with pay, a person’s record read by them or team HR with pay (logged as staff pay), and changed only by team HR with pay." },
+      { name: 'your favourite guides are for every staff member, or an office login with the Operation module — and nothing else uses that rule (ADR 0068)', explains: 'The wider Guides rule guards only the favourites, so it can’t quietly open anything else.' },
     ],
   },
   {
@@ -11136,6 +11154,7 @@ export const TEST_SUITES: TestSuite[] = [
       { name: 'checks the commission tiers: at least one, at most 10, enrolments rising from 1, each rate above 0% and at most 100% with 2 decimals (AC-GMP-9)', explains: 'The commission tiers’ rules, never re-sorted.' },
       { name: 'stores text equal to the default as null, so a later default reaches a school that never changed it — trimmed first', explains: 'Unchanged words follow future default wording.' },
       { name: 'keeps a blank note as “no note”, but stores null where the default is no note too (Required training)', explains: 'A cleared note stays cleared, without storing a needless empty value.' },
+      { name: 'gives the promotion card no note by default, so a blank promotion note is stored as the default', explains: 'The old “Promotion is recorded by admin…” line is gone for every school that never wrote its own note; a note HR does write is still kept.' },
       { name: 'keeps no condition lines as none, stores the default lines as null, and keeps other lines trimmed in their order', explains: 'Condition lines are stored as HR left them.' },
       { name: 'stores the numbers as sent, and only the card’s own fields', explains: 'Nothing extra sent with a card is stored.' },
       { name: 'knows the six cards’ names and nothing else', explains: 'Only the six real cards can be saved.' },
@@ -11160,6 +11179,8 @@ export const TEST_SUITES: TestSuite[] = [
       { name: 'asks for 75% and no supervisor’s approval before anything is saved', explains: 'Until HR changes it, promotion needs a 75% average appraisal and no supervisor’s approval — the school starts with that gate off, so nobody is shown a step the app never records.' },
       { name: 'uses the saved mark — 72% meets 70% — and drops the supervisor gate, its blocker and its line, when it’s switched off', explains: 'The Career page’s promotion check follows the Promotion card — one source.' },
       { name: 'shows 69% as below a 70% mark, and keeps the supervisor gate while it’s on', explains: 'The mark is a real boundary, and the gate stays while on.' },
+      { name: 'counts the missions as met, with no blocker and no missions line, when the position has no required missions', explains: 'A rank with no required missions set up no longer blocks promotion forever — optional missions and another rank’s missions don’t count (user, 2026-12-29).' },
+      { name: 'still needs every required mission once the position has some — 1 of 2 done isn’t met, 2 of 2 is', explains: 'Counting “none” as met didn’t loosen the real rule: with required missions set up, every one must be done before the gate is met.' },
     ],
   },
   {
@@ -11437,8 +11458,14 @@ export const TEST_SUITES: TestSuite[] = [
       { name: 'reads the commission as the tiers’ range, and labels each tier in HR’s order with “+” on the last (AC-GMP-9)', explains: 'The commission range and tier strip follow HR’s tiers.' },
       { name: 'shows the level-up strip from the tier marks: “Score 60+ · +1 level” and “Score 80+ · +2 levels” (AC-GMP-8)', explains: 'Staff can see which score earns +1 or +2 levels.' },
       { name: 'lists “Supervisor approval” on the promotion card only while HR has it on, beside the saved mark (AC-GMP-5, 6)', explains: 'The promotion card shows the same gates the promotion check uses.' },
+      { name: 'shows “Required missions 1 / 2”, not yet met, while required missions are left', explains: 'Staff see how many of the required missions they’ve done, as a figure on the right.' },
+      { name: 'shows “None required”, ticked as met, when the next rank has no required missions (user, 2026-12-29)', explains: 'Nobody is shown an impossible “0 / 0” that never ticks.' },
+      { name: 'shows the average against the mark and how far to go — “74% / 75%”, “1% to go”, and “72%” is “3% to go” — not yet met (AC-GMP-16)', explains: 'Staff see where their average appraisal is against the mark and how far there is to go — one point short reads “1% to go”.' },
+      { name: 'says “Met”, ticked, once the average reaches the mark', explains: 'Reaching the mark exactly counts, and the row says so.' },
+      { name: 'says “No appraisal yet”, with a dash for the figure, before any appraisal is recorded', explains: 'A new joiner sees an honest “no appraisal yet”, not 0%.' },
       { name: 'opens every course of the semester from “See all”, grouped Mandatory and Optional, each Done or Not done — read only (AC-GMP-12)', explains: 'Staff can see every course and which they still need.' },
       { name: 'says it couldn’t load the ways to earn more, with Retry, when Grow my pay can’t be read', explains: 'A failed read says so and can be retried.' },
+      { name: 'shows no note on the promotion card by default, and HR’s note once one is saved (AC-GMP-17)', explains: 'The old “Promotion is recorded by admin…” line is gone, and a note HR writes still shows.' },
     ],
   },
   {
@@ -11485,6 +11512,36 @@ export const TEST_SUITES: TestSuite[] = [
       { name: 'sends that card only, whole — with its switch, mark and supervisor setting — and says Saved', explains: 'One Save changes one card, nothing else.' },
       { name: 'sends a blank note as no note, the condition lines as typed, and a cleared drive bonus as RM 0 (AC-GMP-7, 10)', explains: 'What HR clears or edits is sent as meant.' },
       { name: 'says the cards couldn’t be loaded, with Try again that loads them', explains: 'A failed load can be retried.' },
+    ],
+  },
+  {
+    id: 'fe-my-appraisal-average-card',
+    project: 'Frontend',
+    kind: 'Unit',
+    category: 'HR',
+    file: 'src/tests/unit/myAppraisalAverageCard.test.tsx',
+    area: 'My Appraisal — the year-to-date card',
+    summary:
+      'The card at the top of the staff app’s My Appraisal: year to date as the big figure with how many months it covers, and under it the average of their latest three appraised months, with which months (user’s mock-up, 2026-12-29). The server’s answer is faked in the shape it really has.',
+    cases: [
+      { name: 'shows year to date big — “75%”, “2026 so far · 11 months” — and the last three appraised months’ average to one decimal, “Sep – Nov 2026 · 76.4%”', explains: 'Staff see their year so far first, and how their latest months went, with the months named.' },
+      { name: 'counts only recorded months — a gap isn’t a 0 — and names both years when the three cross New Year', explains: 'A month with no appraisal never drags the average down, and the range reads right across a year end.' },
+      { name: 'says “Last month · Nov 2026” with only one appraised month', explains: 'The wording fits when there’s just one month.' },
+      { name: 'says “No appraisals in 2026 yet”, with a dash, when the only appraisals are last year’s — and still shows those months under it', explains: 'Early in a new year staff aren’t told “0 months”, and still see how their last months went.' },
+      { name: 'says “No appraisals yet”, with a dash and no last-months row, before the first appraisal', explains: 'A new joiner is told plainly there’s nothing yet, not “0 months”.' },
+    ],
+  },
+  {
+    id: 'fe-my-appraisal-month-popup',
+    project: 'Frontend',
+    kind: 'Unit',
+    category: 'HR',
+    file: 'src/tests/unit/myAppraisalMonthPopup.test.tsx',
+    area: 'My Appraisal — a month’s details',
+    summary:
+      'In the staff app’s My Appraisal, tapping a month recorded by hand opens its score and the appraiser’s comment as a centred pop-up on a phone, not a bottom sheet.',
+    cases: [
+      { name: 'opens a hand-recorded month as a centred pop-up with its score and the appraiser’s comment, and closes it again', explains: 'Staff can read a month’s score and comment in a pop-up and close it, as the user asked (2026-12-29).' },
     ],
   },
   {

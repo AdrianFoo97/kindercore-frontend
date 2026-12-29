@@ -139,7 +139,7 @@ import InviteMemberPage from './pages/settings/InviteMemberPage.js';
 import NotificationSettingsPage from './pages/settings/NotificationSettingsPage.js';
 import AuthRolesPage from './pages/settings/AuthRolesPage.js';
 import AuthRoleEditPage from './pages/settings/AuthRoleEditPage.js';
-import { RequireModule } from './components/common/RequireModule.js';
+import { RequireGuides, RequireModule } from './components/common/RequireModule.js';
 import { RequireView } from './components/common/RequireView.js';
 import { MODULES } from './constants/authModules.js';
 import NoAccessPage from './pages/NoAccessPage.js';
@@ -652,14 +652,14 @@ export default function App() {
           <Route path="/operations/operating-costs" element={<RequireModule module={MODULES.FINANCE}><ErrorBoundary><OperatingCostsPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/operating-costs/import" element={<RequireModule module={MODULES.FINANCE}><ErrorBoundary><ImportPnlPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/operating-costs/imports" element={<RequireModule module={MODULES.FINANCE}><ErrorBoundary><ImportHistoryPage /></ErrorBoundary></RequireModule>} />
-          <Route path="/operations/sops" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><SopLibraryPage /></ErrorBoundary></RequireModule>} />
+          <Route path="/operations/sops" element={<RequireGuides><ErrorBoundary><SopLibraryPage /></ErrorBoundary></RequireGuides>} />
           {/* Your own guide suggestions (new + improvements) and where each stands — the server only returns your own. */}
           <Route path="/operations/sops/my-suggestions" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><MySuggestionsPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/sops/my-suggestions/:id" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><MySuggestionPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/sops/propose" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><SopProposePage /></ErrorBoundary></RequireModule>} />
-          <Route path="/operations/sops/:templateId" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><SopTemplateStepsPage /></ErrorBoundary></RequireModule>} />
+          <Route path="/operations/sops/:templateId" element={<RequireGuides><ErrorBoundary><SopTemplateStepsPage /></ErrorBoundary></RequireGuides>} />
           <Route path="/guide/:templateId" element={<GuideShareRedirect />} />
-          <Route path="/operations/sops/:templateId/poster" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><GuidePosterPage /></ErrorBoundary></RequireModule>} />
+          <Route path="/operations/sops/:templateId/poster" element={<RequireGuides><ErrorBoundary><GuidePosterPage /></ErrorBoundary></RequireGuides>} />
           <Route path="/operations/sops/:templateId/propose" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><SopProposePage /></ErrorBoundary></RequireModule>} />
           <Route path="/analysis/sales-marketing" element={<RequireModule module={MODULES.ANALYSIS}><ErrorBoundary><SalesMarketingPage /></ErrorBoundary></RequireModule>} />
           <Route path="/analysis/sales" element={<RequireModule module={MODULES.ANALYSIS}><ErrorBoundary><SalesAnalysisPage /></ErrorBoundary></RequireModule>} />

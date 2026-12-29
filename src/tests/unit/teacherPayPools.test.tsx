@@ -447,6 +447,23 @@ describe('Staff Pay — My Pay’s two link cards and what stays hidden this rel
     expect(widths).toContain('20px'); // the dot where they are
   });
 
+  it('says which month the score is from — “Nov 2026 appraisal” by the title — to the eye and to a screen reader (AC-GMP-18)', async () => {
+    Object.assign(compensationData, { appraisalScore: 82, appraisalScored: true, appraisalMonth: 'Nov 2026' });
+    open(MY_PAY);
+    const { link, shown } = await performanceCard();
+    expect(shown.textContent).toMatch(/^Performance scoreNov 2026 appraisal/);
+    expect(shown.textContent).toContain('82/100');
+    expect(link).toHaveAccessibleName(/^Performance score 82 of 100 from the Nov 2026 appraisal, .+. See benefits$/);
+  });
+
+  it('names no month before their first appraised month, even if one is left over', async () => {
+    Object.assign(compensationData, { appraisalScore: 0, appraisalScored: false, appraisalMonth: 'Nov 2026' });
+    open(MY_PAY);
+    const { link, shown } = await performanceCard();
+    expect(shown.textContent).toBe('Performance scoreNo score yetYour first appraisal sets your tier.');
+    expect(link).toHaveAccessibleName('No performance score yet. See benefits');
+  });
+
   it('says “No score yet” before their first appraised month — no 0/100, no tier, an empty track and “Your first appraisal sets your tier.”', async () => {
     Object.assign(compensationData, { appraisalScore: 0, appraisalScored: false });
     open(MY_PAY);

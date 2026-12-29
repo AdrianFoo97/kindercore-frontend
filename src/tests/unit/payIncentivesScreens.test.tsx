@@ -566,14 +566,70 @@ describe('Earn more — the cards from Settings → Grow my pay (grow-my-pay.md)
     onTheLadder();
     const on = showEarnMore();
     const card = await cardOf('Get promoted to Senior EI');
-    expect(card).toHaveTextContent('Average appraisal ≥ 70%');
+    expect(card).toHaveTextContent('Average appraisal— / 70%');
     expect(card).toHaveTextContent('Supervisor approval');
     on.unmount();
     withCards(g => { g.cards.promotion.needsSupervisorApproval = false; });
     showEarnMore();
     const off = await cardOf('Get promoted to Senior EI');
-    expect(off).toHaveTextContent('Average appraisal ≥ 70%');
+    expect(off).toHaveTextContent('Average appraisal— / 70%');
     expect(off).not.toHaveTextContent('Supervisor approval');
+  });
+
+  /** A requirement row on the promotion card: its words, and whether it's ticked (met) or still open. */
+  const promotionRow = async (name: string) => {
+    const li = within(await cardOf('Get promoted to Senior EI')).getByText(name).closest('li') as HTMLElement;
+    return { text: li.textContent, met: li.querySelector('svg[data-icon="check"]') != null };
+  };
+
+  it('shows no note on the promotion card by default, and HR’s note once one is saved (AC-GMP-17)', async () => {
+    onTheLadder();
+    withCards(g => { g.defaults.promotion.note = ''; });
+    const before = showEarnMore();
+    const card = await cardOf('Get promoted to Senior EI');
+    expect(card).not.toHaveTextContent('Promotion is recorded');
+    expect(card.textContent).toMatch(/Supervisor approval$/);
+    before.unmount();
+    withCards(g => { g.defaults.promotion.note = ''; g.cards.promotion.note = 'Ask HR about the review dates.'; });
+    showEarnMore();
+    expect(await cardOf('Get promoted to Senior EI')).toHaveTextContent('Ask HR about the review dates.');
+  });
+
+  it('shows “Required missions 1 / 2”, not yet met, while required missions are left', async () => {
+    onTheLadder();
+    showEarnMore();
+    expect(await promotionRow('Required missions')).toEqual({ text: 'Required missions1 / 2', met: false });
+  });
+
+  it('shows “None required”, ticked as met, when the next rank has no required missions (user, 2026-12-29)', async () => {
+    onTheLadder();
+    Object.assign(compensationData, { promotionMissionsTotal: 0, promotionMissionsCompleted: 0, promotionMissionsMet: true });
+    showEarnMore();
+    expect(await promotionRow('Required missions')).toEqual({ text: 'Required missionsNone required', met: true });
+  });
+
+  it('shows the average against the mark and how far to go — “74% / 75%”, “1% to go”, and “72%” is “3% to go” — not yet met (AC-GMP-16)', async () => {
+    onTheLadder();
+    Object.assign(compensationData, { promotionAppraisalRequired: 75, promotionAppraisalValue: 74, promotionAppraisalMet: false });
+    const at74 = showEarnMore();
+    expect(await promotionRow('Average appraisal')).toEqual({ text: 'Average appraisal74% / 75%1% to go', met: false });
+    at74.unmount();
+    Object.assign(compensationData, { promotionAppraisalValue: 72 });
+    showEarnMore();
+    expect(await promotionRow('Average appraisal')).toEqual({ text: 'Average appraisal72% / 75%3% to go', met: false });
+  });
+
+  it('says “Met”, ticked, once the average reaches the mark', async () => {
+    onTheLadder();
+    Object.assign(compensationData, { promotionAppraisalRequired: 75, promotionAppraisalValue: 75, promotionAppraisalMet: true });
+    showEarnMore();
+    expect(await promotionRow('Average appraisal')).toEqual({ text: 'Average appraisal75% / 75%Met', met: true });
+  });
+
+  it('says “No appraisal yet”, with a dash for the figure, before any appraisal is recorded', async () => {
+    onTheLadder();
+    showEarnMore();
+    expect(await promotionRow('Average appraisal')).toEqual({ text: 'Average appraisal— / 70%No appraisal yet', met: false });
   });
 
   it('opens every course of the semester from “See all”, grouped Mandatory and Optional, each Done or Not done — read only (AC-GMP-12)', async () => {

@@ -4,8 +4,6 @@ import {
   faHouse, faCalendarDays, faThumbtack, faBookOpen, faTrophy,
 } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
-import { usePermissions } from '../../hooks/usePermissions.js';
-import { MODULES } from '../../constants/authModules.js';
 import { useQuery } from '@tanstack/react-query';
 import { fetchUnread, noticeUnreadKey } from '../../api/staffNotices.js';
 import { badgeText } from './notificationDisplay.js';
@@ -110,13 +108,13 @@ const TABS = [
   // Notices replaced Career (user, 2026-12-01) — Career opens from Home's identity card. Its badge counts what's unread.
   { seg: 'notices',         label: 'Notices',   icon: faThumbtack },
   { seg: 'leaderboard',     label: 'Ranking',   icon: faTrophy },
-  // A tab only some people have goes last, so the others keep their places. Guides need the Operation module (like the page itself) — no role, no tab.
-  { seg: 'sop',             label: 'Guides', icon: faBookOpen, href: '/operations/sops?app=teacher', module: MODULES.OPERATION },
+  // Every staff member has Guides, so the bar is the same for everyone (user, 2026-12-29); the server lets any staff
+  // member read the guides and keep favourites (guidesReader).
+  { seg: 'sop',             label: 'Guides', icon: faBookOpen, href: '/operations/sops?app=teacher' },
 ] as const;
 
 export default function TeacherMobileNav() {
   const { isMobile } = useIsMobile();
-  const { hasModule, loading: permLoading } = usePermissions();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
 
@@ -179,7 +177,7 @@ export default function TeacherMobileNav() {
           .tnav-tab--active .tnav-ico { animation: none; }
         }
       `}</style>
-      {TABS.filter(t => !('module' in t) || (!permLoading && hasModule(t.module))).map(t => {
+      {TABS.map(t => {
         const active = t.seg === activeSeg;
         return (
           <button

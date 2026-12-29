@@ -84,7 +84,10 @@ export function useRewardsViewer(teacherId: string | undefined): {
   const preview = isPreview(search);
   // A preview stays a preview on every rewards page it opens.
   const link = (path: string) => (preview ? `${path}${path.includes('?') ? '&' : '?'}preview=1` : path);
-  return { isOwner: isOwnRewardsView(teacherId, user?.teacherId, search), preview, link };
+  // A View Staff App window shows the person's own screens as they see them (user, 2026-12-29); the server refuses any
+  // change there (ADR 0067) and the View only pill says so.
+  const viewing = !preview && !!teacherId && viewedStaffId() === teacherId;
+  return { isOwner: viewing || isOwnRewardsView(teacherId, user?.teacherId, search), preview, link };
 }
 
 /** The staff app's font stack (as Notices); one place to change when the staff font is settled. */

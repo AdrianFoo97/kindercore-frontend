@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -36,10 +36,11 @@ describe('How to earn points — no nominating here any more', () => {
     for (const [who, teacherId, query] of [['the owner', 't-1', ''], ['someone else', 't-boss', ''], ['the preview', 't-1', '?preview=1']] as const) {
       signIn(teacherId);
       const page = open(`/teachers/t-1/rewards/earn${query}`);
+      // The values page, then the rule's own (the rule carries no value, so it's under "Other activities").
+      fireEvent.click(await screen.findByRole('button', { name: /Other activities/ }));
       expect(await screen.findByText('Helped a colleague'), who).toBeTruthy();
       expect(screen.queryByRole('link'), who).toBeNull();
       expect(screen.queryByText(/Nominate|My nominations/), who).toBeNull();
-      expect(screen.getAllByRole('list'), who).toHaveLength(1);
       page.unmount();
     }
     expect(api.mineCalls).toBe(0);

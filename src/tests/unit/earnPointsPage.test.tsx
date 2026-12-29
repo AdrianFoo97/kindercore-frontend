@@ -1,60 +1,149 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-// Rewards → How to earn points, as staff read it (points-rewards.md BR-PTS-153, 156, 160, 216; AC-PTS-172, 175, 239): each
-// earning rule with its core values under the description, the most points first. Only the points requests are faked.
-// Nominating has moved to the Nominate page (user, 2026-12-24) — earnPointsRequests.test.tsx checks it is gone from here.
+// Rewards → How to earn points, as staff read it (points-rewards.md BR-PTS-281; AC-PTS-320, 239): the core values as cards
+// ("Love · 1 activity"), in the school's order, with rules that carry no value under "Other activities" last. A card opens
+// that value's activities as rows; a row opens who can put it forward and what it takes. A search finds any activity.
+// Only the server's answers are faked; the page renders for real. Nominating lives on the Nominate page
+// (earnPointsRequests.test.tsx checks it is gone from here).
 
-const api = vi.hoisted(() => ({ rules: [] as unknown[] }));
+const api = vi.hoisted(() => ({ rules: [] as unknown[], settings: {} as Record<string, unknown> }));
 vi.mock('../../api/points.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/points.js')>()),
   fetchEarningRules: async () => api.rules,
   fetchMyPointsRequests: async () => [],
   fetchTeacherPoints: async () => ({ balance: { current: 0, earnedThisMonth: 0, lifetimeEarned: 0 }, pointsLastSeenAt: null, name: 'Amelia' }),
 }));
+vi.mock('../../api/settings.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../api/settings.js')>()),
+  fetchSettings: async () => api.settings,
+}));
 const { default: TeacherEarnPointsPage } = await import('../../pages/TeacherEarnPointsPage.js');
 
-const KINDNESS = { id: 'cv-2', name: 'Kindness', icon: 'hand-heart' };
-const INTEGRITY = { id: 'cv-1', name: 'Integrity', icon: 'gem' };
+const LOVE = { id: 'cv-love', name: 'Love', icon: 'heart' };
+const TEAM = { id: 'cv-team', name: 'Teamwork', icon: 'users' };
 const rule = (id: string, label: string, amount: number, over: object = {}) =>
-  ({ id, icon: 'star', label, description: null, amount, coreValues: [], active: true, createdAt: '', updatedAt: '', ...over });
+  ({ id, icon: 'star', label, description: null, amount, coreValues: [], active: true, staffCanRequest: false, staffCanRequestSelf: false, createdAt: '', updatedAt: '', ...over });
+/** The rules in AC-PTS-320, plus one switched off. */
+const AC_RULES = () => [
+  rule('r-comfort', 'Comforted a child', 20, { coreValues: [LOVE], staffCanRequest: true, description: 'Stayed with an upset child until they settled.' }),
+  rule('r-store', 'Tidied the store room', 10),
+  rule('r-old', 'Old store task', 30, { active: false, coreValues: [LOVE] }),
+];
 
-async function open() {
-  render(
+let at = '';
+function Where() { const l = useLocation(); at = l.pathname + l.search; return null; }
+function open(path = '/teachers/t-1/rewards/earn') {
+  return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/teachers/t-1/rewards/earn']}>
-        <Routes><Route path="/teachers/:id/rewards/earn" element={<TeacherEarnPointsPage />} /></Routes>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes><Route path="/teachers/:id/rewards/earn" element={<><TeacherEarnPointsPage /><Where /></>} /></Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  // The rules' own list — the only one on the page.
-  await waitFor(() => expect(screen.getAllByRole('list')).toHaveLength(1));
-  return within(screen.getAllByRole('list')[0]).getAllByRole('listitem').map(li => li.textContent!.replace(/\s+/g, ' ').trim());
 }
+/** The value cards on the first screen, as read: name and count. */
+const valueCards = async () => {
+  await screen.findByRole('heading', { name: 'Core values' });
+  return within(screen.getByRole('heading', { name: 'Core values' }).nextElementSibling as HTMLElement)
+    .getAllByRole('button').map(b => b.textContent!.trim());
+};
+/** The activity rows showing, as read. */
+const rows = () => screen.getAllByRole('button', { expanded: false }).concat(screen.queryAllByRole('button', { expanded: true }))
+  .map(b => b.textContent!.replace(/\s+/g, ' ').trim());
+
 beforeEach(() => {
   localStorage.setItem('user', JSON.stringify({ id: 'u-1', email: 'x@kindertech.test', name: 'X', role: 'USER', teacherId: 't-1' }));
+  api.settings = {};
+  api.rules = AC_RULES();
 });
 
-describe('Rewards → How to earn points', () => {
-  it('names each rule’s core values under its description, in the order the school lists them, and says nothing for a rule with none — or from an older server (AC-PTS-172, 175)', async () => {
-    api.rules = [
-      rule('a', 'Helped a colleague', 30, { description: 'Any branch', coreValues: [KINDNESS, INTEGRITY] }), rule('b', 'On time', 20, { description: 'Every day' }),
-      rule('c', 'Open day', 10, { coreValues: undefined }),
-    ];
-    expect(await open()).toEqual(['Helped a colleague+30 ptsAny branchCore values: Kindness, Integrity', 'On time+20 ptsEvery day', 'Open day+10 pts']);
-    expect(document.body.textContent).not.toMatch(/no core value/i);
-    // Read out with its own words, so the icons aren't the only sign.
-    const first = within(screen.getAllByRole('list')[0]).getAllByRole('listitem')[0];
-    expect(within(first).getByText('Core values:')).toBeInTheDocument();
-    // Each value with its own icon, beside its name, hidden from screen readers (BR-PTS-275, 277).
-    const icons = [...first.querySelectorAll('svg[aria-hidden="true"]')].map(s => s.getAttribute('data-icon'));
-    expect(icons).toEqual(expect.arrayContaining(['hand-holding-heart', 'gem']));
+describe('Rewards → How to earn points (AC-PTS-320)', () => {
+  it('shows a card per core value with its count — “Love · 1 activity” — and “Other activities” after the values; a switched-off rule never counts', async () => {
+    open();
+    expect(await valueCards()).toEqual(['Love1 activity', 'Other activities1 activity']);
+    expect(screen.queryByText('Old store task')).toBeNull();
   });
 
-  it('lists the rules with the most points first, then A to Z, and none that is switched off (AC-PTS-239)', async () => {
-    api.rules = [rule('a', 'Teamwork', 50), rule('b', 'Mission', 1500), rule('c', 'Attendance', 50), rule('d', 'Old activity', 900, { active: false })];
-    expect(await open()).toEqual(['Mission+1,500 pts', 'Attendance+50 pts', 'Teamwork+50 pts']);
+  it('opens a value as its own page — its name, its count and its activities — and keeps it in the address', async () => {
+    open();
+    await valueCards();
+    fireEvent.click(screen.getByRole('button', { name: /^Love/ }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Love' })).toBeInTheDocument();
+    expect(screen.getByText('1 activity')).toBeInTheDocument();
+    expect(rows()).toEqual(['Comforted a child+20 pts']);
+    expect(at).toBe('/teachers/t-1/rewards/earn?value=Love');
+  });
+
+  it('opens a row to show “Colleagues can nominate you” and its description under “What it takes”, and closes it again', async () => {
+    open('/teachers/t-1/rewards/earn?value=Love');
+    const row = await screen.findByRole('button', { name: /Comforted a child/ });
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(row);
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Colleagues can nominate you')).toBeInTheDocument();
+    expect(screen.queryByText('You can nominate yourself')).toBeNull();
+    expect(screen.getByText('What it takes')).toBeInTheDocument();
+    expect(screen.getByText('Stayed with an upset child until they settled.')).toBeInTheDocument();
+    fireEvent.click(row);
+    expect(screen.queryByText('What it takes')).toBeNull();
+  });
+
+  it('says “Given by your manager” for a rule nobody may nominate, with no “What it takes” when it has no description', async () => {
+    open('/teachers/t-1/rewards/earn?value=Other%20activities');
+    fireEvent.click(await screen.findByRole('button', { name: /Tidied the store room/ }));
+    expect(screen.getByText('Given by your manager')).toBeInTheDocument();
+    expect(screen.queryByText(/nominate/)).toBeNull();
+    expect(screen.queryByText('What it takes')).toBeNull();
+  });
+
+  it('says “You can nominate yourself” for a rule that allows it', async () => {
+    api.rules = [rule('r-self', 'Ran a workshop', 40, { coreValues: [TEAM], staffCanRequestSelf: true })];
+    open('/teachers/t-1/rewards/earn?value=Teamwork');
+    fireEvent.click(await screen.findByRole('button', { name: /Ran a workshop/ }));
+    expect(screen.getByText('You can nominate yourself')).toBeInTheDocument();
+    expect(screen.queryByText('Colleagues can nominate you')).toBeNull();
+  });
+
+  it('finds activities by name or description — “store” finds only the active store-room rule — and says when nothing matches', async () => {
+    open();
+    await valueCards();
+    const box = screen.getByRole('searchbox', { name: 'Search activities' });
+    fireEvent.change(box, { target: { value: 'store' } });
+    expect(rows()).toEqual(['Tidied the store room+10 pts']);
+    expect(screen.queryByRole('heading', { name: 'Core values' })).toBeNull();
+    fireEvent.change(box, { target: { value: 'upset child' } });
+    expect(rows()).toEqual(['Comforted a childCore values: Love+20 pts']);
+    fireEvent.change(box, { target: { value: 'unicorn' } });
+    expect(screen.getByText('No activities match “unicorn”.')).toBeInTheDocument();
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(await valueCards()).toEqual(['Love1 activity', 'Other activities1 activity']);
+  });
+
+  it('orders the values as Settings lists them, then any others in the order they first appear, and leaves out a value with no active rule', async () => {
+    api.settings = { company_core_values: [{ id: 'cv-team', name: 'Teamwork', icon: 'users' }, { id: 'cv-x', name: 'Unused', icon: 'gem' }, { id: 'cv-love', name: 'Love', icon: 'heart' }] };
+    api.rules = [
+      rule('a', 'Helped at assembly', 10, { coreValues: [{ id: 'cv-joy', name: 'Joy', icon: 'star' }] }),
+      rule('b', 'Comforted a child', 20, { coreValues: [LOVE] }),
+      rule('c', 'Covered a class', 30, { coreValues: [TEAM, LOVE] }),
+    ];
+    open();
+    expect(await valueCards()).toEqual(['Teamwork1 activity', 'Love2 activities', 'Joy1 activity']);
+  });
+
+  it('lists a value’s activities with the most points first, then A to Z (AC-PTS-239)', async () => {
+    api.rules = [rule('a', 'Teamwork', 50, { coreValues: [LOVE] }), rule('b', 'Mission', 1500, { coreValues: [LOVE] }), rule('c', 'Attendance', 50, { coreValues: [LOVE] })];
+    open('/teachers/t-1/rewards/earn?value=Love');
+    await screen.findByRole('heading', { level: 1, name: 'Love' });
+    expect(rows()).toEqual(['Mission+1,500 pts', 'Attendance+50 pts', 'Teamwork+50 pts']);
+  });
+
+  it('says “No ways to earn points yet.” when there is no active rule', async () => {
+    api.rules = [rule('r-old', 'Old store task', 30, { active: false })];
+    open();
+    expect(await screen.findByText('No ways to earn points yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 });

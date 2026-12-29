@@ -409,6 +409,17 @@ describe('Who counts as the owner of the points on screen', () => {
     expect(viewerAt('/teachers/t-1/rewards')).toBe('owner=false preview=false /a /b?view=past');
   });
 
+  it('in an admin’s View Staff App window is the person shown, so their own screens show — but not another person’s points, nor the preview (AC-STAFF-49)', () => {
+    signedInAs('t-admin');
+    window.name = 'kc-staff-app-t-1';
+    try {
+      expect(viewerAt('/teachers/t-1/rewards')).toBe('owner=true preview=false /a /b?view=past');
+      expect(viewerAt('/teachers/t-1/rewards?preview=1')).toBe('owner=false preview=true /a?preview=1 /b?view=past&preview=1');
+      window.name = 'kc-staff-app-t-2';
+      expect(viewerAt('/teachers/t-1/rewards')).toBe('owner=false preview=false /a /b?view=past');
+    } finally { window.name = ''; }
+  });
+
   it('in the Settings preview (?preview=1) is not the owner even on their own points, and every link stays a preview — added after any query already there', () => {
     expect(viewerAt('/teachers/t-1/rewards?preview=1')).toBe('owner=false preview=true /a?preview=1 /b?view=past&preview=1');
   });
