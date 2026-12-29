@@ -1,6 +1,6 @@
 import { apiFetch } from './client.js';
 import type { SentFile } from './pointsRequestFiles.js';
-import type { ShownCoreValue } from '../types/index.js';
+import type { ShownValue } from './points.js';
 
 // My strengths (FB-116; ADR 0052): what others recognise a person for, counted from the points given to them.
 // Never points, who granted, or what anyone wrote (BR-PTS-193).
@@ -10,6 +10,8 @@ export type StrengthLevel = 'Starter' | 'Role Model' | 'Champion';
 export interface Strength {
   id: string;
   name: string;
+  /** Its Chinese name, when it has one (BR-PTS-282); missing = none. */
+  nameZh?: string | null;
   /** Its icon key (ADR 0056); `iconFor` draws it, a heart when unknown. */
   icon: string;
   /** Times recognised for it. */
@@ -40,7 +42,7 @@ export interface StrengthMoment {
   at: string;
   /** The earning rule's name. */
   rule: string;
-  values: ShownCoreValue[];
+  values: ShownValue[];
   suggestedByName: string | null;
   /** It came from the person's own nomination (ADR 0055; moments count them, BR-PTS-254). */
   selfRequested?: boolean;

@@ -2,20 +2,25 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, act, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
+import { iconFor } from '../../constants/coreValueIcons.js';
+import { DEFAULT_MISSION_ICON, valueTile } from '../../utils/companyProfile.js';
 
-// Settings → Company → Core Values (and Mission, the same kind of list) — ADR 0044 piece 1; points-rewards.md BR-PTS-154,
-// 156, 158, 162; AC-PTS-177. Each core value has a lasting id: the page must send the right name with the right id whatever
-// else happens on the list meanwhile, keep what's typed, and say why a name can't be used. Removing one that earning rules
-// use is asked about first (BR-PTS-157, AC-PTS-176). The page renders for real; only the settings requests are faked.
+// Settings → Company (company-profile.md BR-CO-1 to 7, AC-CO-1 to 5; points-rewards.md §6.13b BR-PTS-282 to 285,
+// AC-PTS-321 to 323; ADR 0044, 0056, 0070): the Vision banner, the Mission card and the Core values card. Every add, edit,
+// delete and move saves at once, through a pop-up for adding and editing; nothing is picked for a new core value, and Add
+// stays off until a name and an icon are chosen; Chinese text shows under the English; a value's tile colour comes from its
+// place in the list. The page renders for real; only the settings requests are faked.
 
 const api = vi.hoisted(() => ({ fetchSettings: vi.fn(), patchSetting: vi.fn(), saveCoreValues: vi.fn(), toast: vi.fn((_message: string, _type?: string) => {}) }));
 vi.mock('../../api/settings.js', () => ({ fetchSettings: api.fetchSettings, patchSetting: api.patchSetting, saveCoreValues: api.saveCoreValues }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: api.toast }) }));
 const { default: CompanySettingsPage } = await import('../../pages/CompanySettingsPage.js');
 
-const INTEGRITY = { id: 'cv-1', name: 'Integrity' };
-const KINDNESS = { id: 'cv-2', name: 'Kindness' };
-const LOVE = { id: 'cv-3', name: 'Love' };
+interface Value { id: string; name: string; icon?: string; nameZh?: string | null }
+const INTEGRITY: Value = { id: 'cv-1', name: 'Integrity', icon: 'scales', nameZh: '诚信' };
+const KINDNESS: Value = { id: 'cv-2', name: 'Kindness', icon: 'hand-heart', nameZh: '仁爱' };
+const JOY: Value = { id: 'cv-3', name: 'Joy', icon: 'smile' };
+const TEAMWORK: Value = { id: 'cv-4', name: 'Teamwork', icon: 'people' };
 /** What the server has stored now. */
 let server: Record<string, unknown>;
 let client: QueryClient;
@@ -24,690 +29,494 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.location.hash = '';
   localStorage.setItem('user', JSON.stringify({ role: 'ADMIN' }));
-  server = { company_missions: ['Safe days', 'Happy days'], company_core_values: [INTEGRITY, KINDNESS] };
+  server = {
+    company_vision: 'To nurture every child',
+    company_missions: ['Safe days', 'Happy days'],
+    company_core_values: [INTEGRITY, KINDNESS],
+  };
   api.fetchSettings.mockImplementation(async () => structuredClone(server));
   api.patchSetting.mockImplementation(async (key: string, value: unknown) => { server = { ...server, [key]: value }; return { key, value }; });
-  // The server's save: a known id keeps it, a new value gets one.
-  api.saveCoreValues.mockImplementation(async (values: { id?: string; name: string; icon?: string }[]) => {
-    const value = values.map(v => ({ id: v.id ?? `cv-${v.name}`, name: v.name, ...(v.icon ? { icon: v.icon } : {}) }));
+  // The server's save: a known id keeps it (and its icon when none is sent), a new value gets one; a blank Chinese name is none.
+  api.saveCoreValues.mockImplementation(async (values: Value[]) => {
+    const stored = server.company_core_values as Value[];
+    const value = values.map(v => ({
+      id: v.id ?? `cv-${v.name}`, name: v.name, icon: v.icon ?? stored.find(s => s.id === v.id)?.icon ?? 'heart', nameZh: v.nameZh || null,
+    }));
     server = { ...server, company_core_values: value };
     return { key: 'company_core_values', value };
   });
 });
 
+// The Company page renders all its cards; with the full run's other files 5 s can run out (2026-12-26).
+vi.setConfig({ testTimeout: 15_000 });
+
 async function open() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><CompanySettingsPage /></QueryClientProvider>);
-  await screen.findByRole('heading', { name: 'Core Values' });
+  await screen.findByRole('heading', { name: 'Core values' });
 }
 /** Lets everything already on its way arrive and be drawn. */
 const settle = () => act(async () => { await new Promise(done => setTimeout(done, 30)); });
-const refresh = async () => { await act(async () => { await client.invalidateQueries({ queryKey: ['settings'] }); }); await settle(); };
-/** The whole card under a heading: the nearest box around it that also has the list or its "none yet" line. */
-function cardOf(title: string) {
-  let el: HTMLElement = screen.getByRole('heading', { name: title });
-  while (!el.querySelector('[draggable]') && !/added yet/.test(el.textContent ?? '')) el = el.parentElement!;
-  return el;
-}
-const card = (title = 'Core Values') => within(cardOf(title));
-const rows = (title = 'Core Values') => [...cardOf(title).querySelectorAll<HTMLElement>('[draggable]')];
-/** The names on the card, top to bottom; an open rename box shows as [what's typed]. */
-const nameIn = (row: HTMLElement) => (row.textContent ?? '').replace('⠿', '').trim(); // ⠿ = the drag handle
-const names = (title?: string) => rows(title).map(r => { const box = r.querySelector('input'); return box ? `[${box.value}]` : nameIn(r); });
-const rowOf = (name: string, title?: string) => rows(title).find(r => nameIn(r) === name)!;
-const rename = (name: string, title?: string) => { fireEvent.click(button(`Rename ${name}`, title)); return card(title).getByRole('textbox', { name: `Rename ${name}` }) as HTMLInputElement; };
-const remove = (name: string) => fireEvent.click(button(`Remove ${name}`));
-const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
-const enter = (box: HTMLElement) => fireEvent.keyDown(box, { key: 'Enter' });
-/** Every row's Rename and Remove (its icon button is iconButtons). */
-const rowButtons = () => (rows().flatMap(r => within(r).queryAllByRole('button')) as HTMLButtonElement[])
-  .filter(b => !/^Change the icon/.test(b.getAttribute('aria-label') ?? ''));
-/** Every row's icon button (admins only). */
-const iconButtons = () => rows().flatMap(r => within(r).queryAllByRole('button', { name: /^Change the icon for / })) as HTMLButtonElement[];
-/** The icon drawn on a row, by its Font Awesome name. */
-const iconOn = (row: HTMLElement) => row.querySelector('svg[data-icon]:not([data-icon="grip-vertical"])')?.getAttribute('data-icon');
-const addBox = (title = 'Core Values') => card(title).getByPlaceholderText(title === 'Mission' ? 'Add a mission statement…' : 'Add a core value…') as HTMLInputElement;
-const button = (name: string, title?: string) => card(title).getByRole('button', { name }) as HTMLButtonElement;
-const add = (name: string) => { type(addBox(), name); fireEvent.click(button('Add')); };
-const saveBar = (title?: string) => card(title).queryByRole('button', { name: 'Save Changes' });
-const sent = (call = 0) => api.saveCoreValues.mock.calls[call];
-const problem = () => card().queryByRole('alert')?.textContent?.trim() ?? null;
-/** The line a screen reader reads with a box. */
-const readWith = (box: HTMLElement) => document.getElementById(box.getAttribute('aria-describedby') ?? '')?.textContent?.trim() ?? null;
+const card = (title: 'Core values' | 'Mission' | 'Vision') => screen.getByRole('region', { name: title });
+const rows = (title: 'Core values' | 'Mission') => [...card(title).querySelectorAll('li')];
+/** Each row's words, top to bottom. */
+const texts = (title: 'Core values' | 'Mission') => rows(title).map(r => r.textContent?.trim());
+/** A row's icon tile: its colours, and the icon it draws. */
+const tileOf = (row: HTMLElement) => {
+  const tile = row.querySelector<HTMLElement>('span[aria-hidden]')!;
+  return { background: tile.style.background, color: tile.style.color, icon: tile.querySelector('svg')?.getAttribute('data-icon') };
+};
+/** A colour as the browser writes it back. */
+const rgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
+};
+const dialog = () => screen.getByRole('dialog');
+const inDialog = () => within(dialog());
+const field = (label: string) => inDialog().getByLabelText(label) as HTMLInputElement | HTMLTextAreaElement;
+const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
+const mainButton = (name: string) => inDialog().getByRole('button', { name }) as HTMLButtonElement;
+/** The pop-up's line under the header: what's missing, or why it can't be saved. */
+const problemLine = () => [...dialog().querySelectorAll('svg[data-icon="circle-info"], svg[data-icon="circle-exclamation"]')]
+  .map(svg => svg.parentElement!).find(el => el.tagName === 'DIV')?.textContent?.trim() ?? null;
+/** The icons shown as picked — once each, though one can show twice (under Suggested and in its own group). */
+const chosenIcons = () => [...new Set(inDialog().queryAllByRole('option').filter(o => o.getAttribute('aria-selected') === 'true').map(o => o.getAttribute('aria-label')))];
+/** Picks an icon in its own group (it can show under Suggested too). */
+const pickIcon = (label: string) => { const tiles = inDialog().getAllByRole('option', { name: label }); fireEvent.click(tiles[tiles.length - 1]); };
+const press = (name: string, where: HTMLElement = document.body) => fireEvent.click(within(where).getByRole('button', { name }));
 
-// The Company page renders all its settings cards; with the full run’s other files 5 s ran out (2026-12-26).
-vi.setConfig({ testTimeout: 15_000 });
-
-describe('Settings → Company — core values keep their ids', () => {
-  it('sends a renamed, a moved and a new value with the right ids, on the list they were made on (BR-PTS-156)', async () => {
-    server.company_core_values = [INTEGRITY, KINDNESS, LOVE];
+describe('Settings → Company — the core values card', () => {
+  it('shows each value with its Chinese name under the English, and colours the tiles by place in the list (AC-PTS-322, 323)', async () => {
+    server.company_core_values = [INTEGRITY, KINDNESS, JOY, TEAMWORK];
     await open();
-    const box = rename('Kindness');
-    type(box, ' Care ');
-    enter(box);
-    // Love dragged to the top.
-    fireEvent.dragStart(rowOf('Love'));
-    fireEvent.drop(rowOf('Integrity'));
-    expect(names()).toEqual(['Love', 'Integrity', 'Care']);
-    remove('Integrity');
-    add(' Joy ');
-    expect(names()).toEqual(['Love', 'Care', 'Joy']);
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    // A new value's icon is suggested from its name: "Joy" gets the smile (BR-PTS-272; AC-PTS-319).
-    expect(sent()).toEqual([[LOVE, { id: 'cv-2', name: 'Care' }, { id: undefined, name: 'Joy', icon: 'smile' }], [INTEGRITY, KINDNESS, LOVE], []]);
-    expect(api.patchSetting).not.toHaveBeenCalled();
-    expect(saveBar()).toBeNull();
-
-    // The new value's id is known from then on: a second save keeps it.
-    const joy = rename('Joy');
-    type(joy, 'Fun');
-    enter(joy);
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(api.saveCoreValues).toHaveBeenCalledTimes(2));
-    // A rename keeps the saved icon: the suggestion is only for a value being added.
-    expect(sent(1)[0]).toEqual([LOVE, { id: 'cv-2', name: 'Care' }, { id: 'cv-Joy', name: 'Fun', icon: 'smile' }]);
+    expect(texts('Core values')).toEqual(['Integrity诚信', 'Kindness仁爱', 'Joy', 'Teamwork']);
+    const zh = card('Core values').querySelectorAll('[lang="zh"]');
+    expect([...zh].map(z => z.textContent)).toEqual(['诚信', '仁爱']);
+    const tiles = rows('Core values').map(tileOf);
+    expect(tiles.map(t => t.background)).toEqual([0, 1, 2, 3].map(i => rgb(valueTile(i).background)));
+    expect(new Set(tiles.map(t => t.background)).size).toBe(4);
+    expect(tiles.map(t => t.icon)).toEqual(['scale-balanced', iconFor('hand-heart').iconName, iconFor('smile').iconName, iconFor('people').iconName]);
   });
 
-  it('renames a value to a name another one has, once that other one is removed — the renamed value’s id gets the name', async () => {
+  it('saves a new order at once when a value is dragged, with the list as it was loaded, and its colour follows its new place (AC-PTS-323; AC-CO-5)', async () => {
+    server.company_core_values = [INTEGRITY, KINDNESS, JOY, TEAMWORK];
     await open();
-    const box = rename('Integrity');
-    type(box, 'Kindness');
-    expect(problem()).toBe('“Kindness” is already in the list.');
-    fireEvent.blur(box); // pressing the other row's × leaves the box first
-    expect(names()).toEqual(['[Kindness]', 'Kindness']);
-    remove('Kindness');
-    expect(problem()).toBeNull();
-    enter(card().getByRole('textbox', { name: 'Rename Integrity' }));
-    expect(names()).toEqual(['Kindness']);
-    fireEvent.click(button('Save Changes'));
+    const [first, , , fourth] = rows('Core values');
+    fireEvent.dragStart(fourth);
+    fireEvent.dragOver(first);
+    fireEvent.drop(first);
     await waitFor(() => expect(api.saveCoreValues).toHaveBeenCalledTimes(1));
-    expect(sent()).toEqual([[{ id: 'cv-1', name: 'Kindness' }], [INTEGRITY, KINDNESS], []]);
+    const [values, before, takeOff] = api.saveCoreValues.mock.calls[0];
+    expect([values.map((v: Value) => v.id), before.map((v: Value) => v.id), takeOff]).toEqual([['cv-4', 'cv-1', 'cv-2', 'cv-3'], ['cv-1', 'cv-2', 'cv-3', 'cv-4'], []]);
+    await settle();
+    expect(texts('Core values')).toEqual(['Teamwork', 'Integrity诚信', 'Kindness仁爱', 'Joy']);
+    expect(rows('Core values').map(r => tileOf(r).background)).toEqual([0, 1, 2, 3].map(i => rgb(valueTile(i).background)));
   });
 
-  it('saves the name that is showing in an open box when Save is pressed straight after the clash is gone', async () => {
+  it('puts the old order back and says so when a new order can’t be saved', async () => {
     await open();
-    const box = rename('Integrity');
-    type(box, 'Kindness');
-    fireEvent.blur(box);
-    remove('Kindness');
-    // The box was already left, so pressing Save doesn't leave it again.
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(api.saveCoreValues).toHaveBeenCalledTimes(1));
-    expect(sent()[0]).toEqual([{ id: 'cv-1', name: 'Kindness' }]);
-  });
-
-  it('closes that box once saved; when the save fails the new name stays in the list, with Save still on', async () => {
-    await open();
-    api.saveCoreValues.mockImplementationOnce(async () => { throw new Error('No connection'); });
-    const box = rename('Integrity');
-    type(box, 'Kindness');
-    fireEvent.blur(box);
-    remove('Kindness');
-    fireEvent.click(button('Save Changes'));
-    expect((await card().findByRole('alert')).textContent?.trim()).toBe('No connection');
-    expect(names()).toEqual(['Kindness']); // the new name, its box closed
-    expect(button('Save Changes').disabled).toBe(false);
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    expect(sent(1)).toEqual([[{ id: 'cv-1', name: 'Kindness' }], [INTEGRITY, KINDNESS], []]);
-    expect(names()).toEqual(['Kindness']);
-    expect(card().queryByRole('textbox', { name: /^Rename/ })).toBeNull();
-    expect(saveBar()).toBeNull();
-  });
-
-  it('keeps an open rename on its own value when the list comes back from the server in a new order', async () => {
-    await open();
-    const box = rename('Integrity');
-    type(box, 'Honesty');
-    server.company_core_values = [KINDNESS, INTEGRITY];
-    await refresh();
-    expect(names()).toEqual(['[Honesty]', 'Kindness']);
-    enter(card().getByRole('textbox', { name: 'Rename Integrity' }));
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(api.saveCoreValues).toHaveBeenCalledTimes(1));
-    // Sent with the list the change was made on, so the server refuses it if that has changed.
-    expect(sent()).toEqual([[{ id: 'cv-1', name: 'Honesty' }, KINDNESS], [INTEGRITY, KINDNESS], []]);
-  });
-
-  it('shows a newer list from the server when nothing is being changed — also after a rename is left as it was', async () => {
-    await open();
-    server.company_core_values = [KINDNESS, INTEGRITY];
-    await refresh();
-    expect(names()).toEqual(['Kindness', 'Integrity']);
-    const box = rename('Integrity');
-    type(box, 'Honesty');
-    fireEvent.keyDown(box, { key: 'Escape' });
-    expect(names()).toEqual(['Kindness', 'Integrity']);
-    expect(saveBar()).toBeNull();
-    server.company_core_values = [LOVE];
-    await refresh();
-    expect(names()).toEqual(['Love']);
+    api.saveCoreValues.mockImplementationOnce(async () => { throw new Error('offline'); });
+    const [first, second] = rows('Core values');
+    fireEvent.dragStart(second);
+    fireEvent.drop(first);
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Couldn’t save the order.', 'error'));
+    expect(texts('Core values')).toEqual(['Integrity诚信', 'Kindness仁爱']);
   });
 });
 
-describe('Settings → Company — saving core values', () => {
-  it('locks the whole list while it saves, so no change made meanwhile is lost', async () => {
-    await open();
-    let finish: (v: unknown) => void = () => {};
-    api.saveCoreValues.mockImplementationOnce(() => new Promise(done => { finish = done; }));
-    add('Love');
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(button('Saving…').disabled).toBe(true));
-    expect(button('Cancel').disabled).toBe(true);
-    expect(addBox().disabled).toBe(true);
-    expect(button('Add').disabled).toBe(true);
-    expect(rowButtons().map(b => b.disabled)).toEqual(Array(6).fill(true));
-    expect(iconButtons().map(b => b.disabled)).toEqual(Array(3).fill(true));
-    fireEvent.dragStart(rowOf('Love'));
-    fireEvent.drop(rowOf('Integrity'));
-    expect(names()).toEqual(['Integrity', 'Kindness', 'Love']);
-    server.company_core_values = [INTEGRITY, KINDNESS, LOVE];
-    await act(async () => { finish({ key: 'company_core_values', value: server.company_core_values }); });
-    await waitFor(() => expect(saveBar()).toBeNull());
-    expect(names()).toEqual(['Integrity', 'Kindness', 'Love']);
-    expect(rowButtons().map(b => b.disabled)).toEqual(Array(6).fill(false));
-    expect(iconButtons().map(b => b.disabled)).toEqual(Array(3).fill(false));
+describe('Settings → Company — adding a core value (BR-PTS-283; AC-PTS-321)', () => {
+  const openAdd = async () => { await open(); press('Add value', card('Core values')); };
+
+  it('opens with an empty name and Chinese name and no icon picked, with Add off and saying what’s missing', async () => {
+    await openAdd();
+    expect(screen.getByRole('dialog', { name: 'Add core value' })).toBeInTheDocument();
+    expect([field('Name').value, field('Name in Chinese').value]).toEqual(['', '']);
+    expect(chosenIcons()).toEqual([]);
+    expect(inDialog().queryByRole('group', { name: 'Suggested' })).toBeNull();
+    expect(mainButton('Add').disabled).toBe(true);
+    expect(problemLine()).toBe('Enter a name.');
+    // A name alone isn't enough: the icon is still to be chosen.
+    type('Name', 'Respect');
+    expect([mainButton('Add').disabled, problemLine()]).toEqual([true, 'Choose an icon.']);
+    expect(inDialog().queryByLabelText('Position')).toBeNull();
   });
 
-  it('says when someone else changed the list meanwhile and keeps the changes; Cancel then shows theirs (BR-PTS-162)', async () => {
-    await open();
-    const TOLD = 'Someone else changed the core values. Cancel to see the latest list, then make your change again.';
-    api.saveCoreValues.mockImplementationOnce(async () => { throw new ApiError(TOLD, 409, 'CORE_VALUES_CHANGED'); });
-    add('Love');
-    server.company_core_values = [INTEGRITY, { id: 'cv-2', name: 'Care' }];
-    fireEvent.click(button('Save Changes'));
-    expect((await card().findByRole('alert')).textContent?.trim()).toBe(TOLD);
-    await settle();
-    expect(names()).toEqual(['Integrity', 'Kindness', 'Love']);
-    expect(api.toast).not.toHaveBeenCalledWith('Core Values saved');
-    fireEvent.click(button('Cancel'));
-    expect(names()).toEqual(['Integrity', 'Care']);
-    expect(card().queryByText(TOLD)).toBeNull();
+  it('lists the icons that suit the typed name first, under Suggested, without picking one — Add stays off until an icon is picked', async () => {
+    await openAdd();
+    type('Name', 'Growth-minded');
+    const suggested = within(inDialog().getByRole('group', { name: 'Suggested' })).getAllByRole('option').map(o => o.getAttribute('aria-label'));
+    expect(suggested[0]).toBe('Seedling');
+    expect(suggested.length).toBeLessThanOrEqual(3);
+    expect(chosenIcons()).toEqual([]);
+    expect(mainButton('Add').disabled).toBe(true);
+    pickIcon('Seedling');
+    expect(chosenIcons()).toEqual(['Seedling']);
+    expect(mainButton('Add').disabled).toBe(false);
+    // Typing more of the name never changes the pick.
+    type('Name', 'Teamwork');
+    expect(chosenIcons()).toEqual(['Seedling']);
+    expect(mainButton('Add').disabled).toBe(false);
   });
 
-  it('keeps the changes and can be tried again when a save fails for another reason', async () => {
-    await open();
-    api.saveCoreValues.mockImplementationOnce(async () => { throw new Error('No connection'); });
-    add('Love');
-    fireEvent.click(button('Save Changes'));
-    expect((await card().findByRole('alert')).textContent?.trim()).toBe('No connection'); // read out at once
-    expect(names()).toEqual(['Integrity', 'Kindness', 'Love']);
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
+  it('adds the value with its icon and Chinese name, saved at once with the list as loaded, and shows it last', async () => {
+    await openAdd();
+    type('Name', 'Joy');
+    type('Name in Chinese', '快乐');
+    pickIcon('Smile');
+    fireEvent.click(mainButton('Add'));
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core value added'));
+    const [values, before] = api.saveCoreValues.mock.calls[0];
+    expect(values).toEqual([
+      { id: 'cv-1', name: 'Integrity', icon: 'scales', nameZh: '诚信' }, { id: 'cv-2', name: 'Kindness', icon: 'hand-heart', nameZh: '仁爱' },
+      { name: 'Joy', icon: 'smile', nameZh: '快乐' },
+    ]);
+    expect(before).toEqual([INTEGRITY, KINDNESS]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(texts('Core values')).toEqual(['Integrity诚信', 'Kindness仁爱', 'Joy快乐']);
   });
 
-  it('keeps the page, and what is being changed on it, when a refresh fails', async () => {
-    await open();
-    add('Love');
-    const box = rename('Integrity');
-    type(box, 'Hones');
-    api.fetchSettings.mockImplementationOnce(async () => { throw new Error('offline'); });
-    await refresh();
-    expect(client.getQueryState(['settings'])?.status).toBe('error');
-    expect(screen.queryByText(/Couldn’t load/)).toBeNull();
-    expect(names()).toEqual(['[Hones]', 'Kindness', 'Love']);
+  it('refuses a name or a Chinese name another value has — whatever the capitals and spaces — and one over 191 characters, keeping what was typed (AC-PTS-322)', async () => {
+    await openAdd();
+    pickIcon('Smile');
+    type('Name', ' kindness ');
+    expect([problemLine(), mainButton('Add').disabled, field('Name').value]).toEqual(['“Kindness” is already a core value.', true, ' kindness ']);
+    expect(field('Name').getAttribute('aria-invalid')).toBe('true');
+    type('Name', 'Joy');
+    type('Name in Chinese', '仁爱');
+    expect([problemLine(), mainButton('Add').disabled]).toEqual(['仁爱 is already a core value.', true]);
+    type('Name in Chinese', '快乐');
+    type('Name', 'x'.repeat(192));
+    expect([problemLine(), mainButton('Add').disabled, field('Name').value.length]).toEqual(['Keep it to 191 characters. This has 192.', true, 192]);
+    type('Name', 'x'.repeat(191));
+    expect(mainButton('Add').disabled).toBe(false);
+    expect(api.saveCoreValues).not.toHaveBeenCalled();
   });
-});
 
-describe('Settings → Company — removing a core value that earning rules use', () => {
-  const question = () => screen.queryByRole('alertdialog');
-  const answer = (name: string) => fireEvent.click(within(question()!).getByRole('button', { name }));
-  /** The server's refusal while a removed value is still on rules. */
-  const inUse = (...values: { id: string; name: string; rules: number }[]) => new ApiError('In use', 409, 'CORE_VALUES_IN_USE', { code: 'CORE_VALUES_IN_USE', inUse: values });
-  const refuseOnce = (...values: { id: string; name: string; rules: number }[]) => api.saveCoreValues.mockImplementationOnce(async () => { throw inUse(...values); });
-
-  it('asks first and says how many rules use it; Cancel saves nothing and keeps the list as they had it, to save or cancel (AC-PTS-176)', async () => {
-    await open();
-    refuseOnce({ id: 'cv-2', name: 'Kindness', rules: 2 });
-    remove('Kindness');
-    add('Love');
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(question()).not.toBeNull());
-    expect(within(question()!).getByText('Remove “Kindness”?')).toBeInTheDocument();
-    expect(within(question()!).getByText('2 earning rules use “Kindness”. They’ll lose it.')).toBeInTheDocument();
-    answer('Cancel');
-    await settle();
-    expect(question()).toBeNull();
-    expect(api.saveCoreValues).toHaveBeenCalledTimes(1); // the refused one
-    expect(server.company_core_values).toEqual([INTEGRITY, KINDNESS]);
-    expect([names(), problem()]).toEqual([['Integrity', 'Love'], null]);
+  it('keeps the pop-up open with the server’s reason when the save is refused, and says when someone changed the list meanwhile', async () => {
+    await openAdd();
+    type('Name', 'Joy');
+    pickIcon('Smile');
+    api.saveCoreValues.mockImplementationOnce(async () => { throw new ApiError('快乐 is already a core value.', 400); });
+    fireEvent.click(mainButton('Add'));
+    await waitFor(() => expect(problemLine()).toBe('快乐 is already a core value.'));
+    expect(field('Name').value).toBe('Joy');
+    api.saveCoreValues.mockImplementationOnce(async () => { throw new ApiError('Someone else changed the core values.', 409, 'CORE_VALUES_CHANGED'); });
+    fireEvent.click(mainButton('Add'));
+    const loads = api.fetchSettings.mock.calls.length;
+    await waitFor(() => expect(problemLine()).toBe('Someone changed the list meanwhile. Close this and try again.'));
+    // The latest list is fetched, for when the pop-up is closed.
+    await waitFor(() => expect(api.fetchSettings.mock.calls.length).toBeGreaterThan(loads));
     expect(api.toast).not.toHaveBeenCalled();
-    expect(button('Save Changes').disabled).toBe(false);
-    fireEvent.click(button('Cancel'));
-    expect(names()).toEqual(['Integrity', 'Kindness']);
+  });
+});
+
+describe('Settings → Company — the core value icon picker in the pop-up (BR-PTS-271, 274; AC-PTS-304, 305, 318)', () => {
+  const groups = () => inDialog().getAllByRole('group').filter(g => g.getAttribute('aria-labelledby')?.startsWith('icon-group-'))
+    .map(g => [document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent, within(g).getAllByRole('option').length]);
+
+  it('offers the 62 icons under their 9 headings, in order, with a search box — and marks one another value has with a dot, said as “Used by another value”', async () => {
+    await open();
+    press('Add value', card('Core values'));
+    expect(groups()).toEqual([
+      ['Care & kindness', 5], ['Children & family', 6], ['Teamwork & communication', 7], ['Integrity & trust', 4],
+      ['Growth & learning', 9], ['Excellence & purpose', 7], ['Joy & creativity', 9], ['Wellbeing & safety', 8], ['Community & world', 7],
+    ]);
+    expect(inDialog().getByRole('searchbox', { name: 'Search icons' })).toBeInTheDocument();
+    // Integrity has the scales and Kindness the hand holding a heart: each of those tiles carries the dot.
+    const dotted = inDialog().getAllByRole('option').filter(o => o.querySelector('span[aria-hidden]')).map(o => o.getAttribute('aria-label'));
+    expect(dotted).toEqual(['Hand holding a heart', 'Scales']);
+    expect(inDialog().getByText('Used by another value')).toBeInTheDocument();
   });
 
-  it('on Remove, saves it off those rules, and the rules are read again so they stop naming it', async () => {
+  it('says which other value has an icon too when it’s focused, and lets a new value have it as well (AC-PTS-304)', async () => {
+    await open();
+    press('Add value', card('Core values'));
+    type('Name', 'Fairness');
+    const scales = inDialog().getAllByRole('option', { name: 'Scales' });
+    fireEvent.focus(scales[scales.length - 1]);
+    expect(inDialog().getByText('Integrity has this icon too.')).toBeInTheDocument();
+    pickIcon('Scales');
+    expect(mainButton('Add').disabled).toBe(false);
+  });
+
+  it('searches by word — “team” shows Group of people in one grid with no headings and says how many — Return picks the first, and “unicorn” says nothing matches, with Clear search (AC-PTS-318)', async () => {
+    await open();
+    press('Add value', card('Core values'));
+    type('Name', 'Joy');
+    const search = inDialog().getByRole('searchbox', { name: 'Search icons' });
+    fireEvent.change(search, { target: { value: 'team' } });
+    const found = inDialog().getAllByRole('option').map(o => o.getAttribute('aria-label'));
+    expect(found).toContain('Group of people');
+    expect(groups()).toEqual([]);
+    expect(inDialog().getByText(`${found.length} icons`)).toBeInTheDocument();
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(chosenIcons()).toEqual([found[0]]);
+    expect(screen.getByRole('dialog', { name: 'Add core value' })).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: 'unicorn' } });
+    expect(inDialog().getByText('No icons match “unicorn”.')).toBeInTheDocument();
+    // The words under “No icons match” (the box has its own ×, also “Clear search”).
+    fireEvent.click(inDialog().getAllByRole('button', { name: 'Clear search' }).find(b => b.textContent === 'Clear search')!);
+    // The headings are back — Suggested (for “Joy”) first, then the 9 groups.
+    expect(groups().map(([name]) => name)).toEqual(['Suggested', 'Care & kindness', 'Children & family', 'Teamwork & communication', 'Integrity & trust',
+      'Growth & learning', 'Excellence & purpose', 'Joy & creativity', 'Wellbeing & safety', 'Community & world']);
+    expect(chosenIcons()).toEqual([found[0]]);
+  });
+});
+
+describe('Settings → Company — editing and deleting a core value', () => {
+  it('opens Edit on the value’s own name, Chinese name and icon, and saves a new Chinese name, a cleared one as none, and a new position', async () => {
+    server.company_core_values = [INTEGRITY, KINDNESS, JOY];
+    await open();
+    press('Edit Kindness', card('Core values'));
+    expect(screen.getByRole('dialog', { name: 'Edit core value' })).toBeInTheDocument();
+    expect([field('Name').value, field('Name in Chinese').value, chosenIcons()]).toEqual(['Kindness', '仁爱', ['Hand holding a heart']]);
+    type('Name in Chinese', '慈爱');
+    fireEvent.change(field('Position'), { target: { value: '0' } });
+    fireEvent.click(mainButton('Save'));
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core value saved'));
+    expect(api.saveCoreValues.mock.calls[0][0].map((v: Value) => [v.id, v.nameZh])).toEqual([['cv-2', '慈爱'], ['cv-1', '诚信'], ['cv-3', null]]);
+    expect(texts('Core values')).toEqual(['Kindness慈爱', 'Integrity诚信', 'Joy']);
+
+    press('Edit Integrity', card('Core values'));
+    type('Name in Chinese', '');
+    fireEvent.click(mainButton('Save'));
+    await waitFor(() => expect(api.saveCoreValues).toHaveBeenCalledTimes(2));
+    expect(api.saveCoreValues.mock.calls[1][0][1]).toEqual({ id: 'cv-1', name: 'Integrity', icon: 'scales', nameZh: null });
+  });
+
+  it('leaves a stored icon no longer in the set out of the save, so the server keeps it, unless another is picked (BR-PTS-278)', async () => {
+    server.company_core_values = [{ id: 'cv-1', name: 'Integrity', icon: 'retired-icon' }, KINDNESS];
+    await open();
+    expect(tileOf(rows('Core values')[0]).icon).toBe('heart');
+    press('Edit Integrity', card('Core values'));
+    expect(chosenIcons()).toEqual(['Heart']);
+    type('Name', 'Honesty');
+    fireEvent.click(mainButton('Save'));
+    await waitFor(() => expect(api.saveCoreValues).toHaveBeenCalledTimes(1));
+    expect(api.saveCoreValues.mock.calls[0][0][0]).toEqual({ id: 'cv-1', name: 'Honesty', icon: undefined, nameZh: null });
+    press('Edit Honesty', card('Core values'));
+    pickIcon('Gem');
+    fireEvent.click(mainButton('Save'));
+    await waitFor(() => expect(api.saveCoreValues).toHaveBeenCalledTimes(2));
+    expect(api.saveCoreValues.mock.calls[1][0][0].icon).toBe('gem');
+  });
+
+  it('asks before deleting a value earning rules use, saying how many, and deletes it off those rules once confirmed (BR-PTS-157)', async () => {
     await open();
     client.setQueryData(['points-rules', 'all'], []);
-    refuseOnce({ id: 'cv-2', name: 'Kindness', rules: 1 });
-    remove('Kindness');
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(question()).not.toBeNull());
-    expect(within(question()!).getByText('1 earning rule uses “Kindness”. It’ll lose it.')).toBeInTheDocument();
-    answer('Remove');
-    await waitFor(() => expect(api.toast.mock.calls).toEqual([['Core Values saved']]));
-    expect(api.saveCoreValues.mock.calls).toEqual([[[INTEGRITY], [INTEGRITY, KINDNESS], expect.any(Array)], [[INTEGRITY], [INTEGRITY, KINDNESS], ['cv-2']]]);
-    expect([names(), question(), saveBar()]).toEqual([['Integrity'], null, null]);
+    api.saveCoreValues.mockImplementationOnce(async () => {
+      throw new ApiError('In use', 409, 'CORE_VALUES_IN_USE', { code: 'CORE_VALUES_IN_USE', inUse: [{ ...KINDNESS, rules: 2 }] });
+    });
+    press('Delete Kindness', card('Core values'));
+    const confirm = () => within(screen.getByRole('dialog')).getAllByRole('button').find(b => /^Delete/.test(b.textContent ?? ''))!;
+    fireEvent.click(confirm());
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('2 earning rules use “Kindness”. They’ll lose it.')).toBeInTheDocument());
+    expect(server.company_core_values).toEqual([INTEGRITY, KINDNESS]);
+    fireEvent.click(confirm());
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core value deleted'));
+    expect(api.saveCoreValues.mock.calls.map(c => c[2])).toEqual([[], ['cv-2']]);
+    expect(texts('Core values')).toEqual(['Integrity诚信']);
     expect(client.getQueryState(['points-rules', 'all'])!.isInvalidated).toBe(true);
   });
+});
 
-  it('asks a second time, about the new one only, when a rule was linked to another removed value meanwhile — and then sends both answers', async () => {
-    server.company_core_values = [INTEGRITY, KINDNESS, LOVE];
+describe('Settings → Company — the mission card (BR-CO-4, 5)', () => {
+  const missionIcon = (i: number) => tileOf(rows('Mission')[i]).icon;
+
+  it('shows missions saved before titles and icons with the default mission icon, no title, and their text (AC-CO-3)', async () => {
     await open();
-    refuseOnce({ id: 'cv-2', name: 'Kindness', rules: 2 });
-    refuseOnce({ id: 'cv-3', name: 'Love', rules: 1 });
-    remove('Kindness');
-    remove('Love');
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(question()).not.toBeNull());
-    answer('Remove');
-    expect(await screen.findByText('Remove “Love”?')).toBeInTheDocument();
-    expect(within(question()!).queryByText(/Kindness/)).toBeNull();
-    expect(server.company_core_values).toHaveLength(3); // nothing saved yet
-    answer('Remove');
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    expect(sent(2)[2]).toEqual(['cv-2', 'cv-3']);
+    expect(texts('Mission')).toEqual(['Safe days', 'Happy days']);
+    expect([missionIcon(0), missionIcon(1)]).toEqual([iconFor(DEFAULT_MISSION_ICON).iconName, iconFor(DEFAULT_MISSION_ICON).iconName]);
+    expect(missionIcon(0)).not.toBe('heart');
+    expect(within(card('Mission')).getByRole('button', { name: 'Edit mission 1' })).toBeInTheDocument();
   });
 
-  it('asks once about several, with how many rules each', async () => {
+  it('lays out Add mission as Title and Icon, then Mission and Mission in Chinese — no Position on Add — with Add off until the mission is typed (AC-CO-4)', async () => {
     await open();
-    refuseOnce({ id: 'cv-1', name: 'Integrity', rules: 1 }, { id: 'cv-2', name: 'Kindness', rules: 4 });
-    remove('Integrity');
-    remove('Kindness');
-    fireEvent.click(button('Save Changes'));
-    expect(await screen.findByText('Remove 2 core values?')).toBeInTheDocument();
-    expect(within(question()!).getByText('1 earning rule uses “Integrity”. It’ll lose it.')).toBeInTheDocument();
-    expect(within(question()!).getByText('4 earning rules use “Kindness”. They’ll lose it.')).toBeInTheDocument();
+    press('Add mission', card('Mission'));
+    const labels = [...dialog().querySelectorAll('label, span[id$="-icon-label"]')].map(l => l.textContent);
+    expect(labels).toEqual(['Title', 'Icon', 'Mission', 'Mission in Chinese']);
+    expect(inDialog().queryByLabelText('Position')).toBeNull();
+    expect([mainButton('Add').disabled, problemLine()]).toEqual([true, 'Enter the mission.']);
+    type('Title', 'Teachers');
+    expect(mainButton('Add').disabled).toBe(true);
+    type('Mission', 'Grow as teachers');
+    expect(mainButton('Add').disabled).toBe(false);
+  });
+
+  it('adds a mission with its title, icon and Chinese text, saving the whole list at once in the new shape (AC-CO-3)', async () => {
+    await open();
+    press('Add mission', card('Mission'));
+    type('Title', 'Teachers');
+    type('Mission', 'Grow as teachers');
+    type('Mission in Chinese', '成长');
+    press('Choose icon', dialog());
+    pickIcon('Group of people');
+    fireEvent.click(mainButton('Add'));
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Mission added'));
+    expect(api.patchSetting.mock.calls).toEqual([['company_missions', [
+      { text: 'Safe days', zh: null, title: null, icon: null }, { text: 'Happy days', zh: null, title: null, icon: null },
+      { text: 'Grow as teachers', zh: '成长', title: 'Teachers', icon: 'people' },
+    ]]]);
+    expect(texts('Mission')).toEqual(['Safe days', 'Happy days', 'TeachersGrow as teachers成长']);
+    expect(missionIcon(2)).toBe(iconFor('people').iconName);
+    expect(card('Mission').querySelector('[lang="zh"]')?.textContent).toBe('成长');
+  });
+
+  it('flags a 41-character title and a 501-character mission, keeps them as typed and keeps Save off (AC-CO-4)', async () => {
+    await open();
+    press('Edit mission 1', card('Mission'));
+    type('Title', 't'.repeat(41));
+    expect([problemLine(), mainButton('Save').disabled, field('Title').value.length]).toEqual(['Keep it to 40 characters. This has 41.', true, 41]);
+    type('Title', 't'.repeat(40));
+    type('Mission', 'x'.repeat(501));
+    expect([problemLine(), mainButton('Save').disabled, field('Mission').value.length]).toEqual(['Keep it to 500 characters. This has 501.', true, 501]);
+    type('Mission', '   ');
+    expect([problemLine(), mainButton('Save').disabled]).toEqual(['Enter the mission.', true]);
+    expect(api.patchSetting).not.toHaveBeenCalled();
+  });
+
+  it('in the icon step, Escape goes back to the fields with what was typed kept, and the focus returns to “Choose icon”', async () => {
+    await open();
+    press('Add mission', card('Mission'));
+    type('Title', 'Families');
+    type('Mission', 'Partner with families');
+    press('Choose icon', dialog());
+    const search = inDialog().getByRole('searchbox', { name: 'Search icons' });
+    expect(document.activeElement).toBe(search);
+    expect(inDialog().getByRole('button', { name: 'Back' })).toBeInTheDocument();
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'Add mission' })).toBeInTheDocument();
+    expect([field('Title').value, field('Mission').value]).toEqual(['Families', 'Partner with families']);
+    expect(document.activeElement).toBe(inDialog().getByRole('button', { name: 'Choose icon' }));
+    // Back does the same; a pick returns too, with the icon shown.
+    press('Choose icon', dialog());
+    press('Back', dialog());
+    expect(document.activeElement).toBe(inDialog().getByRole('button', { name: 'Choose icon' }));
+    press('Choose icon', dialog());
+    pickIcon('Family under a roof');
+    expect(document.activeElement).toBe(inDialog().getByRole('button', { name: 'Choose icon' }));
+    expect(inDialog().getByRole('button', { name: 'Remove icon' })).toBeInTheDocument();
+  });
+
+  it('saves a mission whose icon is removed with none, so the default icon shows (AC-CO-3)', async () => {
+    server.company_missions = [{ text: 'Grow as teachers', zh: null, title: 'Teachers', icon: 'people' }];
+    await open();
+    expect(missionIcon(0)).toBe(iconFor('people').iconName);
+    press('Edit Teachers', card('Mission'));
+    press('Remove icon', dialog());
+    expect(inDialog().queryByRole('button', { name: 'Remove icon' })).toBeNull();
+    fireEvent.click(mainButton('Save'));
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Mission saved'));
+    expect(api.patchSetting.mock.calls[0]).toEqual(['company_missions', [{ text: 'Grow as teachers', zh: null, title: 'Teachers', icon: null }]]);
+    expect(missionIcon(0)).toBe(iconFor(DEFAULT_MISSION_ICON).iconName);
+  });
+
+  it('at 10 missions, “Add mission” stays in reach but says why it can’t add an 11th, and opens nothing (AC-CO-4)', async () => {
+    server.company_missions = Array.from({ length: 10 }, (_, i) => `Mission ${i + 1}`);
+    await open();
+    const add = within(card('Mission')).getByRole('button', { name: 'Add mission' });
+    expect(add.getAttribute('aria-disabled')).toBe('true');
+    expect(add.hasAttribute('disabled')).toBe(false);
+    expect(within(card('Mission')).getByText('Up to 10 missions.')).toBeInTheDocument();
+    expect(document.getElementById(add.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Up to 10 missions.');
+    fireEvent.click(add);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('deletes a mission and moves one, each saved at once and still there after a reload (AC-CO-5)', async () => {
+    server.company_missions = ['Safe days', 'Happy days', 'Kind days'];
+    await open();
+    press('Delete mission 2', card('Mission'));
+    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button').find(b => /^Delete/.test(b.textContent ?? ''))!);
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Mission deleted'));
+    expect(api.patchSetting.mock.calls[0][1].map((m: { text: string }) => m.text)).toEqual(['Safe days', 'Kind days']);
+    const [first, second] = rows('Mission');
+    fireEvent.dragStart(second);
+    fireEvent.drop(first);
+    await waitFor(() => expect(api.patchSetting).toHaveBeenCalledTimes(2));
+    expect(api.patchSetting.mock.calls[1][1].map((m: { text: string }) => m.text)).toEqual(['Kind days', 'Safe days']);
+    cleanup();
+    await open();
+    expect(texts('Mission')).toEqual(['Kind days', 'Safe days']);
   });
 });
 
-describe('Settings → Company — leaving while a list is being saved', () => {
-  it('says it wasn’t saved, wherever they are now, when the save then fails for any reason — and asks nothing', async () => {
-    for (const [title, save, failure, toast] of [
-      ['Core Values', api.saveCoreValues, new Error('No connection'), 'Couldn’t save the core values.'],
-      ['Core Values', api.saveCoreValues, new ApiError('Changed', 409, 'CORE_VALUES_CHANGED'), 'Couldn’t save the core values.'],
-      ['Core Values', api.saveCoreValues, new ApiError('In use', 409, 'CORE_VALUES_IN_USE', { inUse: [{ id: 'cv-2', name: 'Kindness', rules: 2 }] }), 'Couldn’t save the core values.'],
-      ['Mission', api.patchSetting, new Error('No connection'), 'Couldn’t save the missions.'],
-    ] as const) {
-      api.toast.mockClear();
-      save.mockClear();
-      let fail: (e: unknown) => void = () => {};
-      save.mockImplementationOnce(() => new Promise((_, no) => { fail = no; }));
+describe('Settings → Company — the vision (BR-CO-3)', () => {
+  it('saves the vision with its Chinese text and shows the Chinese under the English; cleared, only the English shows (AC-CO-2)', async () => {
+    await open();
+    expect(card('Vision').querySelector('[lang="zh"]')).toBeNull();
+    press('Edit vision', card('Vision'));
+    expect([field('Vision').value, field('Vision in Chinese').value]).toEqual(['To nurture every child', '']);
+    type('Vision in Chinese', '培育每一个孩子');
+    fireEvent.click(mainButton('Save'));
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Vision saved'));
+    expect(api.patchSetting.mock.calls[0]).toEqual(['company_vision', { text: 'To nurture every child', zh: '培育每一个孩子' }]);
+    expect(card('Vision').querySelector('[lang="zh"]')?.textContent).toBe('培育每一个孩子');
+    press('Edit vision', card('Vision'));
+    type('Vision in Chinese', '');
+    fireEvent.click(mainButton('Save'));
+    await waitFor(() => expect(api.patchSetting).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(card('Vision').querySelector('[lang="zh"]')).toBeNull();
+    expect(within(card('Vision')).getByText('To nurture every child')).toBeInTheDocument();
+  });
+
+  it('keeps 1,001 characters as typed, flags them and keeps Save off — and the English is required (AC-CO-2)', async () => {
+    await open();
+    press('Edit vision', card('Vision'));
+    type('Vision in Chinese', '育'.repeat(1001));
+    expect([problemLine(), mainButton('Save').disabled, field('Vision in Chinese').value.length]).toEqual(['Keep it to 1,000 characters. This has 1,001.', true, 1001]);
+    type('Vision in Chinese', '育'.repeat(1000));
+    type('Vision', '');
+    expect([problemLine(), mainButton('Save').disabled]).toEqual(['Enter the vision.', true]);
+    expect(api.patchSetting).not.toHaveBeenCalled();
+  });
+});
+
+describe('Settings → Company — who may change it, and when it can’t be read', () => {
+  it('shows someone who isn’t an admin the vision, missions and core values with nothing to change them by (AC-CO-1; BR-PTS-154)', async () => {
+    localStorage.setItem('user', JSON.stringify({ role: 'USER' }));
+    await open();
+    expect(screen.getByText('View only')).toBeInTheDocument();
+    expect(texts('Core values')).toEqual(['Integrity诚信', 'Kindness仁爱']);
+    expect(texts('Mission')).toEqual(['Safe days', 'Happy days']);
+    expect(within(card('Vision')).getByText('To nurture every child')).toBeInTheDocument();
+    for (const title of ['Vision', 'Mission', 'Core values'] as const) expect(within(card(title)).queryAllByRole('button'), title).toEqual([]);
+    expect(rows('Core values').every(r => r.getAttribute('draggable') !== 'true')).toBe(true);
+  });
+
+  it('says the core values couldn’t be loaded, with Retry — never that there are none — when they come back in an unknown shape', async () => {
+    for (const odd of [['Integrity', 'Kindness'], { note: 'x' }, 'Integrity']) {
+      server.company_core_values = odd;
       await open();
-      type(addBox(title), 'Something new');
-      enter(addBox(title));
-      fireEvent.click(button('Save Changes', title));
-      await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-      cleanup(); // they went to another page
-      await act(async () => { fail(failure); });
-      await settle();
-      expect(api.toast.mock.calls, `${title}: ${failure.message}`).toEqual([[toast, 'error']]);
-      expect(screen.queryByRole('alertdialog')).toBeNull();
-      expect(save).toHaveBeenCalledTimes(1);
+      expect(within(card('Core values')).getByRole('alert').textContent).toContain('Couldn’t load the core values.');
+      expect(screen.queryByText('No core values yet.')).toBeNull();
+      expect(within(card('Core values')).queryByRole('button', { name: 'Add value' })).toBeNull();
+      server.company_core_values = [INTEGRITY];
+      press('Retry', card('Core values'));
+      await waitFor(() => expect(texts('Core values')).toEqual(['Integrity诚信']));
+      cleanup();
     }
   });
 
-  it('says it on the card alone, with no toast, while they are still there', async () => {
+  it('says there are none when a school has none, with Add value', async () => {
+    delete server.company_core_values;
+    server.company_missions = [];
     await open();
-    api.saveCoreValues.mockImplementationOnce(async () => { throw new Error('No connection'); });
-    add('Love');
-    fireEvent.click(button('Save Changes'));
-    expect((await card().findByRole('alert')).textContent?.trim()).toBe('No connection');
-    expect(api.toast).not.toHaveBeenCalled();
-  });
-});
-
-describe('Settings → Company — names that can’t be used (AC-PTS-177)', () => {
-  const LONG = 'x'.repeat(192);
-
-  it('refuses adding a name already in the list, whatever its capitals and spaces, or one over 191 characters — keeping what was typed', async () => {
-    await open();
-    expect(button('Add').disabled).toBe(true); // nothing typed
-    for (const [text, why] of [['kindness ', '“kindness” is already in the list.'], [LONG, 'Keep it to 191 characters. This has 192.']]) {
-      type(addBox(), text);
-      expect(problem()).toBe(why);
-      expect(readWith(addBox())).toBe(why);
-      expect(button('Add').disabled).toBe(true);
-      enter(addBox());
-      expect(addBox().value).toBe(text);
-      expect(names()).toEqual(['Integrity', 'Kindness']);
-    }
-    type(addBox(), '   ');
-    expect(button('Add').disabled).toBe(true);
-    type(addBox(), 'x'.repeat(191));
-    expect(problem()).toBeNull();
-    enter(addBox());
-    expect(names()).toEqual(['Integrity', 'Kindness', 'x'.repeat(191)]);
+    expect(within(card('Core values')).getByText('No core values yet.')).toBeInTheDocument();
+    expect(within(card('Mission')).getByText('No missions yet.')).toBeInTheDocument();
+    expect(within(card('Core values')).getByRole('button', { name: 'Add value' })).toBeInTheDocument();
   });
 
-  it('refuses renaming to a name another value has, or one over 191 characters: the box stays open with the reason and Save is off', async () => {
-    await open();
-    add('Love');
-    const box = rename('Integrity');
-    for (const [text, why] of [['KINDNESS', '“KINDNESS” is already in the list.'], [LONG, 'Keep it to 191 characters. This has 192.']]) {
-      type(box, text);
-      enter(box);
-      expect(names()).toEqual([`[${text}]`, 'Kindness', 'Love']);
-      expect(readWith(box)).toBe(why);
-      expect(button('Save Changes').disabled).toBe(true);
-      // No second name can be opened on top of it.
-      expect(rowButtons().map(b => b.disabled)).toEqual([true, false, true, false]); // Kindness and Love: Rename off, Remove on
-    }
-    // Its own name in other capitals is fine.
-    type(box, 'INTEGRITY');
-    expect(problem()).toBeNull();
-    enter(box);
-    expect(names()).toEqual(['INTEGRITY', 'Kindness', 'Love']);
-  });
-
-  it('says “Enter a name.” only once an emptied box is left, not while it’s being retyped — it goes as soon as they type again — and Escape puts the name back', async () => {
-    await open();
-    const box = rename('Integrity');
-    type(box, '');
-    expect(problem()).toBeNull();
-    fireEvent.blur(box);
-    expect(problem()).toBe('Enter a name.');
-    expect(names()).toEqual(['[]', 'Kindness']);
-    type(box, 'H');
-    expect(problem()).toBeNull();
-    type(box, '');
-    expect(problem()).toBeNull();
-    fireEvent.keyDown(box, { key: 'Escape' });
-    expect(names()).toEqual(['Integrity', 'Kindness']);
-    expect(saveBar()).toBeNull();
-  });
-});
-
-describe('Settings → Company — renaming from the keyboard', () => {
-  it('puts the focus back on the row’s pencil after Return or Escape, and stops Return there — it would press the pencil and open the box again', async () => {
-    await open();
-    type(rename('Kindness'), 'Care');
-    // fireEvent gives false when the page stopped the key: the browser then doesn't also press the pencil now in focus.
-    expect(enter(card().getByRole('textbox', { name: 'Rename Kindness' }))).toBe(false);
-    expect(document.activeElement).toBe(button('Rename Care'));
-    expect(names()).toEqual(['Integrity', 'Care']);
-    const box = rename('Integrity');
-    type(box, 'Honesty');
-    fireEvent.keyDown(box, { key: 'Escape' });
-    expect(document.activeElement).toBe(button('Rename Integrity'));
-  });
-
-  it('keeps the focus in the box when Return is pressed on a name that can’t be used', async () => {
-    await open();
-    const box = rename('Integrity');
-    type(box, 'kindness');
-    enter(box);
-    expect(document.activeElement).toBe(box);
-    fireEvent.keyDown(box, { key: 'Escape' });
-    expect(document.activeElement).toBe(button('Rename Integrity'));
-  });
-});
-
-describe('Settings → Company — when the core values can’t be read, and who may change them', () => {
   it('says the settings couldn’t be loaded, with a Retry that loads them', async () => {
     api.fetchSettings.mockImplementationOnce(async () => { throw new Error('offline'); });
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><CompanySettingsPage /></QueryClientProvider>);
     expect(await screen.findByText(/Couldn’t load the settings\./)).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Core Values' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Core values' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('heading', { name: 'Core Values' })).toBeInTheDocument();
-    expect(names()).toEqual(['Integrity', 'Kindness']);
-  });
-
-  it('says they couldn’t be loaded, with Retry — never that there are none — when they come back in an unknown shape', async () => {
-    for (const odd of [['Integrity', 'Kindness'], { note: 'x' }, 'Integrity']) {
-      server.company_core_values = odd;
-      await open();
-      const alert = screen.getByRole('alert');
-      expect(alert.textContent).toContain('Couldn’t load the core values.');
-      expect(screen.queryByText('No core values added yet.')).toBeNull();
-      expect(screen.queryByPlaceholderText('Add a core value…')).toBeNull();
-      server.company_core_values = [INTEGRITY];
-      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-      expect(await screen.findByPlaceholderText('Add a core value…')).toBeInTheDocument();
-      expect(names()).toEqual(['Integrity']);
-      cleanup();
-    }
-  });
-
-  it('says there are none when a school has none', async () => {
-    delete server.company_core_values;
-    await open();
-    expect(screen.getByText('No core values added yet.')).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('shows someone who isn’t an admin the list with nothing to change it by (BR-PTS-154)', async () => {
-    localStorage.setItem('user', JSON.stringify({ role: 'USER' }));
-    await open();
-    expect(screen.getByText('Kindness')).toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('Add a core value…')).toBeNull();
-    expect(screen.queryAllByRole('button', { name: /^(Rename|Remove|Add)/ })).toEqual([]);
-  });
-});
-
-describe('Settings → Company — each core value’s icon (ADR 0056; BR-PTS-270 to 278)', () => {
-  const picker = () => screen.getByRole('listbox', { name: /^Icon for / });
-  const pick = (value: string, label: string) => {
-    fireEvent.click(button(`Change the icon for ${value}`));
-    fireEvent.click(within(picker()).getByRole('option', { name: label }));
-  };
-
-  it('shows the heart on values saved before icons, on every row (AC-PTS-300)', async () => {
-    await open();
-    expect(rows().map(iconOn)).toEqual(['heart', 'heart']);
-  });
-
-  it('offers exactly the 62 icons under their 9 headings, in order, each with its word label — none that means rank or status — opening on the one picked, with the focus in the search box (AC-PTS-305)', async () => {
-    await open();
-    fireEvent.click(button('Change the icon for Kindness'));
-    const groups = within(picker()).getAllByRole('group');
-    const groupName = (g: HTMLElement) => document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent;
-    const labelsIn = (g: HTMLElement) => within(g).getAllByRole('option').map(t => t.getAttribute('aria-label'));
-    expect(groups.map(g => [groupName(g), labelsIn(g)])).toEqual([
-      ['Care & kindness', ['Heart', 'Hand holding a heart', 'Helping hand', 'Open hands', 'Warm drink']],
-      ['Children & family', ['Hands holding a child', 'Two children', 'Child reaching up', 'Baby', 'Pram', 'Family under a roof']],
-      ['Teamwork & communication', ['Group of people', 'Handshake', 'Two people carrying a box', 'Clapping hands', 'Puzzle piece', 'Speech bubbles', 'Listening ear']],
-      ['Integrity & trust', ['Scales', 'Anchor', 'Fingerprint', 'Raised hand']],
-      ['Growth & learning', ['Seedling', 'Stairs', 'Open book', 'Person reading', 'Pencil', 'Graduation cap', 'Brain', 'Flask', 'Light bulb']],
-      ['Excellence & purpose', ['Gem', 'Target', 'Compass', 'Mountain and sun', 'Rocket', 'Flame', 'Stopwatch']],
-      ['Joy & creativity', ['Smile', 'Laughing face', 'Sun', 'Rainbow', 'Palette', 'Paintbrush', 'Music notes', 'Shapes', 'Building blocks']],
-      ['Wellbeing & safety', ['Dove', 'Lotus flower', 'Leaf', 'Heartbeat', 'Apple', 'Water drop', 'Umbrella', 'First aid kit']],
-      ['Community & world', ['Globe', 'Hands around a circle', 'Person in a circle', 'Languages', 'Bridge', 'Tree', 'Recycle arrows']],
-    ]);
-    const tiles = within(picker()).getAllByRole('option');
-    expect(tiles).toHaveLength(62);
-    expect(tiles.map(t => t.getAttribute('aria-label')).join(' | ')).not.toMatch(/\b(shield|star|medal|award|trophy|crown|lock|ring|tick|check|magnifying|hourglass|flag|eye|house|bullhorn|link|gift|key)\b/i);
-    // A desktop: 9 to a row, so every group fits one row.
-    expect((groups[0].querySelector('[style*="grid-template-columns"]') as HTMLElement).style.gridTemplateColumns).toMatch(/^repeat\(9,/);
-    expect(tiles.filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.getAttribute('aria-label'))).toEqual(['Heart']);
-    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search icons' }));
-  });
-
-  it('marks an icon another value has with a dot, explained as “Used by another value” — the value’s own icon has none (AC-PTS-304)', async () => {
-    server.company_core_values = [{ ...INTEGRITY, icon: 'gem' }, KINDNESS];
-    await open();
-    fireEvent.click(button('Change the icon for Kindness'));
-    const dotted = within(picker()).getAllByRole('option').filter(t => t.querySelector('span')).map(t => t.getAttribute('aria-label'));
-    expect(dotted).toEqual(['Gem']);
-    expect(within(document.body).getByText('Used by another value')).toBeInTheDocument();
-  });
-
-  it('shows no dot and no key when no other value has an icon from the set', async () => {
-    server.company_core_values = [{ ...INTEGRITY, icon: 'trophy' }, KINDNESS];
-    await open();
-    fireEvent.click(button('Change the icon for Integrity'));
-    // Kindness has no icon, so it shows the heart: the heart is used by another value.
-    expect(within(picker()).getAllByRole('option').filter(t => t.querySelector('span')).map(t => t.getAttribute('aria-label'))).toEqual(['Heart']);
-    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search icons' }), { key: 'Escape' });
-    cleanup();
-    server.company_core_values = [{ ...INTEGRITY, icon: 'gem' }];
-    await open();
-    fireEvent.click(button('Change the icon for Integrity'));
-    expect(within(picker()).getAllByRole('option').filter(t => t.querySelector('span'))).toEqual([]);
-    expect(within(document.body).queryByText('Used by another value')).toBeNull();
-  });
-
-  it('searches by word: “team” shows Group of people and Two people carrying a box in one grid with no headings and says how many; “art” shows Palette, not Heart (AC-PTS-318)', async () => {
-    await open();
-    fireEvent.click(button('Change the icon for Kindness'));
-    const search = screen.getByRole('searchbox', { name: 'Search icons' });
-    type(search, 'team');
-    const found = within(picker()).getAllByRole('option').map(t => t.getAttribute('aria-label'));
-    expect(found).toContain('Group of people');
-    expect(found).toContain('Two people carrying a box');
-    expect(within(picker()).queryAllByRole('group')).toEqual([]);
-    expect(within(document.body).getByText(`${found.length} icons`)).toBeInTheDocument();
-    type(search, 'art');
-    const art = within(picker()).getAllByRole('option').map(t => t.getAttribute('aria-label'));
-    expect(art).toContain('Palette');
-    expect(art).not.toContain('Heart');
-  });
-
-  it('says “No icons match “unicorn”.” with Clear search, keeps the chosen icon, and shows the 9 groups again once cleared (AC-PTS-318)', async () => {
-    await open();
-    fireEvent.click(button('Change the icon for Kindness'));
-    type(screen.getByRole('searchbox', { name: 'Search icons' }), 'unicorn');
-    expect(within(document.body).getByText('No icons match “unicorn”.')).toBeInTheDocument();
-    expect(screen.queryByRole('listbox', { name: /^Icon for / })).toBeNull();
-    // The line's own Clear search (the box's × is called the same).
-    fireEvent.click(within(document.body).getAllByRole('button', { name: 'Clear search' }).find(b => b.textContent === 'Clear search')!);
-    expect((screen.getByRole('searchbox', { name: 'Search icons' }) as HTMLInputElement).value).toBe('');
-    expect(within(picker()).getAllByRole('group')).toHaveLength(9);
-    expect(within(picker()).getAllByRole('option').filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.getAttribute('aria-label'))).toEqual(['Heart']);
-    expect(saveBar()).toBeNull();
-  });
-
-  it('picks the first result with Return in the search box on a desktop', async () => {
-    await open();
-    fireEvent.click(button('Change the icon for Kindness'));
-    const search = screen.getByRole('searchbox', { name: 'Search icons' });
-    type(search, 'seedling');
-    fireEvent.keyDown(search, { key: 'Enter' });
-    expect(screen.queryByRole('listbox', { name: /^Icon for / })).toBeNull();
-    expect(iconOn(rowOf('Kindness'))).toBe('seedling');
-  });
-
-  it('suggests a new value’s icon from its name as it’s typed — “Growth-minded” gets Seedling — and once an icon is picked, typing no longer changes it (AC-PTS-319)', async () => {
-    await open();
-    const addIconOn = () => card().getByRole('button', { name: 'Icon for the new core value' }).querySelector('svg[data-icon]')?.getAttribute('data-icon');
-    type(addBox(), 'Growth-minded');
-    expect(addIconOn()).toBe('seedling');
-    type(addBox(), 'Teamwork');
-    expect(addIconOn()).toBe('people-group');
-    fireEvent.click(card().getByRole('button', { name: 'Icon for the new core value' }));
-    fireEvent.click(within(screen.getByRole('listbox', { name: 'Icon for the new core value' })).getByRole('option', { name: 'Gem' }));
-    expect(addIconOn()).toBe('gem');
-    type(addBox(), 'Teamwork and growth');
-    expect(addIconOn()).toBe('gem');
-    fireEvent.click(button('Add'));
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    expect(sent()[0][2]).toEqual({ id: undefined, name: 'Teamwork and growth', icon: 'gem' });
-  });
-
-  it('gives a new value whose name suggests nothing the first icon no value has', async () => {
-    server.company_core_values = [{ ...INTEGRITY, icon: 'heart' }, { ...KINDNESS, icon: 'hand-heart' }];
-    await open();
-    add('Ikhlas');
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    expect(sent()[0][2]).toEqual({ id: undefined, name: 'Ikhlas', icon: 'helping-hand' });
-  });
-
-  it('saves the icon an admin picks with the list, and shows it on the row (AC-PTS-301)', async () => {
-    await open();
-    pick('Kindness', 'Group of people');
-    expect(iconOn(rowOf('Kindness'))).toBe('people-group');
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    // The untouched value goes as it was (no icon: the server keeps what it has).
-    expect(sent()[0]).toEqual([INTEGRITY, { ...KINDNESS, icon: 'people' }]);
-    expect(iconOn(rowOf('Kindness'))).toBe('people-group');
-  });
-
-  it('says another value has the icon too, and lets both have it (AC-PTS-304)', async () => {
-    server.company_core_values = [{ ...INTEGRITY, icon: 'gem' }, KINDNESS];
-    await open();
-    fireEvent.click(button('Change the icon for Kindness'));
-    fireEvent.focus(within(picker()).getByRole('option', { name: 'Gem' }));
-    expect(within(document.body).getByText('Integrity has this icon too.')).toBeInTheDocument();
-    fireEvent.click(within(picker()).getByRole('option', { name: 'Gem' }));
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    expect(sent()[0]).toEqual([{ ...INTEGRITY, icon: 'gem' }, { ...KINDNESS, icon: 'gem' }]);
-    expect(rows().map(iconOn)).toEqual(['gem', 'gem']);
-  });
-
-  it('closes the picker on Escape with nothing changed', async () => {
-    await open();
-    fireEvent.click(button('Change the icon for Kindness'));
-    fireEvent.keyDown(within(picker()).getByRole('option', { name: 'Heart' }), { key: 'Escape' });
-    expect(screen.queryByRole('listbox', { name: /^Icon for / })).toBeNull();
-    expect(saveBar()).toBeNull();
-  });
-
-  it('keeps an icon-only change when someone else changed the list meanwhile, until Cancel (AC-PTS-307)', async () => {
-    await open();
-    const TOLD = 'Someone else changed the core values. Cancel to see the latest list, then make your change again.';
-    api.saveCoreValues.mockImplementationOnce(async () => { throw new ApiError(TOLD, 409, 'CORE_VALUES_CHANGED'); });
-    pick('Kindness', 'Dove');
-    fireEvent.click(button('Save Changes'));
-    expect((await card().findByRole('alert')).textContent?.trim()).toBe(TOLD);
-    await settle();
-    expect(iconOn(rowOf('Kindness'))).toBe('dove');
-    fireEvent.click(button('Cancel'));
-    expect(iconOn(rowOf('Kindness'))).toBe('heart');
-  });
-
-  it('shows the heart for a stored icon no longer in the set, and leaves it out of the save so the server keeps it (AC-PTS-310)', async () => {
-    server.company_core_values = [{ ...INTEGRITY, icon: 'trophy' }, KINDNESS];
-    await open();
-    expect(iconOn(rowOf('Integrity'))).toBe('heart');
-    add('Love');
-    fireEvent.click(button('Save Changes'));
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Core Values saved'));
-    expect(sent()[0][0]).toEqual({ id: 'cv-1', name: 'Integrity', icon: undefined });
-    expect(sent()[0][0]).not.toHaveProperty('icon', 'heart');
-  });
-
-  it('shows someone who isn’t an admin each value’s icon, but not as a button (AC-PTS-303)', async () => {
-    localStorage.setItem('user', JSON.stringify({ role: 'USER' }));
-    server.company_core_values = [{ ...INTEGRITY, icon: 'gem' }, KINDNESS];
-    await open();
-    expect(rows().map(iconOn)).toEqual(['gem', 'heart']);
-    expect(screen.queryAllByRole('button', { name: /icon/i })).toEqual([]);
-  });
-});
-
-describe('Settings → Company — missions stay plain text', () => {
-  it('saves the missions as a list of names through the general save, and shows them', async () => {
-    await open();
-    const box = rename('Safe days', 'Mission');
-    type(box, 'Safe and calm days');
-    enter(box);
-    type(addBox('Mission'), 'Learning every day');
-    enter(addBox('Mission'));
-    fireEvent.click(button('Save Changes', 'Mission'));
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Mission saved'));
-    expect(api.patchSetting.mock.calls).toEqual([['company_missions', ['Safe and calm days', 'Happy days', 'Learning every day']]]);
-    expect(api.saveCoreValues).not.toHaveBeenCalled();
-    expect(names('Mission')).toEqual(['Safe and calm days', 'Happy days', 'Learning every day']);
-    // The name in a box left open is saved too, once the clash is gone.
-    const open2 = rename('Happy days', 'Mission');
-    type(open2, 'Learning every day');
-    fireEvent.blur(open2);
-    fireEvent.click(button('Remove Learning every day', 'Mission'));
-    fireEvent.click(button('Save Changes', 'Mission'));
-    await waitFor(() => expect(api.patchSetting).toHaveBeenCalledTimes(2));
-    expect(api.patchSetting.mock.calls[1]).toEqual(['company_missions', ['Safe and calm days', 'Learning every day']]);
-    await waitFor(() => expect(saveBar('Mission')).toBeNull());
-    expect(names('Mission')).toEqual(['Safe and calm days', 'Learning every day']);
-    // A long mission is fine: the 191-character limit is for core values only.
-    type(addBox('Mission'), 'x'.repeat(192));
-    expect(button('Add', 'Mission').disabled).toBe(false);
+    expect(await screen.findByRole('heading', { name: 'Core values' })).toBeInTheDocument();
+    expect(texts('Core values')).toEqual(['Integrity诚信', 'Kindness仁爱']);
   });
 });

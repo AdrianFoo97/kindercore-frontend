@@ -2,79 +2,128 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { saveCoreValues, type CoreValueInUse } from '../../api/settings.js';
 import { ApiError } from '../../api/client.js';
-import ConfirmDialog from '../../components/common/ConfirmDialog.js';
-import { isCoreValueIcon } from '../../constants/coreValueIcons.js';
-import { useOnScreen } from '../../hooks/useOnScreen.js';
+import DeleteDialog from '../../components/common/DeleteDialog.js';
+import { useToast } from '../../components/common/Toast.js';
+import { iconFor, iconOptionOf, isCoreValueIcon } from '../../constants/coreValueIcons.js';
 import type { CoreValue } from '../../types/index.js';
-import CoreValueIconButton, { CoreValueIcon } from './CoreValueIconPicker.js';
-import TextListEditor, { type IconSlot, type TextRow } from './TextListEditor.js';
+import { moved, valueTile } from '../../utils/companyProfile.js';
+import CoreValueModal, { type CoreValueDraft } from './CoreValueModal.js';
+import ProfileListCard, { ZhLine } from './ProfileListCard.js';
 
-/** The longest core value the server takes. */
-const MAX_CORE_VALUE_NAME = 191;
+// The Core values card (UI-CONVENTIONS §5 "Settings → Company"; ADR 0044, 0056, 0070): every add, edit, delete and move
+// saves the list at once (PUT company_core_values, with the list as loaded, so nobody's change is undone). Tiles are
+// coloured by place in the list. Deleting a value that earning rules use says so first (BR-PTS-157).
 
-/**
- * An icon as it's sent to be saved: a key the set no longer has is left out, so the server keeps it as stored
- * (BR-PTS-278); a pick always sends its key.
- */
-const sentIcon = (icon: string | undefined) => (isCoreValueIcon(icon) ? icon : undefined);
+const CHANGED_MEANWHILE = 'Someone changed the list meanwhile. Close this and try again.';
 
-/**
- * The core values, each with its icon (ADR 0056). Removing one that earning rules use is asked about first, as they lose it
- * (BR-PTS-157).
- */
-export default function CoreValuesCard({ values, isAdmin, onStored }: { values: CoreValue[]; isAdmin: boolean; onStored: (values: CoreValue[]) => void }) {
+/** A value as it's sent to be saved: no id is a new one, which brings its icon (ADR 0070). */
+interface SentValue { id?: string; name: string; icon?: string; nameZh: string | null }
+
+/** A stored value as it's sent: an icon no longer in the set is left out (BR-PTS-278), so the server keeps it. */
+const sent = ({ id, name, icon, nameZh }: CoreValue): SentValue => ({ id, name, icon: isCoreValueIcon(icon) ? icon : undefined, nameZh: nameZh ?? null });
+
+/** "2 earning rules use “Kindness”. They’ll lose it." */
+const inUseLine = ({ name, rules }: CoreValueInUse) =>
+  (rules === 1 ? `1 earning rule uses “${name}”. It’ll lose it.` : `${rules} earning rules use “${name}”. They’ll lose it.`);
+
+export default function CoreValuesCard({ values, canEdit, onStored }: {
+  values: CoreValue[];
+  canEdit: boolean;
+  /** Put the list on screen (as the server stored it, or put back after a failed move). */
+  onStored: (values: CoreValue[]) => void;
+}) {
   const queryClient = useQueryClient();
-  const onScreen = useOnScreen();
-  /** The question before removed core values come off the rules that use them, and what to do with the answer. */
-  const [asking, setAsking] = useState<{ inUse: CoreValueInUse[]; answer: (remove: boolean) => void } | null>(null);
-  const askRemove = (inUse: CoreValueInUse[]) => new Promise<boolean>(resolve => {
-    setAsking({ inUse, answer: remove => { setAsking(null); resolve(remove); } });
-  });
-  const saveValues = async (rows: TextRow[], before: TextRow[]) => {
-    const sent = rows.map(({ id, name, icon }) => ({ id, name, icon: sentIcon(icon) }));
-    // The server says which removed values are in use, so the numbers are right at the moment of saving. Asked again only
-    // if a rule was linked to another of them meanwhile.
-    const takeOffRules: string[] = [];
+  const { showToast } = useToast();
+  /** The open pop-up: index null = a new value. */
+  const [form, setForm] = useState<{ index: number | null } | null>(null);
+  /** The delete being asked about, and — once the server said rules use it — how many. */
+  const [deleting, setDeleting] = useState<{ index: number; inUse: CoreValueInUse | null } | null>(null);
+
+  /** Save `next` against the list as loaded; a refusal says why in words. */
+  const store = async (next: SentValue[], takeOffRules: string[] = []) => {
     try {
-      for (;;) {
-        try {
-          onStored((await saveCoreValues(sent, before as CoreValue[], takeOffRules)).value);
-          break;
-        } catch (e) {
-          // Left meanwhile: there's nowhere to ask, so it's a save that failed.
-          if (!(e instanceof ApiError && e.code === 'CORE_VALUES_IN_USE') || !onScreen.current) throw e;
-          const inUse = e.body?.inUse as CoreValueInUse[];
-          if (!(await askRemove(inUse))) return false;
-          takeOffRules.push(...inUse.map(v => v.id));
-        }
-      }
-      // Every points screen shows the values' names or icons: rules, strengths, moments, the Leaderboard, history.
+      onStored((await saveCoreValues(next, values, takeOffRules)).value);
+      // Every points screen shows the values' names or icons: rules, strengths, moments, history.
       void queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith('points-') });
-      return true;
     } catch (e) {
-      // Changed by someone else: fetch theirs, which Cancel then shows.
-      if (e instanceof ApiError && e.code === 'CORE_VALUES_CHANGED') void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      if (e instanceof ApiError && e.code === 'CORE_VALUES_CHANGED') {
+        void queryClient.invalidateQueries({ queryKey: ['settings'] });
+        throw new Error(CHANGED_MEANWHILE);
+      }
       throw e;
     }
   };
-  const renderIcon = (slot: IconSlot) => (isAdmin
-    ? <CoreValueIconButton icon={slot.icon} valueName={slot.rowName} others={slot.others} disabled={slot.disabled} onPick={slot.onPick} />
-    : <CoreValueIcon icon={slot.icon} />);
 
+  const saveForm = async (index: number | null, { name, nameZh, icon, position }: CoreValueDraft) => {
+    const list = values.map(sent);
+    if (index === null) {
+      await store([...list, { name, icon, nameZh: nameZh || null }]);
+      showToast('Core value added');
+      return;
+    }
+    const was = values[index];
+    // Left as it opened on a key no longer in the set: still left out, so the server keeps it.
+    const keptIcon = !isCoreValueIcon(was.icon) && icon === iconOptionOf(was.icon).key ? undefined : icon;
+    const edited = list.map((v, i) => (i === index ? { ...v, name, nameZh: nameZh || null, icon: keptIcon } : v));
+    await store(moved(edited, index, position));
+    showToast('Core value saved');
+  };
+
+  /** A new order being saved: until it's stored, the list takes no other change (it would go with a stale `before` and get a false 409). */
+  const [ordering, setOrdering] = useState(false);
+  const move = async (from: number, to: number) => {
+    if (ordering) return;
+    const before = values;
+    setOrdering(true);
+    onStored(moved(values, from, to));
+    try { await store(moved(before.map(sent), from, to)); } catch { onStored(before); showToast('Couldn’t save the order.', 'error'); }
+    finally { setOrdering(false); }
+  };
+
+  const remove = async () => {
+    if (!deleting) return;
+    const gone = values[deleting.index];
+    try {
+      await store(values.filter((_, i) => i !== deleting.index).map(sent), deleting.inUse ? [gone.id] : []);
+      showToast('Core value deleted');
+    } catch (e) {
+      // Rules use it: say how many, and the next Delete takes it off them.
+      const inUse = e instanceof ApiError && e.code === 'CORE_VALUES_IN_USE' ? (e.body?.inUse as CoreValueInUse[] | undefined)?.find(v => v.id === gone.id) : undefined;
+      if (inUse) setDeleting({ index: deleting.index, inUse });
+      else showToast(e instanceof Error && e.message ? e.message : 'Couldn’t delete the core value.', 'error');
+      throw e;
+    }
+  };
+
+  const gone = deleting ? values[deleting.index] : null;
   return (
     <>
-      {asking && (
-        <ConfirmDialog destructive confirmLabel="Remove" onConfirm={() => asking.answer(true)} onCancel={() => asking.answer(false)}
-          title={asking.inUse.length === 1 ? `Remove “${asking.inUse[0].name}”?` : `Remove ${asking.inUse.length} core values?`}
-          message={asking.inUse.map(({ id, name, rules }) => (
-            <div key={id}>{rules === 1 ? `1 earning rule uses “${name}”. It’ll lose it.` : `${rules} earning rules use “${name}”. They’ll lose it.`}</div>
-          ))} />
-      )}
-      <TextListEditor
-        title="Core Values" subtitle="The principles that guide how we work."
-        items={values} isAdmin={isAdmin} onSave={saveValues} maxLength={MAX_CORE_VALUE_NAME}
-        placeholder="Add a core value…" itemNoun="core value" renderIcon={renderIcon}
+      <ProfileListCard
+        title="Core values" count={values.length} countLabel={`${values.length} ${values.length === 1 ? 'core value' : 'core values'}`}
+        empty="No core values yet." canEdit={canEdit} busy={ordering}
+        add={{ label: 'Add value', onClick: () => setForm({ index: null }) }}
+        onEdit={index => setForm({ index })} onDelete={index => setDeleting({ index, inUse: null })} onMove={(from, to) => void move(from, to)}
+        rows={values.map((v, i) => ({
+          key: v.id,
+          name: v.name,
+          tile: { icon: iconFor(v.icon), ...valueTile(i) },
+          content: (
+            <>
+              <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a', lineHeight: 1.4 }}>{v.name}</div>
+              {v.nameZh && <ZhLine>{v.nameZh}</ZhLine>}
+            </>
+          ),
+        }))}
       />
+      {form && (
+        <CoreValueModal value={form.index === null ? null : values[form.index]} position={form.index ?? values.length}
+          others={values.filter((_, i) => i !== form.index)} onSave={draft => saveForm(form.index, draft)} onClose={() => setForm(null)} />
+      )}
+      {deleting && gone && (
+        <DeleteDialog entityType="core value" entityName={gone.name} title={`Delete “${gone.name}”?`}
+          consequence={deleting.inUse ? inUseLine(deleting.inUse) : undefined}
+          onConfirm={remove} onCancel={() => setDeleting(null)} />
+      )}
     </>
   );
 }

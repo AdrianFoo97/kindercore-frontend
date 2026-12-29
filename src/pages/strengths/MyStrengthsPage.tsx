@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { MOMENTS_PREVIEW, fetchStrengthMoments, fetchStrengths, momentsKey, strengthLine, strengthsKey, timesLabel, type Strength } from '../../api/strengths.js';
 import { iconFor } from '../../constants/coreValueIcons.js';
+import { CoreValueZh } from '../../components/common/CoreValuesLine.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { EmptyCard, LoadState, RC, RewardsFrame, SectionLabel, ViewOnlyBand, card, sectionGap, useRewardsViewer } from '../rewards/rewardsUi.js';
 import MomentTimeline from './MomentRow.js';
@@ -73,6 +74,7 @@ function KnownFor({ s }: { s: Strength }) {
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontSize: 20, fontWeight: 800, color: RC.text, letterSpacing: '-0.01em', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{s.name}</span>
+            <CoreValueZh value={s} />
             <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
               <span style={{ fontSize: 13, color: RC.sub }}>Recognised {timesLabel(s.count)}</span>
             </span>
@@ -94,6 +96,7 @@ function ValueRow({ s, first }: { s: Strength; first: boolean }) {
           </span>
           <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{s.name}</span>
         </span>
+        <CoreValueZh value={s} style={{ marginLeft: 24 }} />
         {/* "Recognised 4 times", like the top card (user, 2026-12-24). */}
         <span style={{ display: 'block', marginTop: 2, marginLeft: 24, fontSize: 13, color: RC.sub, fontVariantNumeric: 'tabular-nums' }}>
           Recognised {timesLabel(s.count)}{line ? ` · ${line}` : ''}

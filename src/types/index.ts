@@ -84,7 +84,8 @@ export interface CompanyBranch {
  * `constants/coreValueIcons.ts` as stored: missing on a value saved before icons, and possibly one since taken out of the
  * set; both show the heart (`iconFor`).
  */
-export interface CoreValue { id: string; name: string; icon?: string }
+/** A core value (ADR 0044, 0056); `nameZh` its Chinese name, shown under the English (ADR 0070) — none is null or missing. */
+export interface CoreValue { id: string; name: string; icon?: string; nameZh?: string | null }
 
 /** A value as a screen draws it: its name and icon key (the server looks the icon up by id, ADR 0056). */
 export interface ShownCoreValue { name: string; icon?: string | null }
@@ -100,8 +101,10 @@ export interface Settings {
   lost_reasons: string[];
   /** Student onboarding checklist — plain text, or { task, linkLabel?, linkUrl? } (see pages/checklistItems.ts). */
   onboarding_tasks: unknown[];
-  company_vision: string;
-  company_missions: string[];
+  /** `{ text, zh }`, or a plain string as saved before ADR 0070: read it through `visionOf`. */
+  company_vision: unknown;
+  /** `{ text, zh, title, icon }[]`, or plain strings as saved before ADR 0070: read it through `missionsOf`. */
+  company_missions: unknown;
   company_core_values: CoreValue[];
   company_branches: CompanyBranch[];
   [key: string]: unknown;

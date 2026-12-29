@@ -112,3 +112,28 @@ describe('The core values points were given for', () => {
     expect([joinNames(['Kindness', 'Respect', 'Love']), joinNames(['Kindness'])]).toEqual(['Kindness\u00A0· Respect\u00A0· Love', 'Kindness']);
   });
 });
+
+describe('A grant’s core values in Chinese (BR-PTS-282, 285; AC-PTS-322)', () => {
+  const ZH_ROWS = [
+    tx('1', 'Helped a colleague', { coreValues: [{ ...KINDNESS, nameZh: '仁爱' }, { ...RESPECT, nameZh: null }] }),
+    tx('2', 'On time', { coreValues: [{ ...KINDNESS, nameZh: '  ' }] }),
+  ];
+  const zhOn = (label: string) => [...rowOf(label).querySelectorAll('[lang="zh"]')].map(z => z.textContent);
+
+  it('follows each value’s name with its Chinese name in the person’s Point history — “Kindness 仁爱” — and shows none for a blank or missing one', async () => {
+    server.history = ZH_ROWS;
+    open('/teachers/t-ai/rewards/history');
+    await screen.findByText('Helped a colleague');
+    expect(rowOf('Helped a colleague').textContent).toContain('Kindness 仁爱, Respect');
+    expect([zhOn('Helped a colleague'), zhOn('On time')]).toEqual([['仁爱'], []]);
+  });
+
+  it('keeps HR’s page of the person in English only', async () => {
+    server.history = ZH_ROWS;
+    localStorage.setItem('user', JSON.stringify({ id: 'u-boss', email: 'boss@example.test', name: 'Boss', role: 'ADMIN', teacherId: null }));
+    open('/hr/points/t-ai');
+    await screen.findByText('Helped a colleague');
+    expect(rowOf('Helped a colleague').textContent).toContain('Kindness\u00A0· Respect');
+    expect(document.body.textContent).not.toContain('仁爱');
+  });
+});

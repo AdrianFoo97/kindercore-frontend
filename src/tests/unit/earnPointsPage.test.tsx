@@ -140,6 +140,21 @@ describe('Rewards → How to earn points (AC-PTS-320)', () => {
     expect(rows()).toEqual(['Mission+1,500 pts', 'Attendance+50 pts', 'Teamwork+50 pts']);
   });
 
+  it('shows a value’s Chinese name under it on its card and its page, and none for a value without one (AC-PTS-322)', async () => {
+    api.rules = [
+      rule('r-comfort', 'Comforted a child', 20, { coreValues: [{ ...LOVE, nameZh: '爱心' }] }),
+      rule('r-team', 'Helped a colleague', 10, { coreValues: [{ ...TEAM, nameZh: '  ' }] }),
+    ];
+    open();
+    expect(await valueCards()).toEqual(['Love爱心1 activity', 'Teamwork1 activity']);
+    const zh = () => [...document.querySelectorAll('[lang="zh"]')].map(z => z.textContent);
+    expect(zh()).toEqual(['爱心']);
+    fireEvent.click(screen.getByRole('button', { name: /^Love/ }));
+    const title = await screen.findByRole('heading', { level: 1, name: 'Love' });
+    expect(title.nextElementSibling?.getAttribute('lang')).toBe('zh');
+    expect(zh()).toEqual(['爱心']);
+  });
+
   it('says “No ways to earn points yet.” when there is no active rule', async () => {
     api.rules = [rule('r-old', 'Old store task', 30, { active: false })];
     open();

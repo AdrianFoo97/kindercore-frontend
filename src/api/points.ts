@@ -4,6 +4,11 @@ import { apiFetch, fetchPrivateFile, sendForm } from './client.js';
 import type { SentFile } from './pointsRequestFiles.js';
 import { formatMoney } from '../utils/money.js';
 
+/** A core value as the points replies carry it: with its Chinese name when it has one (BR-PTS-282); missing = none. */
+export type ShownValue = ShownCoreValue & { nameZh?: string | null };
+/** The same, with its id (a rule's or a grant's values). */
+export type PointsCoreValue = CoreValue & { nameZh?: string | null };
+
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
 export interface PointsBalance { current: number; earnedThisMonth: number; lifetimeEarned: number; }
@@ -65,7 +70,7 @@ export interface PointTransaction {
   // Who wrote it, by name (never an email). Null to the person themselves, for a lapse, or when they had no name.
   createdByName: string | null;
   /** The rule's core values as they were when it was granted (BR-PTS-159); null or missing: none. */
-  coreValues?: CoreValue[] | null;
+  coreValues?: PointsCoreValue[] | null;
   /** Who nominated them, when it came from a colleague's nomination (ADR 0045); everyone reading the history sees it. */
   suggestedByName?: string | null;
   /** It came from the person's own nomination (ADR 0055): "Your nomination" to them, "Self-nominated" to others. */
@@ -197,7 +202,7 @@ export interface PointsEarningRule {
   description: string | null;
   amount: number;
   /** The company's core values it's linked to, in the company's order (BR-PTS-152). */
-  coreValues: CoreValue[];
+  coreValues: PointsCoreValue[];
   active: boolean;
   /** Staff may nominate a colleague under it; someone who can grant them points approves (ADR 0045). */
   staffCanRequest?: boolean;
@@ -236,7 +241,7 @@ export interface BoardRow {
   movement: number | null;
   isMe: boolean;
   /** Their top core value, name and icon (My strengths, BR-PTS-196; ADR 0056) — none until Starter. Never affects the order. */
-  knownFor: ShownCoreValue | null;
+  knownFor: ShownValue | null;
 }
 /** This Malaysian month, or every point ever granted (BR-PTS-18, 52). */
 export type BoardPeriod = 'current' | 'all';
@@ -447,7 +452,7 @@ export interface RequestColleague {
   blocked: RequestPickBlock | null;
 }
 export interface RequestableRule {
-  id: string; icon: string; label: string; amount: number; coreValues: CoreValue[];
+  id: string; icon: string; label: string; amount: number; coreValues: PointsCoreValue[];
   /** Which kinds of nomination it allows (ADR 0055): for a colleague, for yourself, or both. */
   forColleague: boolean; forSelf: boolean;
   /** A month, per colleague; null = no limit (ADR 0049). */

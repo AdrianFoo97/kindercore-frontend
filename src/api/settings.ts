@@ -5,7 +5,7 @@ export function fetchSettings() {
   return apiFetch<Settings>('/api/settings');
 }
 
-export function patchSetting(key: string, value: string | number | boolean | null | string[] | Record<string, unknown>[]) {
+export function patchSetting(key: string, value: string | number | boolean | null | string[] | Record<string, unknown>[] | Record<string, unknown>) {
   return apiFetch<{ key: string; value: unknown }>(`/api/settings/${key}`, {
     method: 'PATCH',
     body: JSON.stringify({ value }),
@@ -20,7 +20,7 @@ export type CoreValueInUse = CoreValue & { rules: number };
  * the set is refused (400). `before`: the list as it was loaded, icons included — refused (409) if it changed since.
  * `takeOffRules`: removed values the admin agreed to take off the rules that use them — refused (409) without it.
  */
-export function saveCoreValues(values: { id?: string; name: string; icon?: string }[], before: CoreValue[], takeOffRules: string[]) {
+export function saveCoreValues(values: { id?: string; name: string; icon?: string; nameZh?: string | null }[], before: CoreValue[], takeOffRules: string[]) {
   return apiFetch<{ key: string; value: CoreValue[] }>('/api/settings/company_core_values', {
     method: 'PUT',
     body: JSON.stringify({ values, before, takeOffRules }),

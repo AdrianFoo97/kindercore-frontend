@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { faHeart, faGem } from '@fortawesome/free-solid-svg-icons';
 import {
-  CORE_VALUE_ICONS, CORE_VALUE_ICONS_PER_ROW, DEFAULT_CORE_VALUE_ICON, firstFreeIcon, iconFor, iconOptionOf, isCoreValueIcon, suggestIcon,
+  CORE_VALUE_ICONS, CORE_VALUE_ICONS_PER_ROW, DEFAULT_CORE_VALUE_ICON, iconFor, iconOptionOf, isCoreValueIcon, suggestedIcons,
 } from '../../constants/coreValueIcons.js';
 import { sharedIconLine } from '../../pages/company/coreValueIconWords.js';
 
 // A core value's icon in the browser (ADR 0056; BR-PTS-270 to 278; UI-CONVENTIONS §5 "Core value icons"): the 62 icons in
-// their 9 groups with word labels and search words, the heart for a missing or unknown key, the icon a new value starts on
-// (suggested from its name, else the first free one) and the picker's line when another value has the icon too. The keys
+// their 9 groups with word labels and search words, the heart for a missing or unknown key, the icons a name suggests (listed
+// first in the picker, never picked: ADR 0070) and the picker's line when another value has the icon too. The keys
 // are the server's (coreValueIcons.parity.test.ts in the backend).
 
 /** BR-PTS-271's groups, in order, with how many icons each has. */
@@ -77,52 +77,38 @@ describe('Core value icons — the set', () => {
   });
 });
 
-describe('Core value icons — a new value’s icon (BR-PTS-272; AC-PTS-301)', () => {
-  it('starts on the first icon in the set no value shows yet, counting a missing or unknown one as the heart', () => {
-    expect(firstFreeIcon([])).toBe('heart');
-    expect(firstFreeIcon(['heart', 'hand-heart'])).toBe('helping-hand');
-    expect(firstFreeIcon([undefined, 'trophy', 'hand-heart'])).toBe('helping-hand');
-    expect(firstFreeIcon(['gem'])).toBe('heart');
-    expect(firstFreeIcon(['heart', 'hand-heart', 'helping-hand', 'open-hands', 'warm-drink'])).toBe('child');
+describe('Core value icons — the icons a name suggests, listed first and never picked (BR-PTS-272, 283; AC-PTS-321)', () => {
+  it('lists Seedling first for “Growth-minded” and Group of people first for “Teamwork”, whatever the capitals', () => {
+    expect(suggestedIcons('Growth-minded')).toEqual(['seedling', 'child-reaching', 'tree']);
+    expect(suggestedIcons('Teamwork')).toEqual(['people', 'carry', 'puzzle']);
+    expect(suggestedIcons('TEAMWORK')).toEqual(['people', 'carry', 'puzzle']);
   });
 
-  it('starts on the heart once all 62 are used', () => {
-    expect(firstFreeIcon(CORE_VALUE_ICONS.map(o => o.key))).toBe('heart');
-  });
-});
-
-describe('Core value icons — the icon a name suggests (BR-PTS-272; AC-PTS-319)', () => {
-  it('suggests Seedling for “Growth-minded” and Group of people for “Teamwork” when nobody has them', () => {
-    expect(suggestIcon('Growth-minded', [])).toBe('seedling');
-    expect(suggestIcon('Teamwork', [])).toBe('people');
-    expect(suggestIcon('TEAMWORK', ['heart'])).toBe('people');
+  it('suggests nothing for a name no hint matches, or no name yet — so nothing is ever put first, let alone chosen', () => {
+    expect(suggestedIcons('Ikhlas')).toEqual([]);
+    expect(suggestedIcons('')).toEqual([]);
+    expect(suggestedIcons('   ')).toEqual([]);
   });
 
-  it('takes the next free icon of the matching hint when another value has the first, and the hint’s first when all of its are used', () => {
-    expect(suggestIcon('Teamwork', ['people'])).toBe('carry');
-    expect(suggestIcon('Teamwork', ['people', 'carry'])).toBe('puzzle');
-    expect(suggestIcon('Teamwork', ['people', 'carry', 'puzzle'])).toBe('people');
-    // An unknown stored icon counts as the heart (it draws one): Love's hint goes on to its next.
-    expect(suggestIcon('Love', ['trophy'])).toBe('hand-heart');
-  });
-
-  it('gives a name no hint matches the first icon in the set that no value has', () => {
-    expect(suggestIcon('Ikhlas', [])).toBe('heart');
-    expect(suggestIcon('Ikhlas', ['heart', 'hand-heart'])).toBe('helping-hand');
-    expect(suggestIcon('', ['heart'])).toBe('hand-heart');
+  it('suggests at most three icons, each one of the set', () => {
+    for (const name of ['Safe play', 'Growth', 'Joy', 'Kindness', 'Integrity', 'Hope', 'Learning', 'Respect']) {
+      const icons = suggestedIcons(name);
+      expect(icons.length, name).toBeLessThanOrEqual(3);
+      for (const key of icons) expect(isCoreValueIcon(key), `${name}: ${key}`).toBe(true);
+    }
   });
 
   it('matches a hint only at the start of a word: “Heart of gold” and “Smart start” never get the art hint’s Palette', () => {
-    expect(suggestIcon('Heart of gold', [])).toBe('heart');
-    expect(suggestIcon('Smart start', [])).not.toBe('palette');
-    expect(suggestIcon('Arts', [])).toBe('palette');
-    expect(suggestIcon('Creativity', [])).toBe('palette');
+    expect(suggestedIcons('Heart of gold')).toEqual(['heart', 'hand-heart']);
+    expect(suggestedIcons('Smart start')).not.toContain('palette');
+    expect(suggestedIcons('Arts')[0]).toBe('palette');
+    expect(suggestedIcons('Creativity')[0]).toBe('palette');
   });
 
   it('lets the first hint that matches decide, when a name has words for two', () => {
     // "Safe" comes before "play" in the hint list.
-    expect(suggestIcon('Safe play', [])).toBe('umbrella');
-    expect(suggestIcon('Play safe', [])).toBe('umbrella');
+    expect(suggestedIcons('Safe play')).toEqual(['umbrella', 'child']);
+    expect(suggestedIcons('Play safe')).toEqual(['umbrella', 'child']);
   });
 });
 

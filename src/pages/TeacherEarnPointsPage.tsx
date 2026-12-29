@@ -6,7 +6,7 @@ import { faChevronDown, faChevronRight, faMagnifyingGlass, faUserPlus, faUsers }
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { fetchEarningRules, type PointsEarningRule } from '../api/points.js';
 import { fetchSettings } from '../api/settings.js';
-import CoreValuesLine from '../components/common/CoreValuesLine.js';
+import CoreValuesLine, { CoreValueZh } from '../components/common/CoreValuesLine.js';
 import { iconFor } from '../constants/coreValueIcons.js';
 import { resolveRuleIcon } from '../constants/pointsMeta.js';
 import { byMostPoints } from '../utils/pointsOrder.js';
@@ -30,7 +30,7 @@ const tintAt = (i: number) => TINTS[i % TINTS.length];
 /** Rules with no core value gather here, so nothing that earns points goes missing. */
 const OTHER = 'Other activities';
 
-interface ValueGroup { name: string; icon: IconDefinition; tint: (typeof TINTS)[number]; rules: PointsEarningRule[] }
+interface ValueGroup { name: string; nameZh?: string | null; icon: IconDefinition; tint: (typeof TINTS)[number]; rules: PointsEarningRule[] }
 
 const activities = (n: number) => `${n} ${n === 1 ? 'activity' : 'activities'}`;
 
@@ -50,8 +50,8 @@ export default function TeacherEarnPointsPage() {
     order.forEach(name => {
       const of = rules.filter(r => (r.coreValues ?? []).some(v => v.name === name));
       if (of.length === 0) return;
-      const icon = of.flatMap(r => r.coreValues ?? []).find(v => v.name === name)?.icon;
-      out.push({ name, icon: iconFor(icon), tint: tintAt(out.length), rules: of });
+      const value = of.flatMap(r => r.coreValues ?? []).find(v => v.name === name);
+      out.push({ name, nameZh: value?.nameZh ?? null, icon: iconFor(value?.icon), tint: tintAt(out.length), rules: of });
     });
     const loose = rules.filter(r => (r.coreValues ?? []).length === 0);
     if (loose.length) out.push({ name: OTHER, icon: resolveRuleIcon('star'), tint: tintAt(out.length), rules: loose });
@@ -106,6 +106,7 @@ export default function TeacherEarnPointsPage() {
                       <ValueTile group={g} size={48} />
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <span style={{ display: 'block', fontSize: 16, fontWeight: 800, color: RC.text, overflowWrap: 'anywhere' }}>{g.name}</span>
+                        <CoreValueZh value={g} />
                         <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{activities(g.rules.length)}</span>
                       </span>
                       <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 13, color: RC.muted }} />
@@ -142,6 +143,7 @@ function ValuePage({ group }: { group: ValueGroup }) {
           <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: RC.text, letterSpacing: '-0.02em', lineHeight: 1.15, overflowWrap: 'anywhere' }}>
             {group.name}
           </h1>
+          <CoreValueZh value={group} />
           <div style={{ marginTop: 4, fontSize: 14, color: RC.muted }}>{activities(group.rules.length)}</div>
         </div>
       </div>

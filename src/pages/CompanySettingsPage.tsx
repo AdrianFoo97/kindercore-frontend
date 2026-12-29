@@ -2,62 +2,22 @@ import { useState, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchSettings, patchSetting } from '../api/settings.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPen, faXmark, faPlus, faLocationDot, faBuilding, faArrowUpRightFromSquare, faClock, faGripVertical } from '@fortawesome/free-solid-svg-icons';
-import type { CompanyBranch, Settings } from '../types/index.js';
+import { faPen, faXmark, faPlus, faLocationDot, faArrowUpRightFromSquare, faClock, faGripVertical } from '@fortawesome/free-solid-svg-icons';
+import type { CompanyBranch, CoreValue, Settings } from '../types/index.js';
 import { readCoreValues } from '../utils/coreValues.js';
+import { missionsOf, visionOf, type Mission, type Vision } from '../utils/companyProfile.js';
 import { withMapsLink } from '../utils/mapsLink.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { useToast } from '../components/common/Toast.js';
+import SegmentedControl from '../components/common/SegmentedControl.js';
 import BranchFormModal from './branches/BranchFormModal.js';
 import { branchChanged } from './branches/branchForm.js';
 import { NO_HOURS_TEXT, formatOpeningHours } from './branches/branchHours.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
-import { C, SaveButton, rs, st } from './company/companyParts.js';
-import TextListEditor from './company/TextListEditor.js';
+import { ViewOnlyChip, rs, secondaryButton, st } from './company/companyParts.js';
+import VisionBanner from './company/VisionBanner.js';
+import MissionsCard from './company/MissionsCard.js';
 import CoreValuesCard from './company/CoreValuesCard.js';
-
-// ── Vision — single value ────────────────────────────────────────────────────
-
-function VisionCard({ value, isAdmin, onSaved }: { value: string; isAdmin: boolean; onSaved: () => void }) {
-  const { isMobile } = useIsMobile();
-  const [text, setText] = useState(value);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState('');
-  const dirty = text.trim() !== value.trim();
-
-  const handleSave = async () => {
-    setSaving(true); setError('');
-    try {
-      await patchSetting('company_vision', text.trim());
-      setSaved(true); onSaved();
-      setTimeout(() => setSaved(false), 2000);
-    } catch (err: unknown) { setError(err instanceof Error ? err.message : 'Save failed'); }
-    finally { setSaving(false); }
-  };
-  const reset = () => { setText(value); setError(''); };
-
-  return (
-    <div style={st.card}>
-      <div style={st.cardHeader}>
-        <h2 style={st.cardTitle}>Vision</h2>
-        <p style={st.cardSub}>The single long-term goal our company is working toward.</p>
-      </div>
-      <div style={st.cardBody}>
-        <textarea
-          style={{ ...st.textarea, ...(isMobile ? st.phoneInput : {}) }}
-          rows={3}
-          value={text}
-          disabled={!isAdmin}
-          onChange={e => { setText(e.target.value); setSaved(false); }}
-          placeholder="e.g. To be the most trusted childcare provider in every neighbourhood we serve."
-        />
-        <SaveButton saving={saving} saved={saved} dirty={dirty} onSave={handleSave} onCancel={reset} error={error} />
-      </div>
-    </div>
-  );
-}
-
 
 // ── Branches — each with a name, an address and its opening hours ──────────
 // Read-only rows + pencil; adding and editing happen in BranchFormModal (UI-CONVENTIONS §5). The list saves as one
@@ -120,8 +80,8 @@ function BranchListEditor({ items, isAdmin, onSaved }: {
 
   const target = isMobile ? 44 : 28;
   const addButton = (
-    <button type="button" onClick={() => setForm({ idx: null })} style={{ ...rs.addBtn, minHeight: isMobile ? 44 : 32, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-      <FontAwesomeIcon icon={faPlus} /> Add branch
+    <button type="button" onClick={() => setForm({ idx: null })} style={secondaryButton(isMobile)}>
+      <FontAwesomeIcon icon={faPlus} aria-hidden style={{ fontSize: 11 }} />Add branch
     </button>
   );
 
@@ -216,19 +176,56 @@ function BranchListEditor({ items, isAdmin, onSaved }: {
 
 // ── Main Page ────────────────────────────────────────────────────────────────
 
-type TabKey = 'info' | 'branches';
+type View = 'company' | 'branches';
 
-// Settings pages have no description under the title (see SettingsNote for the rare must-know note).
-const TABS: { key: TabKey; label: string; icon: any }[] = [
-  { key: 'info', label: 'Company', icon: faBuilding },
-  { key: 'branches', label: 'Branches', icon: faLocationDot },
+const VIEWS: { key: View; label: string }[] = [
+  { key: 'company', label: 'Company' },
+  { key: 'branches', label: 'Branches' },
 ];
+
+/** The Company view (UI-CONVENTIONS §5 "Settings → Company"): the Vision banner, then Mission and Core values side by side when there's room. */
+function CompanyView({ vision, missions, coreValues, canEdit, stored }: {
+  vision: Vision; missions: Mission[]; coreValues: CoreValue[] | null; canEdit: boolean; stored: (patch: Partial<Settings>) => void;
+}) {
+  const queryClient = useQueryClient();
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <VisionBanner vision={vision} canEdit={canEdit} onSaved={v => stored({ company_vision: v })} />
+      <div className="company-cards">
+        <MissionsCard missions={missions} canEdit={canEdit} onStored={list => stored({ company_missions: list })} />
+        {coreValues ? (
+          <CoreValuesCard values={coreValues} canEdit={canEdit} onStored={list => stored({ company_core_values: list })} />
+        ) : (
+          <section style={st.card} aria-label="Core values">
+            <div style={st.cardHeader}><h2 style={st.cardTitle}>Core values</h2></div>
+            <div role="alert" style={{ ...st.cardBody, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 13, color: '#475569' }}>
+              Couldn’t load the core values.
+              <button type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['settings'] })} style={st.cancelBtn}>Retry</button>
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Mission and Core values: side by side when the content is at least 960 wide, else stacked (Mission first). */
+const PAGE_CSS = `
+  .company-content { container-type: inline-size; }
+  .company-cards { display: grid; grid-template-columns: 1fr; gap: 24px; align-items: start; }
+  @container (min-width: 960px) { .company-cards { grid-template-columns: 1fr 1fr; } }
+`;
 
 export default function CompanySettingsPage() {
   const queryClient = useQueryClient();
-  // #branches opens the Branches tab (the Planner's "Add a branch" links here).
-  const [tab, setTab] = useState<TabKey>(() => (window.location.hash === '#branches' ? 'branches' : 'info'));
-  const active = TABS.find(t => t.key === tab)!;
+  const { isMobile } = useIsMobile();
+  // The view is in the address: #branches opens Branches (the Planner's "Add a branch" links here).
+  const [view, setView] = useState<View>(() => (window.location.hash === '#branches' ? 'branches' : 'company'));
+  const pick = (next: View) => {
+    setView(next);
+    const { pathname, search } = window.location;
+    window.history.replaceState(window.history.state, '', next === 'branches' ? `${pathname}${search}#branches` : `${pathname}${search}`);
+  };
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['settings'],
@@ -247,9 +244,6 @@ export default function CompanySettingsPage() {
     </div>
   );
 
-  const vision = typeof data?.company_vision === 'string' ? data.company_vision : '';
-  const missions: string[] = Array.isArray(data?.company_missions) ? data.company_missions as string[] : [];
-  const coreValues = readCoreValues(data?.company_core_values);
   const branches: CompanyBranch[] = Array.isArray(data?.company_branches) ? data.company_branches as CompanyBranch[] : [];
   // Saving branches also moves branch-less classes, subjects, teachers and blocks onto the first branch (server), so the
   // Planner's lists are refreshed too — not left stale for up to 30 s (ARCHITECTURE §8).
@@ -259,64 +253,33 @@ export default function CompanySettingsPage() {
   /** Put what the server stored on screen straight away, then refresh. */
   const stored = (patch: Partial<Settings>) => {
     queryClient.setQueryData<Settings>(['settings'], old => (old ? { ...old, ...patch } as Settings : old));
-    void onSaved();
+    void queryClient.invalidateQueries({ queryKey: ['settings'] });
   };
-  const saveMissions = async (rows: { name: string }[]) => {
-    const list = rows.map(row => row.name);
-    await patchSetting('company_missions', list);
-    stored({ company_missions: list });
-    return true;
-  };
+
+  const switcher = (
+    <div style={{ width: isMobile ? '100%' : 240 }}>
+      <SegmentedControl<View> ariaLabel="Show" accent="#5a67d8" value={view} onChange={pick}
+        segments={VIEWS.map(v => ({ key: v.key, label: v.label }))} />
+    </div>
+  );
 
   return (
     <div className="m-pad" style={st.page}>
-      <style>{`.company-settings-tab:hover { color: ${C.text} !important; background: #f1f5f9 !important; }`}</style>
-      <div style={st.inner}>
-        <h1 style={st.heading}>{active.label}</h1>
-        {!isAdmin && (
-          <p style={{ color: '#64748b', fontSize: 13, marginTop: 6 }}>Read-only access. Admin role required to save changes.</p>
-        )}
-
-        <div style={st.tabStrip}>
-          {TABS.map(t => (
-            <button
-              key={t.key}
-              className="company-settings-tab"
-              onClick={() => setTab(t.key)}
-              style={{ ...st.tabBtn, ...(tab === t.key ? st.tabBtnActive : {}) }}
-            >
-              <FontAwesomeIcon icon={t.icon} style={{ fontSize: 12, width: 14 }} />
-              {t.label}
-            </button>
-          ))}
+      <style>{PAGE_CSS}</style>
+      <div className="company-content" style={st.inner}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: isMobile ? 16 : 24 }}>
+          <h1 style={st.heading}>Company</h1>
+          {!isAdmin && <ViewOnlyChip />}
+          {!isMobile && <div style={{ marginLeft: 'auto' }}>{switcher}</div>}
         </div>
+        {isMobile && <div style={{ marginBottom: 16 }}>{switcher}</div>}
 
-        {tab === 'info' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <VisionCard value={vision} isAdmin={isAdmin} onSaved={onSaved} />
-            <TextListEditor
-              title="Mission" subtitle="The concrete commitments that support our vision."
-              items={missions.map(name => ({ name }))} isAdmin={isAdmin} onSave={saveMissions}
-              placeholder="Add a mission statement…" itemNoun="mission"
-            />
-            {coreValues ? (
-              <CoreValuesCard values={coreValues} isAdmin={isAdmin} onStored={list => stored({ company_core_values: list })} />
-            ) : (
-              <div style={st.card}>
-                <div style={st.cardHeader}><h2 style={st.cardTitle}>Core Values</h2></div>
-                <div role="alert" style={{ ...st.cardBody, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 13, color: '#475569' }}>
-                  Couldn’t load the core values.
-                  <button type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['settings'] })} style={st.cancelBtn}>Retry</button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {tab === 'branches' && (
+        {view === 'company' ? (
+          <CompanyView vision={visionOf(data?.company_vision)} missions={missionsOf(data?.company_missions)}
+            coreValues={readCoreValues(data?.company_core_values)} canEdit={isAdmin} stored={stored} />
+        ) : (
           <BranchListEditor items={branches} isAdmin={isAdmin} onSaved={onSaved} />
         )}
-
       </div>
     </div>
   );

@@ -60,9 +60,11 @@ beforeEach(() => {
 afterEach(() => { window.location.hash = ''; });
 
 describe('Settings → Company → Branches', () => {
-  it('opens on the Branches tab when reached from the Planner’s “Add a branch” link', async () => {
+  it('opens on the Branches tab, under the page title “Company”, when reached from the Planner’s “Add a branch” link', async () => {
     show();
-    expect(await screen.findByRole('heading', { name: 'Branches', level: 1 })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Company', level: 1 })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Branches' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Branches', level: 2 })).toBeTruthy();
     expect(screen.getByText('No branches yet.')).toBeTruthy();
   });
 

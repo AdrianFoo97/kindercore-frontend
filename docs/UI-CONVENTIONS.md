@@ -980,14 +980,94 @@ with a class, never your own override:
       colleague” was deleted. Choose another reason for the rest."
   - *Notification of a grant* (*1.258.0, on test, not in production*): title as today, "You received 20 points"; text = the rule's name, then its values: "Helped a colleague ·
     Kindness", several "Helped a colleague · Integrity · Kindness". No values, "Other reason", deductions and corrections: as today.
-  - *Settings → Company* (`CompanySettingsPage.tsx`; one list editor for Mission and Core values): a name already there, ignoring capitals
-    and extra spaces → red `faCircleExclamation` "“Kindness” is already in the list.", typed text kept, Add (or, on a
-    rename, Save) off. Over 191 characters is said the same way, never cut. Removing is only real on Save, so Save asks
-    once for every removed value in use (`ConfirmDialog`, destructive): "Remove “Kindness”?" / "Remove 2 core values?" ·
-    "2 earning rules use “Kindness”. They’ll lose it." / "1 earning rule uses “Kindness”. It’ll lose it." (one line each) · **Remove**. None in use → no dialog. The counts
-    are the server's (its 409 to the first save); Cancel goes back to the unsaved list with nothing lost.
-    The Company tab left while either list is saving, and the save fails for any reason (also because the question can't be asked any more) → toast "Couldn’t
-    save the core values." / "Couldn’t save the missions."
+  - *Settings → Company* (`CompanySettingsPage.tsx`, `pages/company/`) — **redesigned** (user's mock-up, 2026-12-29: "alloww
+    to add ffor chinese version. and for the core values, it should not be auto selected before adding any"; answers: the
+    Chinese under the English, missions get a title + icon, a value's icon required in a pop-up, value colours by order —
+    *built 2026-12-29, not released; the review's six fixes being made*; replaces the Vision textarea and the two inline list editors with their list-level
+    Save / Cancel).
+    ```
+    Company                                     [ Company | Branches ]
+    ┌ ◉ Vision ─────────────────────────────── [Edit vision] ─┐
+    │ To be the most trusted childcare provider      (art)    │
+    │ in every neighbourhood we serve.                         │
+    │ 成为每个社区最值得信赖的幼儿教育机构。                      │
+    └──────────────────────────────────────────────────────────┘
+    ┌ Mission (3)        [+ Add mission] ┐ ┌ Core values (4)    [+ Add value] ┐
+    │ ⠿ [■] Teachers               ✎ 🗑 │ │ ⠿ [■] Kindness             ✎ 🗑  │
+    │       Support every teacher…       │ │       仁爱                         │
+    │       支持每一位老师…               │ │ ⠿ [■] Integrity            ✎ 🗑  │
+    └────────────────────────────────────┘ └──────────────────────────────────┘
+    ```
+    - *Header*: title "Company" for both views (no subtitle, no "Read-only access…" line — a non-admin gets
+      `ViewOnlyChip` (`company/companyParts.tsx`: `faEye` 11 + "View only", 12/600 `#475569` on `#f1f5f9`, 24 tall, radius
+      999) beside the title. Not `ViewOnlyPill`, which is the View Staff App window's floating badge; move the chip to
+      `components/common` when a second page needs it); **Company | Branches** a `SegmentedControl` top-right (phone: full width, 44, under the title), the
+      view in the address as today (`#branches`, replace). The old tabs go.
+    - **No filled button on the page**: "Edit vision", "+ Add mission", "+ Add value" are secondary — 32 tall (44 phone),
+      white, `1px #e2e8f0`, radius 8, indigo 13/600, `faPen` / `faPlus` 11.
+    - **Every action saves at once** — a pop-up's Add / Save, a delete, a reorder. A 409 (changed meanwhile) keeps the pop-up
+      open, `problemText` "Someone changed the list meanwhile. Close this and try again.", and the list reloads. A failed
+      reorder puts the order back + toast "Couldn’t save the order."
+    - *Vision banner*: radius 14, padding 32 (20 phone), min height 180, `linear-gradient(135deg, #eef2ff, #e0f2fe)`, no
+      border. `faEye` 12 + "Vision" 12/700 `#4338ca`; the vision 22/700 `#0f172a` (18 phone), max 640 wide, line height 1.35,
+      wraps, never cut; its Chinese 15 `#475569`, 4 below, `lang="zh"`. **No line under it** (the mock-up's "The single
+      long-term goal…" goes: no subtitles). "Edit vision" top-right (phone: a 44 `faPen` icon button, `aria-label` "Edit
+      vision"). **The art** is an inline SVG component (`company/VisionArt.tsx`, `aria-hidden`, no motion), 280 × 160 at the
+      right, clipped by the corner: two hills `#c7d2fe` / `#a5b4fc` 60 %, sun `#fde68a`, three trees `#6ee7b7` / `#34d399`,
+      2–3 birds as `#64748b` strokes. Left out when the banner is under 760 wide (and on a phone). None yet: "No vision yet."
+      22/700 `#64748b` and the button "Add vision".
+    - *The two cards*: white, `1px #e2e8f0`, radius 14; side by side (`1fr 1fr`, gap 24, top-aligned) when the content is
+      ≥ 960 wide, else stacked, Mission first. Header padding 16 24, hairline under: title 15/700 `#0f172a` · count badge
+      12/600 `#475569` on `#f1f5f9`, radius 999, padding 0 8 (`aria-label` "3 missions") · the Add button at the right.
+      **Rows** (padding 12 24 — 12 16 phone — hairlines `#f1f5f9`): grip `faGripVertical` 12 `#94a3b8` (desktop drag; none on a
+      phone) · **tile** 32, radius 8, icon 14 · text · pencil and bin, 28 (44 phone), `title` + `aria-label` "Edit Kindness" /
+      "Delete Kindness" ("Edit Teachers"; untitled mission "Edit mission 2"). Non-admin: no grip, buttons or Add.
+      - Mission row: title 13/700 `#0f172a`, the mission 13 `#334155` under it (no title → the mission alone); each Chinese
+        line under its English, 12 `#64748b`, `lang="zh"`. Tile `#eef2ff`, icon `#5a67d8` (one colour for all missions);
+        no icon → the default `target` (`faBullseye`) — so missions saved before icons show it until edited.
+      - Value row: name 13/600 `#0f172a`, its Chinese 12 `#64748b` under. **Tile colour by order**, cycling (`valueTile(i)`,
+        nothing stored; moving a value changes its colour — Settings only, never on staff screens, which stay "never
+        coloured by value"): rose `#fdf2f8` / `#be185d` · sky `#eff6ff` / `#1d4ed8` · emerald `#ecfdf5` / `#047857` · violet
+        `#f5f3ff` / `#6d28d9` · amber `#fffbeb` / `#b45309` · teal `#f0fdfa` / `#0f766e` (tile / icon, each ≥ 4.5:1).
+      - Empty: body "No missions yet." / "No core values yet." 13 `#64748b`, padding 24; the badge reads 0.
+      - Reorder: drag on desktop, and **"Position"** in the Edit pop-up for keyboard and touch.
+      - **At most 10 missions**: with 10, "+ Add mission" is off (stays, `#64748b`, `cursor: default`) with `title` and the
+        line beside the badge "Up to 10 missions." 12 `#64748b`.
+    - *Pop-ups* — `FormModal` 640 (phone: sheet), Cancel left, primary right; **English and Chinese side by side** on desktop
+      (labels over the boxes), stacked on a phone (English first). Chinese boxes optional, `lang="zh"`, same limits. Over a
+      limit: "Keep it to 191 characters. This has 204." (never `maxLength`); the primary off until valid, the reason in
+      `problemText`; "Saving…" / "Adding…" while busy.
+      - **Edit vision** ("Add vision" when none): "Vision" textarea 3 rows, required (blank → "Enter the vision."), ≤ 1,000 ·
+        "Vision in Chinese" ≤ 1,000. **Save**; toast "Vision saved".
+      - **Add mission / Edit mission** — desktop rows: **"Title" | "Icon"**, then **"Mission" | "Mission in Chinese"**, then
+        (Edit only) "Position"; phone one column: Title, Mission, Mission in Chinese, Icon, Position (review 2026-12-29:
+        Icon fills the half-row the title left). **The title is English only** — no "Title in Chinese" (the server stores
+        one title, ADR 0070). "Title" one line, optional, ≤ 40 · "Mission" textarea 3 rows, required ("Enter the
+        mission."), ≤ 500 · "Mission in Chinese" ≤ 500 · **"Icon"**, optional: the 32 tile + its label (beside the tile, or screen-reader only when the half-row is too tight —
+        a screen reader always hears it; "Target" while
+        it's the default) + "Choose icon" (secondary); with one picked, "Remove icon" (text button) beside it, which puts
+        the default back. "Choose icon" swaps the fields for the icon grid **inside the pop-up** (a step with "Back" at the
+        top-left, never a second pop-up); a tile marks it and returns to the fields · "Position" select ("1 of 3").
+        **Add** / **Save**; toasts "Mission added" / "Mission saved".
+      - **Add core value / Edit core value**: "Name" (required — "Enter a name." — ≤ 191) | "Name in Chinese" (≤ 191) ·
+        **"Icon", required, the searchable grid inline** (§5 "Core value icons" → *Picker*; region 216 tall on desktop so the
+        pop-up stays ≈ 560 on a 1280 × 800 laptop; the phone sheet scrolls whole). **Nothing picked on Add**: no ring, empty
+        caption, Add off — "Enter a name." while the name is blank, then "Choose an icon." until one is picked. Icons that
+        suit the typed name are **listed first** (*Suggested name order* below) but never picked. Edit opens on the value's
+        icon · Edit only: "Position". **Add** / **Save**; toasts "Core value added" / "Core value saved". A name already
+        there, ignoring capitals and extra spaces → "“Kindness” is already a core value." / for the Chinese "仁爱 is already a
+        core value." (red, beside its box; typed text kept).
+    - *Delete*: `DeleteDialog` "Delete “Teachers”?" (untitled: "Delete this mission?") / "Delete “Kindness”?"; a value rules
+      use adds the server's count (its 409 to the first try): "2 earning rules use “Kindness”. They’ll lose it." / "1 earning
+      rule uses “Kindness”. It’ll lose it." · **Delete**. Saved at once; toast "Mission deleted" / "Core value deleted".
+    - *Where staff see the Chinese* (as built in 1.268.9), always `lang="zh"`, regular weight `#64748b`:
+      - **Under the name**, 13 (12 on admin), where the value is a heading or has its own line: How to earn's value cards
+        and the value page's title; My values in action — the Known for card and the values list.
+      - **Inline after the name**, "Kindness 仁爱", where the value sits in a sentence or a one-line list (a line under
+        each name would break them; the main session told the user): `CoreValuesLine` — How to earn's rule lines, Point
+        history, the timeline, **the Nominate form**; and **Home's "Known for" row**, one sentence ("Recognised 9 times for
+        Kindness 仁爱"): the Chinese follows the name and shortens with it ("…"), so the row stays one line.
+      - Vision and missions show nowhere for staff today, so their Chinese is Settings-only for now.
   - **Core value icons** (user, 2026-12-23: "allow user to choose icon for core value"; *agreed, not built*). Each value
     `{ id, name, icon }`, `icon` a key from one fixed set; none or unknown → `heart` (so every value today shows the heart).
     - *The set* (`constants/coreValueIcons.ts`, key · Font Awesome solid · label = what the picture is, never a value's
@@ -1024,51 +1104,51 @@ with a class, never your own override:
       **Never** shield, star, medal, trophy, crown, lock, ring or check (that's rank, skill badges and status, §5 "My strengths"),
       nor an icon that already means something else in the app: magnifying glass (the picker's search), hourglass (waiting,
       §5 Rewards), flag (the next career step), eye (view only), house (Home), bullhorn (Notices), link, gift (rewards), key.
-    - *Starting icon* (`suggestIcon`, live as the name is typed, until the admin picks one): a word in the name suggests icons
-      (`NAME_HINTS`, first matching hint wins; each hint lists up to 3 icons, and the first one **no other value has** is
-      taken, else its first). Stems match at the **start of a word** (`\b`), so "Heart" or "Smart start" never hits "art".
-      No hint → the first icon of the set no value has (all used → `heart`).
-    - *Editor* (this card; admin look): each row grip · **icon button** · name · pencil · ×. The button 28 × 28 (44 × 44
-      phone), radius 6, no border, icon 14 `#475569`, hover `#f1f5f9`, focus `2px solid #5a67d8` offset 2, `aria-label`
-      "Change the icon for Kindness", `aria-haspopup`, `title` "Change icon"; off while saving (`cursor: default`). Not an
-      admin: the icon alone, not a button. The add row: icon button · box · Add — it starts on the *Starting icon* above,
-      `aria-label` "Icon for the new core value"; Add takes it.
+    - *Suggested name order* (`suggestedIcons(name)` in `constants/coreValueIcons.ts` — **orders, never picks**; user,
+      2026-12-29: "it should not be auto selected before adding any"; built in 1.268.9, replacing `suggestIcon`, which
+      preselected the add row's icon): a word in the name matches a
+      hint (`NAME_HINTS`, first matching hint wins, up to 3 icons each; stems match at the **start of a word** (`\b`), so
+      "Heart" or "Smart start" never hits "art"). While the search box is empty and the name matches, the grid opens with a
+      group **"Suggested"** (same heading style) holding those icons, before the 9 groups (they stay in their own groups
+      too); no match → no Suggested group. Updates as the name is typed; nothing is ever chosen by it.
+    - *Editor*: the icon is chosen **only in the Add / Edit core value pop-up** (*Settings → Company* above). The row's icon
+      button and the add row (icon button · box · Add) go. Not an admin: the tile, not a button.
     - *Picker* — `IconChoices`. **A small set (the earning rule / reward form's 9) keeps the plain grid**: desktop a popover
       under the button (flips up when there's no room), white, `1px #e2e8f0`, radius 8, static shadow
       `0 4px 16px rgba(15,23,42,.12)`, padding 12: tiles 36 × 36 radius 6, 4 apart, 8 between rows. Phone a bottom sheet,
       the title 13 `#64748b`, tiles 44, 8 apart, 12 between rows, Cancel at the bottom. Opens with focus on the chosen tile;
       arrows move (left / right 1, up / down a row), Home / End; Return / Space / a click chooses and closes; Escape, Tab or
       a click outside closes with no change.
-      **A large set (the core values' 62) is searchable and grouped** (*agreed 2026-12-28, not built*). Its size is
-      **fixed while open** — filtering never makes it shrink, jump or flip:
+      **A large set (the company icons, 62) is searchable and grouped, and lives only inline in a pop-up**
+      (`SearchableIconChoices`, inside the Add / Edit core value pop-up and the mission pop-up's icon step; *built
+      2026-12-29, not released* — the popover / sheet of its own planned on 2026-12-28 was never built and isn't wanted).
+      It holds no popover, sheet, outside-click or Escape of its own (Escape is the pop-up's). Its height is **fixed** —
+      filtering never makes the pop-up grow or jump:
       ```
-      desktop popover, 380 wide          phone sheet, full width, 85dvh (max 720)
-      ┌────────────────────────────┐     ┌────────────────────────────────┐
-      │ [⌕ Search icons        ×]  │     │              ━━                │
-      │ Care & kindness            │     │ Cancel   Icon for Kindness     │
-      │ ♥ ♥ ✋ ✋ ☕                 │     │ [⌕ Search icons            ×] │
-      │ Children & family          │     │ Care & kindness                │
-      │ ...       (scrolls, 320)   │     │ ♥  ♥  ✋  ✋  ☕               │
-      │────────────────────────────│     │ ...  6 per row (scrolls)      │
-      │ Hand holding a heart       │     │────────────────────────────────│
-      │ Integrity has this icon too│     │ Heart · ● Used by another value│
-      └────────────────────────────┘     └────────────────────────────────┘
+      [⌕ Search icons                                       ×]   <- full width of the pop-up body
+      Suggested                                                   <- only while the name suggests icons
+      ▢ ▢ ▢
+      Care & kindness
+      ▢ ▢ ▢ ▢ ▢                       (region scrolls, 216 tall on desktop)
+      ──────────────────────────────────────────────────────────
+      Hand holding a heart
+      Integrity has this icon too.                                <- caption, two lines always held
       ```
-      - *Desktop*: padding 12; **search** 356 × 32, radius 6, `1px #e2e8f0`, 13 px `#0f172a`, placeholder "Search icons"
-        `#64748b`, `faMagnifyingGlass` 12 `#64748b` 10 from the left (text 30 in), focus as `.pts-input:focus` (border
-        `#5a67d8` + `0 0 0 3px #eef2ff`); with text, a clear button at the right, `faXmark` 12 `#64748b` in 28 × 28,
-        `aria-label` "Clear search", out of the Tab order. 8 below, the **scroll region**: 320 tall (`overflow-y: auto`,
-        `overscroll-behavior: contain`) — shorter when the window has less room (never under 160), so the popover always
-        fits on a 1280 × 800 laptop without the page scrolling. **9 tiles a row** (36, 4 apart: every group is one row).
-        Group **heading** 12/600 `#64748b`, sentence case, 8 above its tiles, 16 between groups. Then a hairline
-        `#eceef2` (8 above and below) and the **caption**, 12 `#64748b`, two lines always held.
-      - *Phone*: sheet radius 14 top, grabber, **header** 44: Cancel top-left (16 px `#5a67d8`, 44 tall), title centred
-        16/600 `#0f172a` "Icon for Kindness" ("Icon for the new core value"), one line, "…" when long; no Done (a tap
-        chooses). **Search** 16 in from each side, 8 under the header, 44 tall, 16 px (no iOS zoom), radius 10, clear
-        44 × 44; `enterKeyHint="search"`, no autocorrect / capitalise; the keyboard's Search just hides the keyboard.
-        **Not focused on open** (the keyboard would cover the icons): focus on the chosen tile. **6 tiles a row** (44, 8
-        apart, 304 wide, centred; 8 between rows), heading 13/600 `#64748b` on the grid's left edge, 24 between groups.
-        Caption 13 `#64748b` above the safe area, hairline above it.
+      - *Search box*: **the full width of the pop-up body** (its right edge on the fields' right edge — review
+        2026-12-29: 356 / 304 wide under 592 / 358-wide fields looked broken). Desktop 32 tall, radius 6, `1px #e2e8f0`,
+        13 px `#0f172a`; phone 44 tall, 16 px (no iOS zoom), radius 10, clear 44 × 44, `enterKeyHint="search"`, no
+        autocorrect / capitalise. Placeholder "Search icons" `#64748b`, `faMagnifyingGlass` 12 `#64748b` 10 from the left
+        (text 30 in); focus as `.pts-input:focus` (border `#5a67d8` + `0 0 0 3px #eef2ff`); with text a clear button at
+        the right, `faXmark` 12 `#64748b` (28 × 28 desktop), `aria-label` "Clear search", out of the Tab order. Not
+        focused on a phone (the keyboard would cover the icons).
+      - *Region*: 8 under the box; desktop 216 tall (`overflow-y: auto`, `overscroll-behavior: contain`), so the pop-up
+        stays ≈ 560 on a 1280 × 800 laptop; on a phone it doesn't scroll by itself — the sheet scrolls whole. Tiles **left
+        on the box's edge**, desktop 36 with 4 apart, phone 44 with 8 apart; **tiles a row from the width**:
+        `floor((width + gap) / (tile + gap))`, capped at 9 (every group one row on desktop) — at 390 a phone gets 7
+        (356 ≤ 358), at 360 it gets 6 (review 2026-12-29: a fixed 6 left "Listening ear" alone on a row). The arrow keys
+        use the same number. 8 between rows. Group **heading** 12/600 `#64748b` (13 on a phone), sentence case, 8 above
+        its tiles, 16 between groups (24 on a phone). Then a hairline `#eceef2` (8 above and below) and the **caption**,
+        12 `#64748b` (13 phone), two lines always held, so focusing a tile never changes the pop-up's height.
       - *Tiles* as the small set: icon 16 `#475569`, hover `#f1f5f9`; **chosen** `#eef2ff` + inset `2px #5a67d8` ring,
         icon `#5a67d8`, `aria-selected` (the ring marks it, not the colour). **Used by another value**: a 6 px dot
         `#64748b` (`#5a67d8` on the chosen tile) 3 from the top-right corner (5 on a phone) — allowed, never blocked.
@@ -1082,15 +1162,16 @@ with a class, never your own override:
         Nothing matches: in the region, 16 from its top, 13 `#475569` "No icons match “unicorn”." and 8 below a text button
         "Clear search" 13/600 `#5a67d8` (28 tall, 44 on a phone) — clears and puts focus back in the box. The chosen icon
         stays chosen while filtered out.
-      - *Keys (desktop)*: opens with **focus in the search box**, the chosen tile scrolled into view. In the box: ↓ or Tab
-        → the grid (the chosen tile if shown, else the first); Return chooses the first result while there's text (no
-        text: nothing); Escape clears the text, or closes when empty; Shift+Tab closes. In the grid (`role="listbox"`,
-        one Tab stop, `role="group"` per heading, `aria-labelledby` it): ← / → one tile in set order; ↑ / ↓ the same
-        column in the row above / below (each group starts a row; a shorter row takes its last tile); ↑ from the top row
-        → the box; Home / End; Return / Space / a click chooses and closes; typing a letter goes to the box with that
-        letter; Shift+Tab → the box; Tab, Escape or a click outside closes with no change. Focus back to the icon button.
-    - A chosen icon is a change like a rename: the row shows it at once, Save / Cancel appear, nothing is stored until Save.
-    - *Where it shows* — always beside the value's name, never alone, never coloured by value: Known for tile (18, violet
+      - *Keys*: the box and the grid sit in the pop-up's Tab order (box, then the grid as one Tab stop). In the box: ↓ →
+        the grid (the chosen tile if shown, else the first); Escape with text clears it (empty: the pop-up's Escape). In
+        the grid (`role="listbox"`, `role="group"` per heading, `aria-labelledby` it): ← / → one tile in set order; ↑ / ↓
+        the same column in the row above / below (each group starts a row; a shorter row takes its last tile); ↑ from the
+        top row → the box; Home / End; **Return / Space / a click marks the tile** (`aria-selected`, the ring) and closes
+        nothing — the core value pop-up stays open for Add / Save; the mission's icon step goes back to its fields;
+        typing a letter goes to the box with that letter.
+    - A chosen icon is stored with its pop-up's Add / Save (no list-level Save any more).
+    - *Where it shows* — always beside the value's name, never alone, never coloured by value (only Settings → Company's
+      tiles take a colour, by order): Known for tile (18, violet
       tile); Also recognised for rows (14 `#64748b`); Home "Known for" row (13 `#7c3aed`); ~~Leaderboard~~ (its badge is gone, BR-PTS-279);
       `CoreValuesLine` — How to earn, Point history, the Nominate form, the timeline (11 `#64748b`). **Not** in admin tables,
       the staff record, the rule form's picker, the Grant points hint or notifications (names only). A value no longer

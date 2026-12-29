@@ -118,15 +118,9 @@ export const iconFor = (key: string | null | undefined): IconDefinition => BY_KE
 /** The option a key shows as: the heart's when it's missing or unknown. */
 export const iconOptionOf = (key: string | null | undefined): CoreValueIconOption => BY_KEY.get(key ?? '') ?? CORE_VALUE_ICONS[0];
 
-/** A new value's icon: the first of the set no value shows yet; the heart when every one is used. */
-export function firstFreeIcon(shown: (string | null | undefined)[]): string {
-  const used = new Set(shown.map(key => iconOptionOf(key).key));
-  return CORE_VALUE_ICONS.find(o => !used.has(o.key))?.key ?? DEFAULT_CORE_VALUE_ICON;
-}
-
 /**
  * Words in a value's name and the icons they suggest, first matching hint wins (UI-CONVENTIONS §5 "Core value icons" →
- * Starting icon). Every stem matches from the start of a word, so "Heart" or "Smart start" never hits "art".
+ * Suggested name order). Every stem matches from the start of a word, so "Heart" or "Smart start" never hits "art".
  */
 const NAME_HINTS: readonly [RegExp, readonly string[]][] = [
   [/\b(safe|protect|secur)/i, ['umbrella', 'child']],
@@ -186,12 +180,9 @@ const NAME_HINTS: readonly [RegExp, readonly string[]][] = [
 ];
 
 /**
- * A new value's icon: the first icon its name suggests that no other value has (else that hint's first), or, with no
- * hint, the first of the set no value shows yet.
+ * The icons a value's name suggests, listed first in the picker (up to 3; none when no word matches). They only order the
+ * grid: nothing is ever chosen by them (user, 2026-12-29: "it should not be auto selected before adding any").
  */
-export function suggestIcon(name: string, shown: (string | null | undefined)[]): string {
-  const hit = NAME_HINTS.find(([re]) => re.test(name));
-  if (!hit) return firstFreeIcon(shown);
-  const used = new Set(shown.map(key => iconOptionOf(key).key));
-  return hit[1].find(key => !used.has(key)) ?? hit[1][0];
+export function suggestedIcons(name: string): readonly string[] {
+  return NAME_HINTS.find(([re]) => re.test(name))?.[1] ?? [];
 }

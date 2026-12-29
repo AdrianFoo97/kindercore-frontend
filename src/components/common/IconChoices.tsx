@@ -3,13 +3,12 @@ import ReactDOM from 'react-dom';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { ICON_ACCENT as ACCENT, ICON_BORDER as BORDER, ensureIconChoiceStyles } from './iconChoiceStyles.js';
-import SearchableIconChoices from './SearchableIconChoices.js';
 
 // The grid of icons to choose one from (UI-CONVENTIONS §5 "Core value icons" → Picker): a popover under its button on a
 // desktop (flips up when there's no room), a bottom sheet on a phone with Cancel only. A listbox: it opens on the chosen
 // tile; arrows move (left / right 1, up / down one row), Home / End; Return / Space / a click chooses and closes; Escape,
-// Tab or a click outside closes with no change. Used by the earning rule / reward form. A large set (the core values') is
-// `searchable`: grouped, with a search box (SearchableIconChoices).
+// Tab or a click outside closes with no change. Used by the earning rule / reward form. The core values' large set is
+// chosen inline in its pop-up instead (SearchableIconChoices).
 
 /**
  * `key` is what's stored; `label` says what the picture is: the hover and screen-reader text, and the caption. A searchable
@@ -36,18 +35,10 @@ export interface IconChoicesProps {
   onChoose: (key: string) => void;
   /** `refocus`: put focus back on the button (not after a click elsewhere, which moves it there). */
   onClose: (refocus: boolean) => void;
-  /** A large set (the core values'): a search box, the icons under their group headings, a fixed-size scroll area. */
-  searchable?: boolean;
-  /** Searchable only: icons another item already has — a small dot on the tile (allowed, never blocked). */
-  marked?: ReadonlySet<string>;
-}
-
-export default function IconChoices(props: IconChoicesProps) {
-  return props.searchable ? <SearchableIconChoices {...props} /> : <PlainIconChoices {...props} />;
 }
 
 /** The small set's plain grid (the earning rule / reward form's 9). */
-function PlainIconChoices({ anchor, options, perRow, chosen, title, noteFor, phone, onChoose, onClose }: IconChoicesProps) {
+export default function IconChoices({ anchor, options, perRow, chosen, title, noteFor, phone, onChoose, onClose }: IconChoicesProps) {
   const panel = useRef<HTMLDivElement>(null);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const cancel = useRef<HTMLButtonElement>(null);

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, within, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Strength } from '../../api/strengths.js';
@@ -230,5 +230,53 @@ describe('My strengths — the staff record’s Strengths section (BR-PTS-195)',
     api.strengths = { ...STRENGTHS, top: null, values: [], coreValuesSetUp: false };
     wrap(<StaffStrengthsSection teacherId="t-1" />);
     expect(await screen.findByText('No core values set up yet.')).toBeTruthy();
+  });
+});
+
+// Chinese names (ADR 0070; points-rewards.md BR-PTS-282; UI-CONVENTIONS §5 "Where staff see the Chinese"): under the name
+// where a value has its own line, after it in a sentence or a one-line list — and never on HR’s screens.
+describe('My strengths — a value’s Chinese name (BR-PTS-282; AC-PTS-322)', () => {
+  const LOVE_ZH = { ...LOVE, nameZh: '爱心' };
+  const CARE_ZH = { ...CARE, nameZh: '关怀' };
+  const zhIn = (el: Element) => [...el.querySelectorAll('[lang="zh"]')].map(z => z.textContent);
+
+  it('shows the Chinese name under the value on the Known for card and in the values list, and none for a value without one', async () => {
+    api.strengths = { ...STRENGTHS, top: LOVE_ZH, values: [LOVE_ZH, CARE] };
+    page('t-1');
+    const top = await screen.findByRole('region', { name: 'Shown most' });
+    expect([top.textContent, zhIn(top)]).toEqual(['Love爱心Recognised 12 times', ['爱心']]);
+    cleanup();
+    api.strengths = { ...STRENGTHS, top: null, values: [CARE_ZH, { ...OLD, nameZh: ' ' }] };
+    page('t-1');
+    const list = await screen.findByRole('region', { name: 'Shown' });
+    expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual([
+      'Care关怀Recognised 4 times', 'GritRecognised 6 times · No longer a core value',
+    ]);
+    expect(zhIn(list)).toEqual(['关怀']);
+  });
+
+  it('puts the Chinese name after the value’s name in the moments timeline and on the Home row, one line each', async () => {
+    api.moments = [{ ...MOMENT, values: [{ name: 'Love', icon: 'hand-heart', nameZh: '爱心' }, { name: 'Care', icon: 'child', nameZh: null }] }];
+    page('t-1');
+    const moments = await screen.findByRole('region', { name: 'Moments' });
+    const [item] = await within(moments).findAllByRole('listitem');
+    expect(item.textContent).toContain('Love 爱心, Care');
+    expect(zhIn(item)).toEqual(['爱心']);
+    cleanup();
+    wrap(<StrengthsRow teacherId="t-1" top={LOVE_ZH as Strength} />);
+    const link = screen.getByRole('link');
+    expect([link.textContent, zhIn(link)]).toEqual(['Recognised 12 times for Love 爱心', ['爱心']]);
+  });
+
+  it('keeps the staff record’s Strengths section, an HR screen, in English only', async () => {
+    api.strengths = { ...STRENGTHS, values: [LOVE_ZH, CARE_ZH] };
+    api.moments = [{ ...MOMENT, values: [{ name: 'Love', icon: 'hand-heart', nameZh: '爱心' }] }];
+    wrap(<StaffStrengthsSection teacherId="t-1" />);
+    const section = await screen.findByRole('region', { name: 'Strengths' });
+    await waitFor(() => expect(within(section).getAllByRole('row')).toHaveLength(3));
+    const moments = await screen.findByRole('region', { name: 'Moments' });
+    await within(moments).findByText('Love');
+    expect([zhIn(section), zhIn(moments)]).toEqual([[], []]);
+    expect(document.body.textContent).not.toMatch(/爱心|关怀/);
   });
 });
