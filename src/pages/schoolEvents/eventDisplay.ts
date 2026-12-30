@@ -65,7 +65,9 @@ export function countdownLabel(e: Pick<EventWhen, 'firstDay' | 'lastDay'>, today
 }
 
 /** "DEC" — the month on an event's date tile. */
-export const monthAbbr = (day: string) => MONTHS[parts(day).month].slice(0, 3).toUpperCase();
+/** "Jan" — the month on the staff board's date tile. */
+export const monthShort = (day: string) => MONTHS[parts(day).month].slice(0, 3);
+export const monthAbbr = (day: string) => monthShort(day).toUpperCase();
 /** 7 — the day on an event's date tile. */
 export const dayOfMonth = (day: string) => parts(day).date;
 

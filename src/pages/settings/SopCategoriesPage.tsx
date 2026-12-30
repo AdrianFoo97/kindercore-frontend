@@ -1,368 +1,166 @@
-import React, { useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPlus, faTrash, faPen, faGripVertical, faCheck, faXmark, faTag } from '@fortawesome/free-solid-svg-icons';
+import { faChevronRight, faEyeSlash, faPen, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { ApiError, isStaleRefusal } from '../../api/client.js';
 import {
-  fetchCategories, createCategory, updateCategory, deleteCategory, reorderCategories,
-  SopCategory, CATEGORY_COLOR_PALETTE,
+  SOP_CATEGORIES_KEY, SOP_CATEGORY_POSITIONS_KEY, createCategory, deleteCategory, fetchCategories, fetchCategoryPositions,
+  reorderCategories, updateCategory, type SopCategory, type SopCategoryDraft,
 } from '../../api/sop-categories.js';
+import { fetchTemplates } from '../../api/sop-templates.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useDeleteDialog } from '../../components/common/DeleteDialog.js';
-import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
+import SopCategoryModal from './SopCategoryModal.js';
+import { deleteConsequence, guideCountText, guideCounts, onlyCategoryCount, whoSeesText } from './sopCategories.js';
+import { openRowProps } from './orderedList/openRow.js';
+import { DragHandle, ListLoading, ReorderAnnouncer, ReorderArrows } from './orderedList/ReorderControls.js';
+import { LIST_C as C, LIST_ROW_CLASS, LIST_ROW_CSS, listCard as card, listLinkBtn as linkBtn, listRow } from './orderedList/orderedListStyles.js';
+import { useListReorder } from './orderedList/useListReorder.js';
+import { useCanEditThisSetting } from './useSettingsAccess.js';
 
-const C = {
-  bg: '#f8fafc',
-  card: '#ffffff',
-  cardBorder: '#eef0f4',
-  divider: '#f1f5f9',
-  text: '#0f172a',
-  textSub: '#475569',
-  muted: '#64748b',
-  mutedSoft: '#64748b',
-  primary: '#5a67d8',
-  primarySoft: '#eef2ff',
-  primaryBorder: '#c7d2fe',
-  danger: '#dc2626',
-};
-const RADIUS = 14;
-const SHADOW = '0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.06)';
+// Settings → How-to guides → Categories (UI-CONVENTIONS §5 "An ordered settings list saved item by item" and "How-to
+// guide categories — who can see each"; how-to-guides.md §6, ADR 0076). What guides are filed under, in the library's
+// order, and which positions may see each: a category open to no position is hidden from staff. Guide managers and
+// admins (who keep this page) see every category whatever its positions.
+
+/** Everything that shows a category or a guide's categories. */
+async function refreshGuideData(qc: QueryClient) {
+  await Promise.all([
+    qc.invalidateQueries({ queryKey: SOP_CATEGORIES_KEY }),
+    qc.invalidateQueries({ queryKey: ['sop-templates'] }),
+    qc.invalidateQueries({ queryKey: ['sop-template'] }),
+  ]);
+}
 
 export default function SopCategoriesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const qc = useQueryClient();
+  const { isMobile } = useIsMobile();
   const { showToast } = useToast();
   const { confirm } = useDeleteDialog();
+  const canEdit = useCanEditThisSetting();
+  const list = useQuery({ queryKey: SOP_CATEGORIES_KEY, queryFn: fetchCategories });
+  const guides = useQuery({ queryKey: ['sop-templates'], queryFn: () => fetchTemplates() });
+  const positions = useQuery({ queryKey: SOP_CATEGORY_POSITIONS_KEY, queryFn: fetchCategoryPositions, enabled: canEdit });
+  const categories = list.data ?? [];
+  const filed = guideCounts(guides.data ?? []);
+  /** The open pop-up: a category, or null for a new one. */
+  const [editing, setEditing] = useState<SopCategory | null | undefined>(undefined);
+  const [reordering, setReordering] = useState(false);
+  const order = useListReorder<SopCategory, SopCategory[]>({
+    queryKey: SOP_CATEGORIES_KEY, items: categories, withOrder: (_data, next) => next,
+    save: reorderCategories, refresh: () => refreshGuideData(qc),
+  });
 
-  const { data: categories = [], isLoading } = useQuery({ queryKey: ['sop-categories'], queryFn: () => fetchCategories() });
-  const sorted = useMemo(() => [...categories].sort((a, b) => a.displayOrder - b.displayOrder), [categories]);
-
-  // "Adding" and "editing an existing row" share one inline form — only one
-  // can be open at a time, keyed by editingId (null while adding new).
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [nameDraft, setNameDraft] = useState('');
-  const [colorDraft, setColorDraft] = useState(CATEGORY_COLOR_PALETTE[0]);
-  const [saving, setSaving] = useState(false);
-
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [dropId, setDropId] = useState<string | null>(null);
-
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['sop-categories'] });
-
-  const startAdd = () => {
-    setEditingId(null);
-    setNameDraft('');
-    const usedColors = sorted.map(c => c.color);
-    const firstAvailable = CATEGORY_COLOR_PALETTE.find(c => !usedColors.includes(c))
-      ?? CATEGORY_COLOR_PALETTE[sorted.length % CATEGORY_COLOR_PALETTE.length];
-    setColorDraft(firstAvailable);
-    setFormOpen(true);
-  };
-  const startEdit = (cat: SopCategory) => {
-    setEditingId(cat.id);
-    setNameDraft(cat.name);
-    setColorDraft(cat.color);
-    setFormOpen(true);
-  };
-  const closeForm = () => { setFormOpen(false); setEditingId(null); };
-
-  const submit = async () => {
-    const name = nameDraft.trim();
-    if (!name) return;
-    setSaving(true);
-    try {
-      if (editingId) {
-        await updateCategory(editingId, { name, color: colorDraft });
-        showToast('Category updated');
-      } else {
-        await createCategory(name, colorDraft);
-        showToast('Category added');
+  const save = useMutation({
+    mutationFn: async (d: SopCategoryDraft): Promise<void> => { if (editing) await updateCategory(editing.id, d); else await createCategory(d); },
+    onSuccess: async () => { await refreshGuideData(qc); showToast(editing ? 'Saved' : 'Category added'); setEditing(undefined); },
+    onError: e => {
+      showToast(e instanceof Error && e.message ? e.message : 'Couldn’t save the category.', 'error');
+      // Out of date (a position went, or the category itself): refresh; gone (404) — close.
+      if (isStaleRefusal(e)) {
+        void refreshGuideData(qc); void positions.refetch();
+        if (e instanceof ApiError && e.status === 404) setEditing(undefined);
       }
-      invalidate();
-      closeForm();
-    } catch (e: any) {
-      showToast(e?.message ?? 'Save failed', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
+    },
+  });
 
-  const onDelete = async (cat: SopCategory) => {
-    await confirm({
-      entityType: 'Category',
-      entityName: cat.name,
-      consequence: 'Any How-To Guides currently labelled with this category will simply lose that category — nothing else is affected.',
+  /** Delete — after the pop-up closes. Not blocked: guides left with no category show to every staff member (BR-GUIDE-6). */
+  const askDelete = (c: SopCategory) => {
+    setEditing(undefined);
+    const n = filed.get(c.id) ?? 0;
+    void confirm({
+      entityType: 'Category', entityName: c.name, title: `Delete “${c.name}”?`,
+      consequence: deleteConsequence(n, onlyCategoryCount(guides.data ?? [], c.id)),
       actionLabel: 'Delete',
       onConfirm: async () => {
-        await deleteCategory(cat.id);
-        invalidate();
-        showToast('Category deleted');
+        try { await deleteCategory(c.id); await refreshGuideData(qc); showToast('Category deleted'); }
+        catch (e) {
+          showToast(e instanceof Error && e.message ? e.message : 'Couldn’t delete the category.', 'error');
+          void refreshGuideData(qc);
+          if (!isStaleRefusal(e)) throw e;
+        }
       },
     });
   };
 
-  const onDragStart = (id: string) => (e: React.DragEvent) => {
-    setDragId(id);
-    e.dataTransfer.effectAllowed = 'move';
-  };
-  const onDragOver = (id: string) => (e: React.DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    if (dropId !== id) setDropId(id);
-  };
-  const onDragEnd = () => { setDragId(null); setDropId(null); };
-  const onDrop = (targetId: string) => async (e: React.DragEvent) => {
-    e.preventDefault();
-    if (!dragId || dragId === targetId) { onDragEnd(); return; }
-    const ids = sorted.map(c => c.id);
-    const fromIdx = ids.indexOf(dragId);
-    const toIdx = ids.indexOf(targetId);
-    if (fromIdx < 0 || toIdx < 0) { onDragEnd(); return; }
-    const reordered = [...ids];
-    const [moved] = reordered.splice(fromIdx, 1);
-    reordered.splice(toIdx, 0, moved);
-    onDragEnd();
-    try {
-      await reorderCategories(reordered);
-      invalidate();
-    } catch (err: any) {
-      showToast(err?.message ?? 'Reorder failed', 'error');
-    }
-  };
-
-  return (
-    <div className={embedded ? undefined : 'm-pad'} style={embedded ? undefined : s.page}>
-      <div style={embedded ? undefined : s.inner}>
-        {!embedded && (
-          <div style={{ marginBottom: 24 }}>
-            <h1 style={s.heading}>How-To Guide Categories</h1>
-          </div>
+  const body = list.isLoading ? (
+    <ListLoading label="Loading categories" />
+  ) : list.isError ? (
+    <div style={{ ...card, padding: 16, display: 'flex', alignItems: 'center', gap: 12, fontSize: 13, color: C.text }}>
+      Couldn’t load the categories.
+      <button type="button" onClick={() => void list.refetch()} style={linkBtn(isMobile)}>Retry</button>
+    </div>
+  ) : (
+    <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '16px 0 12px' }}>
+        <span style={{ fontSize: 13, color: C.muted, flex: 1 }}>{categories.length} {categories.length === 1 ? 'category' : 'categories'}</span>
+        {canEdit && isMobile && categories.length > 1 && (
+          <button type="button" onClick={() => setReordering(r => !r)} style={linkBtn(true)}>{reordering ? 'Done' : 'Reorder'}</button>
         )}
+        {canEdit && !reordering && (
+          <button type="button" onClick={() => setEditing(null)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: isMobile ? 44 : 36, padding: '0 16px', border: 'none', borderRadius: 8, background: C.accent, color: '#fff', fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}>
+            <FontAwesomeIcon icon={faPlus} style={{ fontSize: 11 }} /> Add category
+          </button>
+        )}
+      </div>
 
-        <div style={s.card}>
-          <div style={s.cardHeader}>
-            <div>
-              <h3 style={s.cardTitle}>Categories</h3>
-              <div style={s.cardSub}>
-                {sorted.length === 0 ? 'No categories yet' : `${sorted.length} categor${sorted.length === 1 ? 'y' : 'ies'} · drag to reorder`}
-              </div>
-            </div>
-            {!formOpen && (
-              <button onClick={startAdd} style={s.primaryBtn}>
-                <FontAwesomeIcon icon={faPlus} style={{ marginRight: 6 }} />
-                Add category
-              </button>
-            )}
-          </div>
-
-          {formOpen && (
-            <CategoryForm
-              // Forces a remount when the edit target changes, so the
-              // form's internal hexDraft state re-seeds from the new
-              // category's color instead of keeping whatever the
-              // previously-open row left behind (same fix as StepDrawer).
-              key={editingId ?? 'new'}
-              isEdit={!!editingId}
-              name={nameDraft}
-              color={colorDraft}
-              // Once a swatch is already in use by another category, drop it
-              // from the pick list — the whole point of the palette is to
-              // keep labels visually distinct, so offering an already-taken
-              // color just invites two categories that look the same.
-              usedColors={sorted.filter(c => c.id !== editingId).map(c => c.color)}
-              saving={saving}
-              onNameChange={setNameDraft}
-              onColorChange={setColorDraft}
-              onSubmit={submit}
-              onCancel={closeForm}
-            />
-          )}
-
-          {isLoading ? (
-            <p style={{ padding: 24, color: C.mutedSoft, fontSize: 13 }}><LoadingSpinner /></p>
-          ) : sorted.length === 0 && !formOpen ? (
-            <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-              <FontAwesomeIcon icon={faTag} style={{ fontSize: 20, color: C.mutedSoft, marginBottom: 10 }} />
-              <p style={{ margin: 0, fontSize: 13, color: C.muted }}>No categories configured yet.</p>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: formOpen ? 14 : 0 }}>
-              {sorted.map(cat => {
-                if (cat.id === editingId) return null;
-                const isDrag = dragId === cat.id;
-                const isDrop = dropId === cat.id && dragId !== cat.id;
-                return (
-                  <div
-                    key={cat.id}
-                    draggable
-                    onDragStart={onDragStart(cat.id)}
-                    onDragOver={onDragOver(cat.id)}
-                    onDragEnd={onDragEnd}
-                    onDrop={onDrop(cat.id)}
-                    style={{
-                      ...s.row,
-                      opacity: isDrag ? 0.45 : 1,
-                      borderColor: isDrop ? C.primary : C.cardBorder,
-                      boxShadow: isDrop ? '0 0 0 3px rgba(90,103,216,0.15)' : undefined,
-                    }}
-                  >
-                    <div style={s.dragHandle}>
-                      <FontAwesomeIcon icon={faGripVertical} />
-                    </div>
-                    <span style={{ ...s.colorDot, background: cat.color }} />
-                    <span style={{ flex: 1, fontSize: 13.5, fontWeight: 600, color: C.text }}>{cat.name}</span>
-                    <div style={{ display: 'flex', gap: 4 }}>
-                      <button onClick={() => startEdit(cat)} style={s.iconBtn} aria-label="Edit category" title="Edit category">
-                        <FontAwesomeIcon icon={faPen} />
-                      </button>
-                      <button onClick={() => onDelete(cat)} style={{ ...s.iconBtn, color: C.danger }} aria-label="Delete category" title="Delete category">
-                        <FontAwesomeIcon icon={faTrash} />
-                      </button>
-                    </div>
+      {!categories.length ? (
+        <div style={{ ...card, padding: 16, fontSize: 13, color: C.muted }}>No categories yet.</div>
+      ) : (
+        <ul style={{ ...card, listStyle: 'none', margin: 0, padding: 0 }}>
+          {categories.map((c, i) => {
+            const rowAction = canEdit && !reordering ? () => setEditing(c) : undefined;
+            const who = whoSeesText(c, positions.data);
+            return (
+              <li key={c.id} className={LIST_ROW_CLASS} {...order.dropTarget(c.id)} {...openRowProps(c.name, rowAction, isMobile)} style={listRow(i === 0, !!rowAction)}>
+                {canEdit && !isMobile && <DragHandle name={c.name} onStart={() => order.startDrag(c.id)} onMove={by => order.moveBy(c.id, by)} />}
+                <span aria-hidden style={{ width: 10, height: 10, borderRadius: '50%', background: c.color, flexShrink: 0 }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 14, fontWeight: 500, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</div>
+                  {/* Who sees it always shows — it's what people come here to check. Hidden is a choice, not a fault: grey. */}
+                  <div style={{ marginTop: 2, fontSize: 12, color: C.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {who ?? <><FontAwesomeIcon icon={faEyeSlash} aria-hidden style={{ fontSize: 11, marginRight: 6 }} />Hidden from staff</>}
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+                </div>
+                {reordering ? (
+                  <ReorderArrows name={c.name} first={i === 0} last={i === categories.length - 1} onMove={by => order.moveBy(c.id, by)} />
+                ) : (
+                  <>
+                    <span style={{ fontSize: 13, color: C.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{guideCountText(filed.get(c.id) ?? 0)}</span>
+                    {canEdit && (isMobile
+                      ? <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 12, color: C.muted }} />
+                      : <button type="button" onClick={e => { e.stopPropagation(); setEditing(c); }} aria-label={`Edit ${c.name}`} title="Edit"
+                          style={{ width: 28, height: 28, flexShrink: 0, border: 'none', borderRadius: 6, background: 'none', color: C.muted, cursor: 'pointer' }}>
+                          <FontAwesomeIcon icon={faPen} style={{ fontSize: 12 }} />
+                        </button>)}
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <style>{LIST_ROW_CSS}</style>
+      <ReorderAnnouncer text={order.announce} />
+    </>
   );
-}
-
-const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
-
-function CategoryForm({ isEdit, name, color, usedColors, saving, onNameChange, onColorChange, onSubmit, onCancel }: {
-  isEdit: boolean;
-  name: string;
-  color: string;
-  usedColors: string[];
-  saving: boolean;
-  onNameChange: (v: string) => void;
-  onColorChange: (v: string) => void;
-  onSubmit: () => void;
-  onCancel: () => void;
-}) {
-  const availableSwatches = CATEGORY_COLOR_PALETTE.filter(c => !usedColors.includes(c) || c === color);
-  const [hexDraft, setHexDraft] = useState(color);
-  const hexValid = HEX_RE.test(hexDraft);
 
   return (
-    <div style={s.formBox}>
-      <input
-        autoFocus
-        type="text"
-        value={name}
-        disabled={saving}
-        onChange={e => onNameChange(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter') onSubmit(); if (e.key === 'Escape') onCancel(); }}
-        placeholder="e.g. Warehouse"
-        style={{ ...s.input, width: '100%' }}
-      />
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' as const }}>
-        {availableSwatches.length > 0 ? (
-          <div style={{ display: 'flex', gap: 6 }}>
-            {availableSwatches.map(c => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => { onColorChange(c); setHexDraft(c); }}
-                aria-label={c} title={c}
-                style={{
-                  width: 22, height: 22, borderRadius: '50%', background: c, cursor: 'pointer',
-                  border: color === c ? '2px solid #fff' : `2px solid ${C.cardBorder}`,
-                  boxShadow: color === c ? `0 0 0 2px ${c}` : 'none',
-                }}
-              />
-            ))}
-          </div>
-        ) : (
-          <span style={{ fontSize: 11.5, color: C.mutedSoft, fontStyle: 'italic' }}>All preset colors are taken — pick a custom one:</span>
-        )}
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {/* Native picker — any color, not just the preset swatches. */}
-          <input
-            type="color"
-            value={hexValid ? hexDraft : color}
-            onChange={e => { onColorChange(e.target.value); setHexDraft(e.target.value); }}
-            title="Pick a custom color"
-            style={s.colorPicker}
-          />
-          <input
-            type="text"
-            value={hexDraft}
-            onChange={e => {
-              const v = e.target.value;
-              setHexDraft(v);
-              if (HEX_RE.test(v)) onColorChange(v);
-            }}
-            onBlur={() => setHexDraft(color)}
-            placeholder="#5a67d8"
-            maxLength={7}
-            style={{ ...s.input, width: 90, fontFamily: 'ui-monospace, SFMono-Regular, monospace', ...(hexDraft !== '' && !hexValid ? { borderColor: C.danger } : {}) }}
-          />
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
-        <button onClick={onSubmit} disabled={!name.trim() || saving} style={{ ...s.saveBtn, opacity: !name.trim() || saving ? 0.5 : 1 }}>
-          <FontAwesomeIcon icon={faCheck} style={{ marginRight: 5, fontSize: 10 }} />
-          {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Add category'}
-        </button>
-        <button onClick={onCancel} disabled={saving} style={s.cancelBtn}>
-          <FontAwesomeIcon icon={faXmark} style={{ marginRight: 5, fontSize: 10 }} />
-          Cancel
-        </button>
-      </div>
+    <div className={embedded ? undefined : 'm-pad'}>
+      {!embedded && <h1>How-to guide categories</h1>}
+      {body}
+      {editing !== undefined && (
+        <SopCategoryModal
+          key={editing?.id ?? 'new'}
+          category={editing} categories={categories}
+          positions={positions.data} positionsFailed={positions.isError} onRetryPositions={() => void positions.refetch()}
+          guideCount={editing ? filed.get(editing.id) ?? 0 : 0}
+          busy={save.isPending} onSave={d => save.mutate(d)}
+          onDelete={editing ? () => askDelete(editing) : undefined}
+          onClose={() => setEditing(undefined)} />
+      )}
     </div>
   );
 }
-
-const s: Record<string, React.CSSProperties> = {
-  page: { padding: '28px 32px', fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', background: C.bg, minHeight: '100vh', color: C.text },
-  inner: { maxWidth: 900, margin: '0 auto' },
-  heading: { margin: '0 0 4px', fontSize: 24, fontWeight: 700, color: C.text, letterSpacing: '-0.02em' },
-  card: {
-    background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: RADIUS,
-    padding: '22px 26px', boxShadow: SHADOW,
-  },
-  cardHeader: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, gap: 12, flexWrap: 'wrap' as const },
-  cardTitle: { margin: 0, fontSize: 15, fontWeight: 700, color: C.text, letterSpacing: '-0.01em' },
-  cardSub: { fontSize: 11, color: C.mutedSoft, marginTop: 2 },
-  primaryBtn: {
-    padding: '8px 16px', borderRadius: 10, border: 'none',
-    background: C.primary, color: '#fff', fontWeight: 600, fontSize: 13, cursor: 'pointer',
-  },
-  row: {
-    display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px',
-    border: `1px solid ${C.cardBorder}`, borderRadius: 10, background: '#fff',
-    transition: 'box-shadow 120ms ease, border-color 120ms ease',
-  },
-  dragHandle: { cursor: 'grab', fontSize: 13, color: C.mutedSoft, flexShrink: 0 },
-  colorDot: { width: 12, height: 12, borderRadius: '50%', flexShrink: 0 },
-  iconBtn: {
-    width: 28, height: 28, borderRadius: 8, border: `1px solid ${C.cardBorder}`,
-    background: '#fff', cursor: 'pointer', color: C.muted, display: 'inline-flex',
-    alignItems: 'center', justifyContent: 'center', fontSize: 11.5,
-  },
-  formBox: {
-    padding: 14, background: C.bg, border: `1px solid ${C.cardBorder}`, borderRadius: 10, marginBottom: 4,
-  },
-  input: {
-    padding: '9px 11px', fontSize: 13, border: `1px solid ${C.cardBorder}`,
-    borderRadius: 8, outline: 'none', color: C.text, boxSizing: 'border-box' as const, background: '#fff',
-  },
-  colorPicker: {
-    width: 32, height: 32, padding: 2, border: `1px solid ${C.cardBorder}`,
-    borderRadius: 8, cursor: 'pointer', background: '#fff',
-  },
-  saveBtn: {
-    padding: '7px 14px', borderRadius: 7, border: 'none', background: C.primary,
-    color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer',
-  },
-  cancelBtn: {
-    padding: '7px 14px', borderRadius: 7, border: `1px solid ${C.cardBorder}`, background: '#fff',
-    color: C.textSub, fontSize: 12, fontWeight: 600, cursor: 'pointer',
-  },
-};

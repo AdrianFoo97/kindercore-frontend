@@ -53,7 +53,7 @@ export default function MyStrengthsPage() {
 
   return (
     <RewardsFrame title="My values in action">
-      {!isOwner && <ViewOnlyBand name={name} preview={preview} text={`${preview ? 'Preview of' : 'Viewing'} ${name ? `${name}’s` : 'their'} values in action. From points given. Not an appraisal.`} />}
+      {!isOwner && <ViewOnlyBand name={name} preview={preview} text={`${preview ? 'Preview of' : 'Viewing'} ${name ? `${name}’s` : 'their'} values in action. From happiness points given. Not an appraisal.`} />}
       {body()}
     </RewardsFrame>
   );
@@ -73,7 +73,7 @@ function KnownFor({ s }: { s: Strength }) {
             <FontAwesomeIcon icon={iconFor(s.icon)} />
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontSize: 20, fontWeight: 800, color: RC.text, letterSpacing: '-0.01em', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{s.name}</span>
+            <span style={{ display: 'block', fontSize: 20, fontWeight: 800, color: RC.heading, letterSpacing: '-0.01em', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{s.name}</span>
             <CoreValueZh value={s} />
             <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
               <span style={{ fontSize: 13, color: RC.sub }}>Recognised {timesLabel(s.count)}</span>
@@ -90,7 +90,7 @@ function ValueRow({ s, first }: { s: Strength; first: boolean }) {
   return (
     <li style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, fontSize: 15, fontWeight: 700, color: RC.text }}>
+        <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, fontSize: 15, fontWeight: 700, color: RC.heading }}>
           <span aria-hidden style={{ width: 16, flexShrink: 0, display: 'inline-flex', justifyContent: 'center', fontSize: 14, color: RC.muted }}>
             <FontAwesomeIcon icon={iconFor(s.icon)} />
           </span>

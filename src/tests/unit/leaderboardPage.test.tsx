@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, act, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import type { BoardPeriod, BoardRow, Standings } from '../../api/points.js';
 
 // Staff app → Leaderboard (points-rewards.md BR-PTS-18, 42 to 47, 49, 52 to 56; AC-PTS-12, 37 to 39, 48, 49, 52;
@@ -9,7 +9,8 @@ import type { BoardPeriod, BoardRow, Standings } from '../../api/points.js';
 // 1st middle, 3rd right), the person's own place, this month's climbers, the team total — and never shames: the owner's
 // own row is tinted and marked "You", their place shows under the list only when they're not in it, a viewer (a manager,
 // HR) sees a band and the person's place, and someone not on the board is told so; no note says who the board is for
-// (BR-PTS-47). Two periods: This month and All time (no movement, "New", climbers or team total — AC-PTS-48, 146). Only
+// (BR-PTS-47). Two periods: This month (movement and the climber since last week) and All time (since last month, no
+// "New" or team total — ADR 0082; AC-PTS-146). Ranks 1 to 4 wear a round rank disc (UI-CONVENTIONS §5). Only
 // the points requests are faked (no server here); the page renders for real.
 
 const api = vi.hoisted(() => ({
@@ -35,7 +36,11 @@ vi.mock('../../api/points.js', async importOriginal => ({
 }));
 const { default: TeacherLeaderboardPage } = await import('../../pages/TeacherLeaderboardPage.js');
 const { RewardsFrame } = await import('../../pages/rewards/rewardsUi.js');
+const { teacherTopBar } = await import('../../components/common/TeacherTopBar.js');
 const { TEACHER_WASH_FULL } = await vi.importActual<typeof import('../../components/common/teacherPageBg.js')>('../../components/common/teacherPageBg.js');
+// The file's first test pays for the page's first, cold render: about 4.5 s alone, so the 5 s default ran out under a
+// full run's load (AC-PTS-12 failed twice there, 2026-12-30). Every test here renders the whole page.
+vi.setConfig({ testTimeout: 20_000 });
 
 /** A row whose real name is its display name unless the test says otherwise. */
 const row = (teacherId: string, displayName: string, pts: number, rank: number, over: Partial<BoardRow> = {}): BoardRow =>
@@ -45,9 +50,12 @@ const ALL_TIME = { start: null, end: '2026-12-16', label: 'All time', kind: 'all
 const standings = (over: Partial<Standings> = {}): Standings => ({
   period: DECEMBER,
   rows: [row('t-2', 'Ben', 50, 1), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 40, 2), row('t-5', 'Eve', 30, 4)],
-  me: null, onBoard: true, toNext: null, climbers: [], team: { totalPts: 160, vsPrevious: 20 }, ...over,
+  me: null, onBoard: true, toNext: null, climbers: [], team: { totalPts: 160, vsPrevious: 20 },
+  climbWindow: { kind: 'week', since: '2026-12-13' }, ...over,
 });
-const allTime = (over: Partial<Standings> = {}): Standings => standings({ period: ALL_TIME, team: { totalPts: 900, vsPrevious: null }, ...over });
+const allTime = (over: Partial<Standings> = {}): Standings => standings({
+  period: ALL_TIME, team: { totalPts: 900, vsPrevious: null }, climbWindow: { kind: 'month', since: '2026-11-30' }, ...over,
+});
 
 const signedInAs = (teacherId: string) =>
   localStorage.setItem('user', JSON.stringify({ id: `u-${teacherId}`, email: 'x@kindertech.test', name: 'X', role: 'USER', teacherId }));
@@ -62,22 +70,28 @@ const open = () => render(
 const region = (name: string | RegExp) => screen.getByRole('region', { name });
 const tab = (name: string) => screen.getByRole('tab', { name });
 
-/** A podium place's picture, hidden from screen readers: the crown over 1st (if any), the avatar and its medal disc. */
+/**
+ * A podium place's picture, hidden from screen readers: the crown over 1st (if any), the avatar, its rank disc, and the
+ * rank's ornaments (1st's sparkles, 2nd's laurel, 3rd's ribbon tails).
+ */
 const artOf = (li: Element) => {
   const art = li.children[1] as HTMLElement;
-  const crown = [...art.children].find(c => c.getAttribute('data-icon') === 'crown') as SVGElement | undefined;
-  const [avatar, disc] = [...art.children].filter(c => c !== crown) as HTMLElement[];
-  return { art, crown, avatar, disc };
+  const parts = [...art.children] as HTMLElement[];
+  const crown = parts.find(c => c.getAttribute('data-icon') === 'crown') as unknown as SVGElement | undefined;
+  const medal = parts.find(c => c.getAttribute('data-part') === 'medal');
+  const ornaments = parts.flatMap(c => c.getAttribute('data-ornament') ?? []);
+  const avatar = parts.find(c => c !== (crown as unknown) && c !== medal && !c.hasAttribute('data-ornament'))!;
+  return { art, crown, avatar, medal, ornaments };
 };
-/** The podium's places in reading (DOM) order: what is read out, which column it stands in, avatar size, medal disc. */
+/** The podium's places in reading (DOM) order: what is read out, which column it stands in, avatar size, rank disc (its number and metal). */
 async function podium() {
-  const top = await screen.findByRole('region', { name: 'Top 4' });
+  const top = await screen.findByRole('region', { name: 'Top 4 performers' });
   const items = [...top.querySelector('ol')!.children] as HTMLElement[];
   return items.map(li => {
-    const { avatar, disc, crown } = artOf(li);
+    const { avatar, medal, crown, ornaments } = artOf(li);
     return {
       li, spoken: li.children[0].textContent, column: li.style.gridColumn, size: avatar.style.width,
-      medal: disc ? `${disc.textContent} ${disc.style.borderColor}` : null, text: readOut(li), crown,
+      medal: medal ? `${medal.textContent} ${fillOf(medal)}` : null, text: readOut(li), crown, ornaments,
     };
   });
 }
@@ -86,9 +100,12 @@ const readOut = (el: Element): string => [...el.childNodes].map(n =>
   n.nodeType === Node.TEXT_NODE ? n.textContent : (n as Element).getAttribute('aria-hidden') === 'true' ? '' : readOut(n as Element)).join('');
 /** The rows below the podium (4th — everyone tied at 4th — and podium overflow on a tie). */
 const listedBelow = (top: HTMLElement) => [...(top.querySelector('ul')?.children ?? [])] as HTMLElement[];
-const GOLD = 'rgb(252, 211, 77)';
-const SILVER = 'rgb(203, 213, 225)';
-const BRONZE = 'rgb(253, 186, 116)';
+/** A rank disc's fill — the place's metal. */
+const fillOf = (medal: Element) => (medal as HTMLElement).style.backgroundColor;
+const GOLD = 'rgb(251, 191, 36)'; // #fbbf24
+const SILVER = 'rgb(203, 213, 225)'; // #cbd5e1
+const BRONZE = 'rgb(240, 180, 138)'; // #f0b48a
+const GREEN = 'rgb(21, 128, 61)'; // #15803d
 
 beforeEach(() => {
   api.boards = { current: standings(), all: allTime() };
@@ -108,10 +125,10 @@ describe('Leaderboard — the periods', () => {
     expect(api.asked).toEqual(['current']);
   });
 
-  it('shows no rise, drop, “New”, climbers or team total on All time — medals still mark 1st to 3rd (AC-PTS-48)', async () => {
-    // Even if a board came back with movement, climbers or a team total (the server still sends one), All time shows none.
+  it('shows rises, the owner’s drop and “Biggest climber this month” on All time, but no team total — medals still mark 1st to 3rd (ADR 0082; AC-PTS-146)', async () => {
+    // All time compares with the board at last month's end, so its climber is this month's; the team total stays This month's.
     api.boards.all = allTime({
-      rows: [row('t-2', 'Ben', 500, 1, { movement: 2 }), row('t-3', 'Cal', 400, 2, { isNew: true }), row('t-4', 'Dee', 300, 3),
+      rows: [row('t-2', 'Ben', 500, 1, { movement: 2 }), row('t-3', 'Cal', 400, 2), row('t-4', 'Dee', 300, 3),
         row('t-1', 'Amelia', 200, 4, { isMe: true, movement: -1 })],
       climbers: [{ teacherId: 't-2', displayName: 'Ben', realName: 'Ben', color: '#7c3aed', photo: null, movement: 2 }],
     });
@@ -120,23 +137,31 @@ describe('Leaderboard — the periods', () => {
     fireEvent.click(tab('All time'));
     expect(await screen.findByText('500 pts')).toBeTruthy();
     // Read as a whole: a rise is drawn “↑ 2” with “Up” for screen readers only, so it never matches one piece of text.
-    expect(document.body.textContent).not.toMatch(/Up \d|Down \d|New this month/);
-    expect(document.querySelectorAll('svg[data-icon="arrow-up"], svg[data-icon="arrow-down"]')).toHaveLength(0);
-    expect(screen.queryByRole('region', { name: 'Biggest climber' })).toBeNull();
+    expect(readOut((await podium())[0].li)).toContain('Up 2 places');
+    expect(readOut(listedBelow(region('Top 4 performers'))[0])).toContain('Down 1 place');
+    expect(within(region('Biggest climber this month')).getAllByRole('listitem').map(readOut)).toEqual(['BenUp 2 places']);
+    expect(screen.queryByRole('region', { name: 'Biggest climber this week' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Team total' })).toBeNull();
     expect(screen.queryByText(/earned by the team/)).toBeNull();
     expect((await podium()).map(p => p.medal)).toEqual([`1 ${GOLD}`, `2 ${SILVER}`, `3 ${BRONZE}`]);
+  });
+
+  it('heads the climber “Biggest climber this week” on This month (ADR 0082)', async () => {
+    api.boards.current = standings({ climbers: [{ teacherId: 't-5', displayName: 'Eve', realName: 'Eve', color: '#7c3aed', photo: null, movement: 1 }] });
+    open();
+    expect(await screen.findByRole('region', { name: 'Biggest climber this week' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Biggest climber this month' })).toBeNull();
   });
 
   it('says so when nobody has points yet this month, or none have been granted at all on All time', async () => {
     api.boards.current = standings({ rows: [], team: { totalPts: 0, vsPrevious: 0 } });
     api.boards.all = allTime({ rows: [], team: { totalPts: 0, vsPrevious: null } });
     open();
-    expect(await screen.findByText('No points granted yet this month.')).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Top 4' })).toBeNull();
+    expect(await screen.findByText('No happiness points granted yet this month.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Top 4 performers' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Team total' })).toBeNull();
     fireEvent.click(tab('All time'));
-    expect(await screen.findByText('No points granted yet.')).toBeTruthy();
+    expect(await screen.findByText('No happiness points granted yet.')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Team total' })).toBeNull();
   });
 
@@ -145,14 +170,14 @@ describe('Leaderboard — the periods', () => {
     const owner = open();
     await screen.findByText('Ben');
     fireEvent.click(tab('All time'));
-    await waitFor(() => expect(region('Your place').textContent).toBe('Your placeNo points yet.'));
+    await waitFor(() => expect(region('Your place').textContent).toBe('Your placeNo happiness points yet.'));
     owner.unmount();
 
     signedInAs('t-boss');
     open();
     await screen.findByText('Ben');
     fireEvent.click(tab('All time'));
-    await waitFor(() => expect(region('Amelia’s place').textContent).toBe('Amelia’s placeAmelia has no points yet.'));
+    await waitFor(() => expect(region('Amelia’s place').textContent).toBe('Amelia’s placeAmelia has no happiness points yet.'));
   });
 
   it('keeps the shown board on screen, marked busy, while the other period loads — its words still those of the board shown', async () => {
@@ -175,6 +200,46 @@ describe('Leaderboard — the periods', () => {
     expect(document.querySelector('[aria-busy]')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Team total' })).toBeNull();
   });
+
+  it('says a failed switch failed, with Retry, instead of leaving the old board dimmed — Retry says “Trying again…”, then shows the board', async () => {
+    // Rejects only when asked, so no rejection sits unhandled before the page asks.
+    const serverError = { then: (_ok: unknown, fail: (e: Error) => void) => fail(new Error('Request failed with status code 500')) };
+    open();
+    await screen.findByText('Ben');
+    api.boards.all = serverError;
+    fireEvent.click(tab('All time'));
+    expect((await screen.findByRole('alert')).textContent).toContain('Couldn’t load the leaderboard.');
+    expect(screen.queryByText('Ben')).toBeNull(); // December's board isn't passed off as All time's
+    expect(document.querySelector('[aria-busy]')).toBeNull();
+    let arrive: (s: Standings) => void = () => {};
+    api.boards.all = new Promise<Standings>(done => { arrive = done; });
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const trying = await screen.findByRole('button', { name: 'Trying again…' });
+    expect(trying.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryByText('Ben')).toBeNull(); // not back to the dimmed old board
+    await act(async () => { arrive(allTime({ rows: [row('t-9', 'Zara', 700, 1)] })); });
+    expect(await screen.findByText('Zara')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says a switch made offline couldn’t load, with Retry, instead of dimming the old board — and shows the board once back online', async () => {
+    api.boards.all = allTime({ rows: [row('t-9', 'Zara', 700, 1)] });
+    open();
+    await screen.findByText('Ben');
+    onlineManager.setOnline(false);
+    try {
+      fireEvent.click(tab('All time'));
+      expect((await screen.findByRole('alert')).textContent).toContain('Couldn’t load the leaderboard.');
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+      expect(screen.queryByText('Ben')).toBeNull();
+      expect(document.querySelector('[aria-busy]')).toBeNull();
+    } finally {
+      act(() => { onlineManager.setOnline(true); });
+    }
+    expect(await screen.findByText('Zara')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('Leaderboard — the podium', () => {
@@ -185,10 +250,10 @@ describe('Leaderboard — the podium', () => {
     open();
     const places = await podium();
     expect(places.map(p => [p.spoken, p.column, p.size, p.medal])).toEqual([
-      ['1st', '2', '64px', `1 ${GOLD}`], ['2nd', '1', '48px', `2 ${SILVER}`], ['3rd', '3', '48px', `3 ${BRONZE}`],
+      ['1st', '2', '72px', `1 ${GOLD}`], ['2nd', '1', '56px', `2 ${SILVER}`], ['3rd', '3', '56px', `3 ${BRONZE}`],
     ]);
     expect(places.map(p => p.text)).toEqual(['1stBen50 pts', '2ndCal40 pts', '3rdDee30 pts']);
-    const below = listedBelow(region('Top 4'));
+    const below = listedBelow(region('Top 4 performers'));
     expect(below.map(readOut)).toEqual(['Joint 4thEve20 pts', 'Joint 4thFay20 pts']);
   });
 
@@ -196,25 +261,25 @@ describe('Leaderboard — the podium', () => {
     api.boards.current = standings({ rows: [row('t-2', 'Ben', 50, 1), row('t-3', 'Cal', 50, 1), row('t-4', 'Dee', 30, 3)] });
     open();
     expect((await podium()).map(p => [p.spoken, p.column, p.size, p.medal])).toEqual([
-      ['Joint 1st', '2', '64px', `1 ${GOLD}`], ['Joint 1st', '1', '64px', `1 ${GOLD}`], ['3rd', '3', '48px', `3 ${BRONZE}`],
+      ['Joint 1st', '2', '72px', `1 ${GOLD}`], ['Joint 1st', '1', '72px', `1 ${GOLD}`], ['3rd', '3', '56px', `3 ${BRONZE}`],
     ]);
-    expect(listedBelow(region('Top 4'))).toEqual([]);
+    expect(listedBelow(region('Top 4 performers'))).toEqual([]);
   });
 
   it('lists a fourth person tied with the podium below it, with their medal and “Joint” read out', async () => {
     api.boards.current = standings({ rows: [row('t-2', 'Ben', 50, 1), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 40, 2), row('t-5', 'Eve', 40, 2)] });
     open();
     expect((await podium()).map(p => p.spoken)).toEqual(['1st', 'Joint 2nd', 'Joint 2nd']);
-    const [eve] = listedBelow(region('Top 4'));
+    const [eve] = listedBelow(region('Top 4 performers'));
     expect(readOut(eve)).toBe('Joint 2ndEve40 pts');
-    expect((eve.querySelector('[aria-hidden]') as HTMLElement).style.borderColor).toBe(SILVER);
+    expect(fillOf(eve.querySelector('[aria-hidden]')!)).toBe(SILVER);
   });
 
   it('puts one person in the middle and leaves the other steps empty; two people stand in the middle and on the left', async () => {
     api.boards.current = standings({ rows: [row('t-2', 'Ben', 50, 1)] });
     const one = open();
     expect((await podium()).map(p => [p.spoken, p.column])).toEqual([['1st', '2']]);
-    expect(region('Top 4').querySelector('ul')).toBeNull();
+    expect(region('Top 4 performers').querySelector('ul')).toBeNull();
     one.unmount();
 
     api.boards.current = standings({ rows: [row('t-2', 'Ben', 50, 1), row('t-3', 'Cal', 40, 2)] });
@@ -226,7 +291,7 @@ describe('Leaderboard — the podium', () => {
     api.boards.current = standings({ rows: [row('t-2', 'Ben', 50, 1, { movement: 2 }), row('t-3', 'Cal', 40, 2, { isNew: true })] });
     open();
     const [ben, cal] = await podium();
-    expect(ben.text).toContain('Up 2 places since the month before');
+    expect(ben.text).toContain('Up 2 places');
     expect(cal.text).toContain('New this month');
   });
 
@@ -234,8 +299,8 @@ describe('Leaderboard — the podium', () => {
     open();
     const [first, second] = await podium();
     const avatar = (p: { li: HTMLElement }) => artOf(p.li).avatar;
-    expect(avatar(first).style.boxShadow).toBe('0 0 0 2px #fff, 0 0 0 4px #fcd34d');
-    expect(avatar(second).style.boxShadow).toBe('0 0 0 2px #fff, 0 0 0 4px #cbd5e1');
+    expect(avatar(first).style.boxShadow).toBe('0 0 0 2px #fff, 0 0 0 5px #f5b301, 0 0 16px 4px rgba(245,179,1,0.35)');
+    expect(avatar(second).style.boxShadow).toBe('0 0 0 2px #fff, 0 0 0 4px #94a3b8');
     expect([avatar(first).textContent, avatar(first).style.paddingBottom]).toEqual(['B', '8px']);
   });
 
@@ -256,6 +321,39 @@ describe('Leaderboard — the podium', () => {
     api.boards.current = standings({ rows: [row('t-2', 'Ben', 50, 1), row('t-3', 'Cal', 50, 1), row('t-4', 'Dee', 30, 3)] });
     open();
     expect((await podium()).map(p => [p.spoken, !!p.crown])).toEqual([['Joint 1st', true], ['Joint 1st', true], ['3rd', false]]);
+  });
+});
+
+describe('Leaderboard — the podium’s ornaments (UI-CONVENTIONS §5 “Podium look — redesign”)', () => {
+  it('stacks the ornaments up by rank, not column — 3rd ribbon tails, 2nd tails and a laurel (each joint 2nd its own set), 1st both plus the crown and sparkles — all hidden from screen readers (user, 2026-12-30)', async () => {
+    api.boards.current = standings({ rows: [row('t-2', 'Ben', 50, 1), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 40, 2)] });
+    const shared = open();
+    const places = await podium();
+    expect(places.map(p => [p.spoken, p.ornaments])).toEqual([
+      ['1st', ['sparkle', 'sparkle', 'laurel', 'tail', 'tail']], ['Joint 2nd', ['laurel', 'tail', 'tail']], ['Joint 2nd', ['laurel', 'tail', 'tail']],
+    ]);
+    expect(places.map(p => Boolean(p.crown))).toEqual([true, false, false]);
+    // The laurel is two mirrored branches of nine leaves; 1st's, round the bigger avatar, leaves out the top one so it fits.
+    const branches = (li: Element) => [...li.querySelector('[data-ornament="laurel"]')!.children].map(b => b.children.length);
+    expect(places.map(p => branches(p.li))).toEqual([[8, 8], [9, 9], [9, 9]]);
+    expect(places.every(p => [...p.li.querySelectorAll('[data-ornament]')].every(o => o.closest('[aria-hidden="true"]')))).toBe(true);
+    shared.unmount();
+
+    api.boards.current = standings({ rows: [row('t-2', 'Ben', 50, 1), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 30, 3)] });
+    open();
+    expect((await podium()).map(p => [p.spoken, p.ornaments])).toEqual([
+      ['1st', ['sparkle', 'sparkle', 'laurel', 'tail', 'tail']], ['2nd', ['laurel', 'tail', 'tail']], ['3rd', ['tail', 'tail']],
+    ]);
+  });
+
+  it('gives each joint 1st the whole gold set — crown, sparkles, wreath and tails', async () => {
+    api.boards.current = standings({ rows: [row('t-2', 'Ben', 50, 1), row('t-3', 'Cal', 50, 1), row('t-4', 'Dee', 30, 3)] });
+    open();
+    expect((await podium()).map(p => [p.spoken, Boolean(p.crown), p.ornaments])).toEqual([
+      ['Joint 1st', true, ['sparkle', 'sparkle', 'laurel', 'tail', 'tail']],
+      ['Joint 1st', true, ['sparkle', 'sparkle', 'laurel', 'tail', 'tail']],
+      ['3rd', false, ['tail', 'tail']],
+    ]);
   });
 });
 
@@ -284,9 +382,9 @@ describe('Leaderboard — photos (AC-PTS-53)', () => {
     await waitFor(() => expect(document.querySelectorAll('img')).toHaveLength(4), PHOTOS_WAIT);
     expect(places.map(p => pictures(p.li))).toEqual([['blob:ben'], [], []]);
     expect(artOf(places[1].li).avatar.textContent).toBe('C'); // Cal has no photo
-    expect(listedBelow(region('Top 4')).map(pictures)).toEqual([['blob:eve'], []]);
+    expect(listedBelow(region('Top 4 performers')).map(pictures)).toEqual([['blob:eve'], []]);
     expect(pictures(region('Your place'))).toEqual(['blob:amelia']);
-    expect(pictures(region('Biggest climber'))).toEqual(['blob:gus']);
+    expect(pictures(region('Biggest climber this week'))).toEqual(['blob:gus']);
     expect(api.photosAsked.sort()).toEqual(['/amelia/l1', '/ben/l1', '/eve/l1', '/gus/l1']); // nothing asked for Cal, Dee or Fay
   });
 
@@ -303,12 +401,12 @@ describe('Leaderboard — photos (AC-PTS-53)', () => {
 
   it('doesn’t download the photos again when the other period gives a new link to the same ones', async () => {
     api.boards.current = withPhotos('l1');
-    api.boards.all = { ...withPhotos('l2'), period: ALL_TIME, climbers: [], team: null };
+    api.boards.all = { ...withPhotos('l2'), period: ALL_TIME, climbWindow: { kind: 'month', since: '2026-11-30' }, climbers: [], team: null };
     open();
     await waitFor(() => expect(document.querySelectorAll('img')).toHaveLength(4), PHOTOS_WAIT);
     const asked = [...api.photosAsked];
     fireEvent.click(tab('All time'));
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Biggest climber' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Biggest climber/ })).toBeNull());
     await waitFor(() => expect(document.querySelectorAll('img')).toHaveLength(3), PHOTOS_WAIT);
     expect(api.photosAsked).toEqual(asked);
   });
@@ -332,8 +430,8 @@ describe('Leaderboard — names', () => {
     // The same name — even in other letter case or with spaces around it — shows once.
     expect(ben.text).toBe('2ndBen Lim40 pts');
     expect(within(benLee.li).queryByText('Ben Lee')).toBeNull();
-    expect(listedBelow(region('Top 4'))[0].textContent).toContain('CeeCal Ng');
-    expect(region('Biggest climber').textContent).toContain('DeeDeepa Rao');
+    expect(listedBelow(region('Top 4 performers'))[0].textContent).toContain('CeeCal Ng');
+    expect(region('Biggest climber this week').textContent).toContain('DeeDeepa Rao');
     expect(region('Your place').textContent).toContain('MelYouAmelia Lim');
   });
 });
@@ -343,21 +441,23 @@ describe('Leaderboard — climbers and the team total', () => {
   const CLIMBERS = [{ teacherId: 't-1', displayName: 'Amelia', realName: 'Amelia', color: '#7c3aed', photo: null, movement: 3 }];
   const GUS = { teacherId: 't-7', displayName: 'Gus', realName: 'Gus', color: '#7c3aed', photo: null, movement: 1 };
 
-  it('shows this month’s biggest climber under “Biggest climber” — “Up 3 places”, or “Up 1 place” — marking the owner’s own “You”, then the team total', async () => {
+  it('shows this week’s biggest climber under “Biggest climber this week” — “↑ 3 places”, or “↑ 1 place”, a screen reader hearing “Up” — marking the owner’s own “You”, then the team total', async () => {
     api.boards.current = standings({ climbers: CLIMBERS });
     open();
-    const climbers = await screen.findByRole('region', { name: 'Biggest climber' });
+    const climbers = await screen.findByRole('region', { name: 'Biggest climber this week' });
     const items = within(climbers).getAllByRole('listitem');
-    expect(items.map(readOut)).toEqual(['AmeliaYou Up 3 places']);
+    expect(items.map(readOut)).toEqual(['AmeliaYouUp 3 places']);
+    // "Up" is for screen readers only: the arrow says it on screen (user, 2026-12-30).
+    expect((within(items[0]).getByText('Up', { exact: false, selector: 'span[style*="absolute"]' })).textContent).toBe('Up ');
     // Order on the page: the top 4, the climbers, then the team card.
     const team = region('Team total');
-    expect(region('Top 4').compareDocumentPosition(climbers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(region('Top 4 performers').compareDocumentPosition(climbers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(climbers.compareDocumentPosition(team) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(team.textContent).toBe('160 ptsearned by the team in December · 20 more than November');
     cleanup();
     api.boards.current = standings({ climbers: [GUS] });
     open();
-    expect(within(await screen.findByRole('region', { name: 'Biggest climber' })).getAllByRole('listitem').map(readOut)).toEqual(['Gus Up 1 place']);
+    expect(within(await screen.findByRole('region', { name: 'Biggest climber this week' })).getAllByRole('listitem').map(readOut)).toEqual(['GusUp 1 place']);
   });
 
   it('shows the team total on This month against last month, and none on All time even though the server still sends one — back again on This month (AC-PTS-146)', async () => {
@@ -396,7 +496,7 @@ describe('Leaderboard — climbers and the team total', () => {
     signedInAs('t-boss');
     api.boards.current = standings({ climbers: CLIMBERS });
     open();
-    const climbers = await screen.findByRole('region', { name: 'Biggest climber' });
+    const climbers = await screen.findByRole('region', { name: 'Biggest climber this week' });
     expect(within(climbers).queryByText('You')).toBeNull();
     expect(within(climbers).getByText('Amelia')).toBeTruthy();
   });
@@ -424,19 +524,44 @@ describe('Leaderboard — the owner', () => {
     expect(document.body.textContent).not.toMatch(/career path|Management/);
   });
 
-  it('tints the owner’s row when it is 4th, below the podium, and keeps its divider inset', async () => {
-    api.boards.current = standings({ rows: [...standings().rows.slice(0, 3), row('t-1', 'Amelia', 30, 4, { isMe: true }), row('t-5', 'Eve', 30, 4)] });
+  it('stands each 4th on a plaque with the green rank disc — the owner’s tinted violet, with a “You” chip and their move-up line inside it; anyone else’s lilac-grey with neither (UI-CONVENTIONS §5 “4th — the plaque”)', async () => {
+    api.boards.current = standings({
+      rows: [...standings().rows.slice(0, 3), row('t-1', 'Amelia', 30, 4, { isMe: true, realName: 'Amelia Tan' }), row('t-5', 'Eve', 30, 4)],
+      toNext: { pts: 11, rank: 2 },
+    });
     open();
     await podium();
-    const [mine, eve] = listedBelow(region('Top 4'));
-    expect(mine.style.background).toBe('rgb(245, 243, 255)');
-    expect(within(mine).getByText('You')).toBeTruthy();
-    expect(eve.style.background).toBe('');
-    // The divider is on the row inside the tint, not across it.
-    expect(mine.style.borderTop).toBe('');
-    const divider = (li: HTMLElement) => (li.firstElementChild as HTMLElement).style.borderTop;
-    expect(divider(mine)).toMatch(/^1px solid /);
-    expect(divider(mine)).toBe(divider(eve));
+    const top = region('Top 4 performers');
+    const [mine, eve] = listedBelow(top);
+    expect([mine, eve].map(li => li.getAttribute('data-part'))).toEqual(['plaque', 'plaque']);
+    expect([mine, eve].map(readOut)).toEqual(['Joint 4thAmeliaYouAmelia Tan30 pts11 pts to reach 2nd place', 'Joint 4thEve30 pts']);
+    // No border on either (the v4 look, ranking SPEC “4th plaque”): the owner's lilac with a faint 1 px violet edge drawn
+    // inside it and the chip; Eve's a soft lilac-grey with no edge and no "You".
+    expect([mine.style.background, mine.style.border, mine.style.boxShadow]).toEqual(['rgb(245, 243, 255)', '', 'inset 0 0 0 1px #DDD6FE']);
+    expect([eve.style.background, eve.style.border, eve.style.boxShadow]).toEqual(['rgb(247, 245, 252)', '', '']);
+    const chip = within(mine).getByText('You');
+    expect([chip.style.background, chip.style.borderRadius]).toEqual(['rgb(237, 233, 254)', '999px']);
+    expect(within(eve).queryByText('You')).toBeNull();
+    // Joint 4ths sit 8 apart, and the last has no margin under it (the v4 look: the card's own padding ends it).
+    expect([mine.style.margin, eve.style.margin]).toEqual(['8px -4px 0px', '8px -4px 0px']);
+    // No rank slot: the green disc (28) starts the row, in front of the photo — its own piece, no white border, not placed
+    // on the avatar's ring — hidden from screen readers, which hear "Joint 4th" (user, 2026-12-30: "move the number to the
+    // front of the photo"; UI-CONVENTIONS §5 "4th — the plaque").
+    const medals = [mine, eve].map(li => li.querySelector('[data-part="medal"]') as HTMLElement);
+    expect(medals.map(m => [m.textContent, fillOf(m), m.style.border, m.getAttribute('aria-hidden'), m.style.width, m.style.height, m.style.top, m.style.position])).toEqual([
+      ['4', GREEN, '', 'true', '28px', '28px', '', ''], ['4', GREEN, '', 'true', '28px', '28px', '', ''],
+    ]);
+    const avatar = within(mine).getByText('A');
+    expect([avatar.style.width, avatar.style.boxShadow.toLowerCase()]).toEqual(['48px', '0 0 0 2px #f5f3ff, 0 0 0 4px #22c55e']);
+    const rowOf = medals[0].parentElement!;
+    const photo = [...rowOf.children].find(c => c.contains(avatar)) as HTMLElement; // the avatar's piece of the same row
+    expect(photo.contains(medals[0])).toBe(false); // not worn on the avatar any more
+    expect(medals[0].compareDocumentPosition(photo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // the disc first
+    expect(rowOf.style.padding).toBe('12px'); // 12 on every side
+    // The move-up line is in Amelia's plaque, under a violet hairline — not again at the card's foot.
+    const line = within(mine).getByText('11 pts').closest('div')!;
+    expect([line.style.borderTop, line.style.fontSize]).toEqual(['1px solid rgb(233, 227, 251)', '14px']);
+    expect(top.textContent!.match(/to reach/g)).toHaveLength(1);
   });
 
   it('shows the owner’s place under the list when they’re outside the top 4, with their own drop', async () => {
@@ -446,7 +571,7 @@ describe('Leaderboard — the owner', () => {
     expect(place.textContent).toContain('7th');
     expect(place.textContent).toContain('Amelia');
     expect(place.textContent).toContain('You');
-    expect(place.textContent).toContain('Down 2 places since the month before');
+    expect(place.textContent).toContain('Down 2 places');
     expect(place.textContent).toContain('10 pts');
   });
 
@@ -454,12 +579,12 @@ describe('Leaderboard — the owner', () => {
     api.boards.current = standings({ me: row('t-1', 'Amelia', 0, 0, { isMe: true }) });
     open();
     const place = await screen.findByRole('region', { name: 'Your place' });
-    expect(place.textContent).toBe('Your placeNo points yet this month.');
+    expect(place.textContent).toBe('Your placeNo happiness points yet this month.');
   });
 
-  it('labels the list “Top 4”', async () => {
+  it('labels the list “Top 4 performers” (user, 2026-12-30)', async () => {
     open();
-    expect(await screen.findByRole('region', { name: 'Top 4' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Top 4 performers' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Top 5' })).toBeNull();
   });
 
@@ -468,8 +593,8 @@ describe('Leaderboard — the owner', () => {
     api.boards.current = standings({ me: row('t-1', 'Amelia', 130, 6, { isMe: true }), toNext: { pts: 71, rank: 4 } });
     open();
     const place = await screen.findByRole('region', { name: 'Your place' });
-    expect(place.textContent).toContain('71 more pts to move up to 4th');
-    const strong = within(place).getByText('71 more pts');
+    expect(place.textContent).toContain('71 pts to reach 4th place');
+    const strong = within(place).getByText('71 pts');
     expect(strong.tagName).toBe('STRONG');
     expect(strong.style.color).toBe('rgb(109, 40, 217)');
   });
@@ -478,20 +603,25 @@ describe('Leaderboard — the owner', () => {
     api.boards.current = standings({ me: row('t-1', 'Amelia', 10, 7, { isMe: true }), toNext: null });
     open();
     const place = await screen.findByRole('region', { name: 'Your place' });
-    expect(place.textContent).not.toMatch(/more pts|move up/);
+    expect(place.textContent).not.toMatch(/to reach/);
     cleanup();
     api.boards.current = standings({ me: row('t-1', 'Amelia', 0, 0, { isMe: true }), toNext: { pts: 5, rank: 3 } });
     open();
     // With no points there's no row, so no gap line either, whatever is sent.
     const none = await screen.findByRole('region', { name: 'Your place' });
-    expect(none.textContent).toBe('Your placeNo points yet this month.');
+    expect(none.textContent).toBe('Your placeNo happiness points yet this month.');
   });
 });
 
 describe('Leaderboard — the move-up line for 2nd to 4th (user, 2026-12-28; BR-PTS-280)', () => {
-  const MOVE = /more pts? to move up/;
-  /** The move-up line in a card, if any: the box holding the bold number. */
-  const footOf = (card: HTMLElement) => [...card.querySelectorAll('div')].find(d => MOVE.test(d.textContent ?? '') && [...d.children].some(c => c.tagName === 'STRONG')) ?? null;
+  const MOVE = /pts? to reach/;
+  /** The move-up line in a card, if any: the smallest piece holding both its bullseye and its words (however deep the
+   *  bullseye sits — since the v4 look, inside a lilac circle). */
+  const footOf = (card: HTMLElement) => {
+    let el = card.querySelector('svg[data-icon="bullseye"]')?.parentElement ?? null;
+    while (el && el !== card && !MOVE.test(el.textContent ?? '')) el = el.parentElement;
+    return el && el !== card ? el : null;
+  };
 
   it('tells the owner in 2nd, at the foot of the Top 4 under a hairline, how many more points move them up', async () => {
     api.boards.current = standings({
@@ -500,13 +630,15 @@ describe('Leaderboard — the move-up line for 2nd to 4th (user, 2026-12-28; BR-
     });
     open();
     await podium();
-    const top = region('Top 4');
+    const top = region('Top 4 performers');
     const line = footOf(top);
     expect(line, 'the move-up line').not.toBeNull();
-    expect(line!.textContent).toBe('11 more pts to move up to 1st');
+    expect(line!.textContent).toBe('11 pts to reach 1st place');
     expect(line!.style.borderTop).toMatch(/^1px solid /);
-    const strong = within(line!).getByText('11 more pts');
+    const strong = within(line!).getByText('11 pts');
     expect([strong.tagName, strong.style.color]).toEqual(['STRONG', 'rgb(109, 40, 217)']);
+    // The same bullseye leads the line everywhere, hidden from screen readers.
+    expect(line!.querySelector('svg[data-icon="bullseye"]')!.getAttribute('aria-hidden')).toBe('true');
     // It's the card's foot — after the podium and the list.
     expect(top.lastElementChild!.contains(line!) || top.lastElementChild === line).toBe(true);
     expect(screen.queryByRole('region', { name: 'Your place' })).toBeNull();
@@ -519,22 +651,24 @@ describe('Leaderboard — the move-up line for 2nd to 4th (user, 2026-12-28; BR-
     });
     open();
     await podium();
-    expect(footOf(region('Top 4'))!.textContent).toBe('1 more pt to move up to 3rd');
+    // At 4th it sits inside the owner's plaque.
+    expect(footOf(region('Top 4 performers'))!.textContent).toBe('1 pt to reach 3rd place');
+    expect(footOf(region('Top 4 performers'))!.closest('li')!.getAttribute('data-part')).toBe('plaque');
     cleanup();
 
     api.boards.current = standings({ me: row('t-1', 'Amelia', 29, 5, { isMe: true }), toNext: { pts: 1, rank: 4 } });
     open();
     const place = await screen.findByRole('region', { name: 'Your place' });
-    expect(place.textContent).toContain('1 more pt to move up to 4th');
-    expect(place.textContent).not.toContain('1 more pts');
-    expect(within(place).getByText('1 more pt').tagName).toBe('STRONG');
+    expect(place.textContent).toContain('1 pt to reach 4th place');
+    expect(place.textContent).not.toContain('1 pts');
+    expect(within(place).getByText('1 pt').tagName).toBe('STRONG');
   });
 
   it('gives 1st no move-up line — the server sends no gap for the top', async () => {
     api.boards.current = standings({ rows: [row('t-1', 'Amelia', 60, 1, { isMe: true }), row('t-2', 'Ben', 50, 2)], toNext: null });
     open();
     await podium();
-    expect(region('Top 4').textContent).not.toMatch(MOVE);
+    expect(region('Top 4 performers').textContent).not.toMatch(MOVE);
     expect(document.body.textContent).not.toMatch(MOVE);
   });
 
@@ -546,7 +680,7 @@ describe('Leaderboard — the move-up line for 2nd to 4th (user, 2026-12-28; BR-
     });
     open();
     await screen.findByRole('region', { name: 'Amelia’s place' });
-    expect(region('Top 4').textContent).not.toMatch(MOVE);
+    expect(region('Top 4 performers').textContent).not.toMatch(MOVE);
   });
 });
 
@@ -556,7 +690,7 @@ describe('Leaderboard — someone looking at another person’s board', () => {
     api.boards.current = standings({ me: row('t-1', 'Amelia', 10, 7, { isMe: true }), toNext: { pts: 11, rank: 5 } });
     open();
     const place = await screen.findByRole('region', { name: 'Amelia’s place' });
-    expect(place.textContent).toContain('11 more pts to move up to 5th');
+    expect(place.textContent).toContain('11 pts to reach 5th place');
   });
 
   it('shows the view-only band and “Amelia’s place” — even when Amelia is in the top 4 — with no “You”', async () => {
@@ -569,6 +703,22 @@ describe('Leaderboard — someone looking at another person’s board', () => {
     expect(place.textContent).toContain('2nd');
     expect(place.textContent).toContain('40 pts');
     expect(screen.queryByText('You')).toBeNull();
+  });
+
+  it('treats the board the Ranking tab opens as theirs for someone with no staff app of their own (an admin) — no band, no back chevron, still “Amelia’s place”', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u-admin', email: 'admin@kindertech.test', name: 'Admin', role: 'ADMIN', teacherId: null }));
+    api.boards.current = standings({ me: row('t-1', 'Amelia', 10, 7, { isMe: true }), toNext: { pts: 11, rank: 5 } });
+    open();
+    const place = await screen.findByRole('region', { name: 'Amelia’s place' }); // not "Your place": they aren't Amelia
+    expect(place.textContent).toContain('11 pts to reach 5th place');
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(teacherTopBar('/teachers/t-1/leaderboard')?.showBack).toBe(false);
+    // A colleague's board stays someone else's: the band, and Back.
+    cleanup();
+    signedInAs('t-boss');
+    open();
+    await waitFor(() => expect(screen.getByRole('note').textContent).toBe('Viewing the Leaderboard as Amelia sees it.'));
+    expect(teacherTopBar('/teachers/t-1/leaderboard')?.showBack).toBe(true);
   });
 });
 
@@ -593,7 +743,7 @@ describe('Leaderboard — the violet page, and a rise beside the name (user’s 
   it('washes the whole Leaderboard page in violet on a phone — deep behind the title, easing to a pale violet — and fills the screen; on a computer nothing changes', async () => {
     window.innerWidth = 390;
     const phone = open();
-    await screen.findByRole('region', { name: 'Top 4' });
+    await screen.findByRole('region', { name: 'Top 4 performers' });
     const page = washed()!;
     expect(page).not.toBeNull();
     expect(page.contains(screen.getByRole('heading', { level: 1, name: 'Leaderboard' }))).toBe(true);
@@ -604,7 +754,7 @@ describe('Leaderboard — the violet page, and a rise beside the name (user’s 
 
     window.innerWidth = desktop;
     open();
-    await screen.findByRole('region', { name: 'Top 4' });
+    await screen.findByRole('region', { name: 'Top 4 performers' });
     expect(washed()).toBeNull();
     expect(document.body.innerHTML).not.toContain('245, 243, 255');
   });
@@ -617,62 +767,88 @@ describe('Leaderboard — the violet page, and a rise beside the name (user’s 
     expect(document.body.innerHTML).not.toContain('245, 243, 255');
   });
 
-  it('draws a rise or drop as an arrow and the number in bold — “↑ 4” — while a screen reader still hears “Up 4 places since the month before”', async () => {
+  it('draws a rise or drop as an arrow and the number in bold — “↑ 4” — while a screen reader still hears “Up 4 places”', async () => {
     api.boards.current = standings({
       rows: [row('t-2', 'Ben', 50, 1), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 30, 3), row('t-5', 'Eve', 20, 4, { movement: 4 })],
       me: row('t-1', 'Amelia', 10, 7, { isMe: true, movement: -2 }),
     });
     open();
-    const [eve] = listedBelow(await screen.findByRole('region', { name: 'Top 4' }));
-    const rise = movementIn(eve, 'Up 4 places since the month before');
+    const [eve] = listedBelow(await screen.findByRole('region', { name: 'Top 4 performers' }));
+    const rise = movementIn(eve, 'Up 4 places');
     expect(seen(rise)).toBe('4');
     const arrow = rise.querySelector('svg')!;
     expect([arrow.getAttribute('data-icon'), arrow.getAttribute('aria-hidden')]).toEqual(['arrow-up', 'true']);
     expect(rise.style.fontWeight).toBe('700');
     const place = await screen.findByRole('region', { name: 'Your place' });
-    const drop = movementIn(place, 'Down 2 places since the month before');
+    const drop = movementIn(place, 'Down 2 places');
     expect(seen(drop)).toBe('2');
     expect(drop.querySelector('svg')!.getAttribute('data-icon')).toBe('arrow-down');
-    expect(seen(document.body)).not.toMatch(/Up \d|Down \d|since the month before/);
+    expect(seen(document.body)).not.toMatch(/Up \d|Down \d/);
   });
 
-  it('puts a rise or drop on the name’s own line in the list and in Your place, but “New this month” on its own line under the name', async () => {
+  it('puts a rise or drop on the name’s own line in the list and in Your place, but “New this month” on its own line under the name — and on a 4th’s plaque, under the names', async () => {
+    // A tie at 3rd overflows the podium into plain rows; Gus, 4th, stands on a plaque.
     api.boards.current = standings({
       rows: [row('t-2', 'Ben', 50, 1), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 30, 3),
-        row('t-5', 'Eve', 20, 4, { movement: 4 }), row('t-6', 'Fay', 20, 4, { isNew: true })],
+        row('t-5', 'Eve', 30, 3, { movement: 4 }), row('t-6', 'Fay', 30, 3, { isNew: true }), row('t-7', 'Gus', 20, 4, { movement: 2 })],
       me: row('t-1', 'Amelia', 10, 7, { isMe: true, movement: -2 }),
     });
     open();
-    const [eve, fay] = listedBelow(await screen.findByRole('region', { name: 'Top 4' }));
+    const [eve, fay, gus] = listedBelow(await screen.findByRole('region', { name: 'Top 4 performers' }));
     /** The line holding the name — the one a rise sits on. */
     const middle = (li: HTMLElement, name: string) => within(li).getByText(name).closest('span[style*="flex: 1"]') as HTMLElement;
     const nameLine = (li: HTMLElement, name: string) => middle(li, name).firstElementChild as HTMLElement;
-    const rise = movementIn(eve, 'Up 4 places since the month before');
+    const rise = movementIn(eve, 'Up 4 places');
     expect(nameLine(eve, 'Eve').contains(rise)).toBe(true);
     expect(rise.style.marginTop).toBe('0px');
     const fresh = within(fay).getByText('New this month');
     expect(nameLine(fay, 'Fay').contains(fresh)).toBe(false);
     expect(fresh.parentElement).toBe(middle(fay, 'Fay')); // the next line down, under the name
     expect(fresh.style.marginTop).toBe('2px');
+    const gusUp = movementIn(gus, 'Up 2 places');
+    expect(nameLine(gus, 'Gus').contains(gusUp)).toBe(false);
+    expect(gusUp.parentElement).toBe(middle(gus, 'Gus'));
     const place = await screen.findByRole('region', { name: 'Your place' });
-    const drop = movementIn(place, 'Down 2 places since the month before');
+    const drop = movementIn(place, 'Down 2 places');
     expect(nameLine(place, 'Amelia').contains(drop)).toBe(true);
     // Your place stays under the top 4, never above it (user, 2026-12-27).
-    expect(region('Top 4').compareDocumentPosition(place) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(region('Top 4 performers').compareDocumentPosition(place) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
 describe('Leaderboard — the list', () => {
-  it('gives ranks 1 to 3 a medal disc, and reads each rank out — “1st”, “Joint 2nd” for a shared one', async () => {
+  it('gives ranks 1 to 4 a round rank disc — gold, silver, bronze, green — and reads each rank out — “1st”, “Joint 2nd” for a shared one; past 4th a plain number (user, 2026-12-30)', async () => {
+    api.boards.current = standings({ me: row('t-1', 'Amelia', 10, 7, { isMe: true }) });
     open();
     // The podium: 1st, then the two sharing 2nd, each with its disc.
     expect((await podium()).map(p => [p.medal, p.spoken])).toEqual([[`1 ${GOLD}`, '1st'], [`2 ${SILVER}`, 'Joint 2nd'], [`2 ${SILVER}`, 'Joint 2nd']]);
-    // Below it, the rank cell: the number (hidden from screen readers) and the words a screen reader reads — 4th has no disc.
-    const [fourth] = listedBelow(region('Top 4'));
-    const cell = fourth.querySelector('span')!;
-    const shown = cell.querySelector('[aria-hidden]') as HTMLElement;
-    expect([shown.textContent, shown.style.borderRadius, cell.textContent!.slice(shown.textContent!.length)]).toEqual(['4', '', '4th']);
+    // Below it, 4th's plaque: the green disc on the avatar (hidden from screen readers), the rank read out first.
+    const [fourth] = listedBelow(region('Top 4 performers'));
+    const disc = fourth.querySelector('[data-part="medal"]')!;
+    expect([disc.textContent, fillOf(disc), readOut(fourth).startsWith('4thEve')]).toEqual(['4', GREEN, true]);
+    // Past 4th, the plain number.
+    const place = region('Your place');
+    expect(place.querySelector('[data-part="medal"]')).toBeNull();
+    expect(readOut(place)).toContain('7th');
   });
+
+  it('draws each rank disc as a round disc in the metal, with no border, and the dark number on it — 26 on the podium, its centre on the ring’s bottom (user, 2026-12-30)', async () => {
+    api.boards.current = standings({ rows: [row('t-2', 'Ben', 50, 1), row('t-3', 'Cal', 40, 2), row('t-4', 'Dee', 30, 3)] });
+    open();
+    const look = (p: { li: HTMLElement }) => {
+      const m = artOf(p.li).medal!;
+      return [m.textContent, m.style.width, m.style.borderRadius, fillOf(m), m.style.border, m.style.color, m.style.fontWeight, m.style.top, m.style.transform,
+        m.querySelector('svg')];
+    };
+    const centred = 'translate(-50%, -50%)';
+    expect((await podium()).map(look)).toEqual([
+      ['1', '26px', '999px', GOLD, '', 'rgb(120, 53, 15)', '800', 'calc(100% + 4px)', centred, null],
+      ['2', '26px', '999px', SILVER, '', 'rgb(30, 41, 59)', '800', 'calc(100% + 3px)', centred, null],
+      ['3', '26px', '999px', BRONZE, '', 'rgb(124, 45, 18)', '800', 'calc(100% + 3px)', centred, null],
+    ]);
+  });
+
+
 });
 
 describe('Leaderboard — tapping the Ranking tab again', () => {
@@ -728,7 +904,7 @@ describe('Leaderboard — tapping the Ranking tab again', () => {
 });
 
 describe('Leaderboard — who is on it is HR’s tick, and the page never names a rule (BR-PTS-124, 130; AC-PTS-141, 147)', () => {
-  const NOT_ON = 'You’re not on the Leaderboard. HR chooses who’s on it. Your points and rewards work as usual.';
+  const NOT_ON = 'You’re not on the Leaderboard. HR chooses who’s on it. Your happiness points and rewards work as usual.';
 
   it('tells someone ticked off “You’re not on the Leaderboard. HR chooses who’s on it. Your points and rewards work as usual.” on both periods — never the old “first three steps” sentence', async () => {
     api.boards.current = standings({ onBoard: false, me: null });
@@ -749,7 +925,7 @@ describe('Leaderboard — who is on it is HR’s tick, and the page never names 
     open();
     const place = await screen.findByRole('region', { name: 'Amelia’s place' });
     await waitFor(() => expect(place.textContent).toBe('Amelia’s placeAmelia isn’t on the Leaderboard. HR chooses who’s on it.'));
-    expect(document.body.textContent).not.toMatch(/Your points and rewards|first three|career|Management/);
+    expect(document.body.textContent).not.toMatch(/Your (happiness )?points and rewards|first three|career|Management/);
   });
 
   it('says nothing about who is included to someone on the board, on This month or All time (AC-PTS-147)', async () => {
@@ -777,7 +953,7 @@ describe('Leaderboard — no core values, only the points (user, 2026-12-27)', (
     open();
     const places = await podium();
     expect(places.map(p => p.text)).toEqual(['1stBen50 pts', 'Joint 2ndCal40 pts', 'Joint 2ndDee40 pts']);
-    expect(listedBelow(region('Top 4')).map(readOut)).toEqual(['4thEve30 pts']);
+    expect(listedBelow(region('Top 4 performers')).map(readOut)).toEqual(['4thEve30 pts']);
     await screen.findByRole('region', { name: 'Your place' });
     expect(document.body.textContent).not.toMatch(/Known for|Care|Teamwork|Love/);
     // No core-value icons either: the heart and the hand holding a heart are gone with the names.

@@ -590,7 +590,7 @@ export default function OnboardingPage() {
               {[
                 { key: null as string | null, label: 'All',         count: onboardingTotal, color: '#334155', bg: '#f1f5f9' },
                 { key: 'notStarted',          label: 'Not Started', count: notStartedCount, color: '#6d28d9', bg: '#f5f3ff' },
-                { key: 'inProgress',          label: 'In Progress', count: inProgressCount, color: '#b45309', bg: '#fffbeb' },
+                { key: 'inProgress',          label: 'In progress', count: inProgressCount, color: '#b45309', bg: '#fffbeb' },
               ].map(f => {
                 const active = onboardingStatusFilter === f.key;
                 const muted = !active && f.count === 0;

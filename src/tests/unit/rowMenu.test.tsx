@@ -112,10 +112,15 @@ describe('A row’s ⋯ menu — the keyboard', () => {
 });
 
 describe('A row’s ⋯ menu — on a phone', () => {
-  it('opens as a sheet naming the row, with the reasons at its foot and a Cancel that closes it', () => {
+  it('opens as a centred pop-up (never a bottom sheet) naming the row, with the reasons at its foot and a Cancel that closes it', () => {
     screenSize.isMobile = true;
     const dots = menu(items(), 'Amelia Tan · 120 points');
     expect(screen.getByText('Amelia Tan · 120 points')).toBeInTheDocument();
+    // Centred on the screen, at most 320 wide like ConfirmDialog's phone card.
+    const card = screen.getByRole('menu').parentElement as HTMLElement;
+    const backdrop = card.parentElement as HTMLElement;
+    expect([backdrop.style.position, backdrop.style.alignItems, backdrop.style.justifyContent]).toEqual(['fixed', 'center', 'center']);
+    expect(card.style.width).toBe('min(320px, 100%)');
     expect(screen.getByRole('menu').querySelector('p:last-of-type')!.textContent).toBe(`${LEFT} Go to Rewards to deliver`);
     expect(screen.getByRole('menuitem', { name: 'Open' }).style.minHeight).toBe('48px');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));

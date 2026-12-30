@@ -3,7 +3,7 @@ import type { RunStatus } from '../../api/appraisal-runs.js';
 
 // Looks for an appraisal and the appraisal schedule. The appraisal page is
 // opened from the admin site (slate + indigo, system font) and from the
-// teacher app (violet, Nunito), so its accent and font follow where it's open.
+// teacher app (violet, the system font), so its accent and font follow where it's open.
 
 export interface RunPalette {
   bg: string; card: string; border: string; borderStrong: string; text: string; sub: string; muted: string;
@@ -17,7 +17,7 @@ const BASE = {
 };
 
 export const ADMIN: RunPalette = { ...BASE, accent: '#5a67d8', accentSoft: '#eef2ff', font: 'system-ui, sans-serif' };
-export const TEACHER: RunPalette = { ...BASE, accent: '#7c3aed', accentSoft: '#f5f3ff', font: 'Nunito, system-ui, sans-serif' };
+export const TEACHER: RunPalette = { ...BASE, accent: '#7c3aed', accentSoft: '#f5f3ff', font: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' };
 
 /** Tap targets: 44px on a phone, 32px on a desktop. */
 export const TARGET = { mobile: 44, desktop: 32 };

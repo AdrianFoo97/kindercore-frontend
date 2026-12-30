@@ -64,7 +64,7 @@ function TeacherReportIncidentPageOwn() {
     <div style={{
       paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingRight: isMobile ? 16 : 32,
       paddingBottom: 40, paddingLeft: isMobile ? 16 : 32, minHeight: '100vh',
-      fontFamily: '"Nunito", "Segoe UI", Roboto, Arial, sans-serif', color: C.textStrong, background: C.bg,
+      fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: C.textStrong, background: C.bg,
     }}>
       <div style={{ maxWidth: isMobile ? 640 : 520, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>

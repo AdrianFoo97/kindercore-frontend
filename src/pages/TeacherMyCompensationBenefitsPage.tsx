@@ -9,7 +9,7 @@ import { useMedicalBenefit } from './teacherPay/benefits/useMedicalBenefit.js';
 import { C } from './teacherPay/benefits/benefitsTheme.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Benefits & Perks — teacher app (phone first), from the Pay hub.
+// Benefits & Perks — teacher app (phone first), from Home's My benefits tile.
 //
 // Answer first: your appraisal score and what it unlocks. Then each tier as a
 // short list — the tier says once whether it's unlocked, each row is just the
@@ -29,8 +29,8 @@ export default function TeacherMyCompensationBenefitsPage() {
     <div style={s.page}>
       <div style={s.inner}>
         <h1 style={s.title}>Benefits & Perks</h1>
-        {/* Where they stand — the same Current tier card as the Pay hub. */}
-        <TierCard score={score} rules={benefitRules} style={{ marginBottom: 24 }} />
+        {/* Where they stand: the tier, the score and which appraisal it's from. */}
+        <TierCard score={score} scored={compensationData.appraisalScored} month={compensationData.appraisalMonth} rules={benefitRules} style={{ marginBottom: 24 }} />
         {tiers.map(tier => <BenefitTierList key={tier.key} tier={tier} />)}
         {/* Profit sharing / annual bonus explain the pools, held back for a future release. */}
         {SHOW_TEACHER_POOLS && <CompanyGoalRewards eligibility={eligibility} />}

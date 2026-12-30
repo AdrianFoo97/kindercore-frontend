@@ -1,4 +1,5 @@
 import type { CreateRevisionPayload } from '../../../api/sop-revisions.js';
+import { MAX_VIDEO_URL, isFullWebLink } from '../../../utils/externalLink.js';
 
 // Import a How-To Guide from a spreadsheet — the template's layout, and
 // reading a filled-in one into a draft guide. Pure: sheets come in as rows of
@@ -16,7 +17,6 @@ export const TEMPLATE_FILE_NAME = 'how-to-guide-import-template.xlsx';
 /** Same limits as the guide editor and the server (sop-revisions.controller). */
 const MAX_TITLE = 191;
 const MAX_SECTION = 100;
-const MAX_VIDEO_URL = 500;
 
 type Cell = string | number | boolean | null | undefined;
 export type Rows = Cell[][];
@@ -54,7 +54,6 @@ export type ImportResult = { ok: true; draft: CreateRevisionPayload } | { ok: fa
 
 const text = (c: Cell) => (c === null || c === undefined ? '' : String(c)).trim();
 const key = (s: string) => s.trim().toLowerCase();
-const isLink = (s: string) => { try { return /^https?:$/.test(new URL(s).protocol); } catch { return false; } };
 
 /** Read a filled-in template into a draft guide, or say everything that needs fixing. */
 export function readSopWorkbook(sheets: Record<string, Rows | undefined>, refs: ImportRefs): ImportResult {
@@ -72,7 +71,7 @@ export function readSopWorkbook(sheets: Record<string, Rows | undefined>, refs: 
   const videoUrl = field('Video link');
   if (!title) problems.push(`${GUIDE_SHEET} sheet: fill in the Title.`);
   else if (title.length > MAX_TITLE) problems.push(`${GUIDE_SHEET} sheet: the Title is longer than ${MAX_TITLE} characters.`);
-  if (videoUrl && (!isLink(videoUrl) || videoUrl.length > MAX_VIDEO_URL)) problems.push(`${GUIDE_SHEET} sheet: the Video link must be a full web link starting with https://.`);
+  if (videoUrl && (!isFullWebLink(videoUrl) || videoUrl.length > MAX_VIDEO_URL)) problems.push(`${GUIDE_SHEET} sheet: the Video link must be a full web link starting with https://.`);
 
   const categoryByName = new Map(refs.categories.map(c => [key(c.name), c.id]));
   const categoryIds: string[] = [];

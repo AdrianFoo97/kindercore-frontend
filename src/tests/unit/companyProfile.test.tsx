@@ -85,22 +85,21 @@ describe('Company profile — order and colour (BR-PTS-284; AC-PTS-323)', () => 
   });
 });
 
-describe('A core value’s Chinese name on staff screens (BR-PTS-282)', () => {
-  it('follows each name with its Chinese on a values line — “Kindness 仁爱” — read as Chinese, and shows none for a blank or missing one', () => {
+describe('A core value’s Chinese name on staff screens: English only for now (BR-PTS-282; AC-PTS-322)', () => {
+  it('shows each value in English only on a values line — “Kindness”, never “Kindness 仁爱” — while the staff app has no language switch', () => {
     const { container } = render(<CoreValuesLine values={[
       { name: 'Kindness', icon: 'hand-heart', nameZh: '仁爱' }, { name: 'Respect', icon: 'scales', nameZh: '  ' }, { name: 'Joy', icon: 'smile' },
     ]} />);
-    expect(container.textContent).toBe('Core values: Kindness 仁爱, Respect, Joy');
-    expect([...container.querySelectorAll('[lang="zh"]')].map(z => z.textContent)).toEqual(['仁爱']);
+    expect(container.textContent).toBe('Core values: Kindness, Respect, Joy');
+    expect(container.textContent).not.toContain('仁爱');
+    expect(container.querySelector('[lang="zh"]')).toBeNull();
   });
 
-  it('puts the Chinese name on its own line under a value that has one, and draws nothing for one that has none', () => {
+  it('draws no Chinese line under a value, even one that has a Chinese name, and reads every Chinese name as none for a staff screen', () => {
     const { container } = render(<><CoreValueZh value={{ nameZh: '仁爱' }} /><CoreValueZh value={{ nameZh: '   ' }} /><CoreValueZh value={{ nameZh: null }} /><CoreValueZh value={{}} /></>);
-    const lines = container.querySelectorAll('[lang="zh"]');
-    expect([...lines].map(z => z.textContent)).toEqual(['仁爱']);
-    expect((lines[0] as HTMLElement).style.display).toBe('block');
-    expect(container.children).toHaveLength(1);
-    expect([chineseName({ nameZh: ' 仁爱 ' }), chineseName({ nameZh: '' }), chineseName({})]).toEqual(['仁爱', null, null]);
+    expect(container.querySelector('[lang="zh"]')).toBeNull();
+    expect(container.children).toHaveLength(0);
+    expect([chineseName({ nameZh: ' 仁爱 ' }), chineseName({ nameZh: '' }), chineseName({})]).toEqual([null, null, null]);
   });
 
   it('names values in English only on HR’s and admins’ screens', () => {

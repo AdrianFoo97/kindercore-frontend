@@ -51,7 +51,7 @@ export function StaffAppSignedOut() {
     <div role="alert" style={{
       position: 'fixed', inset: 0, zIndex: 10000, background: '#f8fafc', display: 'flex', flexDirection: 'column',
       alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center',
-      fontFamily: '"Nunito", "Segoe UI", Roboto, Arial, sans-serif',
+      fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     }}>
       <FontAwesomeIcon icon={faRightFromBracket} aria-hidden style={{ fontSize: 28, color: '#94a3b8' }} />
       <div style={{ fontSize: 20, fontWeight: 800, color: '#0f172a' }}>Signed out — close this window</div>

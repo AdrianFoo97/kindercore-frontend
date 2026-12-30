@@ -9,7 +9,7 @@ import MyOnboardingPanel from './MyOnboardingPanel.js';
 export default function TeacherMyOnboardingPage() {
   const { id = '' } = useParams<{ id: string }>();
   return (
-    <div style={{ padding: `${TEACHER_CONTENT_TOP} 16px 32px`, minHeight: '100%', fontFamily: 'Nunito, system-ui, sans-serif' }}>
+    <div style={{ padding: `${TEACHER_CONTENT_TOP} 16px 32px`, minHeight: '100%', fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
         <h1 style={{ margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>Onboarding</h1>
         <MyOnboardingPanel teacherId={id} />

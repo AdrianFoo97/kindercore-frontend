@@ -64,7 +64,7 @@ async function open(initial = ['t-a']) {
 }
 const forBox = () => screen.getByLabelText('For') as HTMLSelectElement;
 const pick = (id: string) => fireEvent.change(forBox(), { target: { value: id } });
-const pointsBox = () => screen.getByLabelText('Points') as HTMLInputElement;
+const pointsBox = () => screen.getByLabelText('Happiness points') as HTMLInputElement;
 const noteBox = () => screen.getByLabelText('Note') as HTMLTextAreaElement;
 const picked = () => (screen.getByLabelText('Staff') as HTMLInputElement).value;
 const grantButton = () => screen.getByRole('button', { name: /^Grant/ }) as HTMLButtonElement;
@@ -173,7 +173,7 @@ describe('Grant points — the rule’s points changed meanwhile (AC-PTS-210)', 
     const asked = server.rulesAsked;
     server.rules = [rule('rule-help', NOW.label, NOW), ON_TIME];
     fireEvent.click(grantButton());
-    expect(await says()).toBe('The points changed from 20 to 30. Check before you grant.');
+    expect(await says()).toBe('The happiness points changed from 20 to 30. Check before you grant.');
     expect([forBox().selectedOptions[0].textContent, pointsBox().value, values()]).toEqual(['Went out of their way (30)', '30', 'Core values: Respect']);
     expect([server.granted, picked()]).toEqual([[], 'Aisyah Rahman and Bea Lim']);
     await waitFor(() => expect(server.rulesAsked).toBeGreaterThan(asked));
@@ -188,7 +188,7 @@ describe('Grant points — the rule’s points changed meanwhile (AC-PTS-210)', 
     await open(['t-a', 't-b', 't-c']);
     pick('rule-help');
     fireEvent.click(grantButton());
-    expect(await says()).toBe('Granted to Aisyah. Then the points changed from 20 to 1,500. Check before you grant to the rest.');
+    expect(await says()).toBe('Granted to Aisyah. Then the happiness points changed from 20 to 1,500. Check before you grant to the rest.');
     expect([server.granted.map(g => [g.teacherId, g.amount]), picked(), pointsBox().value]).toEqual([[['t-a', 20]], 'Bea Lim and Chen Wei', '1500']);
   });
 });

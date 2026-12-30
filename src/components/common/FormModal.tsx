@@ -1,21 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
+import { PHONE_POPUP_BACKDROP_CLASS, PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_POPUP_MAX_HEIGHT, phonePopupBackdrop } from './phonePopup.js';
 
 // A small form pop-up, laid out per the design guide:
-//  - Phone (iOS): a bottom sheet — grabber, Cancel top-leading, the main
-//    action top-trailing, swipe down on the grabber to dismiss, safe-area aware.
-//    Opt-in `phone="popup"`: a centred card instead (same header row, no grabber), for a short form over a
-//    busy screen (the staff Timetable's task form, user 2026-12-28).
+//  - Phone: a centred card — Cancel top-leading, the title centred, the main action top-trailing; the body scrolls
+//    inside, safe-area aware. Never a bottom sheet (user, 2026-12-30: "use popup in center or new page instead";
+//    UI-CONVENTIONS §5 "Phone pop-ups") — something too long for it is a page, not a FormModal. Cancel and Escape go
+//    through the caller's onClose (which asks first when something is unsaved); a tap on the dimmed background closes
+//    only a read-only pop-up (no main action) — a stray tap must never throw away a half-filled form.
 //  - Desktop (macOS): a centred dialog — Cancel leading, main action trailing
-//    in the footer; Return = main action, Escape = Cancel.
-// Clicking / tapping the dimmed background does nothing — a stray click must
-// never close a half-filled form. Closing is always deliberate (Cancel,
-// Escape, swipe down on the grabber), so it closes straight away — no
-// "Discard changes?" pop-up on top of the pop-up.
+//    in the footer; Return = main action, Escape = Cancel. Clicking the dimmed background does nothing there.
 
 export interface FormModalPrimary {
   label: string;
@@ -41,12 +39,12 @@ interface Props {
   cancelLabel?: string;
   /**
    * A step back in a multi-step pop-up (e.g. "Back"). Desktop: beside the main
-   * action. Phone: takes the top-leading spot (swipe down still dismisses).
+   * action. Phone: takes the top-leading spot (the backdrop and Escape still dismiss).
    */
   secondary?: { label: string; onClick: () => void; /** Shown but off (e.g. view only); the reason is the problemText. */ disabled?: boolean; /** For moving focus to it (e.g. when the main action turns off). */ id?: string };
-  /** A destructive action (e.g. "Delete") — desktop: red text at the far left of the footer; phone: at the end of the sheet. Confirm it with DeleteDialog. */
+  /** A destructive action (e.g. "Delete") — desktop: red text at the far left of the footer; phone: at the end of the pop-up. Confirm it with DeleteDialog. */
   destructive?: { label: string; onClick: () => void; /** e.g. while "Checking…" where it's used. */ disabled?: boolean };
-  /** Desktop: replaces the visible title (e.g. a picker that IS the title). `title` still names the dialog for screen readers and the phone sheet. Phone: a row under the title bar. */
+  /** Desktop: replaces the visible title (e.g. a picker that IS the title). `title` still names the dialog for screen readers and the phone pop-up. Phone: a row under the title bar. */
   header?: React.ReactNode;
   width?: number;
   /**
@@ -75,33 +73,28 @@ interface Props {
    * second dialog). Desktop: replaces the footer's contents. Phone: the strip under the header, before any problem.
    */
   footer?: React.ReactNode;
-  /** Phone only: 'sheet' (default) slides up from the bottom; 'popup' is a centred card with the same header row. Desktop is the same either way. */
-  phone?: 'sheet' | 'popup';
+  /** @deprecated The phone look is always the centred pop-up now; kept only so callers that still name it compile. */
+  phone?: 'popup';
   /** The phone's Cancel / Close / Back text colour — defaults to the admin indigo (the staff app passes its violet). */
   accent?: string;
 }
 
 export interface FormModalTab { key: string; label: string; problem?: boolean; content: React.ReactNode }
 
-const SWIPE_CLOSE_PX = 90;
-/** The phone pop-up's entrance: a fade with a slight scale (transform / opacity only), none with reduced motion. */
-const POPUP_CSS = '@keyframes kcPopFade{from{opacity:0}to{opacity:1}}@keyframes kcPopIn{from{opacity:0;transform:scale(0.96)}to{opacity:1;transform:none}}'
-  + '.kc-popup-backdrop{animation:kcPopFade 160ms ease-out}.kc-popup{animation:kcPopIn 200ms cubic-bezier(0.2,0.8,0.2,1)}'
-  + '@media (prefers-reduced-motion: reduce){.kc-popup-backdrop,.kc-popup{animation:none}}';
 const INDIGO = '#5a67d8';
 const DANGER = '#b91c1c';
 
-export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice, noticeAbove, footer, phone = 'sheet', accent = INDIGO }: Props) {
+export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice, noticeAbove, footer, accent = INDIGO }: Props) {
   const textBtn: React.CSSProperties = { ...sheetTextBtn, color: accent };
   const { isMobile } = useIsMobile();
-  const [dragY, setDragY] = useState(0);
-  const dragStart = useRef<number | null>(null);
   const cancelText = cancelLabel ?? (primary ? 'Cancel' : 'Close');
   const canSubmit = !!primary && !primary.busy && !primary.disabled;
 
   const requestClose = onClose;
   const dialog = useRef<HTMLDivElement>(null);
   const headerSlot = useRef<HTMLDivElement>(null);
+  // Phone: only a press that starts AND ends on the backdrop closes — not a drag (e.g. selecting text) out of the card.
+  const pressedBackdrop = useRef(false);
   // Focus goes into the pop-up when it opens (its first field, unless something inside already took it) and back to
   // where it was when it closes — a keyboard user is never left behind the overlay. A picker that IS the title (the
   // Planner's `header`) isn't a field to fill in: the dialog itself takes focus, so no box shows round the title on
@@ -163,20 +156,8 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
   const hairline = tabs ? '1px solid #e2e8f0' : '1px solid #f1f5f9';
 
   if (isMobile) {
-    // Swipe down on the grabber / header to dismiss.
-    const onTouchStart = (e: React.TouchEvent) => { dragStart.current = e.touches[0].clientY; };
-    const onTouchMove = (e: React.TouchEvent) => {
-      if (dragStart.current == null) return;
-      setDragY(Math.max(0, e.touches[0].clientY - dragStart.current));
-    };
-    const onTouchEnd = () => {
-      if (dragY > SWIPE_CLOSE_PX) requestClose();
-      setDragY(0);
-      dragStart.current = null;
-    };
-    const popup = phone === 'popup';
     const headerRow = (
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 8, padding: popup ? '6px 8px' : '2px 8px 8px', borderBottom: '1px solid #f1f5f9' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 8, padding: '6px 8px', borderBottom: '1px solid #f1f5f9' }}>
         <div>{secondary
           ? <button type="button" id={secondary.id} onClick={secondary.onClick} disabled={secondary.disabled} style={{ ...textBtn, ...(secondary.disabled ? { color: '#64748b', cursor: 'default' } : {}) }}>{secondary.label}</button>
           : <button type="button" onClick={requestClose} style={textBtn}>{cancelText}</button>}</div>
@@ -184,64 +165,34 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{primaryButton}</div>
       </div>
     );
-    const content = (
-      <>
-        {(header || tabBar) && (
-          <div style={{ padding: '8px 16px 0', borderBottom: tabBar ? hairline : undefined }}>
-            {header && <div style={{ marginBottom: tabBar ? 8 : 0 }}>{header}</div>}
-            {tabBar}
-          </div>
-        )}
-        {problemLine}
-        {noticeAbove && <div role="status" style={{ padding: '12px 16px 0' }}>{noticeAbove}</div>}
-        <div style={{ padding: popup ? '16px 16px 20px' : '16px 16px 24px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', flex: tabs ? 1 : undefined, minHeight: popup ? 0 : undefined }}>
-          {subtitle && <div style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>{subtitle}</div>}
-          {body}
-          {destructive && <button type="button" onClick={destructive.onClick} disabled={destructive.disabled} style={{ ...sheetTextBtn, display: 'block', margin: '24px auto 0', color: DANGER, ...(destructive.disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}>{destructive.label}</button>}
-        </div>
-      </>
-    );
-    if (popup) {
-      // A centred card, 16 px from the sides; it never grows past the screen — the body scrolls inside, so the header's
-      // Cancel / Save stay in view over the time pickers and the keyboard. Fades and scales in (none with reduced motion).
-      return createPortal(
-        <div role="presentation" className="kc-popup-backdrop" style={{
-          position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.4)', zIndex: 1000,
-          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
-        }}>
-          <style>{POPUP_CSS}</style>
-          <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="kc-popup" style={{ outline: 'none',
-            width: '100%', maxWidth: 420, maxHeight: 'calc(100dvh - 32px)', ...(tabs ? { height: 'calc(100dvh - 32px)' } : {}),
-            background: '#fff', borderRadius: 20, display: 'flex', flexDirection: 'column', overflow: 'hidden',
-            boxShadow: '0 24px 60px rgba(15,23,42,0.25)',
-          }}>
-            {headerRow}
-            {content}
-          </div>
-        </div>,
-        document.body,
-      );
-    }
+    // A centred card, 16 px from the sides (and clear of the notch / home bar); it never grows past the screen — the body
+    // scrolls inside, so the header's Cancel / Save stay in view over the time pickers and the keyboard. Fades and scales
+    // in (none with reduced motion). A tap on the backdrop itself (not one inside the card) closes a read-only pop-up only.
     return createPortal(
-      <>
-        <div role="presentation" style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.4)', zIndex: 1000, animation: 'kcFade 180ms ease-out' }} />
-        <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} style={{ outline: 'none',
-          position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1001, background: '#fff',
-          borderRadius: '16px 16px 0 0', maxHeight: 'calc(100dvh - 40px)', ...(tabs ? { height: 'calc(100dvh - 40px)' } : {}), display: 'flex', flexDirection: 'column',
-          boxShadow: '0 -8px 30px rgba(15,23,42,0.18)', paddingBottom: 'env(safe-area-inset-bottom)',
-          transform: `translateY(${dragY}px)`, transition: dragY ? 'none' : 'transform 200ms ease-out',
-          animation: 'kcSheetUp 240ms cubic-bezier(0.2,0.8,0.2,1)',
+      <div role="presentation" className={PHONE_POPUP_BACKDROP_CLASS} onPointerDown={e => { pressedBackdrop.current = e.target === e.currentTarget; }}
+        onClick={e => { if (!primary && pressedBackdrop.current && e.target === e.currentTarget) requestClose(); pressedBackdrop.current = false; }} style={phonePopupBackdrop(1000)}>
+        <style>{PHONE_POPUP_CSS}</style>
+        <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={PHONE_POPUP_CLASS} style={{ outline: 'none',
+          width: '100%', maxWidth: 420, maxHeight: PHONE_POPUP_MAX_HEIGHT, ...(tabs ? { height: PHONE_POPUP_MAX_HEIGHT } : {}),
+          background: '#fff', borderRadius: 20, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+          boxShadow: '0 24px 60px rgba(15,23,42,0.25)',
         }}>
-          <style>{'@keyframes kcSheetUp{from{transform:translateY(100%)}to{transform:none}}@keyframes kcFade{from{opacity:0}to{opacity:1}}'}</style>
-          <div onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} style={{ touchAction: 'none' }}>
-            <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0 2px' }}>
-              <span aria-hidden style={{ width: 36, height: 5, borderRadius: 999, background: '#cbd5e1' }} />
+          {headerRow}
+          {(header || tabBar) && (
+            <div style={{ padding: '8px 16px 0', borderBottom: tabBar ? hairline : undefined }}>
+              {header && <div style={{ marginBottom: tabBar ? 8 : 0 }}>{header}</div>}
+              {tabBar}
             </div>
-            {headerRow}
+          )}
+          {problemLine}
+          {noticeAbove && <div role="status" style={{ padding: '12px 16px 0' }}>{noticeAbove}</div>}
+          <div style={{ padding: '16px 16px 20px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', flex: tabs ? 1 : undefined, minHeight: 0 }}>
+            {subtitle && <div style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>{subtitle}</div>}
+            {body}
+            {destructive && <button type="button" onClick={destructive.onClick} disabled={destructive.disabled} style={{ ...sheetTextBtn, display: 'block', margin: '24px auto 0', color: DANGER, ...(destructive.disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}>{destructive.label}</button>}
           </div>
-          {content}
         </div>
-      </>,
+      </div>,
       document.body,
     );
   }

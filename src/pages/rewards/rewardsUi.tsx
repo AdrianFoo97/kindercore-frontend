@@ -8,24 +8,29 @@ import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useSignedInUser } from '../../utils/signedInUser.js';
 import { viewedStaffId } from '../../utils/staffAppWindow.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { StaffStateCard, StaffStatePill } from '../../components/common/StaffStateCard.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { TEACHER_WASH_FULL } from '../../components/common/teacherPageBg.js';
+import { STAFF, STAFF_H1, STAFF_H2, STAFF_PRIMARY_PILL, STAFF_RADIUS } from '../../components/common/staffTheme.js';
 import { isOwnRewardsView, isPreview } from './rewardsViewer.js';
 import { malaysiaDay } from '../../utils/malaysiaDate.js';
-import type { PointsRewardItem, RewardRedemption } from '../../api/points.js';
+import { switchesOf, type PointsRewardItem, type RewardRedemption } from '../../api/points.js';
 
-// The staff Rewards pages' shared frame (UI-CONVENTIONS §5; FB-102): Home's section eyebrow, white hairline cards,
+// The staff Rewards pages' shared frame (UI-CONVENTIONS §5; FB-102): Home's section headings, white borderless cards,
 // 24 between sections, the four states, and the view-only band for anyone who isn't the owner (BR-PTS-33, 34).
+// The colours are the staff app's (staffTheme.ts, the v4 look): plum, ink and dusk text.
 
 export const RC = {
-  text: '#0f172a',
-  strong: '#334155',
-  sub: '#475569',
-  muted: '#64748b',
-  border: '#eceef2',
-  hairline: '#eef0f3',
-  accent: '#7c3aed',
-  accentSoft: '#f5f3ff',
+  /** Titles, names, amounts that lead. */
+  heading: STAFF.plum,
+  /** Body text. */
+  body: STAFF.ink,
+  sub: STAFF.ink,
+  muted: STAFF.dusk,
+  border: STAFF.hairline,
+  hairline: STAFF.hairline,
+  accent: STAFF.violet,
+  accentSoft: STAFF.lilacSoft,
   green: '#047857',
   amber: '#b45309',
   red: '#b91c1c',
@@ -33,7 +38,7 @@ export const RC = {
 
 export const fmtPts = (n: number) => n.toLocaleString('en-MY');
 /** What a reward still costs past the balance: "1 more point", "150 more points". */
-export const morePts = (n: number) => `${fmtPts(n)} more ${n === 1 ? 'point' : 'points'}`;
+export const morePts = (n: number) => `${fmtPts(n)} more ${n === 1 ? 'happiness point' : 'happiness points'}`;
 
 /** Why the owner can't redeem this reward now, or null when they can (BR-PTS-202): sold out first, then too few points. */
 export const cantRedeem = (item: Pick<PointsRewardItem, 'stock' | 'cost'>, balance: number): string | null =>
@@ -49,12 +54,23 @@ export const cancelledDay = (r: Pick<RewardRedemption, 'cancelledAt' | 'redeemed
 export const deliveredDay = (r: Pick<RewardRedemption, 'deliveredAt' | 'redeemedDate'>): string =>
   r.deliveredAt ? malaysiaDay(new Date(r.deliveredAt)) : r.redeemedDate;
 
-/** Still on its way: in the wallet (Requested) or being arranged — not yet received or cancelled. */
-export const isWaiting = (r: Pick<RewardRedemption, 'status'>): boolean => r.status === 'redeemed' || r.status === 'pending';
+/**
+ * Still on its way: in the wallet (Requested) or being arranged — not yet received or cancelled — or a receipt reward
+ * approved and still to be paid (ADR 0073).
+ */
+export const isWaiting = (r: Pick<RewardRedemption, 'status' | 'receiptState'>): boolean =>
+  r.status === 'redeemed' || r.status === 'pending' || r.receiptState === 'approved';
 
-/** Received and still theirs to use: not used, not expired — Rewards' Ready to use (asked to use included, its pill says so). */
-export const isHeld = (r: Pick<RewardRedemption, 'status' | 'expired'>): boolean =>
-  (r.status === 'delivered' && !r.expired) || r.status === 'use_requested';
+/**
+ * Received and still theirs to use: not used, not expired — Rewards' Ready to use (asked to use included, its pill says
+ * so). One that needs no OK to use is done once received: it's on Past rewards.
+ */
+export const isHeld = (r: Pick<RewardRedemption, 'status' | 'expired' | 'needsUseApproval'>): boolean =>
+  (r.status === 'delivered' && !r.expired && switchesOf(r).needsUseApproval) || r.status === 'use_requested';
+
+/** Received, and that's the end of it: a reward that needs no OK to use (BR-PTS-330). */
+export const isJustReceived = (r: Pick<RewardRedemption, 'status' | 'needsUseApproval'>): boolean =>
+  r.status === 'delivered' && !switchesOf(r).needsUseApproval;
 
 /** The Malaysian day its use was approved — its received day if the time wasn't kept. */
 export const usedDay = (r: Pick<RewardRedemption, 'usedAt' | 'deliveredAt' | 'redeemedDate'>): string =>
@@ -91,14 +107,19 @@ export function useRewardsViewer(teacherId: string | undefined): {
 }
 
 /** The staff app's font stack (as Notices); one place to change when the staff font is settled. */
-const STAFF_FONT = '"Nunito", "Segoe UI", Roboto, Arial, sans-serif';
+const STAFF_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /**
  * Page frame: phone gutters 16, title 30/800 (24 on wider screens), max 640. A page about one item leaves the title out
  * and makes the item's name its h1 (the top bar already says what kind of page it is).
  * `fullWash`: on a phone, violet all the way down instead of just behind the title (the Leaderboard).
  */
-export function RewardsFrame({ title, fullWash = false, children }: { title?: string; fullWash?: boolean; children: ReactNode }) {
+export function RewardsFrame({ title, action, fullWash = false, children }: {
+  /** The h1 — words, or an element when they need their own language (Our culture's 我们的文化). */
+  title?: ReactNode; fullWash?: boolean; children: ReactNode;
+  /** Beside the title, at its right (wraps under it when there's no room) — e.g. Nominate's My nominations. */
+  action?: ReactNode;
+}) {
   const { isMobile } = useIsMobile();
   const full = fullWash && isMobile;
   return (
@@ -109,12 +130,12 @@ export function RewardsFrame({ title, fullWash = false, children }: { title?: st
     }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
         {title && (
-          <h1 tabIndex={-1} style={{
-            outline: 'none', margin: '0 0 16px', paddingLeft: 2, fontSize: isMobile ? 30 : 24, fontWeight: 800,
-            color: RC.strong, letterSpacing: '-0.02em',
-          }}>
-            {title}
-          </h1>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, margin: '0 0 16px' }}>
+            <h1 tabIndex={-1} style={{ ...STAFF_H1, outline: 'none', paddingLeft: 2, fontSize: isMobile ? 30 : 24 }}>
+              {title}
+            </h1>
+            {action}
+          </div>
         )}
         {children}
       </div>
@@ -127,34 +148,43 @@ export const sectionGap: CSSProperties = { marginBottom: 24 };
 /** Section heading on the staff scale: 20 / 800, sentence case (matches Home, My Pay, Rewards). `flush`: no margin of its own, inside a row that spaces it. */
 export function SectionLabel({ id, children, flush = false }: { id?: string; children: ReactNode; flush?: boolean }) {
   return (
-    <h2 id={id} style={{
-      margin: flush ? 0 : '0 2px 12px', fontSize: 20, fontWeight: 800, color: RC.text,
-      letterSpacing: '-0.01em', lineHeight: 1.25,
-    }}>
+    <h2 id={id} style={flush ? { ...STAFF_H2, margin: 0 } : STAFF_H2}>
       {children}
     </h2>
   );
 }
 
-export const card: CSSProperties = { background: '#fff', border: `1px solid ${RC.border}`, borderRadius: 16 };
+/** A group card: white on the wash, no border, no shadow. */
+export const card: CSSProperties = { background: STAFF.card, borderRadius: STAFF_RADIUS.group };
 
 /** Long lists show this many, then this many more as you scroll. */
 export const PAGE = 20;
 
 /**
  * Loading (spinner only after 250 ms) or error with Retry, inside a card — or `bare`, without the card's own look (inside
- * a card that stays drawn, like the balance card). Null once there's data.
+ * a card that stays drawn, like the balance card): one line. Null once there's data. In a card, the error is the staff
+ * state card. `busy`: a Retry is on its way — "Trying again…", off (no second ask on a double tap).
  */
-export function LoadState({ loading, error, onRetry, what, bare = false }: {
-  loading: boolean; error: boolean; onRetry: () => void; what: string; bare?: boolean;
+export function LoadState({ loading, error, onRetry, what, bare = false, busy = false }: {
+  loading: boolean; error: boolean; onRetry: () => void; what: string; bare?: boolean; busy?: boolean;
 }) {
   const showSpinner = useDelayedFlag(loading);
   const box: CSSProperties = bare ? {} : card;
+  if (error && !bare) {
+    return (
+      <StaffStateCard tone="error" title={`Couldn’t load ${what}.`}>
+        <StaffStatePill busy={busy} onClick={onRetry}>Retry</StaffStatePill>
+      </StaffStateCard>
+    );
+  }
   if (error) {
     return (
-      <div role="alert" style={{ ...box, padding: bare ? 0 : 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 15, color: RC.strong }}>Couldn’t load {what}.</span>
-        <button type="button" onClick={onRetry} style={textButton}>Retry</button>
+      <div role="alert" style={{ padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 15, color: RC.body }}>Couldn’t load {what}.</span>
+        <button type="button" className="kc-press-text" aria-disabled={busy || undefined} onClick={busy ? undefined : onRetry}
+          style={busy ? { ...textButton, color: RC.muted, cursor: 'default' } : textButton}>
+          {busy ? 'Trying again…' : 'Retry'}
+        </button>
       </div>
     );
   }
@@ -168,14 +198,9 @@ export function LoadState({ loading, error, onRetry, what, bare = false }: {
   return null;
 }
 
-/** "Nothing yet" inside a card: the title, and an optional line under it. One look in every view. */
-export function EmptyCard({ children, line }: { children: ReactNode; line?: ReactNode }) {
-  return (
-    <div style={{ ...card, padding: 20 }}>
-      <p style={{ margin: 0, fontSize: 15, color: RC.strong }}>{children}</p>
-      {line && <p style={{ margin: '4px 0 0', fontSize: 13, color: RC.muted }}>{line}</p>}
-    </div>
-  );
+/** "Nothing yet": the staff state card — an optional icon, the title, and an optional line under it. One look in every view. */
+export function EmptyCard({ children, line, icon }: { children: ReactNode; line?: ReactNode; icon?: IconDefinition }) {
+  return <StaffStateCard icon={icon} title={children} body={line} />;
 }
 
 /** Only the owner asks for points for a colleague: "Only Amelia can use this." / "… can see this." (ADR 0045). */
@@ -205,10 +230,10 @@ export function ViewOnlyBand({ name, preview, item = false, text, what }: {
   const whose = name ? `${name}’s` : 'someone else’s';
   return (
     <div id={VIEW_ONLY_BAND_ID} role="note" style={{
-      display: 'flex', alignItems: 'flex-start', gap: 10, padding: '12px 16px', marginBottom: 24,
-      background: '#f1f5f9', borderRadius: 12, fontSize: 13, color: RC.sub, lineHeight: 1.45,
+      display: 'flex', alignItems: 'flex-start', gap: 8, padding: '12px 16px', marginBottom: 24,
+      background: STAFF.card, borderRadius: STAFF_RADIUS.banner, fontSize: 13, fontWeight: 600, color: STAFF.ink, lineHeight: 1.45,
     }}>
-      <FontAwesomeIcon icon={faEye} style={{ marginTop: 2, color: RC.muted }} />
+      <FontAwesomeIcon icon={faEye} aria-hidden style={{ marginTop: 3, fontSize: 13, color: STAFF.dusk, flexShrink: 0 }} />
       <span>{text ?? <>{preview ? 'Preview of' : 'Viewing'} {whose} {what ? `${what}.` : item ? 'reward.' : <>rewards. {onlyOwnerCan(name)}</>}</>}</span>
     </div>
   );
@@ -220,22 +245,32 @@ export const textButton: CSSProperties = {
   color: RC.accent, fontSize: 15, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
 };
 
-/** Filled primary, 48 high. */
+/** Secondary: a lilac pill, violet words, 44 high (the state card's Retry). */
+export const secondaryButton: CSSProperties = {
+  minHeight: 44, padding: '0 24px', border: 'none', borderRadius: 999, background: STAFF.lilac,
+  color: STAFF.violetText, fontSize: 15, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer',
+};
+
+/** Filled primary: the staff primary pill, 48 high, full width. */
 export const primaryButton: CSSProperties = {
-  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', minHeight: 48,
-  border: 'none', borderRadius: 12, background: RC.accent, color: '#fff',
-  fontSize: 15, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', textDecoration: 'none',
+  ...STAFF_PRIMARY_PILL,
+  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', minHeight: 48, textDecoration: 'none',
 };
 
 /** A control the viewer can't use: still there, greyed (not faded — fading fails contrast), with the reason in words under it. */
-export const offStyle: CSSProperties = { background: '#f1f5f9', color: RC.muted, borderColor: '#f1f5f9', cursor: 'default' };
+// Grey enough to read as a real button on the lilac page wash (user, 2026-12-30: the paler grey all but disappeared).
+// Lilac-grey on the staff look, its words dusk at 5.96:1.
+// Spread over primaryButton's `border: 'none'`, so the edge is a whole border; border-box keeps the button 48 high.
+export const offStyle: CSSProperties = {
+  background: '#E6E2EE', color: STAFF.dusk, border: '1px solid #CFC8DD', boxSizing: 'border-box', cursor: 'default',
+};
 
-/** A reward's icon in a soft violet tile. */
+/** A reward's icon in a 40 lilac circle (a list row's icon, staffTheme). */
 export function Tile({ icon }: { icon: IconDefinition }) {
   return (
     <span aria-hidden style={{
-      width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: RC.accentSoft, color: RC.accent, fontSize: 15,
+      width: 40, height: 40, borderRadius: STAFF_RADIUS.pill, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      background: STAFF.lilac, color: STAFF.violet, fontSize: 16,
     }}>
       <FontAwesomeIcon icon={icon} />
     </span>

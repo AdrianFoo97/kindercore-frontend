@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import APP from '../../App.tsx?raw';
+import { isTeacherSurface } from '../../teacherSurface.js';
 
 // The addresses this batch added or moved, as written in App.tsx: a joiner's onboarding page for HR (FB-109), My onboarding
 // and My strengths in the staff app (FB-109, FB-116), and Settings → Lunch break with the old Working day address sent
@@ -14,8 +15,6 @@ function routeFor(path: string): string | null {
 }
 /** A route written on one line, as App.tsx writes its redirects. */
 const routeLine = (path: string) => APP.split('\n').find(l => l.includes(`<Route path="${path}"`))?.trim() ?? null;
-/** The staff-app address pattern the page frame uses. */
-const surface = () => new RegExp(APP.match(/const TEACHER_SURFACE = \/(.+)\/;/)![1].replace(/\\\//g, '/'));
 
 describe('Routes added by onboarding by week, My strengths and the lunch break', () => {
   it('opens a joiner’s onboarding page (/hr/onboarding/:teacherId) only for whole-school HR — the same guards as HR’s list', () => {
@@ -29,12 +28,17 @@ describe('Routes added by onboarding by week, My strengths and the lunch break',
     expect(routeLine('/teachers/:id/my-onboarding')).toBe('<Route path="/teachers/:id/my-onboarding" element={<Navigate to="../my-training/onboarding" relative="path" replace state={FIRST_ENTRY_STATE} />} />');
     expect(routeFor('/teachers/:id/my-training/onboarding')).toContain('<TeacherMyOnboardingPage />');
     expect(routeFor('/teachers/:id/my-strengths')).toContain('<MyStrengthsPage />');
-    for (const path of ['/teachers/t-1/my-onboarding', '/teachers/t-1/my-training/onboarding', '/teachers/t-1/my-strengths']) expect(surface().test(path), path).toBe(true);
+    for (const path of ['/teachers/t-1/my-onboarding', '/teachers/t-1/my-training/onboarding', '/teachers/t-1/my-strengths']) expect(isTeacherSurface(path, ''), path).toBe(true); // the staff app's own frame (teacherSurface.ts)
   });
 
   it('sends the old staff Medical claims address to My Pay, replacing it, Back going Home — no staff claims page is left (BR-MED-34; AC-MED-15)', () => {
     expect(routeLine('/teachers/:id/my-compensation/medical')).toBe('<Route path="/teachers/:id/my-compensation/medical" element={<Navigate to=".." relative="path" replace state={FIRST_ENTRY_STATE} />} />');
     expect(APP).not.toContain('TeacherMyMedicalClaimsPage');
+  });
+
+  it('sends the old Pay Breakdown address to My Pay, replacing it, Back going Home — the breakdown shows on My Pay itself', () => {
+    expect(routeLine('/teachers/:id/my-compensation/breakdown')).toBe('<Route path="/teachers/:id/my-compensation/breakdown" element={<Navigate to=".." relative="path" replace state={FIRST_ENTRY_STATE} />} />');
+    expect(APP).not.toContain('TeacherPayBreakdownPage');
   });
 
   it('opens Settings → Lunch break at /settings/lunch-break and sends the old Working day address there, replacing it', () => {

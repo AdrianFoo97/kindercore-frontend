@@ -1,6 +1,7 @@
 import type { AttachmentRules } from '../../components/common/AttachmentPicker.js';
 import { IMAGE_ACCEPT, MAX_IMAGE_BYTES, fileKind } from '../facilities/facilityDisplay.js';
 import type { PurchaseBuyer, PurchaseLogKind, PurchaseRequestInput, PurchaseStatus } from '../../api/purchaseRequests.js';
+import { linkProblem } from '../../utils/externalLink.js';
 
 // Purchase requests — labels, the week picker and the request form's
 // checks. Shared by Operation → Shopping List and the teacher app.
@@ -173,10 +174,14 @@ export function purchaseDraftProblem(d: PurchaseDraft): string | null {
   if (!d.item.trim()) return 'Say what needs to be bought.';
   if (!d.quantity.trim()) return 'Say how many (e.g. “2 boxes”).';
   if (!d.purpose.trim()) return 'Say which class, or what it’s for.';
-  const link = d.link.trim();
-  if (link && !/^https?:\/\/\S+\.\S+/i.test(link)) return 'Paste the full shop link, starting with https://';
-  return null;
+  return shopLinkProblem(d.link);
 }
+
+/** The server's words too (purchase-requests.controller). */
+export const SHOP_LINK_PROBLEM = 'Paste the full shop link, starting with https://';
+
+/** Why the shop link can't be kept (blank is fine) — shown under the field, also for an older request's http link. */
+export const shopLinkProblem = (link: string): string | null => linkProblem(link, SHOP_LINK_PROBLEM);
 
 // ── Photos on a request (e.g. the exact product) — the server checks the same ──
 

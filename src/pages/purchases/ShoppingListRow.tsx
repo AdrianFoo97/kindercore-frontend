@@ -8,6 +8,7 @@ import { ActionMenu, type ActionMenuItem } from '../../components/onboarding/Act
 import { ReceiptThumb } from './BoughtDetailsModal.js';
 import { CARRIED_LOOK, carriedTag, fmtRM, laterOutcome, weekStartOf } from './purchaseDisplay.js';
 import { C, btn, rowStyle } from './shoppingListTheme.js';
+import { isSafeExternalUrl } from '../../utils/externalLink.js';
 
 // One line of the supervisor's shopping list.
 //  - Waiting for approval: checkbox locked; "Approve" button.
@@ -124,6 +125,8 @@ export function NotBuyingRow({ request: r, busy, onUndo, onRecord }: { request: 
 
 /** Item × quantity first; what for, who asked, tags, notes and shop link small underneath. */
 function RequestInfo({ request: r, extra, crossedOut }: { request: PurchaseRequest; extra?: React.ReactNode; crossedOut?: boolean }) {
+  // Only an https link is drawn — anything else (an old or tampered value) shows as no link.
+  const link = r.link && isSafeExternalUrl(r.link) ? r.link : null;
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
       <div style={{ fontSize: 15, fontWeight: 700, color: C.text, textDecoration: crossedOut ? 'line-through' : 'none' }}>
@@ -134,11 +137,11 @@ function RequestInfo({ request: r, extra, crossedOut }: { request: PurchaseReque
         <span style={{ color: C.mutedSoft }}>· {r.requestedByName}</span>
         {extra}
       </div>
-      {(r.note || r.link) && (
+      {(r.note || link) && (
         <div style={{ fontSize: 12.5, color: C.sub, marginTop: 4, lineHeight: 1.4, display: 'flex', flexWrap: 'wrap', gap: '2px 10px', alignItems: 'baseline' }}>
           {r.note && <span style={{ whiteSpace: 'pre-wrap' }}>{r.note}</span>}
-          {r.link && (
-            <a href={r.link} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600, color: C.primary, textDecoration: 'none' }}>
+          {link && (
+            <a href={link} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600, color: C.primary, textDecoration: 'none' }}>
               <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10 }} /> Shop link
             </a>
           )}

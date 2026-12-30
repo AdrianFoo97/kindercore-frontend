@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -26,13 +26,14 @@ vi.mock('../../api/planner.js', async orig => ({
   ...(await orig<typeof import('../../api/planner.js')>()),
   fetchTeachers: () => (staff.list ? Promise.resolve(staff.list) : new Promise(() => {})),
 }));
-vi.mock('../../api/career-missions.js', async orig => ({ ...(await orig<typeof import('../../api/career-missions.js')>()), fetchTeacherCareer: async () => null }));
+/** Their career: none by default; a test can give one that names them, so the card shows before the staff list arrives. */
+const careerAnswer = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock('../../api/career-missions.js', async orig => ({ ...(await orig<typeof import('../../api/career-missions.js')>()), fetchTeacherCareer: async () => careerAnswer.value }));
 vi.mock('../../api/teacher-appraisals.js', async orig => ({ ...(await orig<typeof import('../../api/teacher-appraisals.js')>()), fetchTeacherAppraisals: async () => ({ items: [] }) }));
 vi.mock('../../api/sop-observations.js', async orig => ({ ...(await orig<typeof import('../../api/sop-observations.js')>()), fetchMyTraining: async () => ({ asTrainer: [], asTrainee: [] }) }));
 vi.mock('../../api/staffOnboarding.js', async orig => ({ ...(await orig<typeof import('../../api/staffOnboarding.js')>()), fetchMyOnboarding: async () => ({ tasks: [] }) }));
 vi.mock('../../api/appraisal-runs.js', async orig => ({ ...(await orig<typeof import('../../api/appraisal-runs.js')>()), fetchMyAppraisalTasks: async () => [] }));
 vi.mock('../../api/schoolNews.js', async orig => ({ ...(await orig<typeof import('../../api/schoolNews.js')>()), fetchSchoolNews: async () => [] }));
-vi.mock('../../api/schoolEvents.js', async orig => ({ ...(await orig<typeof import('../../api/schoolEvents.js')>()), fetchComingUp: async () => ({ items: [], eventsCategoryId: null }) }));
 vi.mock('../../api/staffTimetable.js', async orig => ({
   ...(await orig<typeof import('../../api/staffTimetable.js')>()),
   fetchStaffTimetable: async () => ({ teacherName: 'Tina', workHours: { startMinute: null, endMinute: null, days: [] }, branches: [], blocks: [] }),
@@ -41,6 +42,9 @@ vi.mock('../../api/staffTimetable.js', async orig => ({
 // tile) — answer too, so nothing reaches a real server.
 vi.mock('../../api/strengths.js', async orig => ({ ...(await orig<typeof import('../../api/strengths.js')>()), fetchStrengths: async () => ({ name: 'Tina', coreValuesSetUp: true, top: null, values: [] }) }));
 vi.mock('../../api/points.js', async orig => ({ ...(await orig<typeof import('../../api/points.js')>()), fetchEarningRules: async () => [] }));
+// Nothing else reaches a server: a real one (the dev backend, if it is up) would answer 401, and the app's sign-out on 401
+// would drop the signed-in user mid-test.
+vi.stubGlobal('fetch', async () => new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
 const { default: TeacherHomePage } = await import('../../pages/TeacherHomePage.js');
 
 const showHome = () => render(
@@ -66,13 +70,18 @@ describe('Staff Home — the avatar colour', () => {
   });
 
   it('keeps the neutral grey until the staff list has loaded, so the colour never changes in front of them', async () => {
+    // Their career names them, so the card shows while the staff list (and its colour) is still on its way.
     staff.list = null;
-    showHome();
-    expect((await screen.findByTestId('avatar-colour')).textContent).toBe('#94a3b8');
+    careerAnswer.value = { teacher: { name: 'Tina Tan' }, missions: [] };
+    try {
+      showHome();
+      expect((await screen.findByTestId('avatar-colour')).textContent).toBe('#94a3b8');
+    } finally { careerAnswer.value = null; }
   });
 });
 
 describe('Staff Home — whose photo the identity card loads', () => {
+  beforeEach(() => { staff.list = tina('#10b981'); });
   const ownPhoto = async () => (await screen.findByTestId('avatar-colour')).getAttribute('data-own-photo');
 
   it('loads the signed-in person’s own photo on their own Home only — never on someone else’s, where it would be the viewer’s', async () => {

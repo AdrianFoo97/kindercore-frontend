@@ -12,7 +12,7 @@ import { NoticeMenu } from './NoticeMenu.js';
 import NoticeHistory from './NoticeHistory.js';
 import { ADMIN_THEME as T, NoticeFiles, NoticeText, StateCard, cardStyle, eyebrow } from './NoticeParts.js';
 import NoticeReadList from './NoticeReadList.js';
-import { dateLabel, dateTimeLabel, dayLabel } from './noticeDisplay.js';
+import { dateLabel, dateTimeLabel, dayLabel, effectiveLabel } from './noticeDisplay.js';
 
 // HRMS → Staff notices → one notice (design spec G): the notice, its read list (with Remind) and its history in one
 // column; Edit and ⋯ (Pin, Withdraw…, Delete…) at the top. A withdrawn one says so and offers "Put back".
@@ -59,7 +59,7 @@ export default function StaffNoticeAdminDetailPage() {
                     <span>{[n.postedByName, n.postedAt && dateTimeLabel(n.postedAt), n.editedAt && `Edited ${dayLabel(n.editedAt)}`].filter(Boolean).join(' · ')}</span>
                   </div>
                   <div style={{ fontSize: 13, color: T.muted, marginTop: 2 }}>
-                    {[n.pinned && 'Pinned', n.showUntil ? `Until ${dateLabel(n.showUntil)}` : 'No end date'].filter(Boolean).join(' · ')}
+                    {[n.pinned && 'Pinned', n.showUntil ? `Until ${dateLabel(n.showUntil)}` : 'No end date', n.effectiveFrom && effectiveLabel(n.effectiveFrom)].filter(Boolean).join(' · ')}
                   </div>
                 </div>
                 {n.status === 'WITHDRAWN' ? (

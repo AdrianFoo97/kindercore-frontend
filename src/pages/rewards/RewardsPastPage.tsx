@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { fetchMyRewards, fetchTeacherPoints } from '../../api/points.js';
 import { ON_RETURN } from '../../api/refresh.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
@@ -17,11 +18,12 @@ export default function RewardsPastPage() {
   const { isOwner, preview, link } = useRewardsViewer(id);
   const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id && !isOwner, ...ON_RETURN });
   const q = useQuery({ queryKey: ['points-redemptions', id], queryFn: () => fetchMyRewards(id), enabled: !!id, ...ON_RETURN });
+  const load = useFailedLoad(q);
   const [count, setCount] = useState(PAGE);
   const name = isOwner ? null : points.data?.name;
 
   const body = () => {
-    if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="past rewards" />;
+    if (!q.data) return <LoadState loading={q.isLoading} error={load.failed} busy={load.retrying} onRetry={load.retry} what="past rewards" />;
     const past = q.data.filter(r => !isWaiting(r)).sort((a, b) => endedAt(b).localeCompare(endedAt(a)));
     if (past.length === 0) {
       return (

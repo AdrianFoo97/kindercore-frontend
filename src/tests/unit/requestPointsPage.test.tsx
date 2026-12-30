@@ -1,714 +1,479 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ApiError } from '../../api/client.js';
-import type { RequestOptions, RequestableRule } from '../../api/points.js';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { RequestOptions } from '../../api/points.js';
+import { HELP, LOVE, NOTE, OPTIONS, REFLECT, STEP_ONE, STEP_TWO, WORKSHOP, openNominate, signInAs } from '../fixtures/nominate.js';
 
-// Staff app → How to earn → Nominate for points (ADR 0045 piece 5, ADR 0049, 0054, 0055; points-rewards.md BR-PTS-165 to 167,
-// 180, 181, 220 to 232, 243 to 247, 255, 261; AC-PTS-183, 184, 190, 191, 195, 250, 256, 257, 264 to 267, 278, 279, 282,
-// 287, 289, 293 — the form's half; UI-CONVENTIONS §5 "Nominate"). The page renders for real; only the points and permission
-// requests are faked, and the fake server refuses with the real one's codes. jsdom has no scrollIntoView: it is faked and
-// watched.
+// Staff app → How to earn → Nominate, step 1 of 2: who and what (ADR 0045 piece 5, ADR 0055, ADR 0074; points-rewards.md
+// BR-PTS-165 to 167, 184, 190, 220 to 226, 243 to 247, 282, 286, 346; AC-PTS-183, 184, 190, 191, 250, 256, 278, 282, 327;
+// UI-CONVENTIONS §5 "The form in two steps"). Who — Myself, up to 3 recent colleagues, Find — the core value tiles, then
+// that value's activities; a tap opens Nomination details (step 2, nominationDetailsPage.test.tsx). Both pages render for
+// real on their routes; only the points, settings and permission requests are faked.
 
 const api = vi.hoisted(() => ({
   options: null as unknown as RequestOptions,
   optionCalls: 0,
   optionsFail: false,
-  send: vi.fn(async (_teacherId: string, _body: unknown, _files?: File[], _onProgress?: (f: number) => void): Promise<{ id: string }> => ({ id: 'req-1' })),
   perms: { isAdmin: false, modules: [] as string[], views: [] as string[] },
-  toast: vi.fn((_message: string, _type?: string) => {}),
-  /** Her own nominations (the My nominations row counts the waiting ones), and how often they were asked for. */
-  mine: [] as { id: string; status: string }[],
+  /** Her own nominations: the waiting count beside the title, and the colleagues she nominated most recently. */
+  mine: [] as { id: string; status: string; teacherId: string; self?: boolean; createdAt: string }[],
   mineCalls: 0,
+  coreValues: [] as { id: string; name: string }[],
 }));
 vi.mock('../../api/points.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/points.js')>()),
   fetchRequestOptions: async () => { api.optionCalls += 1; if (api.optionsFail) throw new Error('offline'); return structuredClone(api.options); },
   fetchTeacherPoints: async () => ({ balance: { current: 0, earnedThisMonth: 0, lifetimeEarned: 0 }, pointsLastSeenAt: null, name: 'Amelia' }),
-  sendPointsRequest: api.send,
+  sendPointsRequest: vi.fn(async () => ({ id: 'req-1' })),
   fetchMyPointsRequests: async () => { api.mineCalls += 1; return api.mine; },
 }));
+vi.mock('../../api/settings.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../api/settings.js')>()),
+  fetchSettings: async () => ({ company_core_values: api.coreValues }),
+}));
 vi.mock('../../api/me.js', () => ({ fetchMyPermissions: async () => api.perms }));
-vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: api.toast }) }));
-const { default: RequestPointsPage } = await import('../../pages/rewards/RequestPointsPage.js');
-const { clearDraft } = await import('../../pages/rewards/requestForm.js');
+vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: () => {} }) }));
+const { clearDraft, isJustSent, markJustSent, saveDraft } = await import('../../pages/rewards/requestForm.js');
 
-const LOVE: RequestableRule = {
-  id: 'rule-love', icon: 'heart', label: 'Love children', amount: 20, coreValues: [{ id: 'cv-1', name: 'Kindness', icon: 'hand-heart' }],
-  forColleague: true, forSelf: false, requestLimit: 1, selfRequestLimit: null,
+/** Her nominations of these colleagues, the first one newest. */
+const nominated = (...ids: string[]) => {
+  api.mine = ids.map((teacherId, i) => ({ id: `q-${i}`, status: 'APPROVED', teacherId, createdAt: `2026-12-${String(20 - i).padStart(2, '0')}T02:00:00Z` }));
 };
-const HELP: RequestableRule = {
-  id: 'rule-help', icon: 'star', label: 'Helped a colleague', amount: 10, coreValues: [], forColleague: true, forSelf: false, requestLimit: 1, selfRequestLimit: null,
-};
-const OPTIONS = (): RequestOptions => ({
-  rules: [HELP, LOVE],
-  colleagues: [
-    { teacherId: 't-ai', name: 'Nurul Aisyah', branch: 'Bangsar', blocked: null },
-    { teacherId: 't-ai2', name: 'Nurul Aisyah', branch: 'Cheras', blocked: null },
-    { teacherId: 't-ravi', name: 'Ravi', blocked: null },
-    { teacherId: 't-siti', name: 'Siti', blocked: 'canGrant' },
-    { teacherId: 't-nora', name: 'Nora', blocked: 'noDecider' },
-  ],
-  self: { blocked: null },
-  askedThisMonth: [{ teacherId: 't-ravi', ruleId: 'rule-love', count: 1 }],
-  month: '2026-12',
-});
-const NOTE = 'Stayed with a crying child at pick-up.';
-/** For themselves only; and one for both, each with its own limit (AC-PTS-277). */
-const REFLECT: RequestableRule = {
-  id: 'rule-reflect', icon: 'study', label: 'Writing reflection', amount: 15, coreValues: [{ id: 'cv-g', name: 'Growth', icon: 'seedling' }],
-  forColleague: false, forSelf: true, requestLimit: 1, selfRequestLimit: 4,
-};
-const WORKSHOP: RequestableRule = {
-  id: 'rule-workshop', icon: 'star', label: 'Led a parent workshop', amount: 50, coreValues: [], forColleague: true, forSelf: true, requestLimit: 3, selfRequestLimit: 2,
-};
-const pdf = (name = 'plan.pdf') => new File(['%PDF-1.4'], name, { type: 'application/pdf' });
-/** Picks files through the form's own file input, as the phone's chooser would. */
-const addFiles = (...files: File[]) => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files } });
-const whoChoice = (name: 'Myself' | 'A colleague') => within(screen.getByRole('radiogroup', { name: 'Who' })).getByRole('radio', { name });
-const CONSENT = 'Only show or name children if parents’ consent allows it.';
-
-function Here() {
-  const { pathname, state } = useLocation();
-  return <p data-testid="here">{`${pathname} ${useNavigationType()} ${JSON.stringify(state)}`}</p>;
+const who = () => screen.getByRole('radiogroup', { name: 'Who' });
+const radio = (name: string) => within(who()).getByRole('radio', { name });
+const radioNames = () => within(who()).getAllByRole('radio').map(r => r.getAttribute('aria-label'));
+const findButton = () => screen.getByRole('button', { name: 'Find a colleague' }) as HTMLButtonElement;
+const tileNames = () => within(screen.getByRole('region', { name: 'Core values' })).getAllByRole('button').map(b => b.textContent);
+const tile = (name: string) => within(screen.getByRole('region', { name: 'Core values' })).getByRole('button', { name });
+const activities = () => screen.queryByRole('region', { name: 'Activities' });
+/** An activity row by its name (its name, any reason under it, its points). */
+const row = (label: string) => within(activities()!).getByRole('button', { name: new RegExp(`^${label}`) });
+const rowLabels = () => within(activities()!).getAllByRole('listitem').map(li => li.querySelector('button > span > span')!.textContent);
+const here = () => screen.getByTestId('here').textContent;
+/** Settles the reads that don't hold the page up (her nominations, the company's values). */
+const settle = () => act(async () => { await new Promise(done => setTimeout(done, 20)); });
+async function ready() {
+  await screen.findByRole('radiogroup', { name: 'Who' });
+  await settle();
 }
-function open(path = '/teachers/t-mei/rewards/requests/new') {
-  return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/teachers/t-mei/rewards/earn', path]} initialIndex={1}>
-        <Routes>
-          <Route path="/teachers/:id/rewards/requests/new" element={<RequestPointsPage />} />
-          <Route path="*" element={<Here />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-}
-const colleagueBox = () => screen.getByRole('combobox', { name: 'Colleague' });
-const ruleBox = () => screen.getByRole('combobox', { name: 'For' });
-const noteBox = () => screen.getByRole('textbox', { name: 'What you saw' });
-const sendButton = () => screen.getByRole('button', { name: /^(Send nomination|Sending…|Uploading \d+%…|Saving…)$/ }) as HTMLButtonElement;
-const colleagueRows = () => within(screen.getByRole('listbox')).getAllByRole('option');
-async function pickColleague(text: string) {
-  fireEvent.click(await screen.findByRole('combobox', { name: 'Colleague' }));
-  fireEvent.mouseDown(colleagueRows().find(o => o.textContent!.startsWith(text))!);
-}
-const pickRule = (id: string) => fireEvent.change(ruleBox(), { target: { value: id } });
-const type = (text: string) => fireEvent.change(noteBox(), { target: { value: text } });
-async function fillIn(colleague = 'Nurul AisyahBangsar', rule = 'rule-love', note = NOTE) {
-  await pickColleague(colleague);
-  pickRule(rule);
-  type(note);
-}
-const scrolled = vi.fn();
 
 beforeEach(() => {
   api.options = OPTIONS();
   api.optionCalls = 0;
   api.optionsFail = false;
-  api.send.mockReset();
-  api.send.mockImplementation(async () => ({ id: 'req-1' }));
   api.perms = { isAdmin: false, modules: [], views: [] };
-  api.toast.mockClear();
   api.mine = [];
   api.mineCalls = 0;
-  scrolled.mockClear();
-  Element.prototype.scrollIntoView = scrolled;
-  // jsdom has no blob addresses: a picked file's tile asks for one.
-  URL.createObjectURL = () => 'blob:picked';
-  URL.revokeObjectURL = () => {};
+  api.coreValues = [{ id: 'cv-g', name: 'Growth' }, { id: 'cv-1', name: 'Kindness' }];
+  Element.prototype.scrollIntoView = () => {}; // jsdom has none
   clearDraft('t-mei');
-  localStorage.setItem('user', JSON.stringify({ id: 'u-mei', email: 'mei@kindertech.test', name: 'Mei', role: 'USER', teacherId: 't-mei' }));
-});
-afterEach(() => { vi.useRealTimers(); });
-
-describe('Nominate — filling in the form', () => {
-  it('keeps Send off, saying what is missing first — a colleague, then a rule, then what they saw — and turns it on once all three are there (AC-PTS-183)', async () => {
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    expect(sendButton().disabled).toBe(true);
-    expect(sendButton()).toHaveAccessibleDescription('Choose a colleague.');
-    await pickColleague('Nurul AisyahBangsar');
-    expect(sendButton()).toHaveAccessibleDescription('Choose an earning rule.');
-    pickRule('rule-love');
-    expect(sendButton()).toHaveAccessibleDescription('Write what you saw.');
-    type('   ');
-    expect(sendButton().disabled).toBe(true);
-    type(NOTE);
-    expect(sendButton().disabled).toBe(false);
-    expect(sendButton()).not.toHaveAttribute('aria-describedby');
-  });
-
-  it('offers only the rules the server sends, with the rule’s points and core values and nothing to change the points (AC-PTS-183)', async () => {
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    expect(within(ruleBox()).getAllByRole('option').map(o => o.textContent)).toEqual(['Choose an earning rule', 'Helped a colleague (10)', 'Love children (20)']);
-    pickRule('rule-love');
-    expect(screen.getByText('20 points, set by the rule.')).toBeInTheDocument();
-    expect(screen.getByText(/Kindness/)).toBeInTheDocument();
-    expect(screen.queryByRole('spinbutton')).toBeNull();
-    expect(screen.getAllByRole('textbox').map(t => t.getAttribute('aria-label') ?? t.id)).toEqual(['request-note']);
-  });
-
-  it('turns For into a search box past 15 rules', async () => {
-    api.options.rules = Array.from({ length: 16 }, (_, i) => ({ ...HELP, id: `rule-${i}`, label: `Rule ${String(i).padStart(2, '0')}` }));
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    expect(ruleBox().tagName).toBe('INPUT');
-  });
-
-  it('lists the colleagues who can be asked for first and those nobody can approve for last, off, with why; two of one name show their branch (AC-PTS-184)', async () => {
-    open();
-    fireEvent.click(await screen.findByRole('combobox', { name: 'Colleague' }));
-    expect(colleagueRows().map(o => [o.textContent, o.getAttribute('aria-disabled')])).toEqual([
-      ['Nurul AisyahBangsar', null], ['Nurul AisyahCheras', null], ['Ravi', null], ['SitiYou can grant them points yourself', null],
-      ['NoraNo one can approve points for them yet', 'true'],
-    ]);
-    fireEvent.mouseDown(colleagueRows()[4]);
-    expect(colleagueBox()).toHaveValue('');
-    fireEvent.mouseDown(colleagueRows()[1]);
-    expect(colleagueBox()).toHaveValue('Nurul Aisyah — Cheras');
-  });
-
-  it('says a manager may grant someone points herself, with a link to Grant points when she can open Staff points, and keeps Send off (AC-PTS-190)', async () => {
-    api.perms = { isAdmin: false, modules: ['HR'], views: ['HR_POINTS_GRANT'] };
-    const page = open();
-    await fillIn('Siti');
-    expect(colleagueBox()).toHaveAccessibleDescription('You can grant Siti points yourself. Grant points');
-    expect(screen.getByRole('link', { name: 'Grant points' })).toHaveAttribute('href', '/hr/points/t-siti');
-    expect(sendButton().disabled).toBe(true);
-    page.unmount();
-    clearDraft('t-mei');
-    api.perms = { isAdmin: false, modules: [], views: [] };
-    open();
-    await fillIn('Siti');
-    expect(colleagueBox()).toHaveAccessibleDescription('You can grant Siti points yourself, in Staff points.');
-    expect(screen.queryByRole('link', { name: 'Grant points' })).toBeNull();
-    expect(sendButton().disabled).toBe(true);
-  });
-
-  it('with a limit of 1, says that colleague was already nominated under the rule in the server’s month, keeps the rule in the list off, keeps Send off, and lets another rule be sent (AC-PTS-191)', async () => {
-    api.options.month = '2027-01';
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    pickRule('rule-love');
-    await pickColleague('Ravi');
-    type(NOTE);
-    expect(ruleBox()).toHaveAccessibleDescription('You’ve already nominated Ravi under “Love children” in January. You can nominate again in February.');
-    // A fact about the choice, not a mistake: not red, not announced.
-    expect(ruleBox()).not.toHaveAttribute('aria-invalid');
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(within(ruleBox()).getAllByRole('option').map(o => [o.textContent, (o as HTMLOptionElement).disabled])).toEqual([
-      ['Choose an earning rule', false], ['Helped a colleague (10)', false], ['Love children (20) · nominated this month', true],
-    ]);
-    expect(sendButton().disabled).toBe(true);
-    expect(sendButton()).not.toHaveAttribute('aria-describedby');
-    pickRule('rule-help');
-    expect(ruleBox()).toHaveAccessibleDescription('10 points, set by the rule.');
-    expect(sendButton().disabled).toBe(false);
-  });
-
-  it('says how many more times she can nominate that colleague under a limit above 1 once some is used — and nothing before any is used (AC-PTS-257)', async () => {
-    api.options.rules = [HELP, { ...LOVE, requestLimit: 10 }];
-    api.options.askedThisMonth = [{ teacherId: 't-ravi', ruleId: 'rule-love', count: 3 }];
-    open();
-    await fillIn('Ravi');
-    expect(screen.getByText('You can nominate Ravi 7 more times this month under this rule.')).toBeInTheDocument();
-    expect(ruleBox()).toHaveAccessibleDescription(/20 points, set by the rule..*You can nominate Ravi 7 more times this month under this rule.$/);
-    expect(sendButton().disabled).toBe(false);
-    await pickColleague('Nurul AisyahBangsar');
-    expect(screen.queryByText(/more times? this month/)).toBeNull();
-    expect(sendButton().disabled).toBe(false);
-  });
-
-  it('at a limit above 1, says she nominated them 10 times, the most the rule allows, keeps the rule off in the list, and keeps Send off (AC-PTS-250, 257)', async () => {
-    api.options.rules = [HELP, { ...LOVE, requestLimit: 10 }];
-    api.options.askedThisMonth = [{ teacherId: 't-ravi', ruleId: 'rule-love', count: 10 }];
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    pickRule('rule-love');
-    await pickColleague('Ravi');
-    type(NOTE);
-    expect(ruleBox()).toHaveAccessibleDescription('You’ve nominated Ravi under “Love children” 10 times in December, the most this rule allows. You can nominate again in January.');
-    expect(within(ruleBox()).getAllByRole('option')[2]).toHaveTextContent('Love children (20) · nominated 10 of 10 this month');
-    expect((within(ruleBox()).getAllByRole('option')[2] as HTMLOptionElement).disabled).toBe(true);
-    expect(screen.queryByText(/more times? this month/)).toBeNull();
-    expect(sendButton().disabled).toBe(true);
-  });
-
-  it('over a limit lowered below how often she nominated, says how many and what the rule now allows, and lists it as “nominated 5, limit 3” (AC-PTS-256)', async () => {
-    api.options.rules = [HELP, { ...LOVE, requestLimit: 3 }];
-    api.options.askedThisMonth = [{ teacherId: 't-ravi', ruleId: 'rule-love', count: 5 }];
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    pickRule('rule-love');
-    await pickColleague('Ravi');
-    expect(ruleBox()).toHaveAccessibleDescription('You’ve nominated Ravi under “Love children” 5 times in December; this rule now allows 3. You can nominate again in January.');
-    expect(within(ruleBox()).getAllByRole('option')[2]).toHaveTextContent('Love children (20) · nominated 5, limit 3');
-    expect(sendButton().disabled).toBe(true);
-  });
-
-  it('with no limit, shows no count and no limit line however often she nominated, and lets her send (AC-PTS-257)', async () => {
-    api.options.rules = [HELP, { ...LOVE, requestLimit: null }];
-    api.options.askedThisMonth = [{ teacherId: 't-ravi', ruleId: 'rule-love', count: 40 }];
-    open();
-    await fillIn('Ravi');
-    expect(ruleBox()).toHaveAccessibleDescription(/^20 points, set by the rule./);
-    expect(document.body.textContent).not.toMatch(/more times? this month|You’ve nominated|already nominated/);
-    expect(within(ruleBox()).getAllByRole('option')[2]).toHaveTextContent(/^Love children \(20\)$/);
-    expect(sendButton().disabled).toBe(false);
-  });
-
-  it('keeps every letter typed past 500, says how many there are, and keeps Send off; exactly 500 can be sent', async () => {
-    open();
-    await fillIn('Ravi', 'rule-help', 'x'.repeat(501));
-    expect(noteBox()).toHaveValue('x'.repeat(501));
-    expect(noteBox()).toHaveAccessibleDescription('Use 500 characters or fewer. This has 501.');
-    expect(noteBox()).toHaveAttribute('aria-invalid', 'true');
-    expect(sendButton().disabled).toBe(true);
-    type('x'.repeat(500));
-    expect(sendButton().disabled).toBe(false);
-  });
-
-  // The user, 2026-12-23, of the lines under the form: "remove this", then "please don't use this kind of description".
-  // The rules hold elsewhere — the receiver still sees "Nominated by", the approver keeps the Incident Log reminder.
-  it('shows no line under what they saw — no hint about what to write — and doesn’t say who will see it was suggested or point to the Incident Log (BR-PTS-180, 181, 261; AC-PTS-195, 293)', async () => {
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    expect(noteBox()).not.toHaveAttribute('aria-describedby');
-    expect(document.body.textContent).not.toMatch(/Describe what|isn’t a reason|Don’t name a child/);
-    // No file limits before a file breaks one, and no consent line before a file is added (BR-PTS-232).
-    expect(document.body.textContent).not.toMatch(/MB|seconds|consent/);
-    const neither = () => {
-      expect(screen.queryByText(/If it’s approved|will see that you suggested it/)).toBeNull();
-      expect(screen.queryByText(/About a child’s safety/)).toBeNull();
-      expect(screen.queryByRole('link', { name: 'Incident Log' })).toBeNull();
-      expect(document.querySelector('a[href$="/incidents/new"]')).toBeNull();
-    };
-    neither();
-    await pickColleague('Ravi');
-    neither();
-  });
+  signInAs();
 });
 
-describe('Nominate — sending', () => {
-  it('sends the colleague, the rule and the words without spaces around them, says “Nomination sent” and opens My nominations in place of the form', async () => {
-    open();
-    await fillIn('Nurul AisyahBangsar', 'rule-love', `  ${NOTE}\n`);
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(screen.getByTestId('here').textContent).toBe('/teachers/t-mei/rewards/requests REPLACE {"sent":true}'));
-    expect(api.send.mock.calls).toEqual([['t-mei', { teacherId: 't-ai', ruleId: 'rule-love', note: NOTE }, [], undefined]]);
-    expect(api.toast.mock.calls).toEqual([['Nomination sent']]);
+describe('Nominate, step 1 — Who', () => {
+  it('shows Myself, then the three colleagues she nominated most recently, newest first — never one nobody can approve for — then Find, outside the choices', async () => {
+    nominated('t-nora', 't-ravi', 't-ai2', 't-ravi', 't-ai', 't-siti');
+    openNominate();
+    await ready();
+    expect(screen.getByRole('heading', { level: 1, name: 'Nominate' })).toBeInTheDocument();
+    // Two who share a name are announced with their branch; each shows its full name for the same reason.
+    expect(radioNames()).toEqual(['Myself', 'Ravi', 'Nurul Aisyah, Cheras', 'Nurul Aisyah, Bangsar']);
+    expect(within(who()).getAllByRole('radio').map(r => r.lastElementChild!.textContent)).toEqual(['Myself', 'Ravi', 'Nurul Aisyah', 'Nurul Aisyah']);
+    expect(within(who()).queryByRole('button')).toBeNull();
+    expect(findButton().disabled).toBe(false);
+    expect(within(who()).getAllByRole('radio').filter(r => r.getAttribute('aria-checked') === 'true')).toEqual([]);
   });
 
-  it('starts empty the next time once sent, but keeps what was typed when the form was left without sending', async () => {
-    const first = open();
-    await fillIn();
-    first.unmount();
-    const second = open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    expect([colleagueBox(), ruleBox(), noteBox()].map(b => (b as HTMLInputElement).value)).toEqual(['Nurul Aisyah — Bangsar', 'rule-love', NOTE]);
-    fireEvent.click(sendButton());
-    await screen.findByTestId('here');
-    second.unmount();
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    expect([colleagueBox(), ruleBox(), noteBox()].map(b => (b as HTMLInputElement).value)).toEqual(['', '', '']);
+  it('with nobody nominated yet, fills the colleague places A–Z with those who can be nominated; a colleague picked from Find takes the first place, picked, with the focus on it (user, 2026-12-30)', async () => {
+    openNominate();
+    await ready();
+    // Not Siti (she may grant points herself) nor Nora (nobody can approve for her).
+    expect(radioNames()).toEqual(['Myself', 'Nurul Aisyah, Bangsar', 'Nurul Aisyah, Cheras', 'Ravi']);
+    fireEvent.click(findButton());
+    const sheet = screen.getByRole('dialog', { name: 'Find a colleague' });
+    fireEvent.click(within(sheet).getByRole('option', { name: /^Siti/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(radioNames()).toEqual(['Myself', 'Siti', 'Nurul Aisyah, Bangsar', 'Nurul Aisyah, Cheras']);
+    expect(radio('Siti')).toHaveAttribute('aria-checked', 'true');
+    await waitFor(() => expect(radio('Siti')).toHaveFocus());
   });
 
-  it('drops a kept colleague or rule that can no longer be picked, keeps the words, and says what to choose', async () => {
-    const first = open();
-    await fillIn();
-    first.unmount();
-    api.options.rules = [HELP];
-    api.options.colleagues[0].blocked = 'noDecider';
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    expect([colleagueBox(), ruleBox(), noteBox()].map(b => (b as HTMLInputElement).value)).toEqual(['', '', NOTE]);
-    expect(sendButton()).toHaveAccessibleDescription('Choose a colleague.');
+  it('fills the places left after the ones she nominated recently with other colleagues A–Z', async () => {
+    nominated('t-ravi');
+    openNominate();
+    await ready();
+    expect(radioNames()).toEqual(['Myself', 'Ravi', 'Nurul Aisyah, Bangsar', 'Nurul Aisyah, Cheras']);
   });
 
-  it('says “Sending…”, takes nothing more while it sends, and sends once however often Send is pressed', async () => {
-    let answer: (v: { id: string }) => void = () => {};
-    api.send.mockImplementation(() => new Promise(r => { answer = r; }));
-    open();
-    await fillIn();
-    fireEvent.click(sendButton());
-    fireEvent.click(sendButton());
-    expect(sendButton()).toHaveTextContent('Sending…');
-    expect(noteBox()).toBeDisabled();
-    expect(api.send).toHaveBeenCalledTimes(1);
-    await act(async () => { answer({ id: 'req-1' }); });
-    await screen.findByTestId('here');
+  it('puts a colleague picked from Find before the recent ones, still three at most', async () => {
+    nominated('t-ravi', 't-ai2', 't-ai');
+    openNominate();
+    await ready();
+    fireEvent.click(findButton());
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('option', { name: /^Siti/ }));
+    expect(radioNames()).toEqual(['Myself', 'Siti', 'Ravi', 'Nurul Aisyah, Cheras']);
+    // One already shown is just picked, in its place.
+    fireEvent.click(findButton());
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('option', { name: /^Ravi/ }));
+    expect(radioNames()).toEqual(['Myself', 'Siti', 'Ravi', 'Nurul Aisyah, Cheras']);
+    expect(radio('Ravi')).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('says it couldn’t confirm the nomination, and to check My nominations, when no answer came — keeping everything typed', async () => {
-    api.send.mockRejectedValue(new Error('offline'));
-    open();
-    await fillIn();
-    fireEvent.click(sendButton());
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('We couldn’t confirm the nomination. Check My nominations before you send it again.');
-    expect(within(alert).getByRole('link', { name: 'My nominations' })).toHaveAttribute('href', '/teachers/t-mei/rewards/requests');
-    expect(noteBox()).toHaveValue(NOTE);
-    expect(sendButton().disabled).toBe(false);
-    expect(api.toast).not.toHaveBeenCalled();
+  it('moves and picks with the arrow keys, round the ends, skipping Myself while it is off', async () => {
+    nominated('t-ravi', 't-ai2', 't-ai');
+    openNominate();
+    await ready();
+    fireEvent.click(radio('Ravi'));
+    fireEvent.keyDown(radio('Ravi'), { key: 'ArrowRight' });
+    expect(radio('Nurul Aisyah, Cheras')).toHaveAttribute('aria-checked', 'true');
+    expect(radio('Nurul Aisyah, Cheras')).toHaveFocus();
+    fireEvent.keyDown(radio('Nurul Aisyah, Cheras'), { key: 'ArrowLeft' });
+    fireEvent.keyDown(radio('Ravi'), { key: 'ArrowLeft' });
+    expect(radio('Nurul Aisyah, Bangsar')).toHaveAttribute('aria-checked', 'true');
+    expect(radio('Myself')).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('says a refusal it has no place for above Send', async () => {
-    api.send.mockRejectedValue(new ApiError('Validation error', 400));
-    open();
-    await fillIn();
-    fireEvent.click(sendButton());
-    expect((await screen.findByRole('alert')).textContent).toBe('Validation error');
-  });
-});
-
-describe('Nominate — each refusal at its field', () => {
-  const refuse = (code: string) => api.send.mockRejectedValue(new ApiError('Refused', 409, code));
-
-  it('sends a manager who may grant that colleague herself to Grant points, focusing the link, and reads the colleagues again (AC-PTS-190)', async () => {
-    api.perms = { isAdmin: false, modules: ['HR'], views: ['HR_SEE_ALL_STAFF'] };
-    refuse('CAN_GRANT');
-    open();
-    await fillIn();
-    fireEvent.click(sendButton());
-    const link = await screen.findByRole('link', { name: 'Grant points' });
-    expect(link).toHaveAttribute('href', '/hr/points/t-ai');
-    await waitFor(() => expect(document.activeElement).toBe(link));
-    expect(api.optionCalls).toBe(2);
-    expect(sendButton().disabled).toBe(true);
+  it('turns Myself off, saying why under Who, when no activity allows nominating yourself (AC-PTS-278)', async () => {
+    openNominate();
+    await ready();
+    expect(radio('Myself')).toHaveAttribute('aria-disabled', 'true');
+    expect(who()).toHaveAccessibleDescription('No earning rule allows nominating yourself yet.');
+    fireEvent.click(radio('Myself'));
+    expect(radio('Myself')).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('says nobody can approve for that colleague, at the colleague, until another is picked', async () => {
-    refuse('NO_DECIDER');
-    open();
-    await fillIn();
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(colleagueBox()).toHaveAccessibleDescription('No one can approve points for Nurul Aisyah yet. Choose someone else.'));
-    expect(colleagueBox()).toHaveAttribute('aria-invalid', 'true');
-    expect(scrolled).toHaveBeenCalled();
-    expect(sendButton().disabled).toBe(true);
-    await pickColleague('Ravi');
-    expect(colleagueBox()).not.toHaveAttribute('aria-invalid');
-    expect(colleagueBox()).not.toHaveAttribute('aria-describedby');
-  });
-
-  it('empties the colleague who has left and says so', async () => {
-    refuse('COLLEAGUE_GONE');
-    open();
-    await fillIn();
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(colleagueBox()).toHaveAccessibleDescription('Nurul Aisyah has left. Choose another colleague.'));
-    expect(colleagueBox()).toHaveValue('');
-    expect(noteBox()).toHaveValue(NOTE);
-    expect(scrolled).toHaveBeenCalled();
-  });
-
-  it('empties a rule that no longer allows nominations, says so by its name, and puts the focus on For', async () => {
-    refuse('RULE_OFF');
-    open();
-    await fillIn();
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(ruleBox()).toHaveAccessibleDescription('“Love children” no longer allows nominations. Choose another rule.'));
-    expect(ruleBox()).toHaveValue('');
-    expect(document.activeElement).toBe(ruleBox());
-  });
-
-  it('says the limit was reached, worded from the refusal’s numbers, at For, until the colleague or the rule changes (AC-PTS-191, 250)', async () => {
-    api.send.mockRejectedValue(new ApiError('Refused', 409, 'REQUEST_LIMIT', { code: 'REQUEST_LIMIT', message: 'Refused', limit: 2, count: 2, month: '2026-12' }));
-    open();
-    await fillIn();
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(ruleBox()).toHaveAccessibleDescription('You’ve nominated Nurul Aisyah under “Love children” 2 times in December, the most this rule allows. You can nominate again in January.'));
-    expect(ruleBox()).toHaveAttribute('aria-invalid', 'true');
-    expect(document.activeElement).toBe(ruleBox());
-    expect(sendButton().disabled).toBe(true);
-    await pickColleague('Nurul AisyahCheras');
-    expect(ruleBox()).not.toHaveAttribute('aria-invalid');
-    expect(sendButton().disabled).toBe(false);
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(ruleBox()).toHaveAttribute('aria-invalid', 'true'));
-    pickRule('rule-help');
-    expect(ruleBox()).not.toHaveAttribute('aria-invalid');
-  });
-
-  it('says the server’s own words for a limit refusal that came without its numbers', async () => {
-    api.send.mockRejectedValue(new ApiError('You’ve already nominated Nurul under “Love children” in December. You can nominate again in January.', 409, 'REQUEST_LIMIT'));
-    open();
-    await fillIn();
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(ruleBox()).toHaveAccessibleDescription('You’ve already nominated Nurul under “Love children” in December. You can nominate again in January.'));
-    expect(sendButton().disabled).toBe(true);
-  });
-});
-
-describe('Nominate — Myself or a colleague (ADR 0055; BR-PTS-243, 246, 247, 255)', () => {
-  it('starts on A colleague with Myself on screen but off, saying why, when no rule allows nominating yourself (AC-PTS-278)', async () => {
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    expect(whoChoice('A colleague')).toHaveAttribute('aria-checked', 'true');
-    expect(whoChoice('Myself')).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('group', { name: 'Who' })).toHaveAccessibleDescription('No earning rule allows nominating yourself yet.');
-    fireEvent.click(whoChoice('Myself'));
-    expect(whoChoice('A colleague')).toHaveAttribute('aria-checked', 'true');
-  });
-
-  it('opens on Myself when only nominating yourself is allowed: no Colleague field, “What you did”, only those rules, and it sends them as the person (AC-PTS-278, 287)', async () => {
+  it('opens on Myself when only nominating yourself is allowed — Find and the colleagues off, saying why — with its activity there at once (AC-PTS-278)', async () => {
     api.options.rules = [REFLECT];
-    open();
-    await screen.findByRole('combobox', { name: 'For' });
-    expect(whoChoice('Myself')).toHaveAttribute('aria-checked', 'true');
-    expect(whoChoice('A colleague')).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('group', { name: 'Who' })).toHaveAccessibleDescription('No earning rule allows nominating a colleague yet.');
-    expect(screen.queryByRole('combobox', { name: 'Colleague' })).toBeNull();
-    expect(within(ruleBox()).getAllByRole('option').map(o => o.textContent)).toEqual(['Choose an earning rule', 'Writing reflection (15)']);
-    expect(sendButton()).toHaveAccessibleDescription('Choose an earning rule.');
-    pickRule('rule-reflect');
-    expect(ruleBox()).toHaveAccessibleDescription(/^15 points, set by the rule\./);
-    const did = screen.getByRole('textbox', { name: 'What you did' });
-    expect(did).not.toHaveAttribute('aria-describedby');
-    expect(sendButton()).toHaveAccessibleDescription('Write what you did.');
-    fireEvent.change(did, { target: { value: ' Wrote up the reading corner. ' } });
-    expect(sendButton().disabled).toBe(false);
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(api.send.mock.calls).toEqual([['t-mei', { teacherId: 't-mei', ruleId: 'rule-reflect', note: 'Wrote up the reading corner.' }, [], undefined]]));
+    nominated('t-ravi');
+    openNominate();
+    await ready();
+    expect(radio('Myself')).toHaveAttribute('aria-checked', 'true');
+    expect(radio('Ravi')).toHaveAttribute('aria-disabled', 'true');
+    expect(findButton().disabled).toBe(true);
+    expect(who()).toHaveAccessibleDescription('No earning rule allows nominating a colleague yet.');
+    // Its one value shows as a tile; its activity, ready to tap, once the tile is picked.
+    expect(tileNames()).toEqual(['Growth']);
+    expect(activities()).toBeNull();
+    fireEvent.click(tile('Growth'));
+    expect(row('Writing reflection')).not.toHaveAttribute('aria-disabled');
   });
 
-  it('lists only the rules for the Who chosen, and keeps the words and the colleague when switching back and forth', async () => {
-    api.options.rules = [HELP, REFLECT, WORKSHOP];
-    open();
-    await pickColleague('Ravi');
-    type(NOTE);
-    expect(within(ruleBox()).getAllByRole('option').map(o => o.textContent)).toEqual(['Choose an earning rule', 'Helped a colleague (10)', 'Led a parent workshop (50)']);
-    fireEvent.click(whoChoice('Myself'));
-    expect(within(ruleBox()).getAllByRole('option').map(o => o.textContent)).toEqual(['Choose an earning rule', 'Writing reflection (15)', 'Led a parent workshop (50)']);
-    expect(screen.getByRole('textbox', { name: 'What you did' })).toHaveValue(NOTE);
-    fireEvent.click(whoChoice('A colleague'));
-    expect(colleagueBox()).toHaveValue('Ravi');
-    expect(noteBox()).toHaveValue(NOTE);
-  });
-
-  /** The words box, “What you saw” for a colleague or “What you did” for yourself. */
-  const words = () => screen.getByRole('textbox', { name: /^What you (saw|did)$/ });
-
-  it('clears a rule picked for a colleague when switching to Myself — not offered there, no red line, Send off, the words kept — and brings it back on switching back, unless another rule was picked (AC-PTS-287)', async () => {
-    api.options.rules = [HELP, REFLECT, WORKSHOP];
-    open();
-    await fillIn('Ravi', 'rule-help');
-    fireEvent.click(whoChoice('Myself'));
-    // Not usable for yourself, so not there at all: an empty box, nothing red.
-    expect(ruleBox()).toHaveValue('');
-    expect(ruleBox()).not.toHaveAttribute('aria-invalid');
-    expect(ruleBox()).not.toHaveAccessibleDescription(/can’t be used/);
-    expect(screen.queryByText(/can’t be used to nominate yourself/)).toBeNull();
-    expect(within(ruleBox()).getAllByRole('option').map(o => o.textContent)).toEqual(['Choose an earning rule', 'Writing reflection (15)', 'Led a parent workshop (50)']);
-    expect(words()).toHaveValue(NOTE);
-    expect(sendButton().disabled).toBe(true);
-    // Back to the colleague: the rule they had picked comes back, ready to send.
-    fireEvent.click(whoChoice('A colleague'));
-    expect(ruleBox()).toHaveValue('rule-help');
-    expect(colleagueBox()).toHaveValue('Ravi');
-    expect(sendButton().disabled).toBe(false);
-    // Picking another rule on Myself forgets it: switching back keeps the one picked.
-    fireEvent.click(whoChoice('Myself'));
-    pickRule('rule-workshop');
-    expect(sendButton().disabled).toBe(false);
-    fireEvent.click(whoChoice('A colleague'));
-    expect(ruleBox()).toHaveValue('rule-workshop');
-    expect(words()).toHaveValue(NOTE);
-  });
-
-  it('clears a rule only for yourself on switching to A colleague, and brings it back on Myself — until another rule is picked (AC-PTS-287)', async () => {
-    api.options.rules = [HELP, REFLECT, WORKSHOP];
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    fireEvent.click(whoChoice('Myself'));
-    pickRule('rule-reflect');
-    fireEvent.change(words(), { target: { value: NOTE } });
-    fireEvent.click(whoChoice('A colleague'));
-    expect(ruleBox()).toHaveValue('');
-    expect(ruleBox()).not.toHaveAttribute('aria-invalid');
-    expect(within(ruleBox()).queryByRole('option', { name: 'Writing reflection (15)' })).toBeNull();
-    fireEvent.click(whoChoice('Myself'));
-    expect(ruleBox()).toHaveValue('rule-reflect');
-    expect(sendButton().disabled).toBe(false);
-    fireEvent.click(whoChoice('A colleague'));
-    pickRule('rule-help');
-    fireEvent.click(whoChoice('Myself'));
-    expect(ruleBox()).toHaveValue('');
-  });
-
-  it('doesn’t let a red line under the hidden Colleague field hold Send off on Myself', async () => {
-    api.options.rules = [WORKSHOP];
-    api.send.mockRejectedValueOnce(new ApiError('Refused', 409, 'NO_DECIDER'));
-    open();
-    await fillIn('Nurul AisyahBangsar', 'rule-workshop');
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(colleagueBox()).toHaveAttribute('aria-invalid', 'true'));
-    expect(sendButton().disabled).toBe(true);
-    fireEvent.click(whoChoice('Myself'));
-    expect(screen.queryByRole('combobox', { name: 'Colleague' })).toBeNull();
-    expect(sendButton().disabled).toBe(false);
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(api.send.mock.calls[1]).toEqual(['t-mei', { teacherId: 't-mei', ruleId: 'rule-workshop', note: NOTE }, [], undefined]));
-  });
-
-  it('says nobody can decide points for you, under Who, when the server refuses a nomination for yourself that way — until the choice changes (AC-PTS-282)', async () => {
-    api.options.rules = [WORKSHOP];
-    api.send.mockRejectedValueOnce(new ApiError('Refused', 409, 'NO_DECIDER'));
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    fireEvent.click(whoChoice('Myself'));
-    pickRule('rule-workshop');
-    fireEvent.change(screen.getByRole('textbox', { name: 'What you did' }), { target: { value: NOTE } });
-    fireEvent.click(sendButton());
-    const line = await screen.findByRole('alert');
-    expect(line).toHaveTextContent('Nobody can decide points for you at the moment.');
-    expect(screen.getByRole('group', { name: 'Who' })).toHaveAccessibleDescription('Nobody can decide points for you at the moment.');
-    expect(sendButton().disabled).toBe(true);
-    fireEvent.click(whoChoice('A colleague'));
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('turns Myself off with the reason when nobody can decide points for them (AC-PTS-282)', async () => {
+  it('turns Myself off with the reason when nobody can decide happiness points for them (AC-PTS-282)', async () => {
     api.options.rules = [WORKSHOP];
     api.options.self = { blocked: 'noDecider' };
-    open();
-    await screen.findByRole('combobox', { name: 'Colleague' });
-    expect(whoChoice('Myself')).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('group', { name: 'Who' })).toHaveAccessibleDescription('Nobody can decide points for you at the moment.');
+    openNominate();
+    await ready();
+    expect(radio('Myself')).toHaveAttribute('aria-disabled', 'true');
+    expect(who()).toHaveAccessibleDescription('Nobody can decide happiness points for you at the moment.');
   });
 
-  it('counts the limit for yourself on its own: her own nominations of herself, worded “yourself” (AC-PTS-279, 280)', async () => {
-    api.options.rules = [WORKSHOP];
-    // Two for herself (her limit 2); one for Ravi (limit 3).
-    api.options.askedThisMonth = [{ teacherId: 't-mei', ruleId: 'rule-workshop', count: 2 }, { teacherId: 't-ravi', ruleId: 'rule-workshop', count: 1 }];
-    open();
-    await fillIn('Ravi', 'rule-workshop');
-    expect(ruleBox()).toHaveAccessibleDescription(/You can nominate Ravi 2 more times this month under this rule\.$/);
-    expect(sendButton().disabled).toBe(false);
-    fireEvent.click(whoChoice('Myself'));
-    expect(ruleBox()).toHaveAccessibleDescription('You’ve nominated yourself under “Led a parent workshop” 2 times in December, the most this rule allows. You can nominate again in January.');
-    expect(within(ruleBox()).getAllByRole('option')[1]).toHaveTextContent('Led a parent workshop (50) · nominated 2 of 2 this month');
-    expect(sendButton().disabled).toBe(true);
-  });
-});
-
-describe('Nominate — photos, a video or a document (ADR 0054; BR-PTS-228 to 232)', () => {
-  it('sends without files, and once a document is added shows its tile and the one consent line, and sends it with the words (AC-PTS-264, 267, 289)', async () => {
-    open();
-    await fillIn();
-    expect(screen.getByRole('button', { name: 'Add photos, a video or a document' })).toBeInTheDocument();
-    expect(screen.queryByText(CONSENT)).toBeNull();
-    const file = pdf();
-    addFiles(file);
-    expect(await screen.findByRole('button', { name: 'Open “plan.pdf”' })).toBeInTheDocument();
-    expect(screen.getByText(CONSENT)).toBeInTheDocument();
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
-    const [, body, files, onProgress] = api.send.mock.calls[0];
-    expect([body, files]).toEqual([{ teacherId: 't-ai', ruleId: 'rule-love', note: NOTE }, [file]]);
-    expect(typeof onProgress).toBe('function');
-  });
-
-  it('keeps Send off with the reason when files are added but nothing is written (AC-PTS-264)', async () => {
-    open();
-    await pickColleague('Ravi');
-    pickRule('rule-help');
-    addFiles(pdf());
-    await screen.findByRole('button', { name: 'Open “plan.pdf”' });
-    expect(sendButton().disabled).toBe(true);
-    expect(sendButton()).toHaveAccessibleDescription('Write what you saw.');
-  });
-
-  it('refuses a Word file at once, with the reason, keeping the other files and the words (AC-PTS-265)', async () => {
-    open();
-    await fillIn();
-    addFiles(pdf(), new File(['x'], 'notes.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/^“notes\.docx” isn’t a photo, video or PDF\./);
-    expect(await screen.findByRole('button', { name: 'Open “plan.pdf”' })).toBeInTheDocument();
-    expect(noteBox()).toHaveValue(NOTE);
-    expect(api.send).not.toHaveBeenCalled();
-  });
-
-  it('says why under the files when the server refuses them — its own words when nothing looks wrong here — keeping everything, until the files change (AC-PTS-266)', async () => {
-    api.send.mockRejectedValueOnce(new ApiError('A file couldn’t be read.', 400, 'FILE_PROBLEM'));
-    open();
-    await fillIn();
-    addFiles(pdf());
-    await screen.findByRole('button', { name: 'Open “plan.pdf”' });
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(screen.getByRole('group', { name: /^Attachments/ })).toHaveAccessibleDescription('A file couldn’t be read.'));
-    expect(screen.getByRole('alert')).toHaveTextContent('A file couldn’t be read.');
-    expect(sendButton().disabled).toBe(true);
-    expect(noteBox()).toHaveValue(NOTE);
-    expect(api.optionCalls).toBe(1); // a file problem is no reason to read the colleagues again
-    fireEvent.click(screen.getByRole('button', { name: 'Remove document 1' }));
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(sendButton().disabled).toBe(false);
-  });
-
-  it('says the files are too big to send when the host in front of the server refuses their size', async () => {
-    api.send.mockRejectedValueOnce(new ApiError('Request Entity Too Large', 413));
-    open();
-    await fillIn();
-    addFiles(pdf());
-    await screen.findByRole('button', { name: 'Open “plan.pdf”' });
-    fireEvent.click(sendButton());
-    expect((await screen.findByRole('alert')).textContent).toBe('The files are too big to send. Use a shorter video.');
-    expect(sendButton().disabled).toBe(true);
+  it('says a manager may grant that colleague happiness points herself — with a link to Grant happiness points only when she can open Staff happiness points — and keeps the activities off (AC-PTS-190)', async () => {
+    api.perms = { isAdmin: false, modules: ['HR'], views: ['HR_POINTS_GRANT'] };
+    api.options.rules = [LOVE];
+    nominated('t-siti');
+    const page = openNominate();
+    await ready();
+    fireEvent.click(radio('Siti'));
+    fireEvent.click(tile('Kindness'));
+    // Myself's reason stays too: no activity here is for yourself.
+    expect(who()).toHaveAccessibleDescription(/You can grant Siti happiness points yourself\. Grant happiness points$/);
+    expect(screen.getByRole('link', { name: 'Grant happiness points' })).toHaveAttribute('href', '/hr/points/t-siti');
+    expect(row('Love children')).toHaveAttribute('aria-disabled', 'true');
+    page.unmount();
+    api.perms = { isAdmin: false, modules: [], views: [] };
+    openNominate();
+    await ready();
+    fireEvent.click(radio('Siti'));
+    fireEvent.click(tile('Kindness'));
+    expect(who()).toHaveAccessibleDescription(/You can grant Siti happiness points yourself, in Staff happiness points\.$/);
+    expect(screen.queryByRole('link', { name: 'Grant happiness points' })).toBeNull();
+    expect(row('Love children')).toHaveAttribute('aria-disabled', 'true');
   });
 });
 
-describe('Nominate — someone else, and loading', () => {
-  it('tells anyone but the owner that only she can use it, and asks the server for no colleagues — the preview included', async () => {
-    localStorage.setItem('user', JSON.stringify({ id: 'u-hr', email: 'hr@kindertech.test', name: 'HR', role: 'USER', teacherId: 't-hr' }));
-    const page = open();
+describe('Nominate, step 1 — core values, then their activities', () => {
+  const GROW = { ...HELP, id: 'rule-grow', label: 'Ran a training', amount: 30, coreValues: [{ id: 'cv-g', name: 'Growth', icon: 'seedling' }] };
+  const TEAM = { ...HELP, id: 'rule-team', label: 'Covered a class', amount: 5, coreValues: [{ id: 'cv-t', name: 'Teamwork', icon: 'people' }] };
+
+  it('shows one tile per core value with an activity, in the company’s order — a value no longer in it after — then “Other activities”, and no activities until one is picked', async () => {
+    api.options.rules = [HELP, LOVE, TEAM, GROW];
+    openNominate();
+    await ready();
+    expect(tileNames()).toEqual(['Growth', 'Kindness', 'Teamwork', 'Other activities']);
+    expect(activities()).toBeNull();
+    fireEvent.click(tile('Kindness'));
+    expect(tile('Kindness')).toHaveAttribute('aria-pressed', 'true');
+    expect(rowLabels()).toEqual(['Love children']);
+    fireEvent.click(tile('Other activities'));
+    expect(tile('Kindness')).toHaveAttribute('aria-pressed', 'false');
+    expect(rowLabels()).toEqual(['Helped a colleague']);
+    // A tap on the picked tile puts it down: the tiles alone again.
+    fireEvent.click(tile('Other activities'));
+    expect(activities()).toBeNull();
+  });
+
+  it('shows the tiles even with only one value — or only “Other activities” — and its activities only once it is picked, most points first (user, 2026-12-30)', async () => {
+    api.options.rules = [LOVE, { ...WORKSHOP, forSelf: false }];
+    const page = openNominate();
+    await ready();
+    expect(tileNames()).toEqual(['Kindness']);
+    expect(activities()).toBeNull();
+    fireEvent.click(tile('Kindness'));
+    expect(rowLabels()).toEqual(['Led a parent workshop', 'Love children']);
+    page.unmount();
+    api.options.rules = [HELP];
+    openNominate();
+    await ready();
+    expect(tileNames()).toEqual(['Other activities']);
+    expect(activities()).toBeNull();
+    fireEvent.click(tile('Other activities'));
+    expect(rowLabels()).toEqual(['Helped a colleague']);
+  });
+
+  it('with no activities at all, shows no tiles but the Activities section saying “No activities yet.”', async () => {
+    api.options.rules = [];
+    openNominate();
+    await ready();
+    expect(screen.queryByRole('region', { name: 'Core values' })).toBeNull();
+    expect(within(activities()!).getByText('No activities yet.')).toBeInTheDocument();
+  });
+
+  it('keeps the activities off, saying “Choose who first.”, until someone is picked', async () => {
+    nominated('t-ai');
+    openNominate();
+    await ready();
+    fireEvent.click(tile('Kindness'));
+    expect(row('Love children')).toHaveAttribute('aria-disabled', 'true');
+    expect(row('Love children')).toHaveAccessibleDescription('Choose who first.');
+    fireEvent.click(row('Love children'));
+    expect(screen.queryByTestId('here')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Nominate' })).toBeInTheDocument();
+    fireEvent.click(radio('Nurul Aisyah, Bangsar'));
+    expect(row('Love children')).not.toHaveAttribute('aria-disabled');
+    expect(screen.queryByText('Choose who first.')).toBeNull();
+  });
+
+  it('lists an activity off for the person picked, saying why — at a limit of 1, at a higher limit, over a lowered one, or when they can’t receive it again this month (AC-PTS-191, 250, 256, 327)', async () => {
+    const cases: [Partial<typeof LOVE>, number, string][] = [
+      [{ requestLimit: 1 }, 1, 'Nominated this month'],
+      [{ requestLimit: 10 }, 10, 'Nominated 10 of 10 this month'],
+      [{ requestLimit: 3 }, 5, 'Nominated 5, limit 3'],
+    ];
+    nominated('t-ravi', 't-ai');
+    for (const [change, count, why] of cases) {
+      api.options.rules = [{ ...LOVE, ...change }];
+      api.options.askedThisMonth = [{ teacherId: 't-ravi', ruleId: 'rule-love', count }];
+      const page = openNominate();
+      await ready();
+      fireEvent.click(radio('Ravi'));
+      fireEvent.click(tile('Kindness'));
+      expect(row('Love children')).toHaveAttribute('aria-disabled', 'true');
+      expect(row('Love children')).toHaveAccessibleDescription(why);
+      // Another colleague hasn't been nominated under it.
+      fireEvent.click(radio('Nurul Aisyah, Bangsar'));
+      expect(row('Love children')).not.toHaveAttribute('aria-disabled');
+      page.unmount();
+      clearDraft('t-mei');
+    }
+    api.options.rules = [LOVE];
+    api.options.askedThisMonth = [];
+    api.options.receiveFull = { 'rule-love': ['t-ai'] };
+    openNominate();
+    await ready();
+    fireEvent.click(radio('Nurul Aisyah, Bangsar'));
+    fireEvent.click(tile('Kindness'));
+    expect(row('Love children')).toHaveAccessibleDescription('Nurul Aisyah can’t receive it this month');
+    expect(document.body.textContent).not.toMatch(/\d+ times? in December/);
+  });
+
+  it('lists no reason and no count for an activity with no limit, however often she nominated', async () => {
+    api.options.rules = [{ ...LOVE, requestLimit: null }];
+    api.options.askedThisMonth = [{ teacherId: 't-ravi', ruleId: 'rule-love', count: 40 }];
+    nominated('t-ravi');
+    openNominate();
+    await ready();
+    fireEvent.click(radio('Ravi'));
+    fireEvent.click(tile('Kindness'));
+    expect(row('Love children')).not.toHaveAttribute('aria-disabled');
+    expect(row('Love children')).not.toHaveAccessibleDescription(/./);
+  });
+
+  it('searches the activities by name, says when none match, and Clear search brings them all back', async () => {
+    api.options.rules = [LOVE, { ...WORKSHOP, forSelf: false }];
+    openNominate();
+    await ready();
+    fireEvent.click(tile('Kindness'));
+    fireEvent.click(screen.getByRole('button', { name: 'Search activities' }));
+    const box = screen.getByRole('textbox', { name: 'Search activities' });
+    expect(box).toHaveFocus();
+    fireEvent.change(box, { target: { value: 'WORK' } });
+    expect(rowLabels()).toEqual(['Led a parent workshop']);
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect(screen.getByText('No activities match “zzz”.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.queryByRole('textbox', { name: 'Search activities' })).toBeNull();
+    expect(rowLabels()).toEqual(['Led a parent workshop', 'Love children']);
+  });
+
+  it('offers only the values and activities for the Who chosen, and drops a picked value that Who doesn’t have (AC-PTS-287)', async () => {
+    api.options.rules = [HELP, REFLECT, WORKSHOP];
+    openNominate();
+    await ready();
+    expect(tileNames()).toEqual(['Kindness', 'Other activities']);
+    fireEvent.click(tile('Other activities'));
+    expect(rowLabels()).toEqual(['Helped a colleague']);
+    fireEvent.click(radio('Myself'));
+    expect(tileNames()).toEqual(['Growth', 'Kindness']);
+    await waitFor(() => expect(activities()).toBeNull());
+    expect(within(screen.getByRole('region', { name: 'Core values' })).getAllByRole('button').filter(b => b.getAttribute('aria-pressed') === 'true')).toEqual([]);
+    fireEvent.click(tile('Growth'));
+    expect(rowLabels()).toEqual(['Writing reflection']);
+  });
+});
+
+describe('Nominate, step 1 — to Nomination details and back', () => {
+  it('opens Nomination details on a tap of an activity, with who and what picked; Change brings back step 1 with the same person, value and activities', async () => {
+    nominated('t-ai');
+    openNominate();
+    await ready();
+    fireEvent.click(radio('Nurul Aisyah, Bangsar'));
+    fireEvent.click(tile('Kindness'));
+    fireEvent.click(row('Love children'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Nomination details' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Nominee' })).getByText('Nurul Aisyah')).toBeInTheDocument();
+    expect(screen.getByText('Love children')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    await ready();
+    expect(radio('Nurul Aisyah, Bangsar')).toHaveAttribute('aria-checked', 'true');
+    expect(tile('Kindness')).toHaveAttribute('aria-pressed', 'true');
+    expect(rowLabels()).toEqual(['Love children']);
+  });
+
+  it('keeps a colleague picked from Find in the first place after Change', async () => {
+    api.options.colleagues.push({ teacherId: 't-zul', name: 'Zul', blocked: null });
+    openNominate();
+    await ready();
+    fireEvent.click(findButton());
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('option', { name: /^Zul/ }));
+    fireEvent.click(tile('Kindness'));
+    fireEvent.click(row('Love children'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    await ready();
+    expect(radioNames()).toEqual(['Myself', 'Zul', 'Nurul Aisyah, Bangsar', 'Nurul Aisyah, Cheras']);
+    expect(radio('Zul')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('from Nomination details opened on its own, Change opens step 1 in its place on that activity’s value', async () => {
+    saveDraft('t-mei', { who: 'colleague', colleague: 't-ai', ruleId: 'rule-love', note: NOTE });
+    openNominate([STEP_TWO]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    await ready();
+    await waitFor(() => expect(tile('Kindness')).toHaveAttribute('aria-pressed', 'true'));
+    expect(radio('Nurul Aisyah, Bangsar')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('gives way to My nominations, in its place, once a nomination was sent from step 2 — so Back from there goes where Nominate was opened from', async () => {
+    markJustSent('t-mei');
+    openNominate();
+    await waitFor(() => expect(here()).toBe('/teachers/t-mei/rewards/requests REPLACE {"sent":true}'));
+    expect(isJustSent('t-mei')).toBe(false);
+  });
+});
+
+// Builder's fix, 2026-12-30: a colleague counts as picked only while some approver can decide for them (isPickable).
+describe('Nominate, step 1 — a colleague a reload takes away', () => {
+  const reload = (page: ReturnType<typeof openNominate>) =>
+    act(async () => { await page.client.invalidateQueries({ queryKey: ['points-request-options', 't-mei'] }); });
+
+  it('clears a picked colleague nobody can approve for after a reload — the activities off, “Choose who first.” — saying why under Who until the next pick', async () => {
+    api.options.rules = [LOVE, WORKSHOP];
+    nominated('t-ai', 't-ravi', 't-ai2');
+    const page = openNominate();
+    await ready();
+    fireEvent.click(radio('Nurul Aisyah, Bangsar'));
+    fireEvent.click(tile('Kindness'));
+    expect(row('Love children')).not.toHaveAttribute('aria-disabled');
+    api.options.colleagues[0].blocked = 'noDecider';
+    await reload(page);
+    await waitFor(() => expect(who()).toHaveAccessibleDescription('No one can approve happiness points for Nurul Aisyah now. Choose someone else.'));
+    expect(radioNames()).toEqual(['Myself', 'Ravi', 'Nurul Aisyah, Cheras']);
+    expect(row('Love children')).toHaveAttribute('aria-disabled', 'true');
+    expect(row('Love children')).toHaveAccessibleDescription('Choose who first.');
+    fireEvent.click(radio('Ravi'));
+    expect(who()).not.toHaveAccessibleDescription(/Choose someone else/);
+    expect(row('Led a parent workshop')).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('says “That colleague can’t be nominated now.” when the one picked has gone from the list', async () => {
+    api.options.rules = [LOVE, WORKSHOP];
+    nominated('t-ravi');
+    const page = openNominate();
+    await ready();
+    fireEvent.click(radio('Ravi'));
+    fireEvent.click(tile('Kindness'));
+    api.options.colleagues = api.options.colleagues.filter(c => c.teacherId !== 't-ravi');
+    await reload(page);
+    await waitFor(() => expect(who()).toHaveAccessibleDescription('That colleague can’t be nominated now. Choose someone else.'));
+    expect(radioNames()).toEqual(['Myself', 'Nurul Aisyah, Bangsar', 'Nurul Aisyah, Cheras']);
+    expect(row('Love children')).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(radio('Myself'));
+    expect(who()).not.toHaveAccessibleDescription(/Choose someone else/);
+  });
+
+  it('says why under Who even where no activity allows nominating yourself', async () => {
+    nominated('t-ravi', 't-ai');
+    const page = openNominate();
+    await ready();
+    fireEvent.click(radio('Ravi'));
+    api.options.colleagues[2].blocked = 'noDecider';
+    await reload(page);
+    await waitFor(() => expect(radioNames()).toEqual(['Myself', 'Nurul Aisyah, Bangsar', 'Nurul Aisyah, Cheras']));
+    expect(screen.getByText('No one can approve happiness points for Ravi now. Choose someone else.')).toBeInTheDocument();
+  });
+});
+
+describe('Nominate, step 1 — My nominations, someone else, and loading', () => {
+  it('puts My nominations beside the title for the owner, announcing how many still wait — only the waiting ones — and asks for her nominations once', async () => {
+    const at = (n: number) => `2026-12-0${n}T02:00:00Z`;
+    api.mine = [
+      { id: 'q1', status: 'WAITING', teacherId: 't-ravi', createdAt: at(4) }, { id: 'q2', status: 'WAITING', teacherId: 't-ai', createdAt: at(3) },
+      { id: 'q3', status: 'APPROVED', teacherId: 't-ai', createdAt: at(2) }, { id: 'q4', status: 'DECLINED', teacherId: 't-ravi', createdAt: at(1) },
+    ];
+    const first = openNominate();
+    await ready();
+    const link = screen.getByRole('link', { name: 'My nominations, 2 waiting' });
+    expect(link).toHaveAttribute('href', '/teachers/t-mei/rewards/requests');
+    expect(screen.getByRole('heading', { level: 1, name: 'Nominate' }).parentElement).toContainElement(link);
+    // The same answer gives the recent colleagues: one request, not two.
+    expect(radioNames()).toEqual(['Myself', 'Ravi', 'Nurul Aisyah, Bangsar', 'Nurul Aisyah, Cheras']);
+    expect(api.mineCalls).toBe(1);
+    first.unmount();
+    api.mine = [{ id: 'q3', status: 'APPROVED', teacherId: 't-ai', createdAt: at(2) }];
+    openNominate();
+    await ready();
+    expect(screen.getByRole('link', { name: 'My nominations' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /waiting/ })).toBeNull();
+  });
+
+  it('tells anyone but the owner that only she can use it — no My nominations — and asks for no colleagues or nominations, the preview included', async () => {
+    signInAs('t-boss', 'Boss');
+    const page = openNominate();
     expect(await screen.findByText('Only Amelia can use this.')).toBeInTheDocument();
     page.unmount();
-    localStorage.setItem('user', JSON.stringify({ id: 'u-mei', email: 'mei@kindertech.test', name: 'Mei', role: 'USER', teacherId: 't-mei' }));
-    open('/teachers/t-mei/rewards/requests/new?preview=1');
+    signInAs();
+    openNominate([`${STEP_ONE}?preview=1`]);
     expect(await screen.findByText('Only Amelia can use this.')).toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).toBeNull();
-    expect(api.optionCalls).toBe(0);
+    await settle();
+    expect(screen.queryByRole('link', { name: /My nominations/ })).toBeNull();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect([api.optionCalls, api.mineCalls]).toEqual([0, 0]);
   });
 
   it('says it couldn’t load the colleagues and rules, with Retry', async () => {
     api.optionsFail = true;
-    open();
+    openNominate();
     expect((await screen.findByRole('alert')).textContent).toContain('Couldn’t load the colleagues and rules.');
     api.optionsFail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('combobox', { name: 'Colleague' })).toBeInTheDocument();
-  });
-});
-
-describe('Nominate — the way to My nominations (moved from How to earn; user, 2026-12-24)', () => {
-  const myNominations = () => screen.findByRole('link', { name: /^My nominations/ });
-
-  it('opens with a “My nominations” row above the form for the owner, saying how many still wait — counting only waiting ones — and no count when none waits', async () => {
-    api.mine = [{ id: 'q1', status: 'WAITING' }, { id: 'q2', status: 'WAITING' }, { id: 'q3', status: 'APPROVED' }, { id: 'q4', status: 'DECLINED' }];
-    const first = open();
-    const row = await myNominations();
-    expect(row.getAttribute('href')).toBe('/teachers/t-mei/rewards/requests');
-    await waitFor(() => expect(row.textContent).toBe('My nominations2 waiting'));
-    expect(row.compareDocumentPosition(await screen.findByRole('combobox', { name: 'Colleague' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    first.unmount();
-
-    api.mine = [{ id: 'q3', status: 'APPROVED' }];
-    open();
-    const none = await myNominations();
-    await waitFor(() => expect(api.mineCalls).toBe(2));
-    expect(none.textContent).toBe('My nominations');
-  });
-
-  it('shows no My nominations row to anyone but the owner, and asks for nobody’s nominations', async () => {
-    localStorage.setItem('user', JSON.stringify({ id: 'u-boss', email: 'boss@kindertech.test', name: 'Boss', role: 'USER', teacherId: 't-boss' }));
-    open();
-    expect(await screen.findByText('Only Amelia can use this.')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /My nominations/ })).toBeNull();
-    expect(api.mineCalls).toBe(0);
+    expect(await screen.findByRole('radiogroup', { name: 'Who' })).toBeInTheDocument();
   });
 });

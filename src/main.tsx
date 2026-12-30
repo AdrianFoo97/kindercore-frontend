@@ -38,8 +38,8 @@ const queryClient = new QueryClient({
 // Global styles
 const globalStyle = document.createElement('style');
 globalStyle.textContent = `
-  /* Fonts inherit from the page: admin pages set system-ui, the teacher app
-     sets Nunito on its root. (A '*' rule here used to force Segoe UI onto
+  /* Fonts inherit from the page: admin pages and the staff app set the system
+     font on their root. (A '*' rule here used to force Segoe UI onto
      every element, overriding both.) Form controls don't inherit by default. */
   body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
   button, input, select, textarea { font-family: inherit; }
@@ -53,11 +53,23 @@ globalStyle.textContent = `
     outline: 2px solid #6366f1 !important;
     outline-offset: 2px !important;
   }
-  /* A moment's thumbnail sits on the staff app's violet (UI-CONVENTIONS §5 "Its files"). */
-  button.kc-moment-thumb:focus-visible { outline-color: #7c3aed !important; }
+  /* A moment that opens sits on the staff app's violet (UI-CONVENTIONS §5 "A moment opens"); a tint on hover only. */
+  button.kc-moment-open:focus-visible { outline-color: #7c3aed !important; }
+  @media (hover: hover) { button.kc-moment-open:hover { background: #faf8ff !important; } }
+  /* …and on the staff record (HR's indigo): the open buttons' background is inline, so the hover needs !important. */
+  button.kc-moment-open-hr:focus-visible { outline: 2px solid #5a67d8 !important; outline-offset: 2px !important; }
+  @media (hover: hover) { button.kc-moment-open-hr:hover { background: #f8fafc !important; } }
 
-  /* School news's heart badge pops once on an unread post (WelcomeTile.tsx). */
-  @keyframes kc-welcome-pop { 0% { transform: scale(.6); opacity: 0 } 60% { transform: scale(1.15); opacity: 1 } 100% { transform: scale(1) } }
+  /* A label that keeps room for its bold width while not bold (SegmentedControl): an invisible bold copy of
+     data-label in the same grid cell. A pseudo-element, so screen readers and tests see the label once. */
+  .kc-bold-width { display: inline-grid; }
+  .kc-bold-width::after {
+    content: attr(data-label); grid-area: 1 / 1; font-weight: 700; visibility: hidden; height: 0;
+    overflow: hidden; white-space: nowrap; pointer-events: none;
+  }
+
+  /* School news's heart badge pops once on an unread post (WelcomeTile.tsx) — no overshoot: it just appeared. */
+  @keyframes kc-welcome-pop { 0% { transform: scale(.6); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
 
   /* Reduce Motion — swap movement for (near-)instant changes. */
   @media (prefers-reduced-motion: reduce) {
@@ -103,6 +115,48 @@ globalStyle.textContent = `
     .card-link.is-gold:hover { border-color: #eab308 !important; }
   }
   .card-link:focus-visible { outline: 2px solid #5a67d8; outline-offset: 2px; }
+  /* The board's "Action required" card (NoticeParts.tsx ActionCard): one button, full width — pressed, a tint (no scale);
+     hover changes only its "Review notice" look, never the card (user's rule). Backgrounds are inline, hence !important. */
+  .action-card { -webkit-tap-highlight-color: transparent; transition: background-color 100ms ease-out; }
+  .action-card .action-card-cta { transition: background-color 100ms ease-out; }
+  .action-card:active { background: #faf5ff !important; transition: none; }
+  .action-card:active .action-card-cta { background: #ede9fe !important; transition: none; }
+  @media (hover: hover) { .action-card:hover .action-card-cta { background: #ede9fe !important; } }
+  .action-card:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; }
+  /* Something that arrives after the page (the strengths row, the news banner) fades in — no slide. No "to" keyframe:
+     it ends on the element's own opacity. */
+  @keyframes kc-fade-in { from { opacity: 0 } }
+  .kc-fade-in { animation: kc-fade-in 200ms ease-out; }
+
+  /* The staff pages' shared kit (UI-CONVENTIONS §5 "The staff tab pages in the merged style"). Press feedback is at
+     once on touch-down, eased back in 100 ms on release; a disabled control gives none. Reduce Motion: no shrink (the
+     dims and fades stay). A full-width button is a row (kc-press-row), never a shrink of the whole width.
+     The press is instant even over an inline transition (!important); the way back is the class's 100 ms, or the
+     inline transition when it lists the property. */
+  .kc-press, .kc-press-row, .kc-press-text, .kc-select-pill { -webkit-tap-highlight-color: transparent; }
+  .kc-press { transition: transform 100ms ease-out; }
+  @media (prefers-reduced-motion: no-preference) {
+    .kc-press:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.97); transition: none !important; }
+  }
+  .kc-press-icon { transition: filter 100ms ease-out; }
+  .kc-press:active:not(:disabled):not([aria-disabled="true"]) .kc-press-icon { filter: brightness(0.95); transition: none !important; }
+  .kc-press-row { transition: filter 100ms ease-out; }
+  .kc-press-row:active:not(:disabled):not([aria-disabled="true"]) { filter: brightness(0.97); transition: none !important; }
+  .kc-press-text { transition: opacity 100ms ease-out; }
+  .kc-press-text:active:not(:disabled):not([aria-disabled="true"]) { opacity: 0.6; transition: none !important; }
+  /* A glyph-only button (Home's news ×): pressed, a faint circle shows behind the glyph (kc-press-circle-dot), inside
+     its 44 box. */
+  .kc-press-circle { -webkit-tap-highlight-color: transparent; }
+  .kc-press-circle .kc-press-circle-dot { transition: background-color 100ms ease-out; }
+  .kc-press-circle:active:not(:disabled):not([aria-disabled="true"]) .kc-press-circle-dot { background: rgba(15,23,42,0.06); transition: none !important; }
+  @media (hover: hover) { .kc-hover-tint:hover:not(:disabled):not([aria-disabled="true"]) { background: #f8fafc !important; } }
+  /* Inside a card that clips, the ring sits inside. ([tabindex] matches the global rule's weight for a div button.) */
+  .kc-focus-in:focus-visible, .kc-focus-in[tabindex]:focus-visible { outline-offset: -2px !important; }
+  /* A pill with an invisible native select laid over it shows the select's keyboard focus. */
+  .kc-select-pill:focus-within:has(:focus-visible) { outline: 2px solid #7c3aed; outline-offset: 2px; }
+  /* The staff app's focus ring is its violet; the global one above is the admin's indigo. kc-staff is on <body> on a
+     staff page (App.tsx), so pop-ups and menus in portals get it too. */
+  .kc-staff :focus-visible, .kc-staff [tabindex]:focus-visible { outline-color: #7c3aed !important; }
   /* A subject's class table (ClassLessonsRows): the day names in the head are buttons that set a day for every class. */
   .day-head { background: none; color: #64748b; cursor: pointer; }
   .day-head[aria-disabled="true"] { cursor: default; }

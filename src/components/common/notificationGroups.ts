@@ -40,12 +40,13 @@ const NOUN: Record<string, [string, string]> = {
   MY_REQUEST_UPDATE: ['update on your requests', 'updates on your requests'],
   MY_REPORT_UPDATE: ['update on your reports', 'updates on your reports'],
   MY_APPRAISAL_READY: ['appraisal to confirm', 'appraisals to confirm'],
-  MY_POINTS: ['points update', 'points updates'],
-  POINTS_REQUESTED: ['points request to decide', 'points requests to decide'],
+  MY_POINTS: ['happiness points update', 'happiness points updates'],
+  POINTS_REQUESTED: ['happiness points request to decide', 'happiness points requests to decide'],
   // Not "…your requests": purchase requests use that.
-  MY_POINTS_REQUEST: ['update on your points requests', 'updates on your points requests'],
+  MY_POINTS_REQUEST: ['update on your happiness points requests', 'updates on your happiness points requests'],
   MY_REWARD_DELIVERED: ['update on your rewards', 'updates on your rewards'],
   REWARD_REDEEMED: ['reward redeemed', 'rewards redeemed'],
+  SHADOW_ADDED: ['colleague to shadow', 'colleagues to shadow'],
 };
 
 /**
@@ -68,12 +69,17 @@ export function sharedLink(links: string[]): string | null {
   return paths.every(p => p === paths[0]) ? paths[0] : null;
 }
 
+/**
+ * Kinds whose items each open their own view of one page, so a group of them never opens the shared path: "You can now see ⟨B⟩'s lessons" opens the Timetable with B chosen (`?view=shadow&who=`, BR-PLAN-141) — the bare path is Mine.
+ */
+const OWN_LINK_KINDS = new Set(['SHADOW_ADDED']);
+
 function groupsOf(items: AppNotification[], section: string): NotificationGroup[] {
   const byKind = new Map<string, AppNotification[]>();
   for (const n of items) byKind.set(n.kind, [...(byKind.get(n.kind) ?? []), n]); // items arrive newest first; Map keeps first-seen order
   return [...byKind.entries()].map(([kind, list]) => ({
     key: `${section}:${kind}:${list[0].id}`, kind, items: list, unread: list.some(n => !n.readAt),
-    link: list.length === 1 ? list[0].link : sharedLink(list.map(n => n.link)),
+    link: list.length === 1 ? list[0].link : OWN_LINK_KINDS.has(kind) ? null : sharedLink(list.map(n => n.link)),
   }));
 }
 

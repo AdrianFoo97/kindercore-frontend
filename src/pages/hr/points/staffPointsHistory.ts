@@ -17,9 +17,9 @@ export function rowWhat(t: Pick<PointTransaction, 'kind' | 'label'>): string {
 }
 
 const KIND_REASON: Partial<Record<PointTransaction['kind'], string>> = {
-  redeemed: 'Points spent on a reward can’t be changed. To give them back, cancel the reward in Rewards to deliver, if it hasn’t been delivered yet.',
-  refunded: 'Points back from a cancelled reward can’t be changed.',
-  lapsed: 'Lapsed points can’t be changed.',
+  redeemed: 'Happiness points spent on a reward can’t be changed. To give them back, cancel the reward in Rewards to deliver, if it hasn’t been delivered yet.',
+  refunded: 'Happiness points back from a cancelled reward can’t be changed.',
+  lapsed: 'Lapsed happiness points can’t be changed.',
 };
 
 /**
@@ -41,7 +41,7 @@ export function correctPointsProblem(text: string, row: { kind: 'earned' | 'dedu
   if (t.startsWith('-') || t.startsWith('−')) {
     return row.kind === 'earned'
       ? 'A grant stays a grant. Remove it and make a deduction instead.'
-      : 'A deduction stays a deduction. Remove it and grant points instead.';
+      : 'A deduction stays a deduction. Remove it and grant happiness points instead.';
   }
   const plain = pointsProblem(text, 1, POINTS_LIMITS.grantMax);
   if (plain) return plain;

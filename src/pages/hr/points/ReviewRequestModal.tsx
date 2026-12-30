@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBell, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import FormModal from '../../../components/common/FormModal.js';
@@ -9,13 +9,13 @@ import { useToast } from '../../../components/common/Toast.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { wasRefused, type ApiError } from '../../../api/client.js';
 import {
-  POINTS_LIMITS, approvePointsRequest, declinePointsRequest, invalidatePoints, waitingRequestsKey,
-  type DecideRefusal, type WaitingPointsRequest,
+  POINTS_LIMITS, RECEIVE_LIMIT, approvePointsRequest, declinePointsRequest, fetchReceivedThisMonth, invalidatePoints, isFull, reachedLimitText, receivedLimitText, receivedSoFarText, refusedMonth,
+  receivedThisMonthKey, waitingRequestsKey, type DecideRefusal, type WaitingPointsRequest,
 } from '../../../api/points.js';
 import { fetchRequestFile, requestFileKey, takeDownRequestFile } from '../../../api/pointsRequestFiles.js';
 import { filesLabel, filesNoun, filesThere } from '../../rewards/requestFileWords.js';
 import { shortDay } from '../../../utils/lastDay.js';
-import { todayInMalaysia } from '../../../utils/malaysiaDate.js';
+import { monthNames, todayInMalaysia } from '../../../utils/malaysiaDate.js';
 import { HR, LimitHint, fieldStyle, firstNameOf, limitBorder } from './pointsHrUi.js';
 import {
   alreadyDecidedText, alsoWaitingText, approveNoticeTail, approvedText, givenThisMonthText, howOftenText, incidentReminderText, nominatedBy,
@@ -65,6 +65,21 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
   const byLine = `${nominatedBy(request)} · ${shortDay(requestDay(request.createdAt), today)}`;
   const off = ruleOffText(request.rule) ?? (offNow ? ruleOffText({ amount, active: false, coreValues: [] }) : null);
   const why = request.canDecide ? null : request.why;
+  // The rule's limit per person, counted on what they've been given this month (BR-PTS-291): at it, Approve waits — the
+  // nomination can be approved from next month, or declined now.
+  const [month, nextMonth] = monthNames(today.slice(0, 7));
+  const received = useQuery({
+    queryKey: receivedThisMonthKey(request.colleague.teacherId),
+    queryFn: () => fetchReceivedThisMonth(request.colleague.teacherId),
+    enabled: request.canDecide && !!request.rule,
+  });
+  const full = isFull(received.data, request.ruleId);
+  const fullText = full
+    ? `${receivedLimitText(them, request.ruleLabel, full, month)} You can approve it from 1 ${nextMonth}.`
+    : null;
+  // Under the limit, where they stand, grey (BR-PTS-294); "No limit" says nothing.
+  const limited = request.ruleId ? received.data?.find(r => r.ruleId === request.ruleId) : undefined;
+  const soFar = limited && !full ? receivedSoFarText(them, limited, month) : null;
   const reloadList = () => qc.invalidateQueries({ queryKey: waitingRequestsKey });
 
   const refused = (e: ApiError, action: 'approve' | 'decline') => {
@@ -82,13 +97,19 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
       setAmount(body.rule.amount); setChangedTo(body.rule.amount); void reloadList(); return;
     }
     if (code === 'RULE_OFF') { setOffNow(true); void reloadList(); return; }
+    if (e.code === RECEIVE_LIMIT) {
+      // Reached meanwhile (another approval or grant): the count reloads and Approve then says why it's off.
+      showToast(`Couldn’t approve: ${reachedLimitText(them, false, monthNames(refusedMonth(e.body, today.slice(0, 7)))[0])}`, 'info');
+      void qc.invalidateQueries({ queryKey: receivedThisMonthKey(request.colleague.teacherId) });
+      return;
+    }
     // Refused for another reason (e.g. no longer theirs to decide): say it plainly, never the server's words.
     setDecided('You can’t decide this nomination now.');
     void reloadList();
   };
 
   const finish = (outcome: 'approved' | 'declined') => {
-    showToast(outcome === 'approved' ? 'Points granted' : 'Nomination declined');
+    showToast(outcome === 'approved' ? 'Happiness points granted' : 'Nomination declined');
     if (outcome === 'approved') invalidatePoints(qc, [request.colleague.teacherId]);
     void reloadList();
     onDone(outcome);
@@ -147,7 +168,7 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
     );
   }
 
-  const approveOff = why ?? off;
+  const approveOff = why ?? off ?? fullText;
   return (
     <FormModal title="Review nomination" subtitle={subtitle} onClose={onClose} width={520}
       secondary={{ label: 'Decline…', id: DECLINE_ID, disabled: !request.canDecide, onClick: () => setStep('decline') }}
@@ -157,17 +178,17 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
       notice={approveOff ? undefined : (
         <span style={{ display: 'inline-flex', gap: 8, alignItems: 'baseline' }}>
           <FontAwesomeIcon icon={faBell} style={{ fontSize: 12 }} />
-          <span>{self ? <strong>{them} gets {amount.toLocaleString('en-MY')} points.</strong>
-            : <><strong>{them} gets {amount.toLocaleString('en-MY')} points</strong>{approveNoticeTail(asker, shownNoun, makesMoment)}</>}</span>
+          <span>{self ? <strong>{them} gets {amount.toLocaleString('en-MY')} happiness points.</strong>
+            : <><strong>{them} gets {amount.toLocaleString('en-MY')} happiness points</strong>{approveNoticeTail(asker, shownNoun, makesMoment)}</>}</span>
         </span>
       )}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <Fact label="Points" mobile={isMobile}>
+        <Fact label="Happiness points" mobile={isMobile}>
           {request.rule ? `${amount.toLocaleString('en-MY')} points` : '—'}
           {request.rule && <CoreValueNames names={request.rule.coreValues.map(v => v.name)} />}
           {changedTo !== null && (
             <span role="alert" style={{ display: 'block', marginTop: 4, fontSize: 13, fontWeight: 600, color: HR.red }}>
-              The points changed to {changedTo.toLocaleString('en-MY')}. Check before you approve.
+              The happiness points changed to {changedTo.toLocaleString('en-MY')}. Check before you approve.
             </span>
           )}
         </Fact>
@@ -186,7 +207,11 @@ export default function ReviewRequestModal({ request, onClose, onDone }: {
         {self
           ? <Fact label="Given this month" mobile={isMobile}>{givenThisMonthText(request)}</Fact>
           : <Fact label="Approved this year" mobile={isMobile}>{approvedText(request)}</Fact>}
-        <Fact label="How often" mobile={isMobile}>{howOftenText(request)}</Fact>
+        <Fact label="How often" mobile={isMobile}>
+          {howOftenText(request)}
+          {/* Where they stand under a rule's monthly limit, beside How often (BR-PTS-294); at the limit the reason above replaces it. */}
+          {!approveOff && soFar && <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: HR.muted }}>{soFar}</span>}
+        </Fact>
         <p style={{ margin: 0, display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12, color: HR.muted }}>
           <FontAwesomeIcon icon={faCircleInfo} />{incidentReminderText(shownNoun)}
         </p>

@@ -45,7 +45,7 @@ export const MANAGER_AREA_GROUPS: ManagerAreaGroup[] = [
     { label: 'Staff', path: '/teachers', icon: faChalkboardUser, module: MODULES.HR },
   ] },
   { heading: 'Compensation & Benefits', areas: [
-    { label: 'Staff Points', path: '/hr/points', icon: faAward, module: MODULES.HR, anyView: ['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF'] },
+    { label: 'Staff Happiness Points', path: '/hr/points', icon: faAward, module: MODULES.HR, anyView: ['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF'] },
     { label: 'Rewards to Deliver', path: '/hr/rewards', icon: faBoxOpen, module: MODULES.HR, view: 'HR_SEE_ALL_STAFF' },
     { label: 'Medical Claims', path: '/hr/medical-claims', icon: faNotesMedical, module: MODULES.HR, view: 'HR_SEE_PAY' },
   ] },

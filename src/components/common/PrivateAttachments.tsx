@@ -9,7 +9,7 @@ import { isGone, usePrivateFileUrl, type FileProps, type ShownFile } from './pri
 // files are private, so each is fetched with the login (by the caller's `load`) and shown from a
 // blob URL. Photos load straight away; a video or a PDF only when opened. A file that's gone keeps
 // its place.
-// Used by facility reports, purchase requests, staff notices and points requests / moments.
+// Used by facility reports, purchase requests, staff notices, points requests / moments and reward receipts.
 
 export { PrivateFileViewer, type FileCaption, type PrivateFileViewerProps } from './PrivateFileViewer.js';
 export { isGone, usePrivateFileUrl, type FileProps, type GoneFile, type PrivateFile, type ShownFile } from './privateFiles.js';
@@ -30,14 +30,20 @@ interface Props {
   onRemove?: (fileId: string) => Promise<void>;
   /** The take-down dialog's last sentence, e.g. "The request stays." */
   removeNote?: string;
+  /** At most this many thumbnails, then a "+N" that opens the next one (a table cell). Default: all. */
+  max?: number;
+  /** The row's own gap above it; default 8. */
+  marginTop?: number;
 }
 
-export default function PrivateAttachments({ files, cacheKey, load, size = THUMB, allowDownload = true, caption, onRemove, removeNote }: Props) {
+export default function PrivateAttachments({ files, cacheKey, load, size = THUMB, allowDownload = true, caption, onRemove, removeNote, max, marginTop = 8 }: Props) {
   const [open, setOpen] = useState<number | null>(null);
+  const shown = max === undefined ? files : files.slice(0, max);
+  const more = files.length - shown.length;
   return (
     <>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-        {files.map((f, i) => (isGone(f) ? <GoneThumb key={f.id} size={size} /> : (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop }}>
+        {shown.map((f, i) => (isGone(f) ? <GoneThumb key={f.id} size={size} /> : (
           <button key={f.id} type="button" onClick={() => setOpen(i)} aria-label={f.kind === 'pdf' ? `Open the document “${f.name}”` : `Open ${f.kind} ${f.name}`} title={f.name} style={{
             position: 'relative', width: size, height: size, padding: 0, borderRadius: 10, overflow: 'hidden', border: '1px solid #e2e8f0',
             background: f.kind === 'video' ? '#0f172a' : '#f1f5f9', cursor: 'pointer', flexShrink: 0,
@@ -51,6 +57,14 @@ export default function PrivateAttachments({ files, cacheKey, load, size = THUMB
             )}
           </button>
         )))}
+        {more > 0 && (
+          <button type="button" onClick={() => setOpen(shown.length)} aria-label={`Open ${more} more ${more === 1 ? 'file' : 'files'}`} style={{
+            width: size, height: size, padding: 0, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f1f5f9', color: '#475569',
+            fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', flexShrink: 0, fontVariantNumeric: 'tabular-nums',
+          }}>
+            +{more}
+          </button>
+        )}
       </div>
       {open !== null && (
         <PrivateFileViewer files={files} index={open} cacheKey={cacheKey} load={load} caption={caption}

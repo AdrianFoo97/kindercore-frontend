@@ -8,7 +8,7 @@ import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import PurchaseRequestFields, { TEACHER_PURCHASE_THEME } from './PurchaseRequestFields.js';
-import { emptyPurchaseDraft, purchaseDraftProblem, purchaseDraftToInput, purchasePhotoProblem, type PurchaseDraft } from './purchaseDisplay.js';
+import { emptyPurchaseDraft, purchaseDraftProblem, purchaseDraftToInput, purchasePhotoProblem, shopLinkProblem, type PurchaseDraft } from './purchaseDisplay.js';
 import RequestPhotosField from './RequestPhotosField.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { OwnAppOnly } from '../staffApp/OthersAppOnly.js';
@@ -52,6 +52,8 @@ function TeacherRequestItemPageOwn() {
     setLoaded(true);
   }, [original, loaded]);
   const locked = editing && !!original && original.status !== 'REQUESTED';
+  // A wrong shop link is said under the field as it's typed; Send waits until it's fixed (or cleared).
+  const linkWrong = !!shopLinkProblem(draft.link);
 
   const goBack = () => {
     // Opened from the Requests list — go back to it; a cold deep link lands on the list.
@@ -84,7 +86,7 @@ function TeacherRequestItemPageOwn() {
     <div style={{
       paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingRight: isMobile ? 16 : 32,
       paddingBottom: 40, paddingLeft: isMobile ? 16 : 32, minHeight: '100vh',
-      fontFamily: '"Nunito", "Segoe UI", Roboto, Arial, sans-serif', color: C.textStrong, background: C.bg,
+      fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: C.textStrong, background: C.bg,
     }}>
       <div style={{ maxWidth: isMobile ? 640 : 520, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
@@ -126,10 +128,10 @@ function TeacherRequestItemPageOwn() {
 
             {problem && <div role="alert" style={{ marginTop: 14, fontSize: 13, fontWeight: 700, color: '#b91c1c' }}>{problem}</div>}
 
-            <button type="button" onClick={submit} disabled={submitting} style={{
+            <button type="button" onClick={submit} disabled={submitting || linkWrong} style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', marginTop: 20, padding: 14,
               border: 'none', borderRadius: 12, background: C.pAccent, color: '#fff', fontSize: 15, fontWeight: 700,
-              fontFamily: 'inherit', cursor: submitting ? 'default' : 'pointer', opacity: submitting ? 0.6 : 1,
+              fontFamily: 'inherit', cursor: submitting || linkWrong ? 'default' : 'pointer', opacity: submitting ? 0.6 : linkWrong ? 0.5 : 1,
             }}>
               {submitting ? 'Saving…' : editing ? 'Save Changes' : 'Send Request'}
             </button>

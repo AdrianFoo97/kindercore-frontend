@@ -43,6 +43,8 @@ describe('HR’s points calls — what refreshes after points change', () => {
     sitiHistory: ['points-tx', 't-siti'],
     rules: ['points-rules'],
     redemptions: ['points-hr', 'redemptions', 'open'],
+    meiReceived: ['points-received', 't-mei'],
+    ruleReceived: ['points-received', 'rule', 'r-help'],
   };
   let client: QueryClient;
   const outOfDate = () => Object.entries(WATCHED).filter(([, key]) => client.getQueryState(key)?.isInvalidated).map(([name]) => name);
@@ -51,18 +53,19 @@ describe('HR’s points calls — what refreshes after points change', () => {
     for (const key of Object.values(WATCHED)) client.setQueryData(key, { loaded: true });
   });
 
-  it('marks both staff lists and Mei’s balance, history, Changes log and board out of date — not Siti’s, the rules or the rewards list', () => {
+  it('marks both staff lists, Mei’s balance, history, Changes log and board, and every rule’s limit count out of date — not Siti’s, the rules or the rewards list', () => {
     invalidatePoints(client, ['t-mei']);
-    expect(outOfDate()).toEqual(['current', 'leavers', 'meiBalance', 'meiHistory', 'meiChanges', 'meiBoard']);
+    expect(outOfDate()).toEqual(['current', 'leavers', 'meiBalance', 'meiHistory', 'meiChanges', 'meiBoard', 'meiReceived', 'ruleReceived']);
   });
 
-  it('marks each person named, and only the staff lists when nobody is named', () => {
+  it('marks each person named, and only the staff lists and the limit counts when nobody is named', () => {
     invalidatePoints(client, ['t-mei', 't-siti']);
-    expect(outOfDate()).toEqual(['current', 'leavers', 'meiBalance', 'meiHistory', 'meiChanges', 'meiBoard', 'sitiBalance', 'sitiHistory']);
+    expect(outOfDate()).toEqual(['current', 'leavers', 'meiBalance', 'meiHistory', 'meiChanges', 'meiBoard', 'sitiBalance', 'sitiHistory', 'meiReceived', 'ruleReceived']);
     client = new QueryClient();
     for (const key of Object.values(WATCHED)) client.setQueryData(key, { loaded: true });
     invalidatePoints(client);
-    expect(outOfDate()).toEqual(['current', 'leavers']);
+    // Every rule's limit count too: a grant to anyone may have filled one (ADR 0071).
+    expect(outOfDate()).toEqual(['current', 'leavers', 'meiReceived', 'ruleReceived']);
   });
 
   it('keys the staff lists under ["points-hr", "staff"] — current and left apart', () => {
@@ -112,5 +115,52 @@ describe('Using a received reward — the calls (1.268.0)', () => {
       { url: '/api/redemptions/rd-1/approve-use', method: 'POST', body: undefined },
       { url: '/api/redemptions/rd-1/decline-use', method: 'POST', body: { reason: 'That day is the concert' } },
     ]);
+  });
+});
+
+describe('A rule’s limit per person — the calls and the words (ADR 0071; BR-PTS-286, 289, 291, 294)', () => {
+  const RECEIVED = [{ ruleId: 'r-help', count: 3, limit: 3 }, { ruleId: 'r-star', count: 1, limit: 2 }, { ruleId: 'r-lowered', count: 3, limit: 1 }];
+
+  it('reads one person’s counts at their own address, and one rule’s at the grant pop-up’s, the rule’s id made safe for the address', async () => {
+    const { fetchReceivedThisMonth, fetchReceivedOfRule, receivedThisMonthKey, receivedOfRuleKey } = await import('../../api/points.js');
+    await fetchReceivedThisMonth('t-mei');
+    await fetchReceivedOfRule('r 1&x');
+    expect(sent.calls.map(c => [c.url, c.init?.method ?? 'GET'])).toEqual([
+      ['/api/teachers/t-mei/points/received-this-month', 'GET'], ['/api/points/received-this-month?ruleId=r%201%26x', 'GET'],
+    ]);
+    expect([receivedThisMonthKey('t-mei'), receivedOfRuleKey('r-help')]).toEqual([['points-received', 't-mei'], ['points-received', 'rule', 'r-help']]);
+  });
+
+  it('counts a person as full for a rule at its limit, and above a lowered one — not under it, for a rule with no limit, with no rule, or before the counts arrive', async () => {
+    const { isFull } = await import('../../api/points.js');
+    expect(isFull(RECEIVED, 'r-help')).toEqual({ ruleId: 'r-help', count: 3, limit: 3 });
+    expect(isFull(RECEIVED, 'r-lowered')).toEqual({ ruleId: 'r-lowered', count: 3, limit: 1 });
+    for (const ruleId of ['r-star', 'r-none', null, undefined, '']) expect(isFull(RECEIVED, ruleId), String(ruleId)).toBeNull();
+    expect(isFull(undefined, 'r-help')).toBeNull();
+  });
+
+  it('tells whoever grants how often the person has had it — “3 times … the most this rule allows”, “1 time”, and what a lowered rule now allows', async () => {
+    const { receivedLimitText } = await import('../../api/points.js');
+    expect(receivedLimitText('Ali', 'Help a colleague', { count: 3, limit: 3 }, 'December'))
+      .toBe('Ali has received “Help a colleague” 3 times in December, the most this rule allows.');
+    expect(receivedLimitText('Ali', 'Star', { count: 1, limit: 1 }, 'January')).toBe('Ali has received “Star” 1 time in January, the most this rule allows.');
+    expect(receivedLimitText('Ali', 'Help a colleague', { count: 2, limit: 1 }, 'December'))
+      .toBe('Ali has received “Help a colleague” 2 times in December; this rule now allows 1.');
+  });
+
+  it('says where they stand under the limit — “3 of 4 times”, “0 of 1 time” — and who reached it meanwhile, one or several', async () => {
+    const { receivedSoFarText, reachedLimitText } = await import('../../api/points.js');
+    expect(receivedSoFarText('Ali', { count: 3, limit: 4 }, 'December')).toBe('Ali has received this 3 of 4 times in December.');
+    expect(receivedSoFarText('Ali', { count: 0, limit: 1 }, 'December')).toBe('Ali has received this 0 of 1 time in December.');
+    expect(reachedLimitText('Ali', false, 'December')).toBe('Ali has reached this rule’s limit for December.');
+    expect(reachedLimitText('Ali and Siti', true, 'January')).toBe('Ali and Siti have reached this rule’s limit for January.');
+  });
+
+  it('takes the month a refusal names only when it reads as a month, and the one it was given otherwise', async () => {
+    const { refusedMonth } = await import('../../api/points.js');
+    expect(refusedMonth({ code: 'RECEIVE_LIMIT', month: '2027-01' }, '2026-12')).toBe('2027-01');
+    for (const body of [undefined, null, {}, { month: 202701 }, { month: '2027-1' }, { month: 'January' }, 'x']) {
+      expect(refusedMonth(body, '2026-12'), JSON.stringify(body)).toBe('2026-12');
+    }
   });
 });

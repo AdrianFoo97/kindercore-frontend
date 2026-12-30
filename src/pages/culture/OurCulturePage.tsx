@@ -1,0 +1,246 @@
+import { useId, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faArrowUpRightFromSquare, faCircleInfo, faSeedling, faSun } from '@fortawesome/free-solid-svg-icons';
+import { fetchSettings } from '../../api/settings.js';
+import { visionBannerIdOf } from '../../api/visionBanner.js';
+import Segmented from '../../components/common/Segmented.js';
+import { VisionBannerImg, useVisionBannerPhoto } from '../../components/common/VisionBannerPhoto.js';
+import { iconFor } from '../../constants/coreValueIcons.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { usePermissions } from '../../hooks/usePermissions.js';
+import { DEFAULT_MISSION_ICON, missionsOf, valueTile, visionOf, type Mission, type Vision } from '../../utils/companyProfile.js';
+import { readCoreValues } from '../../utils/coreValues.js';
+import type { CoreValue } from '../../types/index.js';
+import { EmptyCard, LoadState, RC, RewardsFrame, SectionLabel, card, sectionGap } from '../rewards/rewardsUi.js';
+
+// Staff app → Home → Around school → Our culture (UI-CONVENTIONS §5 "Our culture"; user, 2026-12-30): the school's vision,
+// missions and core values from Settings → Company (ADR 0070), read-only. English, or Chinese with the page's own EN | 中文
+// switch (the only staff page with one; remembered on the device). In Chinese each item falls back to its English where
+// it has no Chinese; mission titles stay English (one title is stored). The empty, loading and error words and the top
+// bar are app chrome and stay English. A section with nothing is left out, heading too. Nothing on the page is tappable.
+
+type Lang = 'en' | 'zh';
+const LANG_KEY = 'kc.culture.lang';
+
+const readLang = (): Lang => {
+  try { return localStorage.getItem(LANG_KEY) === 'zh' ? 'zh' : 'en'; } catch { return 'en'; }
+};
+const storeLang = (lang: Lang) => {
+  try { localStorage.setItem(LANG_KEY, lang); } catch { /* private mode: this visit only */ }
+};
+
+/** Over this many characters the vision reads as a paragraph (smaller), not a headline — English / Chinese. */
+const LONG_VISION = 160;
+const LONG_VISION_ZH = 60;
+/** The page's one hero: deep violet to sky, white words (≥ 4.5 : 1 on every stop). */
+const BANNER_GRADIENT = 'linear-gradient(135deg, #6d28d9 0%, #7c3aed 50%, #0369a1 100%)';
+const INK = '#1e293b';
+const VIOLET = '#7c3aed';
+/** Chinese type: system CJK fonts after the system font; 700 at most (they have no 800 — the browser would smear a fake one). */
+const ZH: React.CSSProperties = {
+  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", sans-serif',
+  lineBreak: 'strict',
+};
+
+/** The page's own words, in each language. */
+const WORDS: Record<Lang, { title: string; vision: string; mission: string; values: string }> = {
+  en: { title: 'Our culture', vision: 'Our vision', mission: 'Our mission', values: 'Our core values' },
+  zh: { title: '我们的文化', vision: '我们的愿景', mission: '我们的使命', values: '我们的核心价值观' },
+};
+
+/** A piece of text in the chosen language: its Chinese when shown in Chinese and filled, else the English. */
+const pick = (lang: Lang, en: string, zh: string | null | undefined): { text: string; zh: boolean } =>
+  (lang === 'zh' && zh?.trim() ? { text: zh, zh: true } : { text: en, zh: false });
+
+export default function OurCulturePage() {
+  const { data, isPending, isError, refetch } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
+  const [stored, setStored] = useState<Lang>(readLang);
+  const noZhId = useId();
+  const { isMobile } = useIsMobile();
+  if (!data) {
+    return (
+      <RewardsFrame title="Our culture">
+        <LoadState loading={isPending} error={isError} onRetry={() => void refetch()} what="the vision and values" />
+      </RewardsFrame>
+    );
+  }
+  const vision = visionOf(data.company_vision);
+  const hasVision = vision.text.trim() !== '';
+  const missions = missionsOf(data.company_missions);
+  const values = readCoreValues(data.company_core_values) ?? [];
+  if (!hasVision && !missions.length && !values.length) return <RewardsFrame title="Our culture"><NothingYet /></RewardsFrame>;
+
+  const hasZh = (hasVision && !!vision.zh) || missions.some(m => !!m.zh) || values.some(v => !!v.nameZh);
+  // With no Chinese anywhere, English whatever was stored (the stored choice is kept for when there is).
+  const lang: Lang = hasZh ? stored : 'en';
+  const words = WORDS[lang];
+  const choose = (next: Lang) => { setStored(next); storeLang(next); };
+  return (
+    <RewardsFrame
+      title={lang === 'zh' ? <span lang="zh" style={{ ...ZH, fontWeight: 700, lineHeight: 1.25 }}>{words.title}</span> : words.title}
+      action={(
+        <Segmented<Lang> label="Language" fit height={isMobile ? 44 : 32} describedBy={hasZh ? undefined : noZhId}
+          isOn={k => k === lang} onPick={choose}
+          options={[
+            { key: 'en', text: 'EN', ariaLabel: 'English' },
+            { key: 'zh', text: '中文', ariaLabel: '中文 Chinese', lang: 'zh', disabled: !hasZh },
+          ]} />
+      )}
+    >
+      {!hasZh && (
+        <p id={noZhId} style={{ margin: '-8px 0 16px', fontSize: 13, color: '#64748b', textAlign: 'right' }}>
+          <FontAwesomeIcon icon={faCircleInfo} aria-hidden style={{ fontSize: 12, marginRight: 6 }} />No Chinese version yet.
+        </p>
+      )}
+      {hasVision && <VisionCard vision={vision} lang={lang} imageId={visionBannerIdOf(data)} />}
+      {missions.length > 0 && <Missions missions={missions} lang={lang} />}
+      {values.length > 0 && <Values values={values} lang={lang} />}
+    </RewardsFrame>
+  );
+}
+
+function NothingYet() {
+  const { isAdmin } = usePermissions();
+  return (
+    <EmptyCard line={(
+      <>
+        Your school hasn’t added its vision, mission or core values.
+        {isAdmin && (
+          <>
+            {' '}Add them in{' '}
+            <a href="/settings/company" target="_blank" rel="noopener noreferrer" style={{ color: RC.accent, fontWeight: 700 }}>
+              Settings → Company <FontAwesomeIcon icon={faArrowUpRightFromSquare} aria-hidden style={{ fontSize: 11 }} />
+            </a>
+          </>
+        )}
+      </>
+    )}>
+      Nothing here yet.
+    </EmptyCard>
+  );
+}
+
+/** A section heading in the chosen language (Chinese: 700, not 800). */
+function Heading({ id, lang, children }: { id: string; lang: Lang; children: string }) {
+  return (
+    <SectionLabel id={id}>
+      {lang === 'zh' ? <span lang="zh" style={{ ...ZH, fontWeight: 700, lineHeight: 1.35 }}>{children}</span> : children}
+    </SectionLabel>
+  );
+}
+
+/**
+ * The vision banner: a deep card with white words. With a photo: the photo at 2 : 1 (drawn at once on the gradient, so
+ * nothing jumps), then the words under it on the gradient — never over the photo. Without one, or while it loads or
+ * after it failed: the gradient with a faded sun and seedling.
+ */
+function VisionCard({ vision, lang, imageId }: { vision: Vision; lang: Lang; imageId: string | null }) {
+  const { isMobile } = useIsMobile();
+  const headingId = useId();
+  const { url, failed } = useVisionBannerPhoto(imageId);
+  const withPhoto = !!imageId && !failed;
+  const shown = pick(lang, vision.text.trim(), vision.zh);
+  const pad = isMobile ? 20 : 24;
+  const textStyle: React.CSSProperties = shown.zh
+    ? (shown.text.length > LONG_VISION_ZH
+      ? { ...ZH, fontSize: isMobile ? 17 : 18, fontWeight: 600, lineHeight: 1.7 }
+      : { ...ZH, fontSize: isMobile ? 20 : 22, fontWeight: 700, lineHeight: 1.5 })
+    : (shown.text.length > LONG_VISION
+      ? { fontSize: isMobile ? 17 : 18, fontWeight: 700, lineHeight: 1.45 }
+      : { fontSize: isMobile ? 22 : 24, fontWeight: 800, lineHeight: 1.3 });
+  const words = (
+    <>
+      <h2 id={headingId} lang={lang} style={{
+        margin: 0, color: '#ede9fe',
+        ...(lang === 'zh'
+          ? { ...ZH, fontSize: 13, fontWeight: 700, letterSpacing: '0.04em' }
+          : { fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em' }),
+      }}>
+        {WORDS[lang].vision}
+      </h2>
+      <p lang={shown.zh ? 'zh' : 'en'} style={{ margin: '8px 0 0', color: '#fff', whiteSpace: 'pre-line', overflowWrap: 'anywhere', ...textStyle }}>
+        {shown.text}
+      </p>
+    </>
+  );
+  return (
+    <section aria-labelledby={headingId} style={{ ...sectionGap, borderRadius: 16, overflow: 'hidden', position: 'relative', background: withPhoto ? undefined : BANNER_GRADIENT }}>
+      {withPhoto ? (
+        <>
+          <div style={{ position: 'relative', aspectRatio: '2 / 1', background: BANNER_GRADIENT }}>
+            {url && <VisionBannerImg url={url} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectPosition: 'center' }} />}
+          </div>
+          <div style={{ padding: pad, background: BANNER_GRADIENT }}>{words}</div>
+        </>
+      ) : (
+        <div style={{ position: 'relative', padding: pad, minHeight: isMobile ? 168 : 200, boxSizing: 'border-box' }}>
+          <FontAwesomeIcon icon={faSun} aria-hidden style={{ position: 'absolute', top: 16, right: 16, fontSize: isMobile ? 56 : 72, color: '#ffffff', opacity: 0.22 }} />
+          <FontAwesomeIcon icon={faSeedling} aria-hidden style={{ position: 'absolute', bottom: 16, right: 24, fontSize: isMobile ? 48 : 64, color: '#fff', opacity: 0.2 }} />
+          <div style={{ position: 'relative', paddingRight: isMobile ? 64 : 96 }}>{words}</div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Missions({ missions, lang }: { missions: Mission[]; lang: Lang }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} style={sectionGap}>
+      <Heading id={headingId} lang={lang}>{WORDS[lang].mission}</Heading>
+      <ul style={{ ...card, listStyle: 'none', margin: 0, padding: 0, overflow: 'hidden' }}>
+        {missions.map((m, i) => {
+          const shown = pick(lang, m.text, m.zh);
+          return (
+            <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: 16, borderTop: i ? `1px solid ${RC.hairline}` : 'none' }}>
+              <span aria-hidden style={{
+                width: 40, height: 40, borderRadius: 12, background: '#f5f3ff', color: VIOLET, flexShrink: 0,
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+                <FontAwesomeIcon icon={iconFor(m.icon ?? DEFAULT_MISSION_ICON)} style={{ fontSize: 16 }} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>
+                {/* The title is English only (the server stores one). */}
+                {m.title && <div lang="en" style={{ fontSize: 16, fontWeight: 800, color: INK, lineHeight: 1.3 }}>{m.title}</div>}
+                <div lang={shown.zh ? 'zh' : 'en'} style={{
+                  fontSize: 15, marginTop: m.title ? 2 : 0,
+                  ...(shown.zh ? { ...ZH, fontWeight: 400, color: RC.sub, lineHeight: 1.7 } : { color: m.title ? RC.sub : RC.body, lineHeight: 1.45 }),
+                }}>{shown.text}</div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Values({ values, lang }: { values: CoreValue[]; lang: Lang }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} style={sectionGap}>
+      <Heading id={headingId} lang={lang}>{WORDS[lang].values}</Heading>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12 }}>
+        {values.map((v, i) => {
+          const tile = valueTile(i);
+          const shown = pick(lang, v.name, v.nameZh);
+          return (
+            <li key={v.id} style={{ ...card, padding: 16, minHeight: 112, boxSizing: 'border-box' }}>
+              <span aria-hidden style={{
+                width: 44, height: 44, borderRadius: 12, background: tile.background, color: tile.color,
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+                <FontAwesomeIcon icon={iconFor(v.icon)} style={{ fontSize: 20 }} />
+              </span>
+              <div lang={shown.zh ? 'zh' : 'en'} style={{
+                marginTop: 12, color: INK, overflowWrap: 'anywhere',
+                ...(shown.zh ? { ...ZH, fontSize: 16, fontWeight: 700, lineHeight: 1.4 } : { fontSize: 15, fontWeight: 800, lineHeight: 1.3 }),
+              }}>{shown.text}</div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

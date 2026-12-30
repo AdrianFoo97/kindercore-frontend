@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NO_LABEL, findLabels, guideHasLabel, labelSummaries, labelsInUse } from '../../pages/operations/sopLabels';
+import { NO_LABEL, findLabels, guideHasLabel, hiddenFromStaff, labelSummaries, labelsInUse } from '../../pages/operations/sopLabels';
 
 // How-To Guides → Labels view: counts per label and which guides a label shows.
 
@@ -17,11 +17,20 @@ describe('How-To Guides — label view', () => {
   it('counts the guides under each label, in the labels\' own order, and the ones with no label', () => {
     expect(labelSummaries([MORNING, SAFETY], guides)).toEqual({
       labels: [
-        { id: 'l-morning', name: 'Morning routine', color: '#f59e0b', count: 2 },
-        { id: 'l-safety', name: 'Safety', color: '#ef4444', count: 2 },
+        { id: 'l-morning', name: 'Morning routine', color: '#f59e0b', count: 2, hidden: false },
+        { id: 'l-safety', name: 'Safety', color: '#ef4444', count: 2, hidden: false },
       ],
       unlabelled: 2,
     });
+  });
+
+  it('marks a category hidden from staff only for a guide manager who can see it is open to no position — never for staff, who get no positions (ADR 0076; BR-GUIDE-24)', () => {
+    const base = { id: 'l-x', name: 'Office only', color: '#64748b' };
+    expect(hiddenFromStaff({ ...base, allPositions: false, positionIds: [] })).toBe(true);
+    expect(hiddenFromStaff({ ...base, allPositions: false, positionIds: ['p-teacher'] })).toBe(false);
+    expect(hiddenFromStaff({ ...base, allPositions: true, positionIds: [] })).toBe(false);
+    expect(hiddenFromStaff(base)).toBe(false);
+    expect(labelSummaries([{ ...base, allPositions: false, positionIds: [] }], guides).labels[0].hidden).toBe(true);
   });
 
   it('shows a label with no guides yet as zero, not missing', () => {

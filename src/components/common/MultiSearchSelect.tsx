@@ -28,6 +28,10 @@ interface Props {
   describedBy?: string;
   /** Sized like the settings forms' boxes on a desktop (36 high, 13 px). */
   compact?: boolean;
+  /** At most this many may be picked: once reached, the rest turn disabled and the list ends with `maxNote`. No "Select all shown". */
+  max?: number;
+  /** The list's last line at the cap ("Up to 3 people"). */
+  maxNote?: string;
 }
 
 /** Closed: who's picked, in words — "Amelia", "Amelia and James", "Amelia and 4 others". */
@@ -36,7 +40,7 @@ export function pickedLabel(names: string[]): string {
   return `${names[0]} and ${names.length - 1} others`;
 }
 
-export default function MultiSearchSelect({ id, options, values, onChange, placeholder, noMatches = 'Nothing matches.', accent, disabled, describedBy, compact }: Props) {
+export default function MultiSearchSelect({ id, options, values, onChange, placeholder, noMatches = 'Nothing matches.', accent, disabled, describedBy, compact, max, maxNote }: Props) {
   const COLORS = accent ? { ...BASE, accent, hover: `color-mix(in srgb, ${accent} 10%, white)` } : BASE;
   const { isMobile } = useIsMobile();
   const auto = useId();
@@ -49,8 +53,11 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
   const inputRef = useRef<HTMLInputElement>(null);
   const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
   const picked = new Set(values);
+  const full = max !== undefined && values.length >= max;
+  // At the cap the unpicked rows can't be picked (the picked ones can still be unticked).
+  const offered = full ? options.map(o => (picked.has(o.value) || o.disabled ? o : { ...o, disabled: true })) : options;
   // Pickable rows first, then the ones that can't be picked (with their reason), each in the given order.
-  const matching = options.filter(o => matchesQuery(o, query) && (!o.searchOnly || query.trim() !== ''));
+  const matching = offered.filter(o => matchesQuery(o, query) && (!o.searchOnly || query.trim() !== ''));
   const shown = [...matching.filter(o => !o.disabled), ...matching.filter(o => o.disabled)];
   const pickable = shown.filter(o => !o.disabled);
   const allShownPicked = pickable.length > 0 && pickable.every(o => picked.has(o.value));
@@ -81,7 +88,7 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
   }, [open]);
 
   const toggle = (v: string) => {
-    if (options.find(o => o.value === v)?.disabled && !picked.has(v)) return;
+    if (offered.find(o => o.value === v)?.disabled && !picked.has(v)) return;
     onChange(picked.has(v) ? values.filter(x => x !== v) : [...values, v]);
   };
   const toggleAllShown = () => onChange(allShownPicked
@@ -132,7 +139,7 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
           boxShadow: '0 8px 24px rgba(15,23,42,0.12)',
         }}>
           {shown.length === 0 && <li style={{ padding: '8px 12px', fontSize: 14, color: COLORS.muted }}>{noMatches}</li>}
-          {pickable.length > 1 && (
+          {pickable.length > 1 && max === undefined && (
             <li role="option" aria-selected={allShownPicked} onMouseDown={e => { e.preventDefault(); toggleAllShown(); }}
               style={{ ...row(false, false), color: COLORS.accent, fontWeight: 600, borderBottom: '1px solid #eef0f4', borderRadius: 0 }}>
               {tick(allShownPicked)}{allShownPicked ? 'Clear all shown' : `Select all shown (${pickable.length})`}
@@ -150,6 +157,7 @@ export default function MultiSearchSelect({ id, options, values, onChange, place
               </span>
             </li>
           ))}
+          {full && <li role="presentation" style={{ padding: '8px 12px', fontSize: 13, color: COLORS.muted }}>{maxNote ?? `Up to ${max}`}</li>}
         </ul>
       )}
     </div>

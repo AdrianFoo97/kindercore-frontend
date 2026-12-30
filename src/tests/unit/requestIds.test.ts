@@ -64,14 +64,14 @@ describe('Sent twice — what Grant points and Deduct points say', () => {
 
   it('says the earlier grant went through, with its points and reason, or that it was later removed', () => {
     expect(earlierGrantLine('Mia', { amount: 1500, label: 'Helped a colleague' }))
-      .toBe('Your earlier grant to Mia went through — 1,500 points for “Helped a colleague” — so nothing more was given. To grant this too, choose Mia again.');
+      .toBe('Your earlier grant to Mia went through — 1,500 happiness points for “Helped a colleague” — so nothing more was given. To grant this too, choose Mia again.');
     expect(earlierGrantLine('Mia', { removed: true }))
       .toBe('What you sent Mia earlier went through and was later removed, so nothing was given now. To grant this, choose Mia again.');
   });
 
   it('says the earlier deduction went through, its points without a minus sign, or that it was later removed', () => {
     expect(earlierDeductLine('Mia', { amount: -20, label: 'Late' }))
-      .toBe('Your earlier deduction from Mia went through — 20 points for “Late” — so nothing more was taken. To take this too, press Deduct again.');
+      .toBe('Your earlier deduction from Mia went through — 20 happiness points for “Late” — so nothing more was taken. To take this too, press Deduct again.');
     expect(earlierDeductLine('Mia', { removed: true }))
       .toBe('What you sent Mia earlier went through and was later removed, so nothing was taken now. To deduct this, press Deduct again.');
   });

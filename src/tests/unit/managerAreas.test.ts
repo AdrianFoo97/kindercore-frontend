@@ -88,9 +88,9 @@ describe('Manager view — the areas', () => {
 
   it('shows Compensation & Benefits with Staff Points to whoever grants points, and Rewards to Deliver too for whole-school HR — never to HR with neither (AC-PTS-130)', () => {
     const comp = (a: ManagerAccess) => visibleManagerGroups(a).find(g => g.heading === 'Compensation & Benefits')?.areas.map(x => [x.label, x.path, x.icon.iconName]);
-    expect(comp(access(['HR'], ['HR_POINTS_GRANT']))).toEqual([['Staff Points', '/hr/points', 'award']]);
-    expect(comp(access(['HR'], ['HR_SEE_ALL_STAFF']))).toEqual([['Staff Points', '/hr/points', 'award'], ['Rewards to Deliver', '/hr/rewards', 'box-open']]);
-    expect(comp(access(['HR'], ['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF']))).toEqual([['Staff Points', '/hr/points', 'award'], ['Rewards to Deliver', '/hr/rewards', 'box-open']]);
+    expect(comp(access(['HR'], ['HR_POINTS_GRANT']))).toEqual([['Staff Happiness Points', '/hr/points', 'award']]);
+    expect(comp(access(['HR'], ['HR_SEE_ALL_STAFF']))).toEqual([['Staff Happiness Points', '/hr/points', 'award'], ['Rewards to Deliver', '/hr/rewards', 'box-open']]);
+    expect(comp(access(['HR'], ['HR_POINTS_GRANT', 'HR_SEE_ALL_STAFF']))).toEqual([['Staff Happiness Points', '/hr/points', 'award'], ['Rewards to Deliver', '/hr/rewards', 'box-open']]);
     expect(comp(access(['HR']))).toBeUndefined();
     expect(comp(access(['HR'], ['HR_NOTICES_POST']))).toBeUndefined();
     // The functions mean nothing without the HR module.

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import ReactDOM from 'react-dom';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link, useLocation } from 'react-router-dom';
 import { useGoBack } from '../hooks/useGoBack.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -78,7 +78,7 @@ export const CATEGORY_META: Record<MissionCategory, { label: string; color: stri
 
 const STATUS_META: Record<MissionStatus, { label: string; color: string; bg: string; icon: any; cta: string }> = {
   PENDING:      { label: 'Not Started', color: C.muted,   bg: C.ghost,        icon: faClock,          cta: 'Start Mission' },
-  IN_PROGRESS:  { label: 'In Progress', color: '#1e40af', bg: '#dbeafe',      icon: faCircleNotch,    cta: 'Continue' },
+  IN_PROGRESS:  { label: 'In progress', color: '#1e40af', bg: '#dbeafe',      icon: faCircleNotch,    cta: 'Continue' },
   UNDER_REVIEW: { label: 'Under Review', color: C.warning, bg: C.warningSoft,  icon: faClipboardCheck, cta: 'View Submission' },
   COMPLETED:    { label: 'Completed',   color: C.success, bg: C.successSoft,  icon: faCircleCheck,    cta: 'View' },
 };
@@ -478,7 +478,7 @@ const STATUS_LABEL: Record<OverallStatus, { label: string; color: string; bg: st
   // Amber for in-progress momentum; green for "all gates met, ready
   // to be promoted" — the closest the teacher gets to a celebration
   // on this page (the actual promotion bumps them to the next stage).
-  NOT_READY:        { label: 'In Progress',       color: C.warning, bg: C.warningSoft },
+  NOT_READY:        { label: 'In progress',       color: C.warning, bg: C.warningSoft },
   READY_FOR_REVIEW: { label: 'Ready for Review',  color: C.success, bg: C.successSoft },
 };
 
@@ -2169,6 +2169,9 @@ function PositionDetailSheet({
     : (state === 'current' || state === 'next') ? `${C.primary}1a`
     : `${C.mutedSoft}1a`;
   const payRange = payRangeCompact(pos.payRangeMin, pos.payRangeMax);
+  // The staff app's My career → Career path reuses this sheet: its Mission Board link must stay in the staff app
+  // (no ?view=hr, which opens the HR/manager version with the admin bar).
+  const inStaffApp = useLocation().pathname.includes('/my-career');
 
   return (
     <div
@@ -2527,7 +2530,7 @@ function PositionDetailSheet({
                   detail screen. */}
               {teacherId && (state === 'current' || state === 'next') && (
                 <Link
-                  to={`/teachers/${teacherId}/career/missions?view=hr`}
+                  to={`/teachers/${teacherId}/career/missions${inStaffApp ? '' : '?view=hr'}`}
                   onClick={onClose}
                   style={{
                     marginTop: 18,

@@ -85,8 +85,38 @@ export interface PointTransaction {
 // used: the owner asks (use_requested), HR approves (used, final) or declines (back to delivered).
 export type RedemptionStatus = 'redeemed' | 'pending' | 'delivered' | 'use_requested' | 'used' | 'cancelled';
 
+/**
+ * How a reward is used (ADR 0073): needs HR's OK to use it (on by default), ready to use at once (no deliver step), needs a
+ * receipt (paid back what was spent, up to its RM value). Copied onto each redemption when it's redeemed. Missing from an
+ * older server: read them through `switchesOf`.
+ */
+export interface RewardSwitches { needsUseApproval: boolean; readyAtOnce: boolean; needsReceipt: boolean }
+/** The switches with an older server's defaults: HR's OK on, the other two off. */
+export const switchesOf = (x: Partial<RewardSwitches>): RewardSwitches => ({
+  needsUseApproval: x.needsUseApproval ?? true, readyAtOnce: x.readyAtOnce ?? false, needsReceipt: x.needsReceipt ?? false,
+});
+
+/** Where a receipt reward's money stands (ADR 0073 §3): sent, approved to pay, paid, or declined (ask again). */
+export type ReceiptState = 'sent' | 'approved' | 'paid' | 'declined';
+/** A receipt file as the replies send it. */
+export interface ReceiptFile { id: string; kind: 'image' | 'pdf'; name: string; size: number }
+/** The owner's own latest receipt (never to anyone else on a staff screen). Money in whole sen. */
+export interface StaffReceipt {
+  id: string; spentSen: number; receiptDate: string;
+  /** Fixed at approval: the lower of what was spent and the RM value. */
+  payableSen: number | null;
+  paidOn: string | null; declineReason: string | null; files: ReceiptFile[];
+}
+/** The receipt as whole-school HR gets it: with who decided and paid, by name, and the payment reference. */
+export interface HrReceipt {
+  id: string; status: 'SUBMITTED' | 'APPROVED' | 'DECLINED'; spentSen: number; receiptDate: string; payableSen: number | null;
+  note: string | null; declineReason: string | null; decidedAt: string | null; decidedByName: string | null;
+  paidOn: string | null; paidReference: string | null; paidAt: string | null; paidByName: string | null;
+  files: ReceiptFile[];
+}
+
 /** Using a received reward and its expiry, as both staff and HR get them. */
-interface RedemptionUse {
+interface RedemptionUse extends Partial<RewardSwitches> {
   /** Its last day to be asked to use (Malaysian YYYY-MM-DD), copied from the reward when delivered; null = no limit. */
   expiresOn: string | null;
   /** Delivered, past expiresOn and never asked to use — worked out by the server from today. */
@@ -121,6 +151,12 @@ export interface RewardRedemption extends RedemptionUse {
   cancelledAt: string | null;
   /** When it was received — a UTC timestamp (use `deliveredDay`). */
   deliveredAt: string | null;
+  /** A receipt reward's most it pays, "15.00" — to its owner only. */
+  upToRm?: string | null;
+  /** A receipt reward's money state; null before any receipt. */
+  receiptState?: ReceiptState | null;
+  /** The owner's own latest receipt; anyone else gets none. */
+  receipt?: StaffReceipt | null;
 }
 
 /**
@@ -157,17 +193,22 @@ export interface HrRedemption extends RedemptionUse {
   hasLeft: boolean;
   /** The reader's own — they may not deliver or cancel it (BR-PTS-39). */
   isOwn: boolean;
+  /** A receipt reward's money state (as staff get it); null before any receipt. */
+  receiptState?: ReceiptState | null;
+  /** A receipt reward's latest receipt. */
+  receipt?: HrReceipt | null;
 }
 /**
  * Open = New and Pending, oldest first, all of it; use = Asked to use, oldest ask first, all of it; Delivered (with the
  * ones asked to use or used since) and Cancelled come newest first, 50 at a time.
  */
-export type HrRedemptionView = 'open' | 'use' | 'delivered' | 'cancelled';
-export interface HrRedemptionPage { rows: HrRedemption[]; nextOffset: number | null }
-/** `askedToUse` is missing from a server older than this page. */
-export interface RedemptionSummary { toDeliver: number; oldestRedeemedDate: string | null; forLeavers: number; askedToUse?: number }
+export type HrRedemptionView = 'open' | 'use' | 'pay' | 'delivered' | 'cancelled';
+/** `totalSen`: To pay's Unpaid list only — what's still to pay, all of it. */
+export interface HrRedemptionPage { rows: HrRedemption[]; nextOffset: number | null; totalSen?: number }
+/** `askedToUse` and `toPay` are missing from a server older than this page. */
+export interface RedemptionSummary { toDeliver: number; oldestRedeemedDate: string | null; forLeavers: number; askedToUse?: number; toPay?: number }
 
-export interface PointsRewardItem {
+export interface PointsRewardItem extends Partial<RewardSwitches> {
   id: string;
   icon: string;
   label: string;
@@ -177,6 +218,8 @@ export interface PointsRewardItem {
   category: string;
   /** Days a received one may be used within, from delivery; null = no limit (missing from an older server). */
   useWithinDays?: number | null;
+  /** A receipt reward's most it pays, "15.00" (BR-PTS-313): sent to staff only for those. */
+  upToRm?: string | null;
   active: boolean;
   createdAt: string;
   updatedAt: string;
@@ -208,6 +251,10 @@ export interface PointsEarningRule {
   staffCanRequest?: boolean;
   /** Staff may nominate themselves under it (ADR 0055). */
   staffCanRequestSelf?: boolean;
+  /** How often one person may be given it each month; null = no limit (ADR 0071). Absent from an older server or a staff reply. */
+  receiveLimit?: number | null;
+  /** A nomination under it needs a photo, video or PDF (ADR 0081). Absent from an older server or a staff reply = Optional. */
+  evidenceRequired?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -248,6 +295,11 @@ export type BoardPeriod = 'current' | 'all';
 export interface Standings {
   /** All time has no start; `end` is today. */
   period: { start: string | null; end: string; label: string; kind: BoardPeriod };
+  /**
+   * What movement and the biggest climber compare with (ADR 0082): This month since the end of last week ('week'), All
+   * time since the end of last month ('month'); `since` is the last day that board covers, null when there's none yet.
+   */
+  climbWindow: { kind: 'week' | 'month'; since: string | null };
   /** The top 4 with points (more when people tie at 4th). */
   rows: BoardRow[];
   /** The person's own row when it isn't in `rows`. */
@@ -293,21 +345,25 @@ export function requestLimitProblem(text: string): string | null {
 }
 
 /**
- * The rules list's last line (UI-CONVENTIONS §5 rule form, List): "Nominate a colleague (3 a month) · Themselves (once a
- * month)", one kind alone "Nominate themselves (once a month)", none → null.
+ * The rules list's last line (UI-CONVENTIONS §5 rule form, List): the limit per person first, then the nominations —
+ * "Up to 3 a month per person · Nominate a colleague (3 a month) · Themselves (once a month)", one kind alone "Nominate
+ * themselves (once a month)", "once a month per person" at 1, nothing at all → null.
  */
-export function nominationsLine(r: Pick<ManagedEarningRule, 'staffCanRequest' | 'requestLimit' | 'staffCanRequestSelf' | 'selfRequestLimit'>): string | null {
+export function nominationsLine(r: Pick<ManagedEarningRule, 'staffCanRequest' | 'requestLimit' | 'staffCanRequestSelf' | 'selfRequestLimit' | 'receiveLimit' | 'evidenceRequired'>): string | null {
   const often = (limit: number | null | undefined) => (limit === null ? 'no limit' : (limit ?? 1) === 1 ? 'once a month' : `${limit} a month`);
+  const perPerson = typeof r.receiveLimit === 'number' ? (r.receiveLimit === 1 ? 'Once a month per person' : `Up to ${r.receiveLimit} a month per person`) : null;
   const colleague = r.staffCanRequest ? `a colleague (${often(r.requestLimit)})` : null;
   const self = r.staffCanRequestSelf ? `themselves (${often(r.selfRequestLimit)})` : null;
-  if (colleague && self) return `Nominate ${colleague} · Themselves (${often(r.selfRequestLimit)})`;
-  return colleague || self ? `Nominate ${colleague ?? self}` : null;
+  const nominate = colleague && self ? `Nominate ${colleague} · Themselves (${often(r.selfRequestLimit)})` : colleague || self ? `Nominate ${colleague ?? self}` : null;
+  // Only where someone can nominate: with nobody, the choice has no effect (BR-PTS-362).
+  const evidence = nominate && r.evidenceRequired ? 'Evidence needed' : null;
+  return [perPerson, nominate, evidence].filter(Boolean).join(' · ') || null;
 }
 
 /** What's wrong with a typed number of points, or null when it's fine. Reads what was typed; never changes it. */
 export function pointsProblem(text: string, min: number, max: number): string | null {
   const t = text.trim();
-  if (t === '') return 'Enter the points.';
+  if (t === '') return 'Enter the happiness points.';
   if (!/^-?\d+$/.test(t)) return 'Use a whole number.';
   const n = Number(t);
   if (n < min || n > max) return `Use ${min.toLocaleString('en-MY')} to ${max.toLocaleString('en-MY')} points.`;
@@ -348,6 +404,46 @@ export const fetchBoardPhoto = (url: string) => fetchPrivateFile(`${BASE_URL}${u
 export const fetchTransactions = (teacherId: string) =>
   apiFetch<PointTransaction[]>(`/api/teachers/${teacherId}/points/transactions`);
 
+/** A rule with a limit per person, as far as one person has got this month (ADR 0071): only rules with a limit. */
+export interface ReceivedThisMonth { ruleId: string; count: number; limit: number }
+export const receivedThisMonthKey = (teacherId: string) => ['points-received', teacherId] as const;
+/** For whoever may grant them points: where each limited rule stands for them this Malaysian month. */
+export const fetchReceivedThisMonth = (teacherId: string) =>
+  apiFetch<ReceivedThisMonth[]>(`/api/teachers/${teacherId}/points/received-this-month`);
+/** One rule this month, for the grant pop-up (ADR 0071): its limit (null: none, or the rule is off) and how often each person
+ *  the reader may grant to has been given it — only those given it at least once. */
+export interface ReceivedOfRule { limit: number | null; counts: { teacherId: string; count: number }[] }
+export const receivedOfRuleKey = (ruleId: string) => ['points-received', 'rule', ruleId] as const;
+export const fetchReceivedOfRule = (ruleId: string) =>
+  apiFetch<ReceivedOfRule>(`/api/points/received-this-month?ruleId=${encodeURIComponent(ruleId)}`);
+/** The server refused a grant or an approval past a rule's limit per person (409 RECEIVE_LIMIT). */
+export const RECEIVE_LIMIT = 'RECEIVE_LIMIT';
+/** Full for this rule: given it as often as its limit allows this month. */
+export const isFull = (received: ReceivedThisMonth[] | undefined, ruleId: string | null | undefined): ReceivedThisMonth | null => {
+  const r = ruleId ? received?.find(x => x.ruleId === ruleId) : undefined;
+  return r && r.count >= r.limit ? r : null;
+};
+/**
+ * For whoever grants or approves (they may see the count, BR-PTS-289, 294): "Ali has received “Help a colleague” 3 times
+ * in December, the most this rule allows." — or, the limit lowered below that, "…2 times in December; this rule now
+ * allows 1." `name`: their first name; `month`: the month's name.
+ */
+export const receivedLimitText = (name: string, rule: string, r: Pick<ReceivedThisMonth, 'count' | 'limit'>, month: string): string =>
+  `${name} has received “${rule}” ${r.count} time${r.count === 1 ? '' : 's'} in ${month}${r.count > r.limit ? `; this rule now allows ${r.limit}` : ', the most this rule allows'}.`;
+/** Where they stand under the limit, grey, for whoever grants or approves (BR-PTS-294): "Ali has received this 3 of 4 times
+ *  in December." */
+export const receivedSoFarText = (name: string, r: Pick<ReceivedThisMonth, 'count' | 'limit'>, month: string): string =>
+  `${name} has received this ${r.count} of ${r.limit} time${r.limit === 1 ? '' : 's'} in ${month}.`;
+/** Refused meanwhile at the limit (409 RECEIVE_LIMIT), after "Couldn’t grant: " or "Not granted: ": "Ali has reached this
+ *  rule’s limit for December." `names`: first names, already joined. */
+export const reachedLimitText = (names: string, several: boolean, month: string): string =>
+  `${names} ${several ? 'have' : 'has'} reached this rule’s limit for ${month}.`;
+/** The month a 409 RECEIVE_LIMIT names ('YYYY-MM'), else `fallback`. */
+export const refusedMonth = (body: unknown, fallback: string): string => {
+  const month = (body as { month?: unknown } | undefined)?.month;
+  return typeof month === 'string' && /^\d{4}-\d{2}$/.test(month) ? month : fallback;
+};
+
 /**
  * From a rule, `amount` is the points the granter saw, and the server uses the rule's own name, not `label` (BR-PTS-161).
  * `requestId` (utils/requestIds): sent again after a lost answer, the server gives the first one back with `repeated` (ADR 0047).
@@ -367,9 +463,11 @@ export const fetchStaffPoints = (left = false) =>
   apiFetch<StaffPointsList>(`/api/points/staff${left ? '?left=1' : ''}`);
 export const staffPointsKey = (left: boolean) => ['points-hr', 'staff', left ? 'left' : 'current'] as const;
 
-/** After points change: HR's staff lists, and each person's balance, history, corrections and board. */
+/** After points change: HR's staff lists, and each person's balance, history, corrections, board and limits reached. */
 export function invalidatePoints(qc: QueryClient, teacherIds: string[] = []): void {
   void qc.invalidateQueries({ queryKey: ['points-hr', 'staff'] });
+  // Every count of a rule's limit per person: each person's, and each rule's (the grant pop-up's).
+  void qc.invalidateQueries({ queryKey: ['points-received'] });
   for (const id of teacherIds) {
     for (const key of ['points-teacher', 'points-tx', 'points-changes', 'points-standings', 'points-strengths']) void qc.invalidateQueries({ queryKey: [key, id] });
   }
@@ -383,9 +481,11 @@ export const updateTransaction = (id: string, body: Partial<{ amount: number; la
   apiFetch<Omit<PointTransaction, 'was'>>(`/api/transactions/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 
 // ── HR's Rewards to deliver (FB-102 F2) ──────────────────────────────────
-export const fetchRedemptions = (view: HrRedemptionView, offset = 0) =>
-  apiFetch<HrRedemptionPage>(`/api/redemptions?view=${view}${offset ? `&offset=${offset}` : ''}`);
-export const redemptionsKey = (view: HrRedemptionView) => ['points-hr', 'redemptions', view] as const;
+/** `paid`: To pay's Unpaid (false) or Paid (true) list. */
+export const fetchRedemptions = (view: HrRedemptionView, offset = 0, paid?: boolean) =>
+  apiFetch<HrRedemptionPage>(`/api/redemptions?view=${view}${paid === undefined ? '' : `&paid=${paid ? 1 : 0}`}${offset ? `&offset=${offset}` : ''}`);
+export const redemptionsKey = (view: HrRedemptionView, paid?: boolean) =>
+  (paid === undefined ? ['points-hr', 'redemptions', view] : ['points-hr', 'redemptions', view, paid]) as readonly unknown[];
 export const fetchRedemptionSummary = () => apiFetch<RedemptionSummary>('/api/redemptions/summary');
 export const REDEMPTION_SUMMARY_KEY = ['points-hr', 'redemption-summary'] as const;
 /** Move a reward forward (New → Pending → Delivered), with the voucher code and instructions the person sees. */
@@ -435,9 +535,19 @@ export const redeemReward = (teacherId: string, rewardId: string, cost: number, 
     method: 'POST', body: JSON.stringify({ rewardId, cost, ...(requestId ? { requestId } : {}) }),
   });
 
-/** The owner asks to use a received reward: the day they want (optional, today or later) and a note (optional). */
-export const askToUseReward = (teacherId: string, id: string, body: { useOn: string | null; note: string | null }) =>
-  apiFetch<RewardRedemption>(`/api/teachers/${teacherId}/rewards/${encodeURIComponent(id)}/use`, { method: 'POST', body: JSON.stringify(body) });
+/**
+ * The owner asks to use a received reward: the day they want (optional, today or later) and a note (optional). A receipt
+ * reward sends what was spent as typed ("12.50"), the receipt's date and a note, with its 1–3 files in one multipart send
+ * (all or nothing, BR-PTS-317), reporting the upload's progress (0–1).
+ */
+export function askToUseReward(
+  teacherId: string, id: string, body: { useOn: string | null; note: string | null } | { spent: string; receiptDate: string; note: string | null },
+  files: File[] = [], onProgress?: (fraction: number) => void,
+): Promise<RewardRedemption> {
+  const path = `/api/teachers/${teacherId}/rewards/${encodeURIComponent(id)}/use`;
+  if (!files.length) return apiFetch<RewardRedemption>(path, { method: 'POST', body: JSON.stringify(body) });
+  return sendForm<RewardRedemption>('POST', path, body, files, { field: 'files', fallback: 'Couldn’t send the receipt.', onProgress });
+}
 /** The owner takes back their ask while it waits. */
 export const withdrawRewardUse = (teacherId: string, id: string) =>
   apiFetch<RewardRedemption>(`/api/teachers/${teacherId}/rewards/${encodeURIComponent(id)}/withdraw-use`, { method: 'POST' });
@@ -449,6 +559,10 @@ export interface RequestColleague {
   teacherId: string; name: string;
   /** Only for two people with the same name: their branch, and position when the branch is the same too. */
   branch?: string; position?: string;
+  /** Their staff colour, for the avatar. */
+  color?: string | null;
+  /** Their photo, loaded as the Leaderboard loads it (StaffAvatar); none, or missing from an older server: their initial. */
+  photo?: BoardPhoto | null;
   blocked: RequestPickBlock | null;
 }
 export interface RequestableRule {
@@ -459,6 +573,8 @@ export interface RequestableRule {
   requestLimit: number | null;
   /** A month, for yourself; null = no limit (ADR 0055). */
   selfRequestLimit: number | null;
+  /** A nomination needs a photo, video or PDF (ADR 0081); missing from an older server = Optional. */
+  evidenceRequired?: boolean;
 }
 export interface RequestOptions {
   rules: RequestableRule[];
@@ -470,6 +586,9 @@ export interface RequestOptions {
   askedThisMonth: { teacherId: string; ruleId: string; count: number }[];
   /** The server's Malaysian month, 'YYYY-MM'. */
   month: string;
+  /** Who can't be given each rule again this month (its limit per person, ADR 0071): never how many times (BR-PTS-290).
+   *  Their own teacherId when it's the person asking. Missing from an older server. */
+  receiveFull?: Record<string, string[]>;
 }
 export type PointsRequestStatus = 'WAITING' | 'APPROVED' | 'DECLINED' | 'WITHDRAWN' | 'CLOSED';
 /** One of the person's own requests. Never who decided (BR-PTS-172). */
@@ -488,7 +607,7 @@ export interface MyPointsRequest {
   files?: SentFile[];
 }
 /** A refusal's code, so the form can say it beside the field it is about. */
-export type SendRequestRefusal = 'CAN_GRANT' | 'NO_DECIDER' | 'COLLEAGUE_GONE' | 'RULE_OFF' | 'REQUEST_LIMIT' | 'FILE_PROBLEM';
+export type SendRequestRefusal = 'CAN_GRANT' | 'NO_DECIDER' | 'COLLEAGUE_GONE' | 'RULE_OFF' | 'REQUEST_LIMIT' | 'RECEIVE_LIMIT' | 'FILE_PROBLEM' | 'EVIDENCE_REQUIRED';
 
 export const fetchRequestOptions = (teacherId: string) =>
   apiFetch<RequestOptions>(`/api/teachers/${teacherId}/points/requests/options`);
@@ -499,7 +618,7 @@ export const fetchMyPointsRequests = (teacherId: string) =>
  * Refusals keep their codes and bodies either way.
  */
 export function sendPointsRequest(
-  teacherId: string, body: { teacherId: string; ruleId: string; note: string }, files: File[] = [], onProgress?: (fraction: number) => void,
+  teacherId: string, body: { teacherId: string; ruleId: string; note: string; receiverToldNote?: boolean }, files: File[] = [], onProgress?: (fraction: number) => void,
 ): Promise<{ id: string }> {
   const path = `/api/teachers/${teacherId}/points/requests`;
   if (!files.length) return apiFetch<{ id: string }>(path, { method: 'POST', body: JSON.stringify(body) });
@@ -556,12 +675,16 @@ export const fetchAllRewards = () => apiFetch<ManagedRewardItem[]>('/api/points/
 
 export interface RuleBody {
   icon: string; label: string; description: string | null; amount: number; coreValueIds: string[]; active: boolean;
+  /** How often one person may be given it each month; null = no limit (ADR 0071). */
+  receiveLimit: number | null;
   staffCanRequest: boolean;
   /** Null = no limit. */
   requestLimit: number | null;
   staffCanRequestSelf: boolean;
   /** Null = no limit. */
   selfRequestLimit: number | null;
+  /** A nomination under it needs a file (ADR 0081). */
+  evidenceRequired: boolean;
 }
 export const createRule = (body: RuleBody) =>
   apiFetch<ManagedEarningRule>('/api/points/rules', { method: 'POST', body: JSON.stringify(body) });
@@ -571,15 +694,18 @@ export const updateRule = (id: string, body: Partial<RuleBody>) =>
 export const deleteRule = (id: string) =>
   apiFetch<{ ok: true }>(`/api/points/rules/${id}`, { method: 'DELETE' });
 
-export interface RewardBody {
+export interface RewardBody extends RewardSwitches {
   icon: string; label: string; sub: string | null; cost: number; rmValue: string; stock: PointsRewardItem['stock']; active: boolean;
-  /** Days a received one may be used within; null = no limit. */
+  /** Days a received one may be used within; null = no limit. Kept while HR's OK is off, applied only while it's on. */
   useWithinDays: number | null;
 }
 export const createReward = (body: RewardBody) =>
   apiFetch<ManagedRewardItem>('/api/points/rewards', { method: 'POST', body: JSON.stringify(body) });
-/** Only the fields sent change. */
-export const updateReward = (id: string, body: Partial<RewardBody>) =>
+/**
+ * Only the fields sent change. Turning HR's OK off carries `expectedFreed`, the count the person confirmed: a different
+ * count now is a 409 FREED_COUNT_CHANGED with `{ count }` (ADR 0073 §2).
+ */
+export const updateReward = (id: string, body: Partial<RewardBody> & { expectedFreed?: number }) =>
   apiFetch<ManagedRewardItem>(`/api/points/rewards/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 /** Give rewards with no RM value one, all together. `kept` had one by then and `gone` no longer exist: those weren't saved. */
 export const setMissingRmValues = (values: { id: string; rmValue: string }[]) =>

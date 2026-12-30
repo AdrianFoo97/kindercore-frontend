@@ -32,12 +32,12 @@ function deduct() {
       <DeductPointsModal teacherId="t-r" name="Rosli bin Ahmad" balance={100} onClose={onClose} />
     </ToastProvider></QueryClientProvider>,
   );
-  fireEvent.change(screen.getByLabelText('Points'), { target: { value: '20' } });
+  fireEvent.change(screen.getByLabelText('Happiness points'), { target: { value: '20' } });
   fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Granted twice' } });
   fireEvent.click(button());
   return page;
 }
-const button = () => screen.getByRole('button', { name: 'Deduct points' });
+const button = () => screen.getByRole('button', { name: 'Deduct happiness points' });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const idsSent = () => server.sent.map(([, body]) => (body as { requestId: string }).requestId);
@@ -56,7 +56,7 @@ describe('Deduct points that didn’t go through (AC-PTS-248)', () => {
       expect((await screen.findByRole('alert')).textContent, failure.message)
         .toBe('We couldn’t confirm the deduction from Rosli. Check Rosli’s history before deducting again.');
       expect(onClose).not.toHaveBeenCalled();
-      expect([(screen.getByLabelText('Points') as HTMLInputElement).value, (screen.getByLabelText('Reason') as HTMLInputElement).value]).toEqual(['20', 'Granted twice']);
+      expect([(screen.getByLabelText('Happiness points') as HTMLInputElement).value, (screen.getByLabelText('Reason') as HTMLInputElement).value]).toEqual(['20', 'Granted twice']);
       expect(button()).toBeEnabled();
       expect(client.getQueryState(['points-teacher', 't-r'])?.isInvalidated).toBe(true);
       page.unmount();
@@ -73,7 +73,7 @@ describe('Deduct points that didn’t go through (AC-PTS-248)', () => {
   it('closes with “Points deducted” when it went through', async () => {
     deduct();
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('Points deducted')).toBeInTheDocument();
+    expect(await screen.findByText('Happiness points deducted')).toBeInTheDocument();
     expect(server.sent).toEqual([['t-r', { amount: 20, reason: 'Granted twice', note: null, requestId: expect.stringMatching(UUID) }]]);
   });
 });
@@ -95,7 +95,7 @@ describe('Deduct points sent twice counts once (AC-PTS-249; ADR 0047)', () => {
   it('tells an earlier deduction with other points went through — as news, not an error — and the next press is a new deduction', async () => {
     server.fails = new ApiError('Already sent', 409, 'ALREADY_SENT', { amount: -30, label: 'Late twice' });
     deduct();
-    expect(await screen.findByText('Your earlier deduction from Rosli went through — 30 points for “Late twice” — so nothing more was taken. To take this too, press Deduct again.')).toBeInTheDocument();
+    expect(await screen.findByText('Your earlier deduction from Rosli went through — 30 happiness points for “Late twice” — so nothing more was taken. To take this too, press Deduct again.')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
     server.fails = null;

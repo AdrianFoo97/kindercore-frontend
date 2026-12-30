@@ -70,25 +70,25 @@ export default function StaffPointsListPage() {
   const leftRows = showLeft ? sortStaff((leavers.data?.staff ?? []).filter(r => matchesStaff(r, query)), sort) : [];
   const nobody = current.isSuccess && current.data.staff.length === 0;
   const grantOff = !current.isSuccess ? (current.isError ? 'Couldn’t load staff.' : 'Loading staff…')
-    : !viewer?.canGrant ? NO_GRANT_ACCESS : readOnlyText ?? (nobody ? 'No one to grant points to yet.' : null);
+    : !viewer?.canGrant ? NO_GRANT_ACCESS : readOnlyText ?? (nobody ? 'No one to grant happiness points to yet.' : null);
   // Deduct works from the live row, so a refetch after a refusal shows the new balance.
   const deductRow = dialog?.kind === 'deduct' ? [...(current.data?.staff ?? []), ...(leavers.data?.staff ?? [])].find(r => r.teacherId === dialog.teacherId) : undefined;
 
   const openGrant = (ids: string[] = []) => setDialog({ kind: 'grant', ids });
   const menuFor = (r: StaffPointsRow) => {
     const blocker = refusalText(r.changeRefusal, r, today);
-    const deductBlocker = blocker ?? (r.balance <= 0 ? `${firstNameOf(r.name)} has no points to deduct.` : null);
+    const deductBlocker = blocker ?? (r.balance <= 0 ? `${firstNameOf(r.name)} has no happiness points to deduct.` : null);
     return (
       <RowMenu label={`Actions for ${r.name}`} title={r.name} items={[
-        { icon: faPlus, label: 'Grant points…', disabledReason: blocker, onClick: () => openGrant([r.teacherId]) },
-        { icon: faMinus, label: 'Deduct points…', disabledReason: deductBlocker, onClick: () => setDialog({ kind: 'deduct', teacherId: r.teacherId }) },
+        { icon: faPlus, label: 'Grant happiness points…', disabledReason: blocker, onClick: () => openGrant([r.teacherId]) },
+        { icon: faMinus, label: 'Deduct happiness points…', disabledReason: deductBlocker, onClick: () => setDialog({ kind: 'deduct', teacherId: r.teacherId }) },
       ]} />
     );
   };
 
   const body = () => {
     if (current.isPending) return <div style={{ minHeight: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{slow && <LoadingSpinner inline />}</div>;
-    if (current.isError && !current.data) return <EmptyBody title="Couldn’t load staff points." action={{ label: 'Retry', onClick: () => void current.refetch() }} mobile={isMobile} />;
+    if (current.isError && !current.data) return <EmptyBody title="Couldn’t load staff happiness points." action={{ label: 'Retry', onClick: () => void current.refetch() }} mobile={isMobile} />;
     if (nobody && !leftRows.length) {
       return viewer?.scope === 'team'
         ? <EmptyBody title="No one reports to you yet." line="Staff you manage show here once their records name you as their manager." mobile={isMobile} />
@@ -111,7 +111,7 @@ export default function StaffPointsListPage() {
       <FilterPillStyles />
       <div style={{ maxWidth: 900, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <h1 style={{ flex: 1, margin: 0, fontSize: isMobile ? 20 : 24, fontWeight: 800, color: HR.strong }}>Staff points</h1>
+          <h1 style={{ flex: 1, margin: 0, fontSize: isMobile ? 20 : 24, fontWeight: 800, color: HR.strong }}>Staff happiness points</h1>
           <button type="button" aria-disabled={grantOff ? true : undefined} aria-describedby={readOnly ? 'points-readonly' : undefined}
             title={grantOff ?? undefined} onClick={() => { if (!grantOff) openGrant(); }}
             style={{
@@ -119,7 +119,7 @@ export default function StaffPointsListPage() {
               background: grantOff ? '#f1f5f9' : HR.accent, color: grantOff ? HR.muted : '#fff', fontSize: 13, fontWeight: 700, fontFamily: 'inherit',
               cursor: grantOff ? 'default' : 'pointer',
             }}>
-            <FontAwesomeIcon icon={faPlus} style={{ fontSize: 11 }} />{isMobile ? 'Grant' : 'Grant points'}
+            <FontAwesomeIcon icon={faPlus} style={{ fontSize: 11 }} />{isMobile ? 'Grant' : 'Grant happiness points'}
           </button>
         </div>
         <div style={{ maxWidth: isMobile ? undefined : 280, marginTop: 16 }}>
@@ -187,9 +187,9 @@ function ScopeLine({ viewer, rows }: { viewer: StaffPointsViewer; rows: StaffPoi
   const parts = [
     ...(viewer.scope === 'team' ? ['Staff who report to you.'] : []),
     ...(someInLine ? [inLine.length === 1
-      ? `You can grant points only to ${firstNameOf(inLine[0].name)}, the one person in your team.`
-      : `You can grant points only to the ${inLine.length} staff in your team.`] : []),
-    ...(viewer.onStaff ? ['You aren’t listed: nobody grants points to themselves.'] : []),
+      ? `You can grant happiness points only to ${firstNameOf(inLine[0].name)}, the one person in your team.`
+      : `You can grant happiness points only to the ${inLine.length} staff in your team.`] : []),
+    ...(viewer.onStaff ? ['You aren’t listed: nobody grants happiness points to themselves.'] : []),
   ];
   if (!parts.length) return null;
   return (

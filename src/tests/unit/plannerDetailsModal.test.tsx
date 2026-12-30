@@ -9,9 +9,11 @@ import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
 // link only for someone who may change that record (BR-PLAN-98). Links out of the pop-up ask first while something is
 // unsaved (BR-PLAN-127; AC-PLAN-163). The server call is faked (no server in frontend tests); the pop-up runs for real.
 
-const api = vi.hoisted(() => ({ updateTeacher: vi.fn(async (_id: string, _patch: unknown) => ({})) }));
+const api = vi.hoisted(() => ({ updateTeacher: vi.fn(async (_id: string, _patch: unknown) => ({})), fetchStaffToPlan: async () => ({ people: [] }) }));
 vi.mock('../../api/planner.js', async orig => ({ ...(await orig<typeof import('../../api/planner.js')>()), ...api }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: () => {} }) }));
+// Who they shadow (operations-planner.md §14) answers too, with no one, so nothing reaches a real server.
+vi.mock('../../api/staffTimetable.js', async orig => ({ ...(await orig<typeof import('../../api/staffTimetable.js')>()), fetchStaffShadowing: async () => [], saveStaffShadowing: async () => undefined }));
 const { default: PlanningDetailsModal } = await import('../../pages/planner/PlanningDetailsModal.js');
 const { ApiError } = await import('../../api/client.js');
 

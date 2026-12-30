@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleCheck, faCircleInfo, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faCircleInfo, faClipboardCheck, faXmark } from '@fortawesome/free-solid-svg-icons';
 import {
   fetchMyOnboardingPage, staffOnboardingKeys, tickOwnTask, type DatedTask, type MyOnboardingPageData,
 } from '../../api/staffOnboarding.js';
-import PeriodList from '../../components/onboarding/PeriodList.js';
+import PeriodCards from '../../components/onboarding/PeriodCards.js';
 import { LoadState, RC, ViewOnlyBand, useRewardsViewer } from '../rewards/rewardsUi.js';
 import { viewedStaffId } from '../../utils/staffAppWindow.js';
 import { showsOnboarding } from '../teacherHome/myTraining.js';
@@ -70,15 +70,16 @@ export default function MyOnboardingPanel({ teacherId }: { teacherId: string }) 
       {band}
       {changed && <ChangedBand onClose={() => setChanged(false)} />}
       <Progress data={q.data} ticked={ticked} />
-      <div style={{ marginTop: 16 }}>
-        <PeriodList groups={q.data.groups} today={q.data.today} accent={VIOLET} touch onTick={onTick} onReload={onReload}
+      <div style={{ marginTop: 24 }}>
+        <PeriodCards groups={q.data.groups} today={q.data.today} onTick={onTick} onReload={onReload}
           readOnly={!!viewedStaffId() /* View Staff App: their list as they see it, nothing ticked (ADR 0067) */} />
       </div>
     </>
   );
 }
 
-/** "4 of 6 done" and a bar; ahead of the start "You start on 4 January 2027 · 0 of 6 done"; all done: the green band. */
+/** A card: "4 of 6 tasks complete", the percentage and a bar (user's mock-up, 2026-12-30); ahead of the start, "You start on
+ * 4 January 2027" under it; all done: the green band. */
 function Progress({ data, ticked }: { data: MyOnboardingPageData; ticked: Map<string, boolean> }) {
   const tasks = data.groups.flatMap(g => g.tasks);
   const done = tasks.filter(t => ticked.get(`${t.index}`) ?? t.done).length;
@@ -106,15 +107,25 @@ function Progress({ data, ticked }: { data: MyOnboardingPageData; ticked: Map<st
       </div>
     );
   }
-  const count = `${done} of ${total} done`;
+  const pct = Math.round((done / total) * 100);
   return (
-    <div>
-      <p style={{ margin: '0 2px', fontSize: 15, color: RC.muted }}>
-        {data.started ? count : `You start on ${fullDay(data.dayOne)} · ${count}`}
-      </p>
-      {/* The words above say the same; the bar is only a picture of them. */}
-      <div aria-hidden style={{ height: 6, borderRadius: 999, background: TRACK, marginTop: 8, overflow: 'hidden' }}>
-        <div style={{ width: `${Math.round((done / total) * 100)}%`, height: '100%', borderRadius: 999, background: VIOLET, transition: 'width 350ms cubic-bezier(.2,.8,.2,1)' }} />
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 14, padding: 16, borderRadius: 18, background: '#fff',
+      border: '1px solid #eceef2', boxShadow: '0 1px 2px rgba(15,23,42,0.04)',
+    }}>
+      <span aria-hidden style={{ width: 48, height: 48, borderRadius: 14, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f5f3ff', color: VIOLET, fontSize: 22 }}>
+        <FontAwesomeIcon icon={faClipboardCheck} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>{done} of {total} tasks complete</span>
+          <span style={{ fontSize: 20, fontWeight: 800, color: VIOLET, fontVariantNumeric: 'tabular-nums' }}>{pct}%</span>
+        </div>
+        {!data.started && <div style={{ marginTop: 2, fontSize: 13, color: RC.muted }}>You start on {fullDay(data.dayOne)}</div>}
+        {/* The words above say the same; the bar is only a picture of them. */}
+        <div aria-hidden style={{ height: 8, borderRadius: 999, background: TRACK, marginTop: 10, overflow: 'hidden' }}>
+          <div style={{ width: `${pct}%`, height: '100%', borderRadius: 999, background: VIOLET, transition: 'width 350ms cubic-bezier(.2,.8,.2,1)' }} />
+        </div>
       </div>
     </div>
   );

@@ -20,7 +20,7 @@ const STATUS_META: Record<MissionStatus, {
   label: string; bg: string; color: string; icon: any; cta: string;
 }> = {
   PENDING:      { label: 'Not Started',     bg: C.slateSoft,    color: C.slate,   icon: faCircle,       cta: 'Start Mission' },
-  IN_PROGRESS:  { label: 'In Progress',     bg: C.primarySoft,  color: C.primary, icon: faClock,        cta: 'Continue' },
+  IN_PROGRESS:  { label: 'In progress',     bg: C.primarySoft,  color: C.primary, icon: faClock,        cta: 'Continue' },
   UNDER_REVIEW: { label: 'Awaiting Review', bg: C.warningSoft,  color: C.warning, icon: faPaperPlane,   cta: 'View' },
   COMPLETED:    { label: 'Completed',       bg: C.successSoft,  color: C.success, icon: faCircleCheck,  cta: 'View' },
 };

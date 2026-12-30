@@ -140,25 +140,42 @@ describe('Rewards → How to earn points (AC-PTS-320)', () => {
     expect(rows()).toEqual(['Mission+1,500 pts', 'Attendance+50 pts', 'Teamwork+50 pts']);
   });
 
-  it('shows a value’s Chinese name under it on its card and its page, and none for a value without one (AC-PTS-322)', async () => {
+  it('shows a value in English only on its card and its page, even one saved with a Chinese name — the staff app has no language switch yet (AC-PTS-322)', async () => {
     api.rules = [
       rule('r-comfort', 'Comforted a child', 20, { coreValues: [{ ...LOVE, nameZh: '爱心' }] }),
       rule('r-team', 'Helped a colleague', 10, { coreValues: [{ ...TEAM, nameZh: '  ' }] }),
     ];
     open();
-    expect(await valueCards()).toEqual(['Love爱心1 activity', 'Teamwork1 activity']);
+    expect(await valueCards()).toEqual(['Love1 activity', 'Teamwork1 activity']);
     const zh = () => [...document.querySelectorAll('[lang="zh"]')].map(z => z.textContent);
-    expect(zh()).toEqual(['爱心']);
+    expect(zh()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: /^Love/ }));
     const title = await screen.findByRole('heading', { level: 1, name: 'Love' });
-    expect(title.nextElementSibling?.getAttribute('lang')).toBe('zh');
-    expect(zh()).toEqual(['爱心']);
+    expect(title.nextElementSibling?.getAttribute('lang')).toBeNull();
+    expect(zh()).toEqual([]);
+    expect(document.body.textContent).not.toContain('爱心');
+  });
+
+  it('draws the value page’s title tile white with the cards’ hairline, the icon in the value’s colour — and the value cards’ tiles keep their soft tint', async () => {
+    api.rules = [rule('r-comfort', 'Comforted a child', 20, { coreValues: [LOVE] })];
+    open();
+    await valueCards();
+    const card = screen.getByRole('button', { name: /^Love/ });
+    const cardTile = card.querySelector('span[aria-hidden]') as HTMLElement;
+    expect(cardTile.style.background).not.toBe('rgb(255, 255, 255)');
+    expect(cardTile.style.border).toBe('');
+    const tint = cardTile.style.color;
+    fireEvent.click(card);
+    const title = await screen.findByRole('heading', { level: 1, name: 'Love' });
+    const tile = title.parentElement!.previousElementSibling as HTMLElement;
+    expect(tile.getAttribute('aria-hidden')).toBe('true');
+    expect([tile.style.background, tile.style.border, tile.style.color]).toEqual(['rgb(255, 255, 255)', '1px solid rgb(240, 235, 253)', tint]); // the cards' hairline, STAFF.hairline since the v4 look
   });
 
   it('says “No ways to earn points yet.” when there is no active rule', async () => {
     api.rules = [rule('r-old', 'Old store task', 30, { active: false })];
     open();
-    expect(await screen.findByText('No ways to earn points yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No ways to earn happiness points yet.')).toBeInTheDocument();
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 });

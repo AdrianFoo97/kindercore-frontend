@@ -26,7 +26,6 @@ vi.mock('../../api/sop-observations.js', async orig => ({ ...(await orig<typeof 
 vi.mock('../../api/staffOnboarding.js', async orig => ({ ...(await orig<typeof import('../../api/staffOnboarding.js')>()), fetchMyOnboarding: async () => ({ tasks: [] }) }));
 vi.mock('../../api/appraisal-runs.js', async orig => ({ ...(await orig<typeof import('../../api/appraisal-runs.js')>()), fetchMyAppraisalTasks: async () => [] }));
 vi.mock('../../api/schoolNews.js', async orig => ({ ...(await orig<typeof import('../../api/schoolNews.js')>()), fetchSchoolNews: async () => [] }));
-vi.mock('../../api/schoolEvents.js', async orig => ({ ...(await orig<typeof import('../../api/schoolEvents.js')>()), fetchComingUp: async () => ({ items: [], eventsCategoryId: null }) }));
 vi.mock('../../api/staffTimetable.js', async orig => ({
   ...(await orig<typeof import('../../api/staffTimetable.js')>()),
   fetchStaffTimetable: async () => ({ teacherName: 'Aisyah', workHours: { startMinute: null, endMinute: null, days: [] }, branches: [], blocks: [] }),

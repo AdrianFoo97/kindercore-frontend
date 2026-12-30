@@ -57,6 +57,8 @@ vi.mock('../../api/payIncentives.js', async orig => ({
   }),
 }));
 vi.mock('../../api/settings.js', async orig => ({ ...(await orig<typeof import('../../api/settings.js')>()), fetchSettings: async () => ({}) }));
+// Who they shadow (operations-planner.md §14) answers too, with no one, so nothing reaches a real server.
+vi.mock('../../api/staffTimetable.js', async orig => ({ ...(await orig<typeof import('../../api/staffTimetable.js')>()), fetchStaffShadowing: async () => [], saveStaffShadowing: async () => undefined }));
 vi.mock('../../hooks/usePermissions.js', () => ({
   usePermissions: () => ({
     isAdmin: false, hasAnyModule: true, loading: false,

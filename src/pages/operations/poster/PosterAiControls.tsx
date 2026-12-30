@@ -29,7 +29,7 @@ export default function PosterAiControls({ template, view, outdated }: Props) {
     setBusy(kind); setProblem(null);
     try {
       await work();
-      await qc.invalidateQueries({ queryKey: ['sop-templates'] });
+      await Promise.all([qc.invalidateQueries({ queryKey: ['sop-templates'] }), qc.invalidateQueries({ queryKey: ['sop-template'] })]);
       if (done) showToast(done);
     } catch (e) {
       setProblem(e instanceof Error ? e.message : 'Something went wrong. Try again.');

@@ -7,6 +7,8 @@ import { WEEK_DAYS, overlaps, timeRange } from './timetableView.js';
 
 export const TITLE_MAX = 80;
 export const MINUTE_STEP = 5;
+/** Shortest task — same as the server's MIN_TASK_MINUTES (user, 2026-12-30). */
+export const MIN_TASK_MINUTES = 15;
 export const MAX_PER_DAY = 20;
 /** With no working hours on the staff record, a task fits anywhere 7 AM–7 PM (the grid's default day). */
 const DEFAULT_DAY = { startMinute: 7 * 60, endMinute: 19 * 60 };
@@ -73,7 +75,7 @@ function timeProblem(d: TaskDraft, w: WorkHours): Problem | null {
   if (d.endMinute === null) return { tone: 'missing', text: 'Choose an end time.' };
   if (d.endMinute < d.startMinute) return { tone: 'wrong', text: 'Ends before it starts.' };
   if (d.endMinute === d.startMinute) return { tone: 'wrong', text: 'Ends when it starts.' };
-  if (d.endMinute - d.startMinute < MINUTE_STEP) return { tone: 'wrong', text: `Make it at least ${MINUTE_STEP} minutes.` };
+  if (d.endMinute - d.startMinute < MIN_TASK_MINUTES) return { tone: 'wrong', text: `Make it at least ${MIN_TASK_MINUTES} minutes.` };
   if (d.startMinute % MINUTE_STEP || d.endMinute % MINUTE_STEP) return { tone: 'wrong', text: 'Use 5-minute steps, like 10:00 or 10:05.' };
   const { startMinute, endMinute } = allowedHours(w);
   const early = d.startMinute < startMinute;

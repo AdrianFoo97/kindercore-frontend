@@ -1,4 +1,5 @@
 import { apiFetch } from './client.js';
+import type { BoardPhoto } from './points.js';
 
 // Staff app → the published timetable (read-only): your own, a class's, and
 // your team's (the people below you in the reporting line).
@@ -43,3 +44,36 @@ export const fetchTimetableTeam = (teacherId: string) => apiFetch<{ id: string; 
 export const fetchTimetableClasses = () => apiFetch<TimetableClass[]>('/api/timetable/classes');
 export const fetchClassTimetable = (classId: string) =>
   apiFetch<{ className: string; branchName: string; blocks: ClassTimetableBlock[]; workHours: WorkHours } & OpenHours>(`/api/timetable/classes/${encodeURIComponent(classId)}`);
+
+// Shadowing (ADR 0079; operations-planner.md §14): the colleagues you shadow, each with their published lessons only, and
+// who shadows you. Read by the person themselves only. Under ['staff-timetable'], so a new timetable, SHADOW_ADDED and a
+// shadowing save refresh it with Mine.
+
+/** One of a shadowed colleague's lessons — what a lesson says, nothing else of their day. */
+export interface ShadowLesson {
+  dayOfWeek: number; startMinute: number; durationMinutes: number;
+  title: string; color: string; classId: string | null; className: string | null; branchName: string;
+}
+
+export interface MyShadowing {
+  /** The colleagues you shadow, A to Z, each with their staff colour and photo link for you. */
+  people: { teacherId: string; name: string; color: string; photo: BoardPhoto | null; lessons: ShadowLesson[] }[];
+  /** Who shadows you, A to Z. */
+  shadowedBy: { teacherId: string; name: string }[];
+}
+
+export const staffShadowingKey = (teacherId: string) => ['staff-timetable', teacherId, 'shadowing'];
+export const fetchMyShadowing = (teacherId: string) =>
+  apiFetch<MyShadowing>(`/api/teachers/${encodeURIComponent(teacherId)}/timetable/shadowing`);
+
+/** Who shadows whom, for the setters (planners, whole-school HR, admins): ids only — the screens have every name. */
+export interface ShadowingRow { teacherId: string; shadowed: { teacherId: string; addedByName: string | null; addedAt: string }[] }
+
+/** One person may shadow at most this many colleagues (BR-PLAN-133) — the server's MAX_SHADOWED (shadowing.logic.ts); a parity test keeps them equal. */
+export const MAX_SHADOWED = 3;
+
+export const STAFF_SHADOWING_KEY = ['staff-shadowing'];
+export const fetchStaffShadowing = () => apiFetch<ShadowingRow[]>('/api/staff-shadowing');
+/** The final list of whom `teacherId` shadows. Refused with the reason (never trimmed). */
+export const saveStaffShadowing = (teacherId: string, shadowedTeacherIds: string[]) =>
+  apiFetch<void>(`/api/staff-shadowing/${encodeURIComponent(teacherId)}`, { method: 'PUT', body: JSON.stringify({ shadowedTeacherIds }) });

@@ -18,11 +18,11 @@ export const times = (n: number): string => `${n.toLocaleString('en-MY')} ${n ==
 /** The delete question: how often it was used, what stays, and — while it's on — the gentler way (BR-PTS-215). */
 export function deleteConsequence(item: PointsItem): string {
   const reward = 'cost' in item;
-  if (!item.usage) return reward ? 'Rewards already redeemed keep their name, cost and value.' : 'Points already granted for it stay.';
-  if (!item.usage.total) return reward ? 'Nobody has redeemed this.' : 'Nobody has been given points for this.';
+  if (!item.usage) return reward ? 'Rewards already redeemed keep their name, cost and value.' : 'Happiness points already granted for it stay.';
+  if (!item.usage.total) return reward ? 'Nobody has redeemed this.' : 'Nobody has been given happiness points for this.';
   const stays = reward
     ? `Redeemed ${times(item.usage.total)}. Those keep their name, cost and value${item.waiting ? `; ${item.waiting} still ${item.waiting === 1 ? 'needs' : 'need'} delivering` : ''}.`
-    : `Given ${times(item.usage.total)}. Those points stay, with this name.`;
+    : `Given ${times(item.usage.total)}. Those happiness points stay, with this name.`;
   return item.active ? `${stays} To stop using it but keep its record here, switch it off instead.` : stays;
 }
 

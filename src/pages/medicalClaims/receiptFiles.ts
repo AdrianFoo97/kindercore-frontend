@@ -2,7 +2,8 @@ import type { AttachmentRules } from '../../components/common/AttachmentPicker.j
 import { MEDICAL_CLAIM_LIMITS } from '../../api/medicalClaims.js';
 import { shrinkPhotoFile } from '../../utils/shrinkPhoto.js';
 
-// A claim's Receipt field (BR-MED-8; UI-CONVENTIONS §4 AttachmentPicker): up to 3 photos or PDFs, 10 MB each. A photo is
+// A claim's Receipt field (BR-MED-8; UI-CONVENTIONS §4 AttachmentPicker): up to 3 photos or PDFs, 10 MB each. A receipt
+// reward's receipt takes the same (ADR 0073 §5), so it uses these too. A photo is
 // shrunk to a JPEG before it's sent — an iPhone's HEIC too, where this browser can open it. The limits are mirrored from
 // the server in api/medicalClaims.ts.
 
@@ -16,11 +17,14 @@ const isDocument = (f: Picked) => MEDICAL_CLAIM_LIMITS.documentTypes.includes(f.
 
 const tooBigText = (f: Picked) => `“${f.name}” is ${Math.ceil(f.size / MB)} MB. Use one under ${MEDICAL_CLAIM_LIMITS.receiptBytes / MB} MB.`;
 
-/** Why this picked file can't be added (type, count, a document's size), or null; a photo's size is checked once shrunk. */
-export function receiptProblemOf(file: Picked, kept: readonly Picked[], alreadySaved = 0): string | null {
+/**
+ * Why this picked file can't be added (type, count, a document's size), or null; a photo's size is checked once shrunk.
+ * `what` takes the files: "A claim", "The receipt".
+ */
+export function receiptProblemOf(file: Picked, kept: readonly Picked[], alreadySaved = 0, what = 'A claim'): string | null {
   if (!isPhoto(file) && !isDocument(file)) return `“${file.name}” isn’t a photo or PDF. Use JPG, PNG, WebP or PDF.`;
   if (kept.length + alreadySaved >= MEDICAL_CLAIM_LIMITS.maxReceipts) {
-    return `A claim takes up to ${MEDICAL_CLAIM_LIMITS.maxReceipts} files. “${file.name}” wasn’t added.`;
+    return `${what} takes up to ${MEDICAL_CLAIM_LIMITS.maxReceipts} files. “${file.name}” wasn’t added.`;
   }
   if (isDocument(file) && file.size > MEDICAL_CLAIM_LIMITS.receiptBytes) return tooBigText(file);
   return null;
@@ -37,11 +41,11 @@ async function prepareReceipt(file: File): Promise<{ file: File } | { problem: s
 }
 
 /** The picker's rules; `alreadySaved` = receipts the claim keeps (an edit), which count towards the 3. */
-export function receiptRules(alreadySaved: number): AttachmentRules {
+export function receiptRules(alreadySaved: number, what = 'A claim'): AttachmentRules {
   return {
     max: Math.max(0, MEDICAL_CLAIM_LIMITS.maxReceipts - alreadySaved),
     accept: [...MEDICAL_CLAIM_LIMITS.photoTypes, ...HEIC_TYPES, ...MEDICAL_CLAIM_LIMITS.documentTypes].join(','),
-    problemOf: (file, kept) => receiptProblemOf(file, kept, alreadySaved),
+    problemOf: (file, kept) => receiptProblemOf(file, kept, alreadySaved, what),
     prepare: prepareReceipt,
   };
 }

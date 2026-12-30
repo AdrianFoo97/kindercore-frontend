@@ -53,6 +53,28 @@ describe('Segmented — one choice of a few', () => {
     expect(picked).toEqual([3]);
   });
 
+  it('points the group at the line saying why a choice is off, and reads a choice by its own name and language — “EN” as English, “中文” as Chinese', () => {
+    render(<>
+      <Segmented label="Language" describedBy="lang-why" isOn={k => k === 'en'} onPick={() => {}} options={[
+        { key: 'en', text: 'EN', ariaLabel: 'English' },
+        { key: 'zh', text: '中文', ariaLabel: '中文 Chinese', lang: 'zh', disabled: true },
+      ]} />
+      <p id="lang-why">No Chinese text yet.</p>
+    </>);
+    expect(screen.getByRole('radiogroup', { name: 'Language' }).getAttribute('aria-describedby')).toBe('lang-why');
+    const english = screen.getByRole('radio', { name: 'English' });
+    const chinese = screen.getByRole('radio', { name: '中文 Chinese' });
+    expect([english.textContent, english.getAttribute('lang')]).toEqual(['EN', null]);
+    expect([chinese.textContent, chinese.getAttribute('lang'), chinese.getAttribute('aria-disabled')]).toEqual(['中文', 'zh', 'true']);
+  });
+
+  it('adds no description, own name or language when none is given — a choice is read by its text', () => {
+    render(<Segmented label="Axis" options={[...AXES]} isOn={() => false} onPick={() => {}} />);
+    expect(screen.getByRole('radiogroup').hasAttribute('aria-describedby')).toBe(false);
+    for (const r of screen.getAllByRole('radio')) expect([r.hasAttribute('aria-label'), r.hasAttribute('lang')]).toEqual([false, false]);
+    expect(screen.getByRole('radio', { name: 'Performance' })).toBeTruthy();
+  });
+
   it('is the very same component the Operations Planner imports from its old place', () => {
     expect(PlannerSegmented).toBe(Segmented);
   });

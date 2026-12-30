@@ -12,7 +12,7 @@ const OK_MESSAGE = 'Dummy points for 3 staff: 5 grants, 1 deduction, 2 redemptio
 const NO_STAFF = 'No current staff to give points to. Add staff first.';
 const NO_REWARDS = 'No rewards on offer (active and in stock), so no redemptions.';
 /** Seeding loses nothing real, so it asks calmly — not the delete tools' warning. */
-const CALM_CONFIRM = 'Replace the dummy points? Real points stay as they are.';
+const CALM_CONFIRM = 'Replace the dummy happiness points? Real happiness points stay as they are.';
 const DELETE_WARNING = 'Are you sure? This action is irreversible.';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -44,22 +44,22 @@ function open() {
   render(<QueryClientProvider client={client}><TestToolsPage tool="seed-points" /></QueryClientProvider>);
   return client;
 }
-const seedButton = () => screen.findByRole('button', { name: 'Seed dummy points' });
+const seedButton = () => screen.findByRole('button', { name: 'Seed dummy happiness points' });
 async function confirm() {
   fireEvent.click(await seedButton());
   expect(screen.getByText(CALM_CONFIRM)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Yes, seed dummy points' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, seed dummy happiness points' }));
 }
 
 describe('Settings → Test → Seed dummy points', () => {
   it('says what it does, and asks calmly before seeding — not the delete warning — and Cancel sends nothing', async () => {
     open();
-    expect(screen.getByRole('heading', { name: 'Seed dummy points' })).toBeTruthy();
-    expect(screen.getByText('Gives everyone who hasn’t left points for last month and this month, a few deductions and up to 4 reward redemptions. Earlier dummy points are replaced; real points stay as they are.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Seed dummy happiness points' })).toBeTruthy();
+    expect(screen.getByText('Gives everyone who hasn’t left happiness points for last month and this month, a few deductions and up to 4 reward redemptions. Earlier dummy happiness points are replaced; real happiness points stay as they are.')).toBeTruthy();
     fireEvent.click(await seedButton());
     expect(screen.getByText(CALM_CONFIRM)).toBeTruthy();
     expect(screen.queryByText(DELETE_WARNING)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Yes, seed dummy points' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Yes, seed dummy happiness points' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(await seedButton()).toBeTruthy();
     expect(calls.some(c => c.url.endsWith('/api/points/seed-dummy'))).toBe(false);
@@ -85,7 +85,7 @@ describe('Settings → Test → Seed dummy points', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Seed again' }));
     expect(screen.getByText(CALM_CONFIRM)).toBeTruthy();
     expect(calls.filter(c => c.url.endsWith('/api/points/seed-dummy'))).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Yes, seed dummy points' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, seed dummy happiness points' }));
     await waitFor(() => expect(calls.filter(c => c.url.endsWith('/api/points/seed-dummy'))).toHaveLength(2));
     expect(await screen.findByText(OK_MESSAGE)).toBeTruthy();
   });
@@ -152,7 +152,7 @@ describe('Settings → Test → Seed dummy points', () => {
 
   it('is listed in Settings only on the test server, found by “leaderboard” or “redemptions”', () => {
     const item = SETTINGS_GROUPS.flatMap(g => g.items).find(i => i.key === 'seed-points')!;
-    expect(item).toMatchObject({ label: 'Seed dummy points', to: '/settings/test/seed-points', testServerOnly: true });
+    expect(item).toMatchObject({ label: 'Seed dummy happiness points', to: '/settings/test/seed-points', testServerOnly: true });
     expect(item.danger).toBeFalsy();
     expect(visibleGroups(false).flatMap(g => g.items).some(i => i.key === 'seed-points')).toBe(false);
     expect(visibleGroups(true).flatMap(g => g.items).some(i => i.key === 'seed-points')).toBe(true);

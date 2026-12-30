@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { fetchRewardCatalog, fetchTeacherPoints } from '../../api/points.js';
 import { ON_RETURN } from '../../api/refresh.js';
 import RewardCatalogList from './RewardCatalogList.js';
@@ -14,6 +15,7 @@ export default function RewardsAllPage() {
   const { isOwner, preview, link } = useRewardsViewer(id);
   const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id, ...ON_RETURN });
   const catalog = useQuery({ queryKey: ['points-rewards'], queryFn: fetchRewardCatalog, ...ON_RETURN });
+  const load = useFailedLoad(catalog, points);
   const navigate = useNavigate();
   const name = points.data?.name;
   const balance = points.data?.balance.current;
@@ -25,8 +27,7 @@ export default function RewardsAllPage() {
     <RewardsFrame title="Rewards catalogue">
       {!isOwner && <ViewOnlyBand name={name} preview={preview} />}
       {!catalog.data || balance === undefined
-        ? <LoadState loading={catalog.isLoading || points.isLoading} error={catalog.isError || points.isError}
-            onRetry={() => { void catalog.refetch(); void points.refetch(); }} what="the catalogue" />
+        ? <LoadState loading={catalog.isLoading || points.isLoading} error={load.failed} busy={load.retrying} onRetry={load.retry} what="the catalogue" />
         : <RewardCatalogList rewards={catalog.data} balance={balance} isOwner={isOwner} onRedeem={ask} problem={problem} onView={view}
             to={rewardId => link(`/teachers/${id}/rewards/catalog/${rewardId}`)}
             aside={

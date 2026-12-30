@@ -32,18 +32,18 @@ describe('HR’s points screens — naming someone in a sentence', () => {
 
 describe('HR’s points screens — why changing someone’s points is off (BR-PTS-121; AC-PTS-135, 138, 139)', () => {
   it('says “Amelia left on 27 Nov, so Amelia’s points can’t change.” — with the year outside this one, and no day when none is saved', () => {
-    expect(leftReason('Amelia Tan', '2026-11-27', TODAY)).toBe('Amelia left on 27 Nov, so Amelia’s points can’t change.');
-    expect(leftReason('Amelia Tan', '2025-11-27', TODAY)).toBe('Amelia left on 27 Nov 2025, so Amelia’s points can’t change.');
-    expect(leftReason('Amelia Tan', null, TODAY)).toBe('Amelia left, so Amelia’s points can’t change.');
+    expect(leftReason('Amelia Tan', '2026-11-27', TODAY)).toBe('Amelia left on 27 Nov, so Amelia’s happiness points can’t change.');
+    expect(leftReason('Amelia Tan', '2025-11-27', TODAY)).toBe('Amelia left on 27 Nov 2025, so Amelia’s happiness points can’t change.');
+    expect(leftReason('Amelia Tan', null, TODAY)).toBe('Amelia left, so Amelia’s happiness points can’t change.');
   });
 
   it('words each of the server’s five reasons as the design gives them, by first name — and none when the reader may change the points', () => {
     expect(refusalText(null, AISYAH, TODAY)).toBeNull();
-    expect(refusalText('own', AISYAH, TODAY)).toBe('These are your points. Nobody grants, deducts or corrects their own.');
-    expect(refusalText('left', { ...AISYAH, lastWorkingDay: '2026-11-27' }, TODAY)).toBe('Aisyah left on 27 Nov, so Aisyah’s points can’t change.');
-    expect(refusalText('noGrant', AISYAH, TODAY)).toBe('Granting points isn’t part of your access.');
-    expect(refusalText('noManager', AISYAH, TODAY)).toBe('Nobody is set above Aisyah, so only an admin can change Aisyah’s points.');
-    expect(refusalText('notInLine', AISYAH, TODAY)).toBe('Aisyah isn’t in your team. Only Aisyah’s managers or an admin can change Aisyah’s points.');
+    expect(refusalText('own', AISYAH, TODAY)).toBe('These are your happiness points. Nobody grants, deducts or corrects their own.');
+    expect(refusalText('left', { ...AISYAH, lastWorkingDay: '2026-11-27' }, TODAY)).toBe('Aisyah left on 27 Nov, so Aisyah’s happiness points can’t change.');
+    expect(refusalText('noGrant', AISYAH, TODAY)).toBe('Granting happiness points isn’t part of your access.');
+    expect(refusalText('noManager', AISYAH, TODAY)).toBe('Nobody is set above Aisyah, so only an admin can change Aisyah’s happiness points.');
+    expect(refusalText('notInLine', AISYAH, TODAY)).toBe('Aisyah isn’t in your team. Only Aisyah’s managers or an admin can change Aisyah’s happiness points.');
   });
 
   it('counts only “your own” and “they’ve left” as reasons about the person — the rest are about the reader', () => {
@@ -51,9 +51,9 @@ describe('HR’s points screens — why changing someone’s points is off (BR-P
   });
 
   it('words the shared lines as the design gives them — your own, no “Grant points”, nobody in your team, and the Grant pop-up’s short reasons', () => {
-    expect(OWN_POINTS).toBe('These are your points. Nobody grants, deducts or corrects their own.');
-    expect(NO_GRANT_ACCESS).toBe('Granting points isn’t part of your access.');
-    expect(NO_ONE_IN_LINE).toBe('Nobody is in your team, so there’s nobody you can grant points to.');
+    expect(OWN_POINTS).toBe('These are your happiness points. Nobody grants, deducts or corrects their own.');
+    expect(NO_GRANT_ACCESS).toBe('Granting happiness points isn’t part of your access.');
+    expect(NO_ONE_IN_LINE).toBe('Nobody is in your team, so there’s nobody you can grant happiness points to.');
     expect(SHORT_REFUSAL).toEqual({ notInLine: 'Not in your team', noManager: 'No manager set' });
   });
 });

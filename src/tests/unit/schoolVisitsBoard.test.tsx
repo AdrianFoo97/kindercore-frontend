@@ -19,7 +19,7 @@ const NEW_STUDENTS = { id: 'cat-news', name: 'New students', icon: 'faChildren',
 const OWN_VISITS_CATEGORY = { id: 'cat-own-visits', name: 'School visits', icon: 'faSchool', color: '#0ea5e9' };
 
 const notice = (id: string, over: Partial<Extract<BoardItem, { type: 'NOTICE' }>> = {}): BoardItem => ({
-  type: 'NOTICE', id, title: id, preview: '', at: '2026-12-01T02:00:00Z', postedByName: 'Pat', editedAt: null, showUntil: null,
+  type: 'NOTICE', id, title: id, preview: '', at: '2026-12-01T02:00:00Z', postedByName: 'Pat', editedAt: null, showUntil: null, effectiveFrom: null,
   pinned: false, asksConfirm: false, seen: false, confirmed: false, waiting: false, attachmentCount: 0, counts: null, category: GENERAL, ...over,
 });
 const news = (id: string): BoardItem => ({ type: 'SCHOOL_NEWS', id, title: id, body: '', at: '2026-12-01T02:00:00Z', pinned: false, waiting: false, seen: false, category: NEW_STUDENTS });
@@ -37,7 +37,7 @@ describe('School visits on the board — where they sit', () => {
       visit('2027-01-07'), visit('2027-01-10'),
     ];
     expect(boardGroups(board).map(g => [g.key, g.label, g.items.map(i => i.id)])).toEqual([
-      ['confirm', 'To confirm', ['to-confirm']],
+      ['confirm', 'Action required', ['to-confirm']],
       ['pinned', 'Pinned', ['pinned']],
       ['visits', 'School visits', ['visit-2027-01-07-600', 'visit-2027-01-10-600']],
       ['latest', 'Latest', ['latest-1']],
@@ -134,7 +134,7 @@ describe('School visits on the board — what a row says', () => {
   it('sits under the fixed “School visits” heading with a date tile and no category name (AC-NB-98)', async () => {
     vi.setSystemTime(new Date('2027-01-05T02:00:00Z'));
     const { NoticeGroups } = await import('../../pages/staffNotices/NoticeParts.js');
-    render(<NoticeGroups items={[notice('Staff meeting', { pinned: true }), visit('2027-01-08')]} t={STAFF_THEME} onOpen={() => {}} onOpenEvent={() => {}} />);
+    render(<NoticeGroups items={[notice('Staff meeting', { pinned: true }), visit('2027-01-08')]} t={STAFF_THEME} onOpen={() => {}} onOpenEvent={() => {}} onOpenPool={() => {}} />);
     const group = screen.getByRole('region', { name: 'School visits' });
     expect(within(group).getByText('School visits')).toBeTruthy();
     // The date tile: the month and day of the visit.

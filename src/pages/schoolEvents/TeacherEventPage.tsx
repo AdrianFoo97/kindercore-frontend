@@ -54,7 +54,7 @@ export default function TeacherEventPage() {
   return (
     <div style={{
       paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingLeft: isMobile ? 16 : 32, paddingRight: isMobile ? 16 : 32, paddingBottom: 40,
-      minHeight: '100vh', fontFamily: '"Nunito", "Segoe UI", Roboto, Arial, sans-serif', color: T.text, background: '#f8fafc',
+      minHeight: '100vh', fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: T.text, background: '#f8fafc',
     }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
         {q.isPending ? (spinner ? <LoadingSpinner /> : null)

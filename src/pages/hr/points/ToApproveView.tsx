@@ -18,7 +18,7 @@ import ReviewRequestModal from './ReviewRequestModal.js';
 // sign of a request about the reader (the server leaves them out).
 
 /** The segmented control's tab, focused when the last row is decided. */
-export const VIEWS_LABEL = 'Staff points views';
+export const VIEWS_LABEL = 'Staff happiness points views';
 
 /** The count on the "To approve" segment: the rows this reader can decide. */
 export const decidableCount = (rows: WaitingPointsRequest[] | undefined): number | undefined =>

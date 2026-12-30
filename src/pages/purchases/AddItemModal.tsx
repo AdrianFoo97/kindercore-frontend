@@ -13,13 +13,14 @@ export default function AddItemModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
   const [draft, setDraft] = useState<PurchaseDraft>(emptyPurchaseDraft);
-  const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Add stays off until the form is valid (app rule: never press-then-error); the reason shows in words. A field still
+  // to fill in is the next step (grey); a wrong shop link is a mistake (red).
+  const problem = purchaseDraftProblem(draft);
+  const stillToFill = !draft.item.trim() || !draft.quantity.trim() || !draft.purpose.trim();
 
   const save = async () => {
-    const p = purchaseDraftProblem(draft);
-    setProblem(p);
-    if (p || busy) return;
+    if (problem || busy) return;
     setBusy(true);
     try {
       await requestPurchase(purchaseDraftToInput(draft));
@@ -35,9 +36,9 @@ export default function AddItemModal({ onClose }: { onClose: () => void }) {
 
   return (
     <FormModal title="Add to the shopping list" onClose={onClose}
-      primary={{ label: busy ? 'Adding…' : 'Add', onClick: save, busy }}>
-      <PurchaseRequestFields value={draft} onChange={d => { setDraft(d); if (problem) setProblem(null); }} theme={ADMIN_PURCHASE_THEME} disabled={busy} />
-      {problem && <div role="alert" style={{ marginTop: 14, fontSize: 13, fontWeight: 600, color: '#b91c1c' }}>{problem}</div>}
+      primary={{ label: busy ? 'Adding…' : 'Add', onClick: save, busy, disabled: !!problem, hint: problem ?? undefined }}
+      problemText={stillToFill ? problem : null} problemTone={stillToFill ? 'info' : 'error'}>
+      <PurchaseRequestFields value={draft} onChange={setDraft} theme={ADMIN_PURCHASE_THEME} disabled={busy} />
     </FormModal>
   );
 }

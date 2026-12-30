@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faChevronDown, faSliders } from '@fortawesome/free-solid-svg-icons';
+import { STAFF } from '../../components/common/staffTheme.js';
 
 // How-To Guides → "All labels ▾": filter the guide list to one label. A
 // dropdown (not a row of pills) so it stays one control however many labels
@@ -18,7 +19,7 @@ export default function SopLabelFilter({ labels, value, onChange, compact, fullW
   /** The teacher app's narrow toolbar. */
   compact?: boolean;
   fullWidth?: boolean;
-  /** The staff app: a 44 px square filter button; the picked label's name is in the page's count line and the button's name. */
+  /** The staff app: a 48 px round filter button; the picked label's name is in the page's count line and the button's name. */
   iconOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -38,18 +39,21 @@ export default function SopLabelFilter({ labels, value, onChange, compact, fullW
   return (
     <div ref={ref} onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}
       style={iconOnly ? { position: 'relative', flexShrink: 0 } : compact ? { position: 'relative', flexShrink: 0, width: 132 } : { position: 'relative', ...(fullWidth ? { width: '100%' } : null) }}>
-      <style>{`.sop-catfilter-trigger:hover { border-color: var(--sop-accent-border) !important; background: var(--sop-accent-soft) !important; }
-        .sop-catfilter-item:hover { background: ${C.divider} !important; }`}</style>
+      {/* Hover only where there is a real pointer — after a tap on a touch screen :hover would stick. */}
+      <style>{`@media (hover: hover) {
+        .sop-catfilter-trigger:hover { border-color: var(--sop-accent-border) !important; background: var(--sop-accent-soft) !important; }
+        .sop-catfilter-item:hover { background: ${C.divider} !important; }
+      }`}</style>
       {iconOnly ? (
-        <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open}
+        <button type="button" className="kc-press" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open}
           aria-label={selected ? `Filter by category: ${selected.name}` : 'Filter by category'} title="Filter by category"
           style={{
-            position: 'relative', width: 44, height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: `1px solid ${selected ? 'var(--sop-accent-border)' : C.border}`, background: selected ? 'var(--sop-accent-soft)' : '#fff',
-            color: 'var(--sop-accent)', fontSize: 17, cursor: 'pointer', fontFamily: 'inherit', WebkitTapHighlightColor: 'transparent',
+            position: 'relative', width: 48, height: 48, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            border: 'none', background: selected ? STAFF.lilac : STAFF.card,
+            color: STAFF.violetText, fontSize: 18, cursor: 'pointer', fontFamily: 'inherit', WebkitTapHighlightColor: 'transparent',
           }}>
           <FontAwesomeIcon icon={faSliders} />
-          {selected && <span aria-hidden style={{ ...dot, position: 'absolute', top: 8, right: 8, background: selected.color, boxShadow: '0 0 0 2px #fff' }} />}
+          {selected && <span aria-hidden style={{ ...dot, position: 'absolute', top: 9, right: 9, background: selected.color, boxShadow: `0 0 0 2px ${STAFF.lilac}` }} />}
         </button>
       ) : (
       <button type="button" className="sop-catfilter-trigger" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open}

@@ -2,20 +2,19 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons';
-import { fetchStrengthMoments, fetchStrengths, momentLine, momentWhen, momentsKey, strengthsKey, timesLabel } from '../../api/strengths.js';
+import { fetchStrengthMoments, fetchStrengths, momentLine, momentOpenLabel, momentWhen, momentsKey, strengthsKey, timesLabel } from '../../api/strengths.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
-import { allGone, goneText } from '../rewards/requestFileWords.js';
-import MomentFiles from './MomentFiles.js';
+import { SR_ONLY } from '../../utils/srOnly.js';
+import MomentMarker from './MomentMarker.js';
+import MomentSheet from './MomentSheet.js';
 import { malaysiaDay } from '../../utils/malaysiaDate.js';
 
 // The staff record's Strengths section (FB-116; BR-PTS-195; UI-CONVENTIONS §5 "My strengths" → Staff record): what
 // others recognise them for, view-only, in the admin look. No bar or "more to" — never shown anywhere (BR-PTS-192).
-// A moment's photos and videos open from its thumbnail (BR-PTS-241); whole-school HR may take one down in the viewer.
-
-const TABLE_THUMB = { size: 40, radius: 8 } as const;
-const PHONE_THUMB = { size: 44, radius: 8 } as const;
+// A moment from an approved nomination opens the shared sheet (UI-CONVENTIONS §5 "A moment opens"; ADR 0080): what the
+// nominator wrote and the files (BR-PTS-241); whole-school HR may take a file down in the viewer.
 
 const C = { text: '#1e293b', sub: '#475569', muted: '#64748b', border: '#eef0f4', hairline: '#f1f5f9', primary: '#5a67d8' } as const;
 const card: React.CSSProperties = {
@@ -24,6 +23,11 @@ const card: React.CSSProperties = {
 };
 const title: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 14px' };
 const th: React.CSSProperties = { textAlign: 'left', fontSize: 12, fontWeight: 600, color: C.muted, padding: '0 12px 8px 0', borderBottom: `1px solid ${C.hairline}` };
+/** A moment that opens: the row's text (phone) or its marker (table), plain, left to right. */
+const openButton: React.CSSProperties = {
+  display: 'flex', alignItems: 'center', padding: 0, border: 'none', background: 'none', borderRadius: 8, font: 'inherit',
+  color: 'inherit', textAlign: 'left', cursor: 'pointer',
+};
 const td: React.CSSProperties = { fontSize: 13, color: C.text, padding: '10px 12px 10px 0', borderBottom: `1px solid ${C.hairline}`, verticalAlign: 'top', overflowWrap: 'anywhere' };
 
 function Loading({ loading, error, onRetry, what }: { loading: boolean; error: boolean; onRetry: () => void; what: string }) {
@@ -46,11 +50,13 @@ export function StaffStrengthsSection({ teacherId }: { teacherId: string }) {
   const { isMobile } = useIsMobile();
   // 20 at a time — someone praised weekly for two years has a hundred moments.
   const [shown, setShown] = useState(20);
+  const [openId, setOpenId] = useState<string | null>(null);
   const moments = m.data?.slice(0, shown) ?? [];
+  const opened = m.data?.find(x => x.id === openId);
   return (
     <>
       <p role="note" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 16px', fontSize: 13, color: C.sub }}>
-        <FontAwesomeIcon icon={faCircleInfo} aria-hidden style={{ color: C.muted }} /> From points given. Not an appraisal.
+        <FontAwesomeIcon icon={faCircleInfo} aria-hidden style={{ color: C.muted }} /> From happiness points given. Not an appraisal.
       </p>
 
       <section aria-labelledby="staff-strengths" style={card}>
@@ -88,31 +94,43 @@ export function StaffStrengthsSection({ teacherId }: { teacherId: string }) {
             {isMobile ? (
               // On a phone, stacked rows — a table would hide "Nominated by" off the side.
               <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                {moments.map((x, i) => (
-                  <li key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: i === 0 ? 'none' : `1px solid ${C.hairline}` }}>
-                    <span style={{ flex: 1, minWidth: 0 }}>
+                {moments.map((x, i) => {
+                  const text = (
+                    <span style={{ display: 'block', flex: 1, minWidth: 0 }}>
                       <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: C.text, overflowWrap: 'anywhere' }}>{x.rule}</span>
                       <span style={{ display: 'block', marginTop: 2, fontSize: 12, color: C.muted, overflowWrap: 'anywhere' }}>{momentLine(x, momentWhen(x, today))}</span>
-                      {allGone(x.files ?? []) && <span style={{ display: 'block', marginTop: 2, fontSize: 12, color: C.muted }}>{goneText(x.files ?? [])}</span>}
                     </span>
-                    <MomentFiles teacherId={teacherId} moment={x} look={PHONE_THUMB} />
-                  </li>
-                ))}
+                  );
+                  return (
+                    <li key={x.id} style={{ padding: '10px 0', borderTop: i === 0 ? 'none' : `1px solid ${C.hairline}` }}>
+                      {x.canOpen ? (
+                        <button type="button" className="kc-moment-open-hr" onClick={() => setOpenId(x.id)} aria-haspopup="dialog" aria-label={momentOpenLabel(x, momentWhen(x, today), false)}
+                          style={{ ...openButton, width: '100%', minHeight: 44, gap: 12 }}>
+                          {text}<MomentMarker moment={x} />
+                        </button>
+                      ) : text}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead><tr><th style={th}>Date</th><th style={th}>For</th><th style={th}>Core values</th><th style={th}>Nominated by</th><th style={{ ...th, paddingRight: 0 }}>Files</th></tr></thead>
+                <thead><tr><th style={th}>Date</th><th style={th}>For</th><th style={th}>Core values</th><th style={th}>Nominated by</th><th style={{ ...th, paddingRight: 0 }}><span style={SR_ONLY}>Open</span></th></tr></thead>
                 <tbody>
                   {moments.map(x => (
                     <tr key={x.id}>
                       <td style={{ ...td, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{momentWhen(x, today)}</td>
                       <td style={td}>{x.rule}</td>
                       <td style={td}>{x.values.map(v => v.name).join(', ')}</td>
-                      <td style={{ ...td, color: x.selfRequested ? '#475569' : x.suggestedByName ? C.text : C.muted }}>{x.selfRequested ? 'Self-nominated' : x.suggestedByName ?? '—'}</td>
-                      <td style={{ ...td, paddingRight: 0, paddingTop: 6, paddingBottom: 6 }}>
-                        {allGone(x.files ?? [])
-                          ? <span style={{ fontSize: 12, color: C.muted }}>No longer available</span>
-                          : <MomentFiles teacherId={teacherId} moment={x} look={TABLE_THUMB} />}
+                      <td style={{ ...td, color: x.selfRequested ? '#475569' : x.nominated ? C.text : C.muted }}>{x.selfRequested ? 'Self-nominated' : x.suggestedByName || (x.nominated ? 'A colleague' : '—')}</td>
+                      <td style={{ ...td, paddingRight: 0, paddingTop: 6, paddingBottom: 6, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        {x.canOpen && (
+                          <button type="button" className="kc-moment-open-hr" onClick={() => setOpenId(x.id)} aria-haspopup="dialog" title="Open this moment"
+                            aria-label={momentOpenLabel(x, momentWhen(x, today), false)}
+                            style={{ ...openButton, minHeight: 28, minWidth: 28, padding: '4px 8px', justifyContent: 'flex-end' }}>
+                            <MomentMarker moment={x} />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -131,6 +149,7 @@ export function StaffStrengthsSection({ teacherId }: { teacherId: string }) {
           )}
         </section>
       )}
+      {opened && <MomentSheet teacherId={teacherId} moment={opened} isOwner={false} onClose={() => setOpenId(null)} accent={C.primary} />}
     </>
   );
 }

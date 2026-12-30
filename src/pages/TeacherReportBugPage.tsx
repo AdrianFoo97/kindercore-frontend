@@ -22,7 +22,7 @@ const MAX_TITLE_LENGTH = 120;
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FONT =
-  '"Segoe UI", Roboto, Arial, sans-serif';
+  'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 const C = {
   bg: '#f8fafc',

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useFailedLoad } from '../hooks/useFailedLoad.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faChevronRight, faMagnifyingGlass, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
@@ -36,6 +37,7 @@ const activities = (n: number) => `${n} ${n === 1 ? 'activity' : 'activities'}`;
 
 export default function TeacherEarnPointsPage() {
   const q = useQuery({ queryKey: ['points-rules'], queryFn: fetchEarningRules });
+  const load = useFailedLoad(q);
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -63,8 +65,8 @@ export default function TeacherEarnPointsPage() {
 
   if (!q.data) {
     return (
-      <RewardsFrame title="How to earn points">
-        <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="the ways to earn" />
+      <RewardsFrame title="How to earn happiness points">
+        <LoadState loading={q.isLoading} error={load.failed} busy={load.retrying} onRetry={load.retry} what="the ways to earn" />
       </RewardsFrame>
     );
   }
@@ -76,8 +78,8 @@ export default function TeacherEarnPointsPage() {
     : [];
 
   return (
-    <RewardsFrame title="How to earn points">
-      {groups.length === 0 ? <EmptyCard>No ways to earn points yet.</EmptyCard> : (
+    <RewardsFrame title="How to earn happiness points">
+      {groups.length === 0 ? <EmptyCard>No ways to earn happiness points yet.</EmptyCard> : (
         <>
           <div style={{ position: 'relative', marginBottom: 24 }}>
             <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden style={{
@@ -87,7 +89,7 @@ export default function TeacherEarnPointsPage() {
               onKeyDown={e => { if (e.key === 'Escape') setSearch(''); }}
               placeholder="Search activities" aria-label="Search activities" style={{
                 width: '100%', height: 44, padding: '0 14px 0 40px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box',
-                border: `1px solid ${RC.border}`, borderRadius: 12, outline: 'none', color: RC.text, background: '#fff',
+                border: `1px solid ${RC.border}`, borderRadius: 12, outline: 'none', color: RC.heading, background: '#fff',
               }} />
           </div>
           {term ? (
@@ -105,7 +107,7 @@ export default function TeacherEarnPointsPage() {
                     }}>
                       <ValueTile group={g} size={48} />
                       <span style={{ flex: 1, minWidth: 0 }}>
-                        <span style={{ display: 'block', fontSize: 16, fontWeight: 800, color: RC.text, overflowWrap: 'anywhere' }}>{g.name}</span>
+                        <span style={{ display: 'block', fontSize: 16, fontWeight: 800, color: RC.heading, overflowWrap: 'anywhere' }}>{g.name}</span>
                         <CoreValueZh value={g} />
                         <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{activities(g.rules.length)}</span>
                       </span>
@@ -122,11 +124,16 @@ export default function TeacherEarnPointsPage() {
   );
 }
 
-function ValueTile({ group, size }: { group: ValueGroup; size: number }) {
+/**
+ * A value's icon on its soft tint. Straight on the page's violet wash (the value page's title) a lilac tint vanishes, so
+ * there the tile is white with the cards' hairline, the icon keeping the value's colour.
+ */
+function ValueTile({ group, size, onWash = false }: { group: ValueGroup; size: number; onWash?: boolean }) {
   return (
     <span aria-hidden style={{
       width: size, height: size, borderRadius: size >= 48 ? 14 : 12, flexShrink: 0, display: 'flex', alignItems: 'center',
-      justifyContent: 'center', background: group.tint.bg, color: group.tint.fg, fontSize: Math.round(size * 0.42),
+      justifyContent: 'center', background: onWash ? '#fff' : group.tint.bg, color: group.tint.fg, fontSize: Math.round(size * 0.42),
+      ...(onWash ? { border: `1px solid ${RC.border}`, boxSizing: 'border-box' as const } : {}),
     }}>
       <FontAwesomeIcon icon={group.icon} />
     </span>
@@ -138,9 +145,9 @@ function ValuePage({ group }: { group: ValueGroup }) {
   return (
     <RewardsFrame>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '4px 2px 20px' }}>
-        <ValueTile group={group} size={56} />
+        <ValueTile group={group} size={56} onWash />
         <div style={{ minWidth: 0 }}>
-          <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: RC.text, letterSpacing: '-0.02em', lineHeight: 1.15, overflowWrap: 'anywhere' }}>
+          <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: RC.heading, letterSpacing: '-0.02em', lineHeight: 1.15, overflowWrap: 'anywhere' }}>
             {group.name}
           </h1>
           <CoreValueZh value={group} />
@@ -167,7 +174,7 @@ function RuleList({ rules, showValues = false }: { rules: PointsEarningRule[]; s
               border: 'none', background: 'transparent', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
             }}>
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: RC.text, overflowWrap: 'anywhere' }}>{rule.label}</span>
+                <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: RC.heading, overflowWrap: 'anywhere' }}>{rule.label}</span>
                 {showValues && <CoreValuesLine values={rule.coreValues ?? []} />}
               </span>
               <span style={{ fontSize: 15, fontWeight: 800, color: RC.accent, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
@@ -203,7 +210,7 @@ function RuleDetail({ id, rule }: { id: string; rule: PointsEarningRule }) {
       </div>
       {rule.description && (
         <>
-          <div style={{ marginTop: 12, fontSize: 13, fontWeight: 800, color: RC.text }}>What it takes</div>
+          <div style={{ marginTop: 12, fontSize: 13, fontWeight: 800, color: RC.heading }}>What it takes</div>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: RC.sub, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{rule.description}</p>
         </>
       )}

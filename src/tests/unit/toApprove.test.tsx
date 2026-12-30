@@ -16,12 +16,16 @@ const server = vi.hoisted(() => ({
   approve: vi.fn(async (_id: string, _amount: number) => ({ ok: true, transactionId: 'tx-1' })),
   decline: vi.fn(async (_id: string, _reason: string) => ({ ok: true })),
   fail: null as unknown,
+  /** Where each limited rule stands this month for the person, and whose counts were read. */
+  received: [] as { ruleId: string; count: number; limit: number }[],
+  receivedAsked: [] as string[],
 }));
 vi.mock('../../api/points.js', async orig => ({
   ...(await orig<typeof import('../../api/points.js')>()),
   fetchWaitingRequests: async () => { if (server.fail) throw server.fail; return server.rows; },
   approvePointsRequest: (id: string, amount: number) => server.approve(id, amount),
   declinePointsRequest: (id: string, reason: string) => server.decline(id, reason),
+  fetchReceivedThisMonth: async (teacherId: string) => { server.receivedAsked.push(teacherId); return server.received; },
 }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: false, isTablet: false, width: 1280 }) }));
 const { default: ToApproveView, decidableCount } = await import('../../pages/hr/points/ToApproveView.js');
@@ -57,6 +61,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-21T04:00:00.000Z'));
   server.rows = [req('r-1'), req('r-2', { colleague: { teacherId: 't-tan', name: 'Tan Li', position: null }, requesterName: 'Ravi Kumar', createdAt: '2026-12-20T02:00:00.000Z' })];
   server.fail = null;
+  server.received = []; server.receivedAsked = [];
   server.approve.mockReset().mockResolvedValue({ ok: true, transactionId: 'tx-1' });
   server.decline.mockReset().mockResolvedValue({ ok: true });
 });
@@ -151,8 +156,8 @@ describe('To approve — Review', () => {
     open();
     await review();
     const d = dialog();
-    for (const text of ['What Nurul did', 'Nominated bySelf-nominated · 18 Dec', 'Given this month', 'Points under this rule 2 times in December.',
-      'Nurul’s 2nd self-nomination under this rule in December.', 'Nurul gets 20 points.']) {
+    for (const text of ['What Nurul did', 'Nominated bySelf-nominated · 18 Dec', 'Given this month', 'Happiness points under this rule 2 times in December.',
+      'Nurul’s 2nd self-nomination under this rule in December.', 'Nurul gets 20 happiness points.']) {
       expect(d, text).toHaveTextContent(text);
     }
     expect(d).not.toHaveTextContent('Approved this year');
@@ -175,7 +180,7 @@ describe('To approve — Review', () => {
     await review();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(server.approve).toHaveBeenCalledWith('r-1', 20), WAIT);
-    expect(await screen.findByText('Points granted', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Happiness points granted', {}, WAIT)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT);
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-review', 'r-2'), WAIT);
   });
@@ -229,7 +234,7 @@ describe('To approve — Review', () => {
     open();
     await review();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Approve' }));
-    expect(await within(dialog()).findByRole('alert', {}, WAIT)).toHaveTextContent('The points changed to 30. Check before you approve.');
+    expect(await within(dialog()).findByRole('alert', {}, WAIT)).toHaveTextContent('The happiness points changed to 30. Check before you approve.');
     expect(dialog()).toHaveTextContent('30 points');
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(server.approve).toHaveBeenLastCalledWith('r-1', 30), WAIT);
@@ -275,7 +280,7 @@ describe('To approve — Review', () => {
     await review();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Approve' }));
     expect(await screen.findByText('Nomination declined', {}, WAIT)).toBeInTheDocument();
-    expect(screen.queryByText('Points granted')).toBeNull();
+    expect(screen.queryByText('Happiness points granted')).toBeNull();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT);
   });
 
@@ -286,7 +291,7 @@ describe('To approve — Review', () => {
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Approve' }));
     expect(await within(dialog()).findByText('We couldn’t confirm this. Try again. It won’t be granted twice.', {}, WAIT)).toBeInTheDocument();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Approve' }));
-    expect(await screen.findByText('Points granted', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Happiness points granted', {}, WAIT)).toBeInTheDocument();
   });
 
   it('says plainly when it can’t be decided now for another reason — never the server’s words', async () => {
@@ -296,5 +301,77 @@ describe('To approve — Review', () => {
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Approve' }));
     expect(await within(dialog()).findByText('You can’t decide this nomination now.', {}, WAIT)).toBeInTheDocument();
     expect(dialog()).not.toHaveTextContent('Reports-to');
+  });
+});
+
+// A rule's monthly limit per person received (ADR 0071; points-rewards.md BR-PTS-291, 294; AC-PTS-330, 332): counted on
+// what the person has been given this month. Under it, where they stand, grey, under "How often" while Approve is on; at it,
+// Approve waits — it can be approved from next month, or declined now.
+describe('To approve — Review and the rule’s limit per person (ADR 0071; BR-PTS-291, 294)', () => {
+  const howOften = () => within(dialog()).getByText('How often').parentElement as HTMLElement;
+  const SO_FAR = 'Nurul has received this 3 of 4 times in December.';
+
+  it('says under “How often”, in grey, where Nurul stands under the limit — “3 of 4 times in December” — and leaves Approve on', async () => {
+    server.received = [{ ruleId: 'rule-love', count: 3, limit: 4 }];
+    open();
+    await review();
+    expect(await within(dialog()).findByText(SO_FAR, {}, WAIT)).toBeInTheDocument();
+    expect(howOften()).toHaveTextContent(SO_FAR);
+    expect(within(dialog()).getAllByText(SO_FAR)).toHaveLength(1);
+    expect(within(dialog()).getByRole('button', { name: 'Approve' })).toBeEnabled();
+    expect(server.receivedAsked).toEqual(['t-ai']);
+  });
+
+  it('turns Approve off at the limit with the reason and when it can be approved — the grey line gone — and leaves Decline', async () => {
+    server.received = [{ ruleId: 'rule-love', count: 4, limit: 4 }];
+    open();
+    await review();
+    const why = 'Nurul has received “Love children” 4 times in December, the most this rule allows. You can approve it from 1 January.';
+    await waitFor(() => expect(dialog()).toHaveTextContent(why), WAIT);
+    expect(within(dialog()).getByRole('button', { name: 'Approve' })).toBeDisabled();
+    expect(within(dialog()).getByRole('button', { name: 'Decline…' })).toBeEnabled();
+    expect(dialog()).not.toHaveTextContent('has received this');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Approve' }));
+    expect(server.approve).not.toHaveBeenCalled();
+  });
+
+  it('says what a lowered rule now allows, and says nothing for a rule with no limit — only other rules have one', async () => {
+    server.received = [{ ruleId: 'rule-love', count: 5, limit: 3 }];
+    open();
+    await review();
+    await waitFor(() => expect(dialog()).toHaveTextContent('Nurul has received “Love children” 5 times in December; this rule now allows 3. You can approve it from 1 January.'), WAIT);
+    expect(within(dialog()).getByRole('button', { name: 'Approve' })).toBeDisabled();
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    server.received = [{ ruleId: 'rule-other', count: 9, limit: 9 }];
+    await qc.invalidateQueries({ queryKey: ['points-received'] });
+    await review();
+    await waitFor(() => expect(server.receivedAsked.length).toBeGreaterThan(1), WAIT);
+    expect(dialog()).not.toHaveTextContent('has received');
+    expect(within(dialog()).getByRole('button', { name: 'Approve' })).toBeEnabled();
+  });
+
+  it('when the limit is reached meanwhile, says “Couldn’t approve: Nurul has reached this rule’s limit for December.” and reads the count again — then Approve is off with the reason', async () => {
+    server.received = [{ ruleId: 'rule-love', count: 3, limit: 4 }];
+    server.approve.mockRejectedValueOnce(refusal('RECEIVE_LIMIT', { month: '2026-12' }));
+    open();
+    await review();
+    await within(dialog()).findByText(SO_FAR, {}, WAIT);
+    server.received = [{ ruleId: 'rule-love', count: 4, limit: 4 }];
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText('Couldn’t approve: Nurul has reached this rule’s limit for December.', {}, WAIT)).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Approve' })).toBeDisabled(), WAIT);
+    expect(dialog()).toHaveTextContent('You can approve it from 1 January.');
+    expect(dialog()).not.toHaveTextContent('server words');
+    expect(server.receivedAsked).toEqual(['t-ai', 't-ai']);
+  });
+
+  it('reads no count for a nomination the reader can only view, or one whose rule was deleted', async () => {
+    server.rows = [req('r-1', { rule: null }), req('r-x', { canDecide: false, why: 'Only someone above Nurul can change her points.' })];
+    open();
+    await review();
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    await review('View');
+    expect(dialog()).toHaveTextContent('Only someone above Nurul can change her points.');
+    expect(server.receivedAsked).toEqual([]);
   });
 });

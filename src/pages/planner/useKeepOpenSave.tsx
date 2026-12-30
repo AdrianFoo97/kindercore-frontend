@@ -6,7 +6,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 // The Planner's edit pop-ups stay open after Save (BR-PLAN-125, 126; UI-CONVENTIONS §5 "Edit pop-ups stay open after
 // Save"): Details → Classes / Subjects / Teachers, Tasks… and Staff to plan. Save never closes — it says "Saved" in the
-// FormModal's `notice` slot until the next edit or switch. Close, Escape and a swipe down close straight away with
+// FormModal's `notice` slot until the next edit or switch. Close, Escape and a backdrop tap close straight away with
 // nothing unsaved; with unsaved changes they ask first, in place — the footer becomes "Unsaved changes to Aisyah.
 // [Keep editing] [Don’t save] [Save]" (never a second dialog). Escape there = Keep editing; Save saves, then closes;
 // "Don’t save" closes with nothing saved (not "Discard", which in the title puts the saved values back and stays).
@@ -63,7 +63,7 @@ export function useKeepOpenSave({ dirty, name, onClose, save, canSave, busy, ini
   const saveAndClose = () => { closeAfterSave.current = true; startSave(); };
   const keepEditing = () => { closeAfterSave.current = false; setAsking(false); };
   return {
-    /** FormModal's `onClose` (Close, Escape, swipe down): asks first while something is unsaved; Escape on the question = keep editing. */
+    /** FormModal's `onClose` (Close, Escape, a phone's backdrop tap): asks first while something is unsaved; Escape on the question = keep editing. */
     requestClose: () => { if (asking) keepEditing(); else if (dirty) ask(onClose); else onClose(); },
     /**
      * A link out of the pop-up (Edit their record, Mark one in Tasks…): straight there with nothing unsaved; otherwise the

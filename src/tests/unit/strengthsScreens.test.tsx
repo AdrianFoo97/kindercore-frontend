@@ -34,6 +34,8 @@ const STRENGTHS = { name: 'Amelia', coreValuesSetUp: true, top: LOVE, values: [L
 const MOMENT = {
   id: 'g-1', date: '2026-03-04', at: '2026-03-04T07:45:00.000Z', rule: 'Helped a colleague',
   values: [{ name: 'Love', icon: 'hand-heart' }, { name: 'Care', icon: 'child' }], suggestedByName: 'Siti',
+  // From an approved nomination (ADR 0080): only then does the row say who nominated it.
+  nominated: true, fileCount: 0, onlyPdf: false, canOpen: false,
 };
 /** The icons drawn inside an element, by Font Awesome name. */
 const iconsIn = (el: Element) => [...el.querySelectorAll('svg[data-icon]')].map(s => s.getAttribute('data-icon'));
@@ -126,7 +128,7 @@ describe('My strengths — the person’s own page', () => {
     expect(screen.queryByRole('region', { name: 'Also shown' })).toBeNull();
   });
 
-  it('draws the moments as a timeline: the day, the Malaysian time, the rule, its values with their icons and who nominated — “Your nomination” for their own', async () => {
+  it('draws the moments as a timeline: the day (no time), the rule, its values with their icons and who nominated — “Your nomination” for their own', async () => {
     api.moments = [
       { ...MOMENT, id: 'g-2', date: '2026-03-04', at: '2026-03-04T09:05:00.000Z', rule: 'Tidied the playroom', suggestedByName: null, selfRequested: true },
       MOMENT,
@@ -134,13 +136,60 @@ describe('My strengths — the person’s own page', () => {
     page('t-1');
     const moments = await screen.findByRole('region', { name: 'Moments' });
     const items = await within(moments).findAllByRole('listitem');
-    // 09:05 UTC is 5:05 PM in Malaysia; the day shows once for two moments of the same day, still read out on the second.
+    // Only the day, no time (user, 2026-12-30): it shows once for two moments of the same day, still read out on the second.
     const times = items.map(li => li.querySelector('time')!);
-    expect(times.map(t => t.getAttribute('dateTime'))).toEqual(['2026-03-04T09:05:00.000Z', '2026-03-04T07:45:00.000Z']);
-    expect(times.map(t => t.textContent)).toEqual(['4\u00a0Mar, 5:05 PM', '4\u00a0Mar, 3:45 PM']);
+    expect(times.map(t => t.getAttribute('dateTime'))).toEqual(['2026-03-04', '2026-03-04']);
+    expect(times.map(t => t.textContent)).toEqual(['4\u00a0Mar', '4\u00a0Mar']);
+    expect(moments.textContent).not.toMatch(/\d:\d\d|AM|PM/);
     expect(within(items[0]).getByText('Your nomination')).toBeTruthy();
     expect(within(items[1]).getByText('Nominated by Siti')).toBeTruthy();
     expect(iconsIn(items[1])).toEqual(['hand-holding-heart', 'hands-holding-child']);
+  });
+
+  it('marks a moment with files by a paperclip after the rule’s name — no count, no › chevron — and a row that doesn’t open tells a screen reader it has attachments (user, 2026-12-30)', async () => {
+    api.moments = [
+      { ...MOMENT, id: 'g-open', rule: 'Opens with files', fileCount: 2, canOpen: true },
+      { ...MOMENT, id: 'g-plain', rule: 'Plain with a file', fileCount: 1, canOpen: false },
+      { ...MOMENT, id: 'g-none', rule: 'No files', fileCount: 0, canOpen: true },
+    ];
+    page('t-1');
+    const moments = await screen.findByRole('region', { name: 'Moments' });
+    const [open, plain, none] = await within(moments).findAllByRole('listitem');
+    expect(iconsIn(open)).toContain('paperclip');
+    expect(iconsIn(plain)).toContain('paperclip');
+    expect(iconsIn(none)).not.toContain('paperclip');
+    for (const row of [open, plain, none]) {
+      expect(iconsIn(row).some(i => i?.startsWith('chevron') || i?.startsWith('angle'))).toBe(false);
+      expect(row.textContent).not.toMatch(/›/);
+    }
+    // No count beside the paperclip.
+    expect(within(open).getByText('Opens with files').textContent).toBe('Opens with files');
+    expect(plain.textContent).not.toMatch(/\b1\b/);
+    // The open button's name says the files; the plain row says “has attachments” to a screen reader only.
+    expect(within(open).getByRole('button').getAttribute('aria-label')).toMatch(/2 files/);
+    expect(within(plain).getByText(', has attachments')).toBeTruthy();
+    expect(within(open).queryByText(', has attachments')).toBeNull();
+    expect(within(plain).queryByRole('button')).toBeNull();
+  });
+
+  it('shows the latest 10 moments, and “See all” only once there are more than 10 — “See all 11” with the 11th left for the Moments page', async () => {
+    /** n moments, newest first: “Moment 1” is the latest. */
+    const latest = (n: number) => Array.from({ length: n }, (_, i) => ({ ...MOMENT, id: `g-${i + 1}`, rule: `Moment ${i + 1}` }));
+    api.moments = latest(10);
+    const ten = page('t-1');
+    let moments = await screen.findByRole('region', { name: 'Moments' });
+    expect(await within(moments).findByText('Moment 10')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^See all/ })).toBeNull();
+    ten.unmount();
+
+    api.moments = latest(11);
+    page('t-1');
+    moments = await screen.findByRole('region', { name: 'Moments' });
+    await within(moments).findByText('Moment 1');
+    for (let i = 1; i <= 10; i++) expect(within(moments).getByText(`Moment ${i}`)).toBeTruthy();
+    expect(within(moments).queryByText('Moment 11')).toBeNull();
+    const all = within(moments).getByRole('link', { name: 'See all 11 moments' });
+    expect(all.textContent).toBe('See all 11');
   });
 
   it('says “Self-nominated” on someone’s own nomination to anyone else looking', async () => {
@@ -180,7 +229,7 @@ describe('My strengths — the person’s own page', () => {
     page('t-1');
     const band = await screen.findByRole('note');
     // Before the reply names them it says “their”; the strengths reply carries the name.
-    await waitFor(() => expect(band.textContent).toContain('Viewing Amelia’s values in action. From points given. Not an appraisal.'));
+    await waitFor(() => expect(band.textContent).toContain('Viewing Amelia’s values in action. From happiness points given. Not an appraisal.'));
   });
 
   it('says it couldn’t load their strengths, with a way to try again', async () => {
@@ -203,7 +252,7 @@ describe('My strengths — the Home row', () => {
 describe('My strengths — the staff record’s Strengths section (BR-PTS-195)', () => {
   it('lists each value with its count — removed ones say so, no level column — and the moments, view-only, with no bar or “more to”', async () => {
     wrap(<StaffStrengthsSection teacherId="t-1" />);
-    expect(screen.getByRole('note').textContent).toContain('From points given. Not an appraisal.');
+    expect(screen.getByRole('note').textContent).toContain('From happiness points given. Not an appraisal.');
     const section = await screen.findByRole('region', { name: 'Strengths' });
     await waitFor(() => expect(within(section).getAllByRole('row')).toHaveLength(4));
     const rows = within(section).getAllByRole('row').slice(1).map(r => within(r).getAllByRole('cell').map(c => c.textContent));
@@ -221,6 +270,23 @@ describe('My strengths — the staff record’s Strengths section (BR-PTS-195)',
     expect(iconsIn(moments)).toEqual([]);
   });
 
+  it('fills the Nominated by cell with the nominator, “Self-nominated”, “A colleague” when the name has gone, or “—” for points HR gave directly (ADR 0080)', async () => {
+    api.moments = [
+      { ...MOMENT, id: 'g-named' },
+      { ...MOMENT, id: 'g-self', selfRequested: true, suggestedByName: null },
+      { ...MOMENT, id: 'g-gone', suggestedByName: null },
+      { ...MOMENT, id: 'g-hr', suggestedByName: null, nominated: false },
+    ];
+    wrap(<StaffStrengthsSection teacherId="t-1" />);
+    const moments = await screen.findByRole('region', { name: 'Moments' });
+    await waitFor(() => expect(within(moments).getAllByRole('row')).toHaveLength(5));
+    const header = within(moments).getAllByRole('columnheader').map(h => h.textContent);
+    const col = header.indexOf('Nominated by');
+    expect(col).toBeGreaterThanOrEqual(0);
+    expect(within(moments).getAllByRole('row').slice(1).map(r => within(r).getAllByRole('cell')[col].textContent))
+      .toEqual(['Siti', 'Self-nominated', 'A colleague', '—']);
+  });
+
   it('says they’re not recognised yet, or that no core values are set up, and shows no Moments with none', async () => {
     api.strengths = { ...STRENGTHS, top: null, values: [] }; api.moments = [];
     const first = wrap(<StaffStrengthsSection teacherId="t-1" />);
@@ -233,39 +299,41 @@ describe('My strengths — the staff record’s Strengths section (BR-PTS-195)',
   });
 });
 
-// Chinese names (ADR 0070; points-rewards.md BR-PTS-282; UI-CONVENTIONS §5 "Where staff see the Chinese"): under the name
-// where a value has its own line, after it in a sentence or a one-line list — and never on HR’s screens.
-describe('My strengths — a value’s Chinese name (BR-PTS-282; AC-PTS-322)', () => {
+// Chinese names (ADR 0070; points-rewards.md BR-PTS-282, changed 2026-12-30): the staff app is English only until it has a
+// language switch (FB-149) — a value saved with a Chinese name still shows only its English, on staff and HR screens alike.
+describe('My strengths — a value’s Chinese name is not shown: English only (BR-PTS-282; AC-PTS-322)', () => {
   const LOVE_ZH = { ...LOVE, nameZh: '爱心' };
   const CARE_ZH = { ...CARE, nameZh: '关怀' };
   const zhIn = (el: Element) => [...el.querySelectorAll('[lang="zh"]')].map(z => z.textContent);
 
-  it('shows the Chinese name under the value on the Known for card and in the values list, and none for a value without one', async () => {
+  it('shows only the English name on the Known for card and in the values list, even for a value saved with a Chinese name', async () => {
     api.strengths = { ...STRENGTHS, top: LOVE_ZH, values: [LOVE_ZH, CARE] };
     page('t-1');
     const top = await screen.findByRole('region', { name: 'Shown most' });
-    expect([top.textContent, zhIn(top)]).toEqual(['Love爱心Recognised 12 times', ['爱心']]);
+    expect([top.textContent, zhIn(top)]).toEqual(['LoveRecognised 12 times', []]);
     cleanup();
     api.strengths = { ...STRENGTHS, top: null, values: [CARE_ZH, { ...OLD, nameZh: ' ' }] };
     page('t-1');
     const list = await screen.findByRole('region', { name: 'Shown' });
     expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual([
-      'Care关怀Recognised 4 times', 'GritRecognised 6 times · No longer a core value',
+      'CareRecognised 4 times', 'GritRecognised 6 times · No longer a core value',
     ]);
-    expect(zhIn(list)).toEqual(['关怀']);
+    expect(zhIn(list)).toEqual([]);
+    expect(document.body.textContent).not.toMatch(/爱心|关怀/);
   });
 
-  it('puts the Chinese name after the value’s name in the moments timeline and on the Home row, one line each', async () => {
+  it('shows only the English name in the moments timeline and on the Home row', async () => {
     api.moments = [{ ...MOMENT, values: [{ name: 'Love', icon: 'hand-heart', nameZh: '爱心' }, { name: 'Care', icon: 'child', nameZh: null }] }];
     page('t-1');
     const moments = await screen.findByRole('region', { name: 'Moments' });
     const [item] = await within(moments).findAllByRole('listitem');
-    expect(item.textContent).toContain('Love 爱心, Care');
-    expect(zhIn(item)).toEqual(['爱心']);
+    expect(item.textContent).toContain('Love, Care');
+    expect(item.textContent).not.toContain('爱心');
+    expect(zhIn(item)).toEqual([]);
     cleanup();
     wrap(<StrengthsRow teacherId="t-1" top={LOVE_ZH as Strength} />);
     const link = screen.getByRole('link');
-    expect([link.textContent, zhIn(link)]).toEqual(['Recognised 12 times for Love 爱心', ['爱心']]);
+    expect([link.textContent, zhIn(link)]).toEqual(['Recognised 12 times for Love', []]);
   });
 
   it('keeps the staff record’s Strengths section, an HR screen, in English only', async () => {

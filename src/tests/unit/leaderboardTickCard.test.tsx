@@ -22,7 +22,7 @@ describe('Staff record — the Leaderboard switch (BR-PTS-125)', () => {
     expect(screen.queryByRole('heading')).toBeNull();
     expect(sw().checked).toBe(true);
     expect(sw()).not.toHaveAttribute('aria-disabled');
-    expect(description(sw())).toBe('Ranked with colleagues by points earned. Points and rewards work either way.');
+    expect(description(sw())).toBe('Ranked with colleagues by happiness points earned. Happiness points and rewards work either way.');
     fireEvent.click(sw());
     expect(onChange).toHaveBeenCalledWith(false);
   });
@@ -31,7 +31,7 @@ describe('Staff record — the Leaderboard switch (BR-PTS-125)', () => {
     const onChange = card('own', false);
     expect(sw().checked).toBe(false);
     expect(sw()).toHaveAttribute('aria-disabled', 'true');
-    expect(description(sw())).toBe('Ranked with colleagues by points earned. Someone else in whole-school HR changes this for you.');
+    expect(description(sw())).toBe('Ranked with colleagues by happiness points earned. Someone else in whole-school HR changes this for you.');
     fireEvent.click(sw());
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -39,7 +39,7 @@ describe('Staff record — the Leaderboard switch (BR-PTS-125)', () => {
   it('to someone who isn’t whole-school HR says “Only whole-school HR changes this.” and can’t be changed', () => {
     const onChange = card('notWholeSchool', true);
     expect(sw()).toHaveAttribute('aria-disabled', 'true');
-    expect(description(sw())).toBe('Ranked with colleagues by points earned. Only whole-school HR changes this.');
+    expect(description(sw())).toBe('Ranked with colleagues by happiness points earned. Only whole-school HR changes this.');
     fireEvent.click(sw());
     expect(onChange).not.toHaveBeenCalled();
   });

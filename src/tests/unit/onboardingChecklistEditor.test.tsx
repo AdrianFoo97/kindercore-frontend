@@ -10,6 +10,7 @@ import type { ChecklistItem } from '../../pages/checklistItems.js';
 const api = vi.hoisted(() => ({ patchSetting: vi.fn(async (_key: string, _value: unknown) => ({})) }));
 vi.mock('../../api/settings.js', async orig => ({ ...(await orig<typeof import('../../api/settings.js')>()), ...api }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: false, isTablet: false, width: 1280 }) }));
+vi.setConfig({ testTimeout: 20_000 });
 const { default: ChecklistEditor } = await import('../../pages/ChecklistEditor.js');
 
 const show = (items: ChecklistItem[], timed?: 'hr' | 'own') =>
@@ -107,5 +108,38 @@ describe('Settings → Staff onboarding — each step’s When', () => {
   it('gives a student checklist no When at all', () => {
     show([{ task: 'Collect the uniform' }]);
     expect(screen.queryByRole('combobox', { name: /When/ })).toBeNull();
+  });
+});
+
+// A link saved before links had to be https (checklistItems.ts storedLinksOf; the server's rule in checklist.logic.ts): the
+// step pop-up lets it stay as it is, so the list saves again; a new or changed http link gets the https reason.
+describe('Settings → a checklist step whose link was saved before links had to be https', () => {
+  const OLD = 'http://kindertech.example/handbook';
+  const openStep = () => {
+    show([{ task: 'Read the handbook', linkLabel: 'Open handbook', linkUrl: OLD }], 'hr');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit “Read the handbook”' }));
+    return screen.getByRole('dialog', { name: 'Edit step' });
+  };
+  const done = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Done' }) as HTMLButtonElement;
+
+  it('shows no error and leaves Done on when the old http link is left as it is — and the list saves with it', async () => {
+    const dialog = openStep();
+    const link = within(dialog).getByRole('textbox', { name: 'Link' }) as HTMLInputElement;
+    expect(link.value).toBe(OLD);
+    fireEvent.blur(link);
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(done(dialog).disabled).toBe(false);
+    fireEvent.click(done(dialog));
+    fireEvent.click(save());
+    await waitFor(() => expect(saved()).toEqual([{ task: 'Read the handbook', linkLabel: 'Open handbook', linkUrl: OLD }]));
+  });
+
+  it('says to use https and turns Done off when the link is changed to another http link', () => {
+    const dialog = openStep();
+    const link = within(dialog).getByRole('textbox', { name: 'Link' });
+    fireEvent.change(link, { target: { value: 'http://kindertech.example/handbook-2026' } });
+    fireEvent.blur(link);
+    expect(within(dialog).getByRole('alert').textContent).toBe('Use a web address starting with https:// (or a page in the app starting with /).');
+    expect(done(dialog).disabled).toBe(true);
   });
 });

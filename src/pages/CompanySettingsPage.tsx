@@ -1,12 +1,14 @@
 import { useState, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchSettings, patchSetting } from '../api/settings.js';
+import { VISION_BANNER_SETTING, visionBannerIdOf } from '../api/visionBanner.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPen, faXmark, faPlus, faLocationDot, faArrowUpRightFromSquare, faClock, faGripVertical } from '@fortawesome/free-solid-svg-icons';
 import type { CompanyBranch, CoreValue, Settings } from '../types/index.js';
 import { readCoreValues } from '../utils/coreValues.js';
 import { missionsOf, visionOf, type Mission, type Vision } from '../utils/companyProfile.js';
 import { withMapsLink } from '../utils/mapsLink.js';
+import { isSafeExternalUrl } from '../utils/externalLink.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { useToast } from '../components/common/Toast.js';
 import SegmentedControl from '../components/common/SegmentedControl.js';
@@ -123,7 +125,7 @@ function BranchListEditor({ items, isAdmin, onSaved }: {
                     <div style={rs.detail}>
                       <FontAwesomeIcon icon={faLocationDot} style={{ fontSize: 10, width: 12 }} />
                       {branch.address}
-                      {branch.mapsUrl && (
+                      {branch.mapsUrl && isSafeExternalUrl(branch.mapsUrl) && (
                         <a href={branch.mapsUrl} target="_blank" rel="noopener noreferrer" className="maps-link"
                           onClick={e => e.stopPropagation()} draggable={false}
                           style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: isMobile ? 0 : 8, color: '#5a67d8', fontWeight: 600, textDecoration: 'none' }}>
@@ -184,13 +186,14 @@ const VIEWS: { key: View; label: string }[] = [
 ];
 
 /** The Company view (UI-CONVENTIONS §5 "Settings → Company"): the Vision banner, then Mission and Core values side by side when there's room. */
-function CompanyView({ vision, missions, coreValues, canEdit, stored }: {
-  vision: Vision; missions: Mission[]; coreValues: CoreValue[] | null; canEdit: boolean; stored: (patch: Partial<Settings>) => void;
+function CompanyView({ vision, bannerId, missions, coreValues, canEdit, stored }: {
+  vision: Vision; bannerId: string | null; missions: Mission[]; coreValues: CoreValue[] | null; canEdit: boolean; stored: (patch: Partial<Settings>) => void;
 }) {
   const queryClient = useQueryClient();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      <VisionBanner vision={vision} canEdit={canEdit} onSaved={v => stored({ company_vision: v })} />
+      <VisionBanner vision={vision} imageId={bannerId} canEdit={canEdit} onSaved={v => stored({ company_vision: v })}
+        onPhoto={id => stored({ [VISION_BANNER_SETTING]: id ?? undefined })} />
       <div className="company-cards">
         <MissionsCard missions={missions} canEdit={canEdit} onStored={list => stored({ company_missions: list })} />
         {coreValues ? (
@@ -275,7 +278,7 @@ export default function CompanySettingsPage() {
         {isMobile && <div style={{ marginBottom: 16 }}>{switcher}</div>}
 
         {view === 'company' ? (
-          <CompanyView vision={visionOf(data?.company_vision)} missions={missionsOf(data?.company_missions)}
+          <CompanyView vision={visionOf(data?.company_vision)} bannerId={visionBannerIdOf(data)} missions={missionsOf(data?.company_missions)}
             coreValues={readCoreValues(data?.company_core_values)} canEdit={isAdmin} stored={stored} />
         ) : (
           <BranchListEditor items={branches} isAdmin={isAdmin} onSaved={onSaved} />

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
@@ -9,9 +9,10 @@ import type { DatedTask, MyOnboardingPageData, OnboardingGroup } from '../../api
 // onboarding"): My training's Trainee segment shows an "Onboarding" card while they're onboarding (N of M done, a bar, a
 // link) that opens their checklist on its own page, /teachers/:id/my-training/onboarding (user, 2026-12-28: "it should be
 // a card just like picking"); Home has no onboarding card any more. The checklist (MyOnboardingPanel): their own tasks by
-// period, never HR's, never "Mark all done" or "Complete onboarding"; nothing once complete or left; the all-done band; a
-// tick kept in the shared cached copy, so My training's card and a reopened page show it at once. Only the server's
-// answers, the message pop-up and the screen width are faked.
+// period, never HR's, never "Mark all done" or "Complete onboarding" — "N of M tasks complete" and the percentage, then
+// "Remaining tasks" (a folding card per period still to finish) and "Completed" (one card, a row per finished period; user's
+// mock-up, 2026-12-30); nothing once complete or left; the all-done band; a tick kept in the shared cached copy, so My
+// training's card and a reopened page show it at once. Only the server's answers, the message pop-up and the screen width are faked.
 
 const server = vi.hoisted(() => ({
   page: null as unknown,
@@ -86,6 +87,25 @@ const openApp = (at = '/teachers/t-tina/my-training', qc = client()) => render(
 );
 const onboardingCard = () => screen.queryByRole('link', { name: /^Onboarding,/ });
 const box = (name: string) => screen.getByRole('checkbox', { name: new RegExp(`^${name}`) }) as HTMLInputElement;
+/** A period's card button ("Week 2 …"); one period is open at a time. */
+const periodButton = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+/** Opens a period's card (Week 1, overdue, is the one open when the page opens). */
+const openPeriod = async (name: string) => {
+  const b = periodButton(name);
+  if (b.getAttribute('aria-expanded') !== 'true') await act(async () => { fireEvent.click(b); });
+};
+/** A section by its heading's words, e.g. "Remaining tasks" (the heading also holds the count pill). */
+/** A task folded away: still in the page (so it can animate shut) but in a panel that is inert and hidden from screen readers. */
+const folded = (task: string) => {
+  const panel = screen.getByText(task).closest('.kc-fold')!;
+  return panel.hasAttribute('inert') && panel.getAttribute('aria-hidden') === 'true' && (panel as HTMLElement).style.gridTemplateRows === '0fr';
+};
+/** A task in an open panel: reachable, announced, at its full height. */
+const unfolded = (task: string) => {
+  const panel = screen.getByText(task).closest('.kc-fold')!;
+  return !panel.hasAttribute('inert') && !panel.hasAttribute('aria-hidden') && (panel as HTMLElement).style.gridTemplateRows === '1fr';
+};
+const section = (title: string) => screen.getByRole('region', { name: new RegExp(`^${title}`) });
 
 beforeEach(() => {
   server.page = page(GROUPS);
@@ -102,16 +122,20 @@ afterEach(() => localStorage.removeItem('user'));
 describe('My training → Onboarding — the joiner’s own tasks', () => {
   it('shows their own tasks by period with how many are done — no “Mark all done” or “Complete onboarding”', async () => {
     openPage();
-    expect(await screen.findByText('1 of 5 done')).toBeTruthy();
+    expect(await screen.findByText('1 of 5 tasks complete')).toBeTruthy();
+    expect(screen.getByText('20%')).toBeTruthy();
+    expect(screen.queryByText(/You start on/)).toBeNull(); // they've started
     expect(screen.getByRole('button', { name: /^Week 1/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Mark all done|Complete onboarding/ })).toBeNull();
     expect(screen.queryByText(/HR tasks/)).toBeNull();
   });
 
-  it('before the start date says when they start beside the count (AC-ONB-38)', async () => {
+  it('before the start date says “You start on 4 January 2027” under “0 of 5 tasks complete” (AC-ONB-38)', async () => {
     server.page = page(GROUPS.map(g => ({ ...g, state: g.key === 'any' ? 'any' : 'later', tasks: g.tasks.map(t => ({ ...t, done: false, overdue: false })) })), { started: false, today: '2026-12-20' });
     openPage();
-    expect(await screen.findByText('You start on 4 January 2027 · 0 of 5 done')).toBeTruthy();
+    expect(await screen.findByText('0 of 5 tasks complete')).toBeTruthy();
+    expect(screen.getByText('0%')).toBeTruthy();
+    expect(screen.getByText('You start on 4 January 2027')).toBeTruthy();
   });
 
   it('sends one tick with the list’s key, and the last one shows “All done. HR will complete your onboarding.”', async () => {
@@ -126,10 +150,12 @@ describe('My training → Onboarding — the joiner’s own tasks', () => {
   it('when the steps changed, loads the latest list and says “These steps have changed. Check your last tick.”', async () => {
     server.tickFails = [new ApiError('The steps have changed.', 409, 'STEPS_CHANGED')];
     openPage();
-    await screen.findByText('1 of 5 done');
+    await screen.findByText('1 of 5 tasks complete');
+    await openPeriod('Week 2');
     await act(async () => { fireEvent.click(box('Meet your buddy')); });
     expect(await screen.findByText('These steps have changed. Check your last tick.')).toBeTruthy();
     await waitFor(() => expect(server.fetches).toBe(2));
+    await openPeriod('Week 2');
     expect(box('Meet your buddy').checked).toBe(false);
   });
 
@@ -147,14 +173,144 @@ describe('My training → Onboarding — the joiner’s own tasks', () => {
   it('keeps a tick after leaving the page and coming back — the cached copy has it, shown at once, before any reload (MyOnboardingPanel)', async () => {
     const qc = client();
     const first = openPage(qc);
-    await screen.findByText('1 of 5 done');
+    await screen.findByText('1 of 5 tasks complete');
+    await openPeriod('Week 2');
     await act(async () => { fireEvent.click(box('Meet your buddy')); });
-    expect(screen.getByText('2 of 5 done')).toBeTruthy();
+    expect(screen.getByText('2 of 5 tasks complete')).toBeTruthy();
     first.unmount(); // back to My training
     openPage(qc);
     // At once, from the cached copy — before any reload could answer (this fake server never stores the tick).
-    expect(screen.getByText('2 of 5 done')).toBeTruthy();
+    expect(screen.getByText('2 of 5 tasks complete')).toBeTruthy();
+    // Week 2 opened straight away too (no waiting, so the reload hasn't answered yet).
+    fireEvent.click(periodButton('Week 2'));
     expect(box('Meet your buddy').checked).toBe(true);
+  });
+});
+
+describe('My training → Onboarding — Remaining tasks and Completed (user’s mock-up, 2026-12-30)', () => {
+  /** GROUPS with a finished First day in front: "Sign your contract", ticked. */
+  /** The words a screen reader hears for a section's count pill. */
+  const pill = (title: string) => within(section(title)).getByRole('heading', { level: 2 }).querySelector('[aria-label]')!.getAttribute('aria-label');
+  const WITH_DONE: OnboardingGroup[] = [
+    { key: 'day1', state: 'done', start: '2027-01-04', due: '2027-01-04', tasks: [task('Sign your contract', 5, { done: true })] },
+    ...GROUPS,
+  ];
+
+  it('lists each period still to finish as its own card under “Remaining tasks”, counting the tasks left, and finished periods as rows of one “Completed” card, counting the periods', async () => {
+    server.page = page(WITH_DONE);
+    openPage();
+    await screen.findByText('2 of 6 tasks complete');
+    const remaining = section('Remaining tasks');
+    // The heading's pill: the tasks still unticked (Read the handbook, Meet your buddy, Shadow a class, the How-To Guides).
+    expect(within(remaining).getByRole('heading', { level: 2 }).textContent).toBe('Remaining tasks4');
+    // One card per period, in order: its name, its dates and its count.
+    expect(within(remaining).getAllByRole('button').map(b => b.textContent)).toEqual([
+      'Week 1Was due 10 Jan1 overdue', 'Week 211 – 17 Jan0 of 1 done', 'Month 118 Jan – 3 Feb0 of 1 done', 'Any timeNo due date0 of 1 done',
+    ]);
+    const completed = section('Completed');
+    expect(within(completed).getByRole('heading', { level: 2 }).textContent).toBe('Completed1');
+    // Each pill says what it counts to a screen reader.
+    expect(pill('Remaining tasks')).toBe('4 tasks left');
+    expect(pill('Completed')).toBe('1 period done');
+    const [done] = within(completed).getAllByRole('button');
+    expect(done.textContent).toMatch(/^First day.*Done$/);
+    // Completed comes after Remaining tasks.
+    expect(remaining.compareDocumentPosition(completed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('names the count pills for a screen reader in the singular for one — “1 task left”, “1 period done” — and the plural for more — “2 periods done”', async () => {
+    server.page = page([
+      { key: 'day1', state: 'done', start: '2027-01-04', due: '2027-01-04', tasks: [task('Sign your contract', 5, { done: true })] },
+      { key: 'week2', state: 'open', start: '2027-01-11', due: '2027-01-17', tasks: [task('Meet your buddy', 2), task('Collect keys', 1, { done: true })] },
+    ]);
+    const view = openPage();
+    await screen.findByText('2 of 3 tasks complete');
+    expect(pill('Remaining tasks')).toBe('1 task left');
+    expect(pill('Completed')).toBe('1 period done');
+    view.unmount();
+    server.page = page([
+      { key: 'day1', state: 'done', start: '2027-01-04', due: '2027-01-04', tasks: [task('Sign your contract', 5, { done: true })] },
+      { key: 'week1', state: 'done', start: '2027-01-04', due: '2027-01-10', tasks: [task('Collect keys', 1, { done: true })] },
+      { key: 'week2', state: 'open', start: '2027-01-11', due: '2027-01-17', tasks: [task('Meet your buddy', 2), task('Shadow a class', 3)] },
+    ]);
+    openPage();
+    await screen.findByText('2 of 4 tasks complete');
+    expect(pill('Remaining tasks')).toBe('2 tasks left');
+    expect(pill('Completed')).toBe('2 periods done');
+  });
+
+  it('opens only the first period that needs doing — the overdue Week 1 — and opening another folds it; a finished period opens to its tasks', async () => {
+    server.page = page(WITH_DONE);
+    openPage();
+    await screen.findByText('2 of 6 tasks complete');
+    const expanded = () => screen.getAllByRole('button', { expanded: true }).map(b => b.textContent!.match(/^(First day|Week \d|Month \d|Any time)/)![0]);
+    expect(expanded()).toEqual(['Week 1']);
+    expect(unfolded('Read the handbook')).toBe(true);
+    expect(folded('Meet your buddy')).toBe(true);
+    expect(folded('Sign your contract')).toBe(true);
+    await openPeriod('Week 2');
+    expect(expanded()).toEqual(['Week 2']);
+    expect(folded('Read the handbook')).toBe(true);
+    expect(unfolded('Meet your buddy')).toBe(true);
+    // The Completed row opens to its tasks, still able to be unticked.
+    await openPeriod('First day');
+    expect(expanded()).toEqual(['First day']);
+    expect(box('Sign your contract').checked).toBe(true);
+    // Tapping the open one again folds it.
+    await act(async () => { fireEvent.click(periodButton('First day')); });
+    expect(screen.queryAllByRole('button', { expanded: true })).toEqual([]);
+    expect(folded('Sign your contract')).toBe(true);
+  });
+
+  it('folds and unfolds with an animation: each header points at its panel, which stays in the page — hidden and unreachable while folded — and its arrow turns when open', async () => {
+    server.page = page(WITH_DONE);
+    openPage();
+    await screen.findByText('2 of 6 tasks complete');
+    const week2 = periodButton('Week 2');
+    expect(week2.id).toMatch(/-head$/);
+    const panel = document.getElementById(week2.getAttribute('aria-controls')!)!;
+    expect(panel).toBeTruthy();
+    expect(panel.textContent).toContain('Meet your buddy');
+    const fold = panel.closest('.kc-fold') as HTMLElement;
+    const arrow = () => week2.querySelector('.kc-chev') as HTMLElement;
+    expect([fold.style.gridTemplateRows, fold.hasAttribute('inert'), fold.getAttribute('aria-hidden'), arrow().style.transform]).toEqual(['0fr', true, 'true', 'none']);
+    // Folded tasks are never reached by a screen reader or the keyboard.
+    expect(screen.queryByRole('checkbox', { name: /^Meet your buddy/ })).toBeNull();
+    await openPeriod('Week 2');
+    expect([fold.style.gridTemplateRows, fold.hasAttribute('inert'), fold.getAttribute('aria-hidden'), arrow().style.transform]).toEqual(['1fr', false, null, 'rotate(-90deg)']);
+    expect(box('Meet your buddy')).toBeTruthy();
+    // The same panel element, animated shut — never removed and drawn again.
+    await act(async () => { fireEvent.click(week2); });
+    expect(document.getElementById(week2.getAttribute('aria-controls')!)!.closest('.kc-fold')).toBe(fold);
+    expect(fold.style.gridTemplateRows).toBe('0fr');
+  });
+
+  it('keeps a period’s card under Remaining tasks when its last task is ticked — its pill says “Done” and the tasks-left count drops — so nothing moves under the finger', async () => {
+    openPage();
+    await screen.findByText('1 of 5 tasks complete');
+    await openPeriod('Week 2');
+    expect(within(section('Remaining tasks')).getByRole('heading', { level: 2 }).textContent).toBe('Remaining tasks4');
+    await act(async () => { fireEvent.click(box('Meet your buddy')); });
+    expect(screen.getByText('2 of 5 tasks complete')).toBeTruthy();
+    expect(screen.getByText('40%')).toBeTruthy();
+    const remaining = section('Remaining tasks');
+    expect(within(remaining).getByRole('heading', { level: 2 }).textContent).toBe('Remaining tasks3');
+    expect(pill('Remaining tasks')).toBe('3 tasks left');
+    expect(within(remaining).getByRole('button', { name: /^Week 2/ }).textContent).toMatch(/Done$/);
+    expect(screen.queryByRole('region', { name: /^Completed/ })).toBeNull();
+  });
+
+  it('marks a task still to do with a soft violet band and bold words, and a ticked one plainly — greyed, never struck through', async () => {
+    openPage();
+    await screen.findByText('1 of 5 tasks complete');
+    const row = (name: string) => screen.getByText(name);
+    const band = (name: string) => row(name).closest('label')!.parentElement!.parentElement as HTMLElement;
+    // Week 1 (open on arrival): Read the handbook still to do, Collect keys ticked.
+    expect(band('Read the handbook').style.background).toBe('rgb(245, 243, 255)');
+    expect(row('Read the handbook').style.fontWeight).toBe('700');
+    expect(band('Collect keys').style.background).toBe('transparent');
+    expect(row('Collect keys').style.textDecoration).toBe('none');
+    expect(row('Collect keys').style.fontWeight).toBe('400');
   });
 });
 
@@ -227,13 +383,15 @@ describe('My training → Trainee — the Onboarding card, and its page', () => 
     const card = await screen.findByRole('link', { name: 'Onboarding, 1 of 5 done' });
     await act(async () => { fireEvent.click(card); });
     expect(await screen.findByRole('heading', { name: 'Onboarding', level: 1 })).toBeTruthy();
-    expect(await screen.findByText('1 of 5 done')).toBeTruthy();
+    expect(await screen.findByText('1 of 5 tasks complete')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: /^Remaining tasks/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Week 1/ })).toBeTruthy();
   });
 
   it('shows a tick made on the page on My training’s card at once on going back', async () => {
     openApp('/teachers/t-tina/my-training/onboarding');
-    await screen.findByText('1 of 5 done');
+    await screen.findByText('1 of 5 tasks complete');
+    await openPeriod('Week 2');
     await act(async () => { fireEvent.click(box('Meet your buddy')); });
     // The server keeps it too, so My training's own fresh read on opening agrees with the cached copy.
     const kept = structuredClone(server.page) as MyOnboardingPageData; // a copy: GROUPS is shared by every test
@@ -255,7 +413,8 @@ describe('My onboarding — in an admin’s View Staff App window (ADR 0067)', (
 
   it('shows the joiner’s list as they see it on My training, with nothing that can be ticked — a tap sends nothing', async () => {
     openPage();
-    expect(await screen.findByText('1 of 5 done')).toBeTruthy();
+    expect(await screen.findByText('1 of 5 tasks complete')).toBeTruthy();
+    await openPeriod('Week 2');
     expect(screen.getByText('Meet your buddy')).toBeTruthy();
     const boxes = screen.queryAllByRole('checkbox') as HTMLInputElement[];
     for (const b of boxes) expect(b.disabled, b.getAttribute('aria-label') ?? '').toBe(true);
@@ -267,6 +426,8 @@ describe('My onboarding — in an admin’s View Staff App window (ADR 0067)', (
     openApp();
     const card = await screen.findByRole('link', { name: 'Onboarding, 1 of 5 done' });
     await act(async () => { fireEvent.click(card); });
+    await screen.findByText('1 of 5 tasks complete');
+    await openPeriod('Week 2');
     await screen.findByText('Meet your buddy');
     const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
     // Switched off, as a browser shows it: a disabled box can’t be tapped (and the server refuses a tick from the window anyway).

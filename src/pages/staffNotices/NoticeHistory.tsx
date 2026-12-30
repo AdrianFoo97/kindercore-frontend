@@ -7,7 +7,8 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { fetchNoticeHistory, noticeHistoryKey } from '../../api/staffNotices.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
-import { StateCard, cardStyle, eyebrow, type NoticeTheme } from './NoticeParts.js';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
+import { GroupLabel, RefreshFailedLine, StateCard, cardStyle, type NoticeTheme } from './NoticeParts.js';
 import { dateTimeLabel, dayLabel, historySentence } from './noticeDisplay.js';
 
 // A notice's history (design spec D), newest first — and the records of people no longer in its audience.
@@ -20,8 +21,9 @@ const ICON: Record<string, IconDefinition> = {
 
 export default function NoticeHistory({ noticeId, t }: { noticeId: string; t: NoticeTheme }) {
   const q = useQuery({ queryKey: noticeHistoryKey(noticeId), queryFn: () => fetchNoticeHistory(noticeId) });
-  if (q.isPending) return <LoadingSpinner />;
-  if (q.isError) return <StateCard t={t} title="Couldn’t load the history." action={{ label: 'Retry', onClick: () => void q.refetch() }} />;
+  const load = useFailedLoad(q);
+  if (load.failed) return <StateCard t={t} tone="error" title="Couldn’t load the history." action={{ label: 'Retry', onClick: load.retry, busy: load.retrying }} />;
+  if (!q.data) return <LoadingSpinner />;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div style={cardStyle(t)}>
@@ -39,7 +41,7 @@ export default function NoticeHistory({ noticeId, t }: { noticeId: string; t: No
       </div>
       {q.data.noLongerInAudience.length > 0 && (
         <section>
-          <div style={eyebrow(t)}>No longer in the audience</div>
+          <GroupLabel t={t} label="No longer in the audience" />
           <div style={cardStyle(t)}>
             {q.data.noLongerInAudience.map((p, i) => (
               <div key={`${p.name}-${i}`} style={{ display: 'flex', gap: 8, padding: '10px 14px', borderTop: i ? `1px solid ${t.border}` : 'none', fontSize: 14 }}>
@@ -50,6 +52,7 @@ export default function NoticeHistory({ noticeId, t }: { noticeId: string; t: No
           </div>
         </section>
       )}
+      {q.isError && <RefreshFailedLine t={t} what="the history" onRetry={() => void q.refetch()} />}
     </div>
   );
 }

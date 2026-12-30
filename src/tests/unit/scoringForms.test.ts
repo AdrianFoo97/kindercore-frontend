@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_SOP_SECTION, MAX_CRITERIA_PER_SECTION, copyOfScoringForm, isUsable, filterSops, sectionsFromSops, sopFormName, sopGroupingProblem, sopTags, splitWeights, scoringFormSummary, scoringFormUnavailableReason, scoringFormsForPositions } from '../../pages/settings/appraisalForms/scoringForms';
+import { DEFAULT_SOP_SECTION, MAX_CRITERIA_PER_SECTION, copyOfScoringForm, isUsable, filterSops, sectionsFromSops, sopFormName, sopGroupingProblem, sopTags, splitWeights, scoringFormSummary, scoringFormUnavailableReason, scoringFormsForPositions, sopIdsKeepingHidden } from '../../pages/settings/appraisalForms/scoringForms';
 import { inputSummary, newCriterion, sectionsFromSaved, sectionsPayload } from '../../pages/settings/appraisalForms/appraisalFormDraft';
 
 // Scoring forms (Settings → Scoring forms): weighted sections and criteria,
@@ -116,5 +116,24 @@ describe('Scoring forms — from an SOP', () => {
     expect(filterSops(sops, '', 't1').map(s => s.title)).toEqual(['Health Screening']);
     expect(filterSops(sops, 'pack', 't1')).toEqual([]);
     expect(sopTags(sops).map(c => c.name)).toEqual(['Daily', 'Hygiene']);
+  });
+});
+
+describe('Scoring forms — guides the editor can’t see (ADR 0076)', () => {
+  const sops = [{ id: 's-open', title: 'Hand washing' }, { id: 's-old', title: 'Nap time', deletedAt: '2026-11-01T00:00:00Z' }];
+
+  it('keeps a saved guide the editor can’t see for each check that matches no guide in their list — so saving never drops it — and says how many', () => {
+    expect(sopIdsKeepingHidden(['Hand washing', 'Fire drill'], sops, ['s-open', 's-hidden'])).toEqual({ ids: ['s-open', 's-hidden'], hidden: 1 });
+  });
+
+  it('keeps no more hidden guides than there are unmatched checks, never one already matched or in the editor’s list', () => {
+    expect(sopIdsKeepingHidden(['Hand washing', 'Fire drill'], sops, ['s-hidden-1', 's-hidden-2'])).toEqual({ ids: ['s-open', 's-hidden-1'], hidden: 1 });
+    expect(sopIdsKeepingHidden(['Hand washing'], sops, ['s-hidden'])).toEqual({ ids: ['s-open'], hidden: 0 });
+    // A deleted guide the editor can see in the list is theirs to drop — not kept as "hidden".
+    expect(sopIdsKeepingHidden(['Nap time'], sops, ['s-old'])).toEqual({ ids: [], hidden: 0 });
+  });
+
+  it('keeps nothing for a guide manager, who sees every guide (no saved ids passed)', () => {
+    expect(sopIdsKeepingHidden(['Hand washing', 'Fire drill'], sops, [])).toEqual({ ids: ['s-open'], hidden: 0 });
   });
 });

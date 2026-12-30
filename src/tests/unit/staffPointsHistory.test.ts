@@ -13,7 +13,7 @@ beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new D
 afterAll(() => { vi.useRealTimers(); });
 
 const KINDS: PointTransaction['kind'][] = ['earned', 'deducted', 'redeemed', 'refunded', 'lapsed'];
-const LEFT = 'Amelia left on 27 Nov, so Amelia’s points can’t change.';
+const LEFT = 'Amelia left on 27 Nov, so Amelia’s happiness points can’t change.';
 const NOT_IN_TEAM = 'Amelia isn’t in your team. Only Amelia’s managers or an admin can change Amelia’s points.';
 const MAY_CHANGE = { personReason: null, readerReason: null };
 
@@ -27,7 +27,7 @@ describe('A person’s points history — which rows can be corrected (BR-PTS-8)
     expect(rowWhat({ kind: 'deducted', label: 'Late' })).toBe('Deduction: Late');
     expect(rowWhat({ kind: 'redeemed', label: 'Coffee voucher' })).toBe('Redeemed: Coffee voucher');
     expect(rowWhat({ kind: 'refunded', label: 'Coffee voucher' })).toBe('Redemption cancelled: Coffee voucher');
-    expect(rowWhat({ kind: 'lapsed', label: 'anything' })).toBe('Points lapsed');
+    expect(rowWhat({ kind: 'lapsed', label: 'anything' })).toBe('Happiness points lapsed');
   });
 });
 
@@ -42,9 +42,9 @@ describe('A person’s points history — why Correct… and Remove… are off (
   it('then the row’s kind: spent points point to Rewards to deliver, returned and lapsed points can’t change — even for a reader who couldn’t correct anyway', () => {
     for (const readerReason of [null, NOT_IN_TEAM, NO_GRANT_ACCESS]) {
       const ctx = { personReason: null, readerReason };
-      expect(correctBlocker({ kind: 'redeemed' }, ctx)).toBe('Points spent on a reward can’t be changed. To give them back, cancel the reward in Rewards to deliver, if it hasn’t been delivered yet.');
-      expect(correctBlocker({ kind: 'refunded' }, ctx)).toBe('Points back from a cancelled reward can’t be changed.');
-      expect(correctBlocker({ kind: 'lapsed' }, ctx)).toBe('Lapsed points can’t be changed.');
+      expect(correctBlocker({ kind: 'redeemed' }, ctx)).toBe('Happiness points spent on a reward can’t be changed. To give them back, cancel the reward in Rewards to deliver, if it hasn’t been delivered yet.');
+      expect(correctBlocker({ kind: 'refunded' }, ctx)).toBe('Happiness points back from a cancelled reward can’t be changed.');
+      expect(correctBlocker({ kind: 'lapsed' }, ctx)).toBe('Lapsed happiness points can’t be changed.');
     }
   });
 
@@ -75,12 +75,12 @@ describe('A person’s points history — what a correction may be (AC-PTS-122)'
   it('refuses a minus sign — typed or the true minus — saying a grant stays a grant and a deduction stays a deduction', () => {
     for (const text of ['-5', '−5', ' -5']) {
       expect(correctPointsProblem(text, grant30, 100, 'Mei'), text).toBe('A grant stays a grant. Remove it and make a deduction instead.');
-      expect(correctPointsProblem(text, deduct30, 100, 'Mei'), text).toBe('A deduction stays a deduction. Remove it and grant points instead.');
+      expect(correctPointsProblem(text, deduct30, 100, 'Mei'), text).toBe('A deduction stays a deduction. Remove it and grant happiness points instead.');
     }
   });
 
   it('asks for 1 to 10,000 whole points like any grant — nothing typed, a fraction, 0 or 10,001', () => {
-    expect(correctPointsProblem('', grant30, 100, 'Mei')).toBe('Enter the points.');
+    expect(correctPointsProblem('', grant30, 100, 'Mei')).toBe('Enter the happiness points.');
     expect(correctPointsProblem('2.5', grant30, 100, 'Mei')).toBe('Use a whole number.');
     expect(correctPointsProblem('0', grant30, 100, 'Mei')).toBe('Use 1 to 10,000 points.');
     expect(correctPointsProblem('10001', deduct30, 100, 'Mei')).toBe('Use 1 to 10,000 points.');

@@ -64,7 +64,7 @@ export default function TeacherMyTrainingPage() {
   const choose = (key: TrainingTab) => setParams(p => { p.set('tab', key); return p; }, { replace: true, state });
 
   return (
-    <div style={{ padding: `${TEACHER_CONTENT_TOP} 16px 32px`, background: C.bg, minHeight: '100%', fontFamily: 'Nunito, system-ui, sans-serif' }}>
+    <div style={{ padding: `${TEACHER_CONTENT_TOP} 16px 32px`, background: C.bg, minHeight: '100%', fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
       <div style={{ maxWidth: CONTENT_MAX, margin: '0 auto' }}>
         <h1 style={{ margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800, color: C.text, letterSpacing: '-0.02em' }}>My training</h1>
         <div style={{ marginBottom: 16 }}>

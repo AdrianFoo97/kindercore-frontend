@@ -63,7 +63,7 @@ export default function TeacherIncidentsPage() {
     <div style={{
       paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingRight: isMobile ? 16 : 32,
       paddingBottom: isMobile ? 40 + TEACHER_FAB_CLEARANCE : 40, paddingLeft: isMobile ? 16 : 32, minHeight: '100vh',
-      fontFamily: '"Nunito", "Segoe UI", Roboto, Arial, sans-serif', color: C.text, background: C.bg,
+      fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: C.text, background: C.bg,
     }}>
       <div style={{ maxWidth: isMobile ? 640 : 560, margin: '0 auto' }}>
         {/* In-page title — the teacher top bar only shows its small

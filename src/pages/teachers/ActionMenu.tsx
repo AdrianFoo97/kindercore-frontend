@@ -7,7 +7,7 @@ import RowMenu, { type RowMenuEntry, type RowMenuItem } from '../../components/c
 export type RecordSection = 'career' | 'strengths' | 'salary' | 'medical' | 'appraisals';
 
 interface ActionMenuProps {
-  /** Whose row it is — names the menu ("Actions for Aisyah") and heads the phone's action sheet. */
+  /** Whose row it is — names the menu ("Actions for Aisyah") and heads the phone's pop-up list. */
   name: string;
   onEdit: () => void;
   /** Opens the staff record on one section. Omit to hide those entries. */
@@ -24,7 +24,7 @@ interface ActionMenuProps {
   onboardingInProgress?: boolean;
 }
 
-/** A staff row's ⋯ (the shared RowMenu; an action sheet on a phone): the record's sections, then onboarding, then Resign. */
+/** A staff row's ⋯ (the shared RowMenu; a centred pop-up list on a phone): the record's sections, then onboarding, then Resign. */
 export function ActionMenu({ name, onEdit, onSection, showPay = true, onResign, onStartOnboarding, onboardingInProgress, onViewStaffApp }: ActionMenuProps) {
   const section = (key: RecordSection, label: string, icon: RowMenuItem['icon']): RowMenuItem => ({ icon, label, onClick: () => onSection?.(key) });
   const record: RowMenuItem[] = [

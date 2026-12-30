@@ -225,3 +225,65 @@ describe('StaffAvatar — with a photo', () => {
     expect(revoked).toEqual(['blob:photo-1']);
   });
 });
+
+describe('StaffAvatar — lazy, for a long list (Nominate’s Find a colleague)', () => {
+  const PHOTO: BoardPhoto = { id: 'photo-1', url: '/api/points/board-photos/t-2/photo-1/1800000000/abc' };
+  const server = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
+  const real = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+  /** The browser's in-view watcher, faked: `appear()` brings every watched circle into view. */
+  const watched: { el: Element; tell: (e: { isIntersecting: boolean; target: Element }[]) => void }[] = [];
+  const appear = (inView = true) => act(() => { for (const w of [...watched]) w.tell([{ isIntersecting: inView, target: w.el }]); });
+
+  beforeEach(() => {
+    watched.length = 0;
+    server.mockReset().mockImplementation(async () => new Response(new Blob(['jpeg'], { type: 'image/jpeg' })));
+    vi.stubGlobal('fetch', server);
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private tell: (e: { isIntersecting: boolean; target: Element }[]) => void) {}
+      observe(el: Element) { watched.push({ el, tell: this.tell }); }
+      disconnect() { for (let i = watched.length - 1; i >= 0; i--) if (watched[i].tell === this.tell) watched.splice(i, 1); }
+      unobserve() {}
+    });
+    URL.createObjectURL = () => 'blob:photo-1';
+    URL.revokeObjectURL = () => {};
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); URL.createObjectURL = real.create; URL.revokeObjectURL = real.revoke; });
+
+  const show = (photo: BoardPhoto | null, lazy: boolean) => {
+    const view = render(
+      <QueryClientProvider client={new QueryClient()}><StaffAvatar teacherId="t-2" name="amelia" color="#ef4444" size={36} photo={photo} lazy={lazy} /></QueryClientProvider>,
+    );
+    return { ...view, img: () => view.container.querySelector('img') };
+  };
+  const settle = () => act(async () => { await new Promise(done => setTimeout(done, 30)); });
+
+  it('asks for the photo only once the circle comes into view — the initial on their colour until then — and keeps it after', async () => {
+    const v = show(PHOTO, true);
+    await settle();
+    expect(server).not.toHaveBeenCalled();
+    expect(v.container.textContent).toBe('A');
+    appear(false); // seen at the edge, not in view yet
+    await settle();
+    expect(server).not.toHaveBeenCalled();
+    appear();
+    await waitFor(() => expect(v.img()).not.toBeNull());
+    expect(server).toHaveBeenCalledTimes(1);
+    expect(watched).toEqual([]); // it stops watching once seen
+  });
+
+  it('watches nothing for someone with no photo, and a circle that isn’t lazy asks at once', async () => {
+    show(null, true);
+    expect(watched).toEqual([]);
+    cleanup();
+    const v = show(PHOTO, false);
+    expect(watched).toEqual([]);
+    await waitFor(() => expect(v.img()).not.toBeNull());
+  });
+
+  it('asks at once on a browser without the in-view watcher', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const v = show(PHOTO, true);
+    await waitFor(() => expect(v.img()).not.toBeNull());
+    expect(server).toHaveBeenCalledTimes(1);
+  });
+});

@@ -13,10 +13,10 @@ export const HR = {
   accent: '#5a67d8', accentText: '#4338ca', soft: '#eef2ff', red: '#b91c1c', band: '#f1f5f9', radius: 12,
 } as const;
 
-export const NO_GRANT_ACCESS = 'Granting points isn’t part of your access.';
-export const OWN_POINTS = 'These are your points. Nobody grants, deducts or corrects their own.';
+export const NO_GRANT_ACCESS = 'Granting happiness points isn’t part of your access.';
+export const OWN_POINTS = 'These are your happiness points. Nobody grants, deducts or corrects their own.';
 /** Nobody on the list is below the reader in the reporting line (AC-PTS-138). */
-export const NO_ONE_IN_LINE = 'Nobody is in your team, so there’s nobody you can grant points to.';
+export const NO_ONE_IN_LINE = 'Nobody is in your team, so there’s nobody you can grant happiness points to.';
 /** The Grant pop-up's short reasons for someone it shows but won't pick (BR-PTS-122). */
 export const SHORT_REFUSAL: Partial<Record<PointsRefusal, string>> = {
   notInLine: 'Not in your team',
@@ -53,7 +53,7 @@ export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0]
 export function leftReason(name: string, lastWorkingDay: string | null, today: string): string {
   const who = firstNameOf(name);
   const when = lastWorkingDay ? leftDayText(lastWorkingDay, today).replace(/^Left /, '') : null;
-  return `${who} left${when ? ` on ${when}` : ''}, so ${who}’s points can’t change.`;
+  return `${who} left${when ? ` on ${when}` : ''}, so ${who}’s happiness points can’t change.`;
 }
 
 /** The person's own reasons (their own points, or they've left) — every action on their points is off for these. */
@@ -70,8 +70,8 @@ export function refusalText(r: PointsRefusal | null, p: { name: string; lastWork
     case 'own': return OWN_POINTS;
     case 'left': return leftReason(p.name, p.lastWorkingDay, today);
     case 'noGrant': return NO_GRANT_ACCESS;
-    case 'noManager': return `Nobody is set above ${who}, so only an admin can change ${who}’s points.`;
-    case 'notInLine': return `${who} isn’t in your team. Only ${who}’s managers or an admin can change ${who}’s points.`;
+    case 'noManager': return `Nobody is set above ${who}, so only an admin can change ${who}’s happiness points.`;
+    case 'notInLine': return `${who} isn’t in your team. Only ${who}’s managers or an admin can change ${who}’s happiness points.`;
   }
 }
 

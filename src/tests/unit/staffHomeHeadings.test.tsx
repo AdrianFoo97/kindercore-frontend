@@ -40,10 +40,6 @@ vi.mock('../../api/schoolNews.js', async orig => ({
     category: { id: 'cat-news', name: 'New students', icon: 'faChildren', color: '#84cc16' },
   }],
 }));
-vi.mock('../../api/schoolEvents.js', async orig => ({
-  ...(await orig<typeof import('../../api/schoolEvents.js')>()),
-  fetchComingUp: async () => ({ items: [{ id: 'e1', title: 'Sports day', firstDay: '2026-12-12', lastDay: '2026-12-12', startMinute: null, changed: false }], eventsCategoryId: null }),
-}));
 vi.mock('../../api/staffTimetable.js', async orig => ({
   ...(await orig<typeof import('../../api/staffTimetable.js')>()),
   fetchStaffTimetable: async () => ({
@@ -81,14 +77,15 @@ describe('Staff Home — its headings', () => {
   it('titles every section with a real heading, under the page’s own, in the order they’re shown', async () => {
     career.data = { nextPosition: NEXT, missions: [quest('q1', 'Lead a parent workshop', true)] };
     showHome();
-    for (const name of ['Appraisals', 'Upcoming events', 'Current focus']) await screen.findByText(name, {}, { timeout: 5000 });
+    for (const name of ['Appraisals', 'Current focus']) await screen.findByText(name, {}, { timeout: 5000 });
     await screen.findByRole('region', { name: 'School news' });
     expect(screen.getAllByRole('heading', { level: 1 }).map(h => h.textContent)).toEqual(['Home']);
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
-      'Appraisals', 'Around school', 'Pay & growth', 'Current focus', 'Upcoming events', 'Profit sharing pool', 'Annual bonus pool',
+      'Appraisals', 'Around school', 'Pay & growth', 'Current focus', 'Profit sharing pool', 'Annual bonus pool',
     ]);
-    // Next up is one compact card, and School news a slim banner named by its section — neither has a heading of its own.
-    expect(screen.queryByRole('heading', { name: /Next up|School news/ })).toBeNull();
+    // School news is a slim banner named by its section, with no heading of its own; Next class and Upcoming events left
+    // Home (ADR 0075: the 2 nearest events are pinned on the Notices board).
+    expect(screen.queryByRole('heading', { name: /Next up|Next class|School news|Upcoming events|Coming up/ })).toBeNull();
   }, 15_000); // the whole Home page renders
 
   it('shows the next role’s first unfinished required step under a plain “Current focus” heading, opening My career', async () => {
@@ -96,9 +93,10 @@ describe('Staff Home — its headings', () => {
     showHome();
     const focus = await screen.findByRole('heading', { level: 2, name: 'Current focus' }, { timeout: 5000 }); // after the career answer
     expect(focus.textContent).toBe('Current focus'); // the heading itself stays just its name
-    expect(focus.parentElement!.textContent).toBe('Current focus'); // nothing beside it — no next-role note
     expect(screen.queryByText(/Senior Teacher/)).toBeNull();
     const row = screen.getByRole('link', { name: 'Lead a parent workshop, required. Open My career' });
+    // Nothing beside it — no next-role note: the bare heading (no link, so no 44 px row), then its card.
+    expect(focus.nextElementSibling).toBe(row);
     expect(row.getAttribute('href')).toBe('/teachers/t-me/my-career');
     expect(screen.queryByText('Observe a colleague')).toBeNull();
     expect(screen.queryByText('Done already')).toBeNull();
@@ -107,12 +105,12 @@ describe('Staff Home — its headings', () => {
   it('leaves Current focus out at the top role, and once every step toward the next role is done', async () => {
     career.data = { nextPosition: null, missions: [quest('q1', 'Lead a parent workshop', true)] };
     showHome();
-    await screen.findByRole('heading', { level: 2, name: 'Upcoming events' });
+    await screen.findByRole('heading', { level: 2, name: 'Pay & growth' }, { timeout: 5000 });
     expect(screen.queryByRole('heading', { name: 'Current focus' })).toBeNull();
     cleanup();
     career.data = { nextPosition: NEXT, missions: [quest('q1', 'Lead a parent workshop', true, 0, 'COMPLETED')] };
     showHome();
-    await screen.findByRole('heading', { level: 2, name: 'Upcoming events' });
+    await screen.findByRole('heading', { level: 2, name: 'Pay & growth' }, { timeout: 5000 });
     expect(screen.queryByRole('heading', { name: 'Current focus' })).toBeNull();
     expect(screen.queryByText('Lead a parent workshop')).toBeNull();
   }, 15_000); // the whole Home page renders

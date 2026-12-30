@@ -89,12 +89,12 @@ export default function CorrectGrantModal({ row, name, balance, onClose }: {
       problemTone={failure ? 'error' : 'info'}
       notice={told ? <span><FontAwesomeIcon icon={faBell} style={{ color: HR.muted, marginRight: 6 }} />{who} is told, with your reason.</span> : undefined}>
       <div style={{ display: 'grid', gap: 16 }}>
-        <FormRow label="Points" htmlFor={`${ids}-points`} isMobile={isMobile}>
+        <FormRow label="Happiness points" htmlFor={`${ids}-points`} isMobile={isMobile}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <input id={`${ids}-points`} inputMode="numeric" value={pointsText} onChange={e => setPointsText(e.target.value)}
               aria-invalid={fieldProblemShown} aria-describedby={fieldProblemShown ? `${ids}-points-hint` : undefined}
               style={{ ...field, width: 96, ...(fieldProblemShown ? { borderColor: HR.red } : {}) }} />
-            <span style={{ fontSize: 13, color: HR.muted }}>points</span>
+            <span style={{ fontSize: 13, color: HR.muted }}>pts</span>
           </span>
           {fieldProblemShown && <FieldHint tone="error" id={`${ids}-points-hint`}>{pointsWrong}</FieldHint>}
         </FormRow>

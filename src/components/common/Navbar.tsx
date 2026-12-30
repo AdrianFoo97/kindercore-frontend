@@ -448,7 +448,7 @@ export default function Navbar() {
                 {(hasView('HR_POINTS_GRANT') || hasView('HR_SEE_ALL_STAFF')) && (
                 <NavLink to="/hr/points" onClick={closeAll} className={itemClass} style={linkStyle}>
                   <FontAwesomeIcon icon={faAward} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
-                  Staff Points
+                  Staff Happiness Points
                 </NavLink>
                 )}
                 {hasView('HR_SEE_ALL_STAFF') && (

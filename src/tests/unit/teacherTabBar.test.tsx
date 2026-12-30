@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // The staff app's bottom tab bar on a phone, drawn for real (staff-noticeboard.md BR-NB-25, AC-NB-24; points-rewards.md
@@ -18,7 +18,8 @@ vi.mock('../../api/staffNotices.js', async orig => ({
   ...(await orig<typeof import('../../api/staffNotices.js')>()),
   fetchUnread: async () => ({ unread: fake.unread, waiting: 0 }),
 }));
-const { default: TeacherMobileNav } = await import('../../components/common/TeacherMobileNav.js');
+const { default: TeacherMobileNav, TEACHER_NAV_TOP, pillStretch } = await import('../../components/common/TeacherMobileNav.js');
+const { default: TeacherFab } = await import('../../components/common/TeacherFab.js');
 
 let path = '';
 let state: { focusNow?: number } | null = null;
@@ -126,5 +127,153 @@ describe('Staff app — the tab bar on a phone', () => {
     openAt('/teachers/t-me/home');
     const tab = await screen.findByRole('button', { name: 'Notices, 3 unread' });
     await waitFor(() => expect(tab.textContent).toBe('3Notices'));
+  });
+
+  it('lights the tab of the page it is on, for each of the five, and slides one pill under it (UI-CONVENTIONS §5)', () => {
+    for (const [address, lit, index] of [
+      ['/teachers/t-me/home', 'Home', 0], ['/teachers/t-me/timetable', 'Timetable', 1], ['/teachers/t-me/notices', 'Notices', 2],
+      ['/teachers/t-me/leaderboard', 'Ranking', 3], ['/operations/sops?app=teacher', 'Guides', 4],
+    ] as const) {
+      const r = openAt(address);
+      expect(screen.getByRole('button', { current: 'page' }).textContent, address).toBe(lit);
+      const pill = r.container.querySelector<HTMLElement>('.tnav-pill')!;
+      expect(pill.style.transform, address).toBe(`translateX(calc(${index} * 100%))`);
+      expect(pill.style.opacity, address).toBe('1');
+      r.unmount();
+    }
+  });
+
+  it('fades the pill out where it is when no tab is lit (a colleague’s Leaderboard)', () => {
+    const r = openAt('/teachers/t-other/leaderboard');
+    expect(r.container.querySelector<HTMLElement>('.tnav-pill')!.style.opacity).toBe('0');
+  });
+
+  it('lights Ranking on the person’s own Leaderboard in a View Staff App window — and for an admin with no staff app of their own', () => {
+    localStorage.setItem('user', JSON.stringify({ id: 'u-ada', role: 'ADMIN', teacherId: null }));
+    window.name = 'kc-staff-app-t-amy';
+    try {
+      const inWindow = openAt('/teachers/t-amy/leaderboard');
+      expect(screen.getByRole('button', { current: 'page' }).textContent).toBe('Ranking');
+      inWindow.unmount();
+      // Someone else's board in that window lights nothing: the Ranking tab opens Amy's.
+      const other = openAt('/teachers/t-ben/leaderboard');
+      expect(screen.queryByRole('button', { current: 'page' })).toBeNull();
+      other.unmount();
+    } finally { window.name = ''; }
+    // No window name: the tabs open the pages' own person, so their board is the Ranking tab's.
+    openAt('/teachers/t-amy/leaderboard');
+    expect(screen.getByRole('button', { current: 'page' }).textContent).toBe('Ranking');
+    fireEvent.click(screen.getByRole('button', { name: 'Ranking' }));
+    expect(path).toBe('/teachers/t-amy/leaderboard');
+  });
+});
+
+// How the bar moves (UI-CONVENTIONS §5 "The tab bar, redesigned"): the pill doesn't slide on the bar's first paint — only
+// from the frame after — and coming from a page that lights no tab it fades back in at the new tab rather than sliding
+// there. The browser's next frame is played by hand (requestAnimationFrame held by the test).
+describe('Staff app — how the tab bar’s pill and badge move', () => {
+  let frames: FrameRequestCallback[] = [];
+  let go: (to: string) => void = () => {};
+  function Jump() { const nav = useNavigate(); go = nav; return null; }
+  const openWithJump = (address: string) => render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[address]}>
+        <Routes><Route path="*" element={<><TeacherMobileNav /><Jump /></>} /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const pillOf = (r: ReturnType<typeof render>) => r.container.querySelector<HTMLElement>('.tnav-pill')!;
+  const nextFrame = () => act(() => { const due = frames; frames = []; due.forEach(f => f(0)); });
+
+  beforeEach(() => {
+    frames = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { frames.push(cb); return frames.length; });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('draws the pill under the lit tab without sliding on the bar’s first paint, and slides it to a tapped tab after that', () => {
+    const r = openWithJump('/teachers/t-me/timetable');
+    expect(pillOf(r).classList.contains('tnav-pill--slide')).toBe(false);
+    expect(pillOf(r).style.transform).toBe('translateX(calc(1 * 100%))');
+    nextFrame();
+    fireEvent.click(screen.getByRole('button', { name: 'Notices' }));
+    expect(pillOf(r).classList.contains('tnav-pill--slide')).toBe(true);
+    expect(pillOf(r).style.transform).toBe('translateX(calc(2 * 100%))');
+  });
+
+  it('fades the pill out where it was on a page that lights no tab, then fades it in at the next tab without sliding there', () => {
+    const r = openWithJump('/teachers/t-me/leaderboard');
+    nextFrame();
+    act(() => go('/teachers/t-other/leaderboard'));
+    expect([pillOf(r).style.opacity, pillOf(r).style.transform]).toEqual(['0', 'translateX(calc(3 * 100%))']);
+    fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+    expect([pillOf(r).style.opacity, pillOf(r).style.transform]).toEqual(['1', 'translateX(calc(0 * 100%))']);
+    expect(pillOf(r).classList.contains('tnav-pill--slide')).toBe(false);
+    // From a lit tab to another, it slides again.
+    fireEvent.click(screen.getByRole('button', { name: 'Timetable' }));
+    expect(pillOf(r).classList.contains('tnav-pill--slide')).toBe(true);
+  });
+
+  it('stretches the pill’s glass more the further it slides — 6 % wider per tab crossed, either way, never past 16 %', () => {
+    expect([1, -1, 2, -3, 4].map(pillStretch)).toEqual([1.06, 1.06, 1.12, 1.16, 1.16]);
+  });
+
+  it('stretches the pill’s glass once, wider than it is, when it slides from Home to Notices — and not at all under Reduce Motion', () => {
+    // jsdom has no Web Animations or matchMedia: the glass's animate() is recorded, and Reduce Motion is set by hand.
+    const animate = vi.fn((_frames: Keyframe[]) => ({ cancel() {} }) as unknown as Animation);
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true, writable: true });
+    Object.defineProperty(HTMLElement.prototype, 'getAnimations', { value: () => [], configurable: true, writable: true });
+    const reduceMotion = (on: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: on && q === '(prefers-reduced-motion: reduce)', media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+    }));
+    const tapHomeToNotices = () => {
+      const r = openWithJump('/teachers/t-me/home');
+      nextFrame();
+      fireEvent.click(screen.getByRole('button', { name: 'Notices' }));
+      r.unmount();
+    };
+    try {
+      reduceMotion(true);
+      tapHomeToNotices();
+      expect(animate).not.toHaveBeenCalled();
+
+      reduceMotion(false);
+      tapHomeToNotices();
+      expect(animate).toHaveBeenCalledTimes(1);
+      const widest = Math.max(...animate.mock.calls[0][0].map(f => Number(/scale\(([\d.]+)/.exec(String(f.transform))?.[1] ?? 1)));
+      expect(widest).toBeGreaterThan(1);
+    } finally {
+      vi.unstubAllGlobals();
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+      delete (HTMLElement.prototype as { getAnimations?: unknown }).getAnimations;
+    }
+  });
+
+  it('brings the unread badge in with a short grow-and-fade when the count arrives — and none under Reduce Motion', async () => {
+    fake.unread = 4;
+    const r = openWithJump('/teachers/t-me/home');
+    await screen.findByRole('button', { name: 'Notices, 4 unread' });
+    const badge = r.container.querySelector<HTMLElement>('.tnav-badge')!;
+    expect(badge.textContent).toBe('4');
+    const css = r.container.querySelector('style')!.textContent!.replace(/\s+/g, ' ');
+    expect(css).toMatch(/\.tnav-badge \{[^}]*animation: tnav-badge-in 200ms/);
+    expect(css).toContain('@keyframes tnav-badge-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{.*\.tnav-badge \{ animation: none !important; \}/);
+  });
+});
+
+// The round + button (TeacherFab) sits 16 px above the tab bar's capsule, whose top is its 64 px height over its gap
+// from the screen's foot (12, or the home indicator's safe area less 8).
+describe('Staff app — the round + button above the tab bar', () => {
+  it('sits 16 px above the top of the tab bar', () => {
+    expect(TEACHER_NAV_TOP).toBe('calc(64px + max(12px, env(safe-area-inset-bottom) - 8px))');
+    render(<TeacherFab label="Report an incident" onClick={() => {}} />);
+    const fab = screen.getByRole('button', { name: 'Report an incident' });
+    // The browser (here jsdom) rewrites a calc() it is given, so the expected one goes through the same rewriting.
+    const expected = document.createElement('div');
+    expected.style.bottom = `calc(${TEACHER_NAV_TOP} + 16px)`;
+    expect(expected.style.bottom).not.toBe('');
+    expect(fab.style.bottom).toBe(expected.style.bottom);
   });
 });

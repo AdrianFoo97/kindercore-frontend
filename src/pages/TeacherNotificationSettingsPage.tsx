@@ -6,7 +6,7 @@ import NotificationSettingsPage from './settings/NotificationSettingsPage.js';
 // the same choices as everyone's notification settings, in the teacher app's
 // look (the floating top bar gives the back button).
 
-const FONT = '"Segoe UI", Roboto, Arial, sans-serif';
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const VIOLET = '#7c3aed';
 
 export default function TeacherNotificationSettingsPage() {

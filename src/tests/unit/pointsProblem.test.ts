@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { POINTS_LIMITS, pointsProblem, requestLimitProblem } from '../../api/points.js';
+import { POINTS_LIMITS, nominationsLine, pointsProblem, requestLimitProblem } from '../../api/points.js';
 
 // The points forms check what was typed against the server's limits (points-rewards.md; backend services/points.logic.ts)
 // so Save stays off with the reason, rather than failing on save. pointsProblem only reads the text — it never changes it.
@@ -19,8 +19,8 @@ describe('Points — what’s wrong with a typed number of points', () => {
   });
 
   it('asks for the points when nothing (or only spaces) is typed', () => {
-    expect(rule('')).toBe('Enter the points.');
-    expect(rule('   ')).toBe('Enter the points.');
+    expect(rule('')).toBe('Enter the happiness points.');
+    expect(rule('   ')).toBe('Enter the happiness points.');
   });
 
   it('asks for a whole number when the text is a fraction, words or a number with commas', () => {
@@ -53,5 +53,18 @@ describe('Earning rules — what’s wrong with a typed request limit (ADR 0049;
     expect(['', '   '].map(requestLimitProblem)).toEqual(['Enter the limit.', 'Enter the limit.']);
     expect(['2.5', '1.5', 'ten', '-1', '1e1', '3 4'].map(requestLimitProblem)).toEqual(Array(6).fill('Use a whole number.'));
     expect(['0', '32', '100'].map(requestLimitProblem)).toEqual(Array(3).fill('Use 1 to 31.'));
+  });
+});
+
+describe('The earning rules list says when a nomination needs evidence (ADR 0081; UI-CONVENTIONS §5)', () => {
+  const rule = { staffCanRequest: true, requestLimit: 3, staffCanRequestSelf: false, selfRequestLimit: 1, receiveLimit: null };
+
+  it('ends the nominations line with “Evidence needed” when Required, and says nothing when Optional', () => {
+    expect(nominationsLine({ ...rule, evidenceRequired: true })).toBe('Nominate a colleague (3 a month) · Evidence needed');
+    expect(nominationsLine({ ...rule, evidenceRequired: false })).toBe('Nominate a colleague (3 a month)');
+  });
+
+  it('says nothing of evidence when nobody can nominate under the rule', () => {
+    expect(nominationsLine({ ...rule, staffCanRequest: false, evidenceRequired: true })).toBeNull();
   });
 });

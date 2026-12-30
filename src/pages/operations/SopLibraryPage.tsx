@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faPlus, faMagnifyingGlass,
-  faClipboardCheck, faChevronRight, faListCheck, faLayerGroup, faClockRotateLeft, } from '@fortawesome/free-solid-svg-icons';
+  faClipboardCheck, faChevronRight, faListCheck, faLayerGroup, faClockRotateLeft, faFilter, faStar, } from '@fortawesome/free-solid-svg-icons';
 import { fetchTemplates } from '../../api/sop-templates.js';
 import { fetchSteps } from '../../api/sop-steps.js';
 import { fetchCategories } from '../../api/sop-categories.js';
@@ -27,6 +27,11 @@ import { useSopFavorites } from './useSopFavorites.js';
 import FavoriteStarButton from './FavoriteStarButton.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { teacherPageBg } from '../../components/common/teacherPageBg.js';
+import StaffStateCard from '../../components/common/StaffStateCard.js';
+import { categoryToneStyle } from '../../components/common/categoryTone.js';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
+import { STAFF, STAFF_H1 } from '../../components/common/staffTheme.js';
+import { filteredToNothing, type WayOut } from './libraryStates.js';
 
 // ── Design tokens ────────────────────────────────────────────────────────────
 const C = {
@@ -50,9 +55,13 @@ const C = {
 // The teacher app's own accent + font, applied instead of C's indigo/
 // system-ui when this page is reached from its Guides tab on mobile (see
 // themeIsTeacher below) — matches TeacherHomePage.tsx / TeacherTopBar.tsx.
-const TEACHER_ACCENT = { accent: '#7c3aed', soft: '#f5f3ff', border: '#ddd6fe' };
+const TEACHER_ACCENT = { accent: STAFF.violet, soft: STAFF.lilac, border: STAFF.lilac };
+/** A staff guide card's hover: a tint (it has no border to colour). */
+const STAFF_CARD_HOVER = '#FAF9FE';
+/** The unstarred star in the staff app (a control glyph, 3.6:1). */
+const STAFF_STAR_OFF = STAFF.chevron;
 const TEACHER_FONT =
-  '"Segoe UI", Roboto, Arial, sans-serif';
+  'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 // Same violet wash TeacherHomePage.tsx uses behind its identity hero —
 // holds solid behind the Learn/Follow/Improve strip, then fades to the
 // calm page base, instead of flat gray top to bottom.
@@ -112,16 +121,19 @@ export default function SopLibraryPage() {
   // teacher, whose submission just starts a review. Label it honestly.
   const addSopLabel = isAdmin ? 'Add How-To Guide' : 'Suggest a new guide';
 
-  const { data: allTemplates = [], isLoading: templatesLoading } = useQuery({
+  const templatesQuery = useQuery({
     queryKey: ['sop-templates'],
     queryFn: () => fetchTemplates(),
   });
+  const { data: allTemplates = [], isLoading: templatesLoading } = templatesQuery;
+  // The list didn't come: the failed card, kept through a Retry ("Trying again…") until it does.
+  const templatesLoad = useFailedLoad(templatesQuery);
   const templates = useMemo(
     () => [...allTemplates].sort((a, b) => a.title.localeCompare(b.title)),
     [allTemplates],
   );
 
-  const { data: categories = [] } = useQuery({ queryKey: ['sop-categories'], queryFn: () => fetchCategories() });
+  const { data: categories = [], isSuccess: categoriesLoaded } = useQuery({ queryKey: ['sop-categories'], queryFn: () => fetchCategories() });
 
   const [search, setSearch] = useState('');
   const [labelQuery, setLabelQuery] = useState('');
@@ -143,6 +155,12 @@ export default function SopLibraryPage() {
   const openLabelInfo = openLabel === NO_LABEL
     ? { name: 'No category', color: '#cbd5e1', count: labelSummary.unlabelled }
     : labelSummary.labels.find(l => l.id === openLabel);
+  // A category this reader can't see (or one since deleted) opens the Categories list instead, like an unknown view —
+  // never "this category" with nothing in it, which would say it exists (ADR 0076).
+  const unknownLabel = !!openLabel && openLabel !== NO_LABEL && categoriesLoaded && !openLabelInfo;
+  useEffect(() => {
+    if (unknownLabel) setSearchParams(prev => { const p = new URLSearchParams(prev); p.delete('label'); return p; }, { replace: true });
+  }, [unknownLabel, setSearchParams]);
 
   // On Favourites the label filter only offers labels your favourite guides use;
   // a label picked elsewhere that none of them has falls back to All labels.
@@ -222,20 +240,17 @@ export default function SopLibraryPage() {
   // of this page's own admin convention (everything inside one white
   // sheet with a plain-text counter), which only applies outside the
   // teacher app now.
-  // The staff app's cards (the user's mock-up, 2026-12-27): white, radius 14, hairline, 16 inside; a 56 px tile in the
-  // label's colour, the title 17/800, one line of purpose, the label chips, the star top-right.
+  // The staff app's cards (the user's mock-up, 2026-12-27, in the v4 look): soft white, radius 20, no border; a 44
+  // circle in the first category's colour, the title 15/700, one line of purpose, the category chips, the star top-right.
+  const countLabelStyle: React.CSSProperties = s.cardSub;
   const listWrapStyle: React.CSSProperties = themeIsTeacher
     ? {}
     : { ...s.card, ...(isMobile ? sMobile.card : null) };
-  const countLabelStyle: React.CSSProperties = themeIsTeacher
-    ? { fontSize: 11, fontWeight: 800, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 10 }
-    : s.cardSub;
   const rowStyle: React.CSSProperties = themeIsTeacher
     ? { ...T.card, alignItems: 'flex-start' }
     : { ...s.templateRow, ...(isMobile ? sMobile.templateRow : null) };
-  const emptyBoxStyle = (padding: string): React.CSSProperties => themeIsTeacher
-    ? { padding, textAlign: 'center', background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 16 }
-    : { padding, textAlign: 'center' };
+  // The admin library's empty / failed boxes (the staff app uses the shared state card).
+  const emptyBoxStyle = (padding: string): React.CSSProperties => ({ padding, textAlign: 'center' });
 
   // Search + category filter: the admin/plain-mobile layout stacks them
   // as two full-width bars (sMobile.toolbar). In the teacher app that
@@ -255,6 +270,12 @@ export default function SopLibraryPage() {
   const showCountLine = themeIsTeacher && !showLabelsList && templates.length > 0 && !templatesLoading && !favorites.isLoading
     && !(view === 'favorites' && favorites.ids.length === 0);
   const pickedLabelName = pickedLabel === 'ALL' ? null : filterLabels.find(l => l.id === pickedLabel)?.name ?? null;
+  // The staff app's filtered-to-nothing card and its one way out (an opened category is the page, not a filter).
+  const nothingFound = filteredToNothing(search, openLabel ? null : pickedLabelName);
+  const leaveNothingFound = (way: WayOut) => {
+    if (way !== 'clear-filter') setSearch('');
+    if (way !== 'clear-search') setCategoryFilter('ALL');
+  };
 
   // With the in-page heading/subheading hidden (themeIsTeacher — the
   // floating TeacherTopBar already carries the title), this strip is the
@@ -268,6 +289,8 @@ export default function SopLibraryPage() {
   // longhand on re-render). Desktop keeps s.page's shorthand untouched;
   // fromTeacherApp only matters on mobile, since desktop always shows the
   // normal admin chrome regardless (see App.tsx's isTeacherSurface).
+  const openGuide = (id: string) => navigate(`/operations/sops/${id}${detailPathSuffix}`);
+
   const pageStyle: React.CSSProperties = isMobile
     ? {
         // Clears just the back/"⋯" row (TEACHER_TOPBAR_SPACE), not the
@@ -297,9 +320,19 @@ export default function SopLibraryPage() {
            (mouse/trackpad) still get the effect on actual mouseover. */
         @media (hover: hover) {
           .sop-share-btn:hover { background: var(--sop-accent-soft) !important; color: var(--sop-accent) !important; }
-          .sop-tpl-row:hover { border-color: ${'var(--sop-accent-border)'} !important; box-shadow: 0 1px 2px rgba(15,23,42,0.04), 0 4px 16px rgba(90,103,216,0.08) !important; }
+          /* A colour change only — never a growing shadow (no hover lift). The staff card has no border: a tint. */
+          .sop-tpl-row:hover { ${themeIsTeacher ? `background: ${STAFF_CARD_HOVER} !important;` : 'border-color: var(--sop-accent-border) !important;'} }
           .sop-more-menu-item:hover { background: ${C.divider} !important; }
         }
+        .sop-tpl-row:focus-visible { outline-offset: 2px; }
+        ${themeIsTeacher ? `
+        /* The staff card dims a touch while pressed — not while its star is (the star has its own press). */
+        .sop-tpl-row { transition: filter 100ms ease-out, background 100ms ease-out; }
+        .sop-tpl-row:active:not(:has(button:active)) { filter: brightness(0.97); transition: none; }
+        /* The white search capsule: no box of its own (doubled class outranks main.tsx's input rules); a violet ring on focus. */
+        .sop-search-staff.sop-search-staff { border-color: transparent !important; }
+        .sop-search-staff.sop-search-staff:focus { outline: 2px solid ${STAFF.violet} !important; outline-offset: 2px; box-shadow: none !important; }
+        .sop-search-staff::placeholder { color: ${STAFF.dusk}; opacity: 1; }` : ''}
       `}</style>
       <div style={s.inner}>
         {themeIsTeacher ? (
@@ -308,10 +341,7 @@ export default function SopLibraryPage() {
           // TeacherTopBar suppresses its own at-rest title for this
           // route to match; it still shows a small centered version
           // once scrolled (see TeacherTopBar.tsx's titleMovedToPage).
-          <h1 style={{
-            margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800,
-            color: '#334155', letterSpacing: '-0.02em',
-          }}>
+          <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4 }}>
             {/* An open label takes the title (the top bar's back button returns to all labels). */}
             {openLabel ? openLabelInfo?.name ?? 'Category' : 'Guides'}
           </h1>
@@ -325,7 +355,7 @@ export default function SopLibraryPage() {
         {templates.length > 0 && (
           <div style={{ marginBottom: 16, maxWidth: isMobile ? undefined : 420 }}>
             <SegmentedControl<LibraryView>
-              ariaLabel="Show guides" value={view} accent={themeIsTeacher ? TEACHER_ACCENT.accent : C.primary}
+              ariaLabel="Show guides" value={view} accent={C.primary} tone={themeIsTeacher ? 'staff' : 'default'}
               onChange={v => setLibraryParams({ view: v })}
               segments={[{ key: 'favorites', label: 'Favourites' }, { key: 'guides', label: 'All guides' }, { key: 'labels', label: 'Categories' }]}
             />
@@ -336,7 +366,7 @@ export default function SopLibraryPage() {
           {/* One toolbar for both views — it searches / sorts guides or labels. */}
           {templates.length > 0 && (
             <div style={searchWrapStyle}>
-              <FontAwesomeIcon icon={faMagnifyingGlass} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: themeIsTeacher ? 15 : 12.5, color: C.mutedSoft }} />
+              <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden style={{ position: 'absolute', left: themeIsTeacher ? 16 : 14, top: '50%', transform: 'translateY(-50%)', fontSize: themeIsTeacher ? 16 : 12.5, color: themeIsTeacher ? STAFF.dusk : C.mutedSoft }} />
               <input
                 type="search"
                 value={showLabelsList ? labelQuery : search}
@@ -344,6 +374,7 @@ export default function SopLibraryPage() {
                 onKeyDown={e => { if (e.key === 'Escape') (showLabelsList ? setLabelQuery : setSearch)(''); }}
                 placeholder={themeIsTeacher ? `Search ${searchScope}` : showLabelsList ? 'Search categories…' : 'Search guides…'}
                 aria-label={themeIsTeacher ? `Search ${searchScope}` : showLabelsList ? 'Search categories' : 'Search guides'}
+                className={themeIsTeacher ? 'sop-search-staff' : undefined}
                 style={themeIsTeacher ? T.search : s.searchInput}
               />
             </div>
@@ -354,7 +385,8 @@ export default function SopLibraryPage() {
             <SopSortSelect<SopSort> options={SOP_SORTS} value={sort} onChange={setSort} label="Sort guides" grow={isMobile} />
           )}
 
-          {filterLabels.length > 0 && view !== 'labels' && (
+          {/* Like the search: nothing to filter while there are no guides (none yet, or they didn't load). */}
+          {templates.length > 0 && filterLabels.length > 0 && view !== 'labels' && (
             <SopLabelFilter labels={filterLabels} value={pickedLabel} onChange={setCategoryFilter} iconOnly={themeIsTeacher} fullWidth={isMobile} />
           )}
 
@@ -390,39 +422,71 @@ export default function SopLibraryPage() {
             <SopLabelHeader name={openLabelInfo?.name ?? 'Category'} color={openLabelInfo?.color ?? '#94a3b8'}
               onAllLabels={() => setLibraryParams({ view: 'labels' })} />
           )}
-          {templatesLoading || favorites.isLoading ? (
-            <p style={{ padding: 32, textAlign: 'center', color: C.mutedSoft }}><LoadingSpinner /></p>
+          {/* Failed before loading: a Retry is loading again, and its card must stay up meanwhile. */}
+          {templatesLoad.failed ? (
+            // Never "No guides yet." when the list simply didn't come.
+            themeIsTeacher ? (
+              <StaffStateCard tone="error" title="Couldn’t load guides."
+                action={{ label: 'Retry', onClick: templatesLoad.retry, busy: templatesLoad.retrying }} />
+            ) : (
+              <div role="alert" style={emptyBoxStyle('48px 20px')}>
+                <h3 style={{ margin: '0 0 16px', fontSize: 15, fontWeight: 700, color: C.text }}>Couldn’t load How-To Guides.</h3>
+                <button type="button" onClick={templatesLoad.retry} disabled={templatesLoad.retrying}
+                  style={{ ...s.primaryBtnGhost, ...(templatesLoad.retrying ? { cursor: 'default' } : null) }}>
+                  {templatesLoad.retrying ? 'Trying again…' : 'Retry'}
+                </button>
+              </div>
+            )
+          ) : templatesLoading || favorites.isLoading ? (
+            themeIsTeacher ? <LoadingSpinner delay={250} /> : <p style={{ padding: 32, textAlign: 'center', color: C.mutedSoft }}><LoadingSpinner /></p>
           ) : showLabelsList && templates.length > 0 ? (
             <SopLabelsList labels={findLabels(labelSummary.labels, labelQuery)} unlabelled={labelSummary.unlabelled}
               query={labelQuery} onOpen={id => setLibraryParams({ view: 'labels', label: id })}
-              look={{
-                row: themeIsTeacher ? { ...T.card, alignItems: 'center' } : rowStyle,
-                icon: themeIsTeacher ? T.tile : s.catIconWrap,
-                title: themeIsTeacher ? T.title : { fontSize: 14.5, fontWeight: 600, color: C.text },
-                meta: themeIsTeacher ? T.sub : s.metaItem,
-                count: themeIsTeacher ? T.labelsCount : countLabelStyle,
-                empty: emptyBoxStyle('48px 20px'),
-                chevronColor: C.mutedSoft,
+              look={themeIsTeacher ? {
+                row: T.labelRow, icon: T.labelTile, title: T.title, meta: T.sub, count: T.labelsCount, empty: {},
+                chevronColor: STAFF.chevron, tileTint: categoryToneStyle, gap: 12, staff: true,
+              } : {
+                row: rowStyle, icon: s.catIconWrap, title: { fontSize: 14.5, fontWeight: 600, color: C.text }, meta: s.metaItem,
+                count: countLabelStyle, empty: emptyBoxStyle('48px 20px'), chevronColor: C.mutedSoft,
               }} />
+          ) : themeIsTeacher && templates.length === 0 ? (
+            // Staff may see none because guides are hidden from them, not because there are none — so never "the first".
+            <StaffStateCard icon={faClipboardCheck} title="No guides yet."
+              action={{ label: 'Suggest a guide', onClick: () => navigate(`${addSopPath}${detailPathSuffix}`) }} />
+          ) : themeIsTeacher && view === 'favorites' && favorites.ids.length === 0 ? (
+            <StaffStateCard icon={faStar} title="No favourites yet" body="Tap the star on a guide you use often to keep it here."
+              action={{ label: 'Show all guides', onClick: () => setLibraryParams({ view: 'guides' }) }} />
+          ) : themeIsTeacher && filteredTemplates.length === 0 ? (
+            nothingFound ? (
+              <StaffStateCard icon={nothingFound.byCategory ? faFilter : faMagnifyingGlass} title={nothingFound.title}
+                action={{ label: nothingFound.label, onClick: () => leaveNothingFound(nothingFound.wayOut) }} />
+            ) : <StaffStateCard icon={faClipboardCheck} title="No guides in this category yet." />
           ) : templates.length === 0 ? (
             <div style={emptyBoxStyle('56px 20px')}>
               <div style={s.emptyIconWrap}>
                 <FontAwesomeIcon icon={faClipboardCheck} style={{ fontSize: 20, color: 'var(--sop-accent)' }} />
               </div>
-              <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 700, color: C.text }}>No How-To Guides yet</h3>
-              <p style={{ margin: '0 0 16px', fontSize: 13, color: C.muted, maxWidth: 360, marginLeft: 'auto', marginRight: 'auto' }}>
-                Capture the first one — a simple, shared way for the team to do a task well and consistently.
-              </p>
-              <button onClick={() => navigate(`${addSopPath}${detailPathSuffix}`)} style={themeIsTeacher ? T.ghost : s.primaryBtnGhost}>
+              {/* Staff may see none because guides are hidden from them, not because there are none — so never "the first". */}
+              {isAdmin ? (
+                <>
+                  <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 700, color: C.text }}>No How-To Guides yet</h3>
+                  <p style={{ margin: '0 0 16px', fontSize: 13, color: C.muted, maxWidth: 360, marginLeft: 'auto', marginRight: 'auto' }}>
+                    Capture the first one — a simple, shared way for the team to do a task well and consistently.
+                  </p>
+                </>
+              ) : (
+                <h3 style={{ margin: '0 0 16px', fontSize: 15, fontWeight: 700, color: C.text }}>No guides yet.</h3>
+              )}
+              <button onClick={() => navigate(`${addSopPath}${detailPathSuffix}`)} style={s.primaryBtnGhost}>
                 <FontAwesomeIcon icon={faPlus} style={{ marginRight: 6 }} />
-                {isAdmin ? 'Add the first How-To Guide' : 'Suggest the first How-To Guide'}
+                {isAdmin ? 'Add the first How-To Guide' : 'Suggest a guide'}
               </button>
             </div>
           ) : view === 'favorites' && favorites.ids.length === 0 ? (
             <div style={emptyBoxStyle('48px 20px')}>
               <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 700, color: C.text }}>No favourites yet</h3>
               <p style={{ margin: '0 0 16px', fontSize: 13, color: C.muted }}>Tap the star on a guide you use often to keep it here.</p>
-              <button onClick={() => setLibraryParams({ view: 'guides' })} style={themeIsTeacher ? T.ghost : s.primaryBtnGhost}>Show all guides</button>
+              <button onClick={() => setLibraryParams({ view: 'guides' })} style={s.primaryBtnGhost}>Show all guides</button>
             </div>
           ) : filteredTemplates.length === 0 ? (
             <div style={emptyBoxStyle('48px 20px')}>
@@ -437,17 +501,22 @@ export default function SopLibraryPage() {
                   {filteredTemplates.length} How-To Guide{filteredTemplates.length === 1 ? '' : 's'}
                 </div>
               )}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: themeIsTeacher ? 0 : 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: themeIsTeacher ? 12 : 10, marginTop: themeIsTeacher ? 0 : 12 }}>
                 {pagedTemplates.map(t => {
                   const tMeta = meta[t.id];
                   return (
+                    // The whole card opens the guide — by keyboard too (Enter or Space), as a category row does.
                     <div
                       key={t.id}
                       className="sop-tpl-row"
-                      onClick={() => navigate(`/operations/sops/${t.id}${detailPathSuffix}`)}
+                      role="link"
+                      tabIndex={0}
+                      aria-label={t.title}
+                      onClick={() => openGuide(t.id)}
+                      onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openGuide(t.id); } }}
                       style={rowStyle}
                     >
-                      <div style={themeIsTeacher ? { ...T.tile, ...tileTint(t.categories?.[0]?.color) } : s.catIconWrap}>
+                      <div style={themeIsTeacher ? { ...T.tile, ...(t.categories?.[0] ? categoryToneStyle(t.categories[0].color) : null) } : s.catIconWrap}>
                         <FontAwesomeIcon icon={resolveSopIcon(t.icon)} />
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -460,13 +529,13 @@ export default function SopLibraryPage() {
                               const visibleCats = t.categories!.slice(0, 3);
                               const extra = t.categories!.length - visibleCats.length;
                               return (
-                                <div style={{ ...s.categoryChipRow, gap: 6, marginTop: 8 }}>
+                                <div style={{ ...s.categoryChipRow, gap: 6, marginTop: 8, flexWrap: 'nowrap', overflow: 'hidden' }}>
                                   {visibleCats.map(c => (
-                                    <span key={c.id} title={c.name} style={{ ...s.categoryChip, ...T.chip, background: `${c.color}1f`, color: c.color }}>
+                                    <span key={c.id} title={c.name} style={{ ...s.categoryChip, ...T.chip, ...categoryToneStyle(c.color) }}>
                                       {c.name}
                                     </span>
                                   ))}
-                                  {extra > 0 && <span style={{ ...s.categoryChip, ...T.chip, background: C.divider, color: C.muted }}>+{extra}</span>}
+                                  {extra > 0 && <span style={{ ...s.categoryChip, ...T.chip, flexShrink: 0, background: STAFF.lilac, color: STAFF.dusk }}>+{extra}</span>}
                                 </div>
                               );
                             })()}
@@ -515,7 +584,9 @@ export default function SopLibraryPage() {
                         )}
                       </div>
                       {/* The star: filled amber on a favourite; tapping it (44 px) stars or unstars without opening the guide. */}
-                      <FavoriteStarButton title={t.title} on={favorites.isFavorite(t.id)} onToggle={on => favorites.toggle(t.id, on)} style={themeIsTeacher ? T.star : s.shareBtn} />
+                      <FavoriteStarButton title={t.title} on={favorites.isFavorite(t.id)} onToggle={on => favorites.toggle(t.id, on)}
+                        style={themeIsTeacher ? T.star : s.shareBtn} className={themeIsTeacher ? 'kc-press' : undefined}
+                        offColor={themeIsTeacher ? STAFF_STAR_OFF : undefined} />
                       {!themeIsTeacher && <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: C.mutedSoft, marginLeft: 4, flexShrink: 0 }} />}
                     </div>
                   );
@@ -600,38 +671,42 @@ const s: Record<string, React.CSSProperties> = {
   metaDot: { width: 3, height: 3, borderRadius: '50%', background: C.mutedSoft, flexShrink: 0 },
 };
 
-// The staff app's Guides (themeIsTeacher), to the user's mock-up of 2026-12-27; the staff font scale.
+// The staff app's Guides (themeIsTeacher): the user's mock-up of 2026-12-27 in the v4 look (Guides SPEC, staffTheme).
 const T: Record<string, React.CSSProperties> = {
+  // Soft white cards, no border and no shadow (the wash shows between them).
   card: {
-    display: 'flex', gap: 12, padding: '12px 16px', border: `1px solid ${C.cardBorder}`, borderRadius: 14, background: C.card,
-    cursor: 'pointer', boxShadow: '0 1px 3px rgba(15,23,42,0.05)', WebkitTapHighlightColor: 'transparent',
+    display: 'flex', gap: 12, padding: '12px 4px 12px 12px', border: 'none', borderRadius: 20, background: STAFF.card,
+    cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
   },
   tile: {
-    // Quieter than before (user, 2026-12-28: "the guide title is taking too much focus"): a 44 px tile, a 15/700 title.
-    width: 44, height: 44, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+    // Quieter than before (user, 2026-12-28: "the guide title is taking too much focus"): a 44 circle, a 15/700 title.
+    width: 44, height: 44, borderRadius: 999, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
     fontSize: 18, background: 'var(--sop-accent-soft)', color: 'var(--sop-accent)',
   },
-  title: { fontSize: 15, fontWeight: 700, color: C.text, lineHeight: 1.3 },
-  sub: { fontSize: 13, color: C.muted, lineHeight: 1.4 },
-  chip: { fontSize: 13, fontWeight: 700, padding: '3px 10px', maxWidth: '100%' },
-  // Its own 44 px tap area, nudged into the card's corner.
+  title: { fontSize: 15, fontWeight: 700, color: STAFF.plum, lineHeight: 1.3 },
+  sub: { fontSize: 13, color: STAFF.dusk, lineHeight: 1.4 },
+  chip: { fontSize: 12, fontWeight: 700, padding: '0 10px', lineHeight: '24px', borderRadius: 999, maxWidth: '100%', minWidth: 0, flexShrink: 1 },
+  // Its own 44 px tap area, nudged up into the card's corner.
   star: {
-    width: 44, height: 44, margin: '-12px -12px 0 0', flexShrink: 0, border: 'none', background: 'transparent', borderRadius: 12,
+    width: 44, height: 44, margin: '-12px 0 0', flexShrink: 0, border: 'none', background: 'transparent', borderRadius: 999,
     display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
   },
+  // A white capsule; its focus ring is in the page's <style> (.sop-search-staff), so no inline outline.
   search: {
-    width: '100%', height: 44, padding: '0 14px 0 40px', fontSize: 16, fontFamily: 'inherit',
-    border: `1px solid ${C.cardBorder}`, borderRadius: 12, outline: 'none', color: C.text, boxSizing: 'border-box', background: '#fff',
+    width: '100%', height: 48, padding: '0 16px 0 44px', fontSize: 16, fontFamily: 'inherit',
+    border: 'none', borderRadius: 999, color: STAFF.plum, boxSizing: 'border-box', background: STAFF.card,
   },
-  countLine: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, marginBottom: 8, padding: '0 4px', fontSize: 15, color: C.muted },
-  labelsCount: { fontSize: 15, color: C.muted, padding: '0 4px' },
-  ghost: {
-    minHeight: 44, padding: '0 18px', borderRadius: 12, border: '1px solid var(--sop-accent-border)',
-    background: 'var(--sop-accent-soft)', color: 'var(--sop-accent)', fontWeight: 700, fontSize: 15, fontFamily: 'inherit', cursor: 'pointer',
+  countLine: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, marginBottom: 8, padding: '0 4px', fontSize: 14, color: STAFF.dusk },
+  labelsCount: { fontSize: 14, color: STAFF.dusk, padding: '0 4px' },
+  // The Categories view: each category its own card.
+  labelRow: {
+    display: 'flex', alignItems: 'center', gap: 12, minHeight: 64, padding: '12px 16px', boxSizing: 'border-box', border: 'none',
+    borderRadius: 20, background: STAFF.card, cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
+  },
+  labelTile: {
+    width: 40, height: 40, borderRadius: 999, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17,
   },
 };
-/** A guide's tile in its first label's colour; the violet tile when it has none. */
-const tileTint = (color?: string | null): React.CSSProperties => (color ? { background: `${color}1f`, color } : {});
 
 // Mobile overrides, merged onto the base styles via useIsMobile so the
 // layout reacts to live window resize (see TeacherMissionBoardPage.tsx for

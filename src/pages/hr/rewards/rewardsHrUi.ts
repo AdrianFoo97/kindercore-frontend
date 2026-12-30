@@ -1,12 +1,34 @@
 import type { HrRedemption, HrRedemptionView } from '../../../api/points.js';
+import { payableSen } from '../../../api/rewardReceipts.js';
+import { malaysiaDay } from '../../../utils/malaysiaDate.js';
 
 // HR's Rewards to deliver (FB-102 F2 §6): the view in the address, how long a reward has waited, the leavers banner,
 // and the copy that waits on an open question. Pure, so it's tested apart from the screen.
 
-/** `?view=use|delivered|cancelled`; anything else (or nothing) is To deliver. */
+/** `?view=use|pay|delivered|cancelled`; anything else (or nothing) is To deliver. */
 export function parseView(param: string | null): HrRedemptionView {
-  return param === 'use' || param === 'delivered' || param === 'cancelled' ? param : 'open';
+  return param === 'use' || param === 'pay' || param === 'delivered' || param === 'cancelled' ? param : 'open';
 }
+
+/**
+ * Whether HR may cancel a delivered reward from the Delivered list — the server's cancelRefusal: only one that was ready
+ * at once (never delivered by hand), still needs HR's OK, and hasn't expired (BR-PTS-311).
+ */
+export const cancelsWhenDelivered = (r: Pick<HrRedemption, 'status' | 'readyAtOnce' | 'needsUseApproval' | 'expired'>): boolean =>
+  r.status === 'delivered' && r.readyAtOnce === true && r.needsUseApproval !== false && !r.expired;
+
+export const OWN_PAY = 'You can’t mark your own reward paid or not paid.';
+
+/** What's to pay on a receipt reward (BR-PTS-316): fixed at approval; while it waits, what approving would pay. */
+export function toPaySen(r: Pick<HrRedemption, 'receipt' | 'rmValue'>): number | null {
+  const rc = r.receipt;
+  if (!rc) return null;
+  if (rc.payableSen != null) return rc.payableSen;
+  return r.rmValue ? payableSen(rc.spentSen, r.rmValue) : null;
+}
+/** The Malaysian day a receipt reward was approved. */
+export const approvedDayOf = (r: Pick<HrRedemption, 'receipt' | 'usedAt'>): string | null =>
+  r.receipt?.decidedAt ? malaysiaDay(new Date(r.receipt.decidedAt)) : r.usedAt ? malaysiaDay(new Date(r.usedAt)) : null;
 
 /**
  * The banner over the views: rewards still to deliver for staff who are leaving (a Last Working Day ahead) and for staff

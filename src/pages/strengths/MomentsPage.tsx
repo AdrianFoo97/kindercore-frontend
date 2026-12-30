@@ -47,7 +47,7 @@ export default function MomentsPage() {
 
   return (
     <RewardsFrame title="Moments">
-      {!isOwner && <ViewOnlyBand name={name} preview={preview} text={`${preview ? 'Preview of' : 'Viewing'} ${name ? `${name}’s` : 'their'} moments. From points given. Not an appraisal.`} />}
+      {!isOwner && <ViewOnlyBand name={name} preview={preview} text={`${preview ? 'Preview of' : 'Viewing'} ${name ? `${name}’s` : 'their'} moments. From happiness points given. Not an appraisal.`} />}
       {body()}
     </RewardsFrame>
   );

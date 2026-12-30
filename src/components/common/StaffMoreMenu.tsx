@@ -6,6 +6,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faArrowRightFromBracket, faBug, faCircleUser, faEllipsisVertical, faLightbulb, faMobileScreenButton } from '@fortawesome/free-solid-svg-icons';
 import { useInstallApp } from '../../hooks/useInstallApp.js';
 import { signOut } from '../../utils/signOut.js';
+import { GLASS_CIRCLE } from './glassCircle.js';
 
 // The staff "⋯" — the same liquid-glass button and menu in the staff app
 // (TeacherTopBar) and the manager view (ManagerTopBar). First, when there is
@@ -62,17 +63,16 @@ export default function StaffMoreMenu({ teacherId, viewSwitch, font }: {
 
   return (
     <>
-      <button className="tap" ref={buttonRef} type="button"
+      {/* kc-glass-circle: in the staff top bar it drops its blur while the bar is collapsed (TeacherTopBar.tsx). */}
+      <button className="tap kc-glass-circle" ref={buttonRef} type="button"
         onClick={() => setAnchor(open ? null : buttonRef.current?.getBoundingClientRect() ?? null)}
         aria-label={open ? 'Close menu' : 'Open menu'} title={open ? 'Close menu' : 'Open menu'} aria-expanded={open}
         style={{
           width: BUTTON_SIZE, height: BUTTON_SIZE, borderRadius: '50%', boxSizing: 'border-box', padding: 0,
           // Liquid glass, as on every staff-app page.
-          border: '1px solid rgba(255,255,255,0.32)', background: 'rgba(255,255,255,0.22)',
-          backdropFilter: 'blur(22px) saturate(180%)', WebkitBackdropFilter: 'blur(22px) saturate(180%)',
-          boxShadow: '0 2px 10px rgba(15,23,42,0.12)', transition: 'background 180ms ease, box-shadow 180ms ease',
+          ...GLASS_CIRCLE, transition: 'background 180ms ease, box-shadow 180ms ease',
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, cursor: 'pointer', outline: 'none',
-          color: '#334155', WebkitAppearance: 'none', WebkitTapHighlightColor: 'transparent',
+          WebkitAppearance: 'none', WebkitTapHighlightColor: 'transparent',
         }}>
         <FontAwesomeIcon icon={faEllipsisVertical} />
       </button>

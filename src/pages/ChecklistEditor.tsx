@@ -4,7 +4,7 @@ import { faArrowUpRightFromSquare, faCheck, faCircleExclamation, faCircleInfo, f
 import { patchSetting } from '../api/settings.js';
 import FormModal from '../components/common/FormModal.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
-import { type ChecklistItem, MAX_DESCRIPTION_LENGTH, checklistItemProblem, isExternalLink } from './checklistItems.js';
+import { type ChecklistItem, MAX_DESCRIPTION_LENGTH, checklistItemProblem, isExternalLink, storedLinksOf } from './checklistItems.js';
 import { WHEN_CHOICES, type WhenChoice, isWhenUnit, whenChoiceOf, whenNumberProblem, whenOf, whenProblemsLine } from './staffOnboarding/periods.js';
 
 // Settings → a checklist template (student onboarding, HR's list, a new
@@ -151,7 +151,7 @@ export default function ChecklistEditor({ settingKey, initialItems, isAdmin, onS
       )}
 
       {editing !== null && (
-        <StepDialog initial={editing === NEW ? BLANK : items[editing]} isNew={editing === NEW} timed={timed}
+        <StepDialog initial={editing === NEW ? BLANK : items[editing]} isNew={editing === NEW} timed={timed} storedLinks={storedLinksOf(initialItems)}
           onCancel={() => setEditing(null)} onDone={commit} />
       )}
     </div>
@@ -159,13 +159,15 @@ export default function ChecklistEditor({ settingKey, initialItems, isAdmin, onS
 }
 
 /** Adding or editing one step: its text, an optional description and an optional link button. */
-function StepDialog({ initial, isNew, timed, onCancel, onDone }: {
+function StepDialog({ initial, isNew, timed, storedLinks, onCancel, onDone }: {
   initial: EditorItem; isNew: boolean; timed?: TimedList; onCancel: () => void; onDone: (item: EditorItem) => void;
+  /** The links on the saved list: one may stay as it is, even an old http one (the server's rule). */
+  storedLinks: ReadonlySet<string>;
 }) {
   const [draft, setDraft] = useState<EditorItem>(initial);
   const [showLink, setShowLink] = useState(!!(initial.linkLabel || initial.linkUrl));
   const [touched, setTouched] = useState(false);
-  const problem = checklistItemProblem(draft);
+  const problem = checklistItemProblem(draft, storedLinks);
   const whenOff = !!timed && !!numberProblem(draft);
   const finish = () => {
     setTouched(true);

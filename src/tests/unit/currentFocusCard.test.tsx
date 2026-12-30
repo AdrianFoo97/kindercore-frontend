@@ -33,9 +33,12 @@ describe('Staff Home — the Current focus card', () => {
   it('has nothing beside the heading — the step row is the section’s only link', () => {
     show({ title: 'Observe a colleague', required: false });
     const section = screen.getByRole('region', { name: 'Current focus' });
-    const heading = within(section).getByRole('heading', { level: 2 });
-    expect(heading.parentElement!.textContent).toBe('Current focus');
-    expect(within(section).getAllByRole('link')).toHaveLength(1);
+    expect(within(section).getByRole('heading', { level: 2 }).textContent).toBe('Current focus');
+    // All the section says is its heading and the step row: no link, button or note beside the heading.
+    const links = within(section).getAllByRole('link');
+    expect(links.map(l => l.getAttribute('aria-label'))).toEqual(['Observe a colleague. Open My career']);
+    expect(within(section).queryAllByRole('button')).toHaveLength(0);
+    expect(section.textContent).toBe('Current focus' + links[0].textContent);
   });
 
   it('shows nothing at all when there is no next step', () => {

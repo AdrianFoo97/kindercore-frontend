@@ -29,6 +29,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../../api/staffTimetable.js', async orig => ({
   ...(await orig<typeof import('../../api/staffTimetable.js')>()),
   fetchStaffTimetable: (id: string) => api.fetchStaffTimetable(id),
+  fetchMyShadowing: async () => ({ people: [], shadowedBy: [] }),
   fetchTimetableTeam: (id: string) => api.fetchTimetableTeam(id),
   fetchTimetableClasses: async () => [{ id: 'c-n1', name: 'N1', branchName: 'Bukit Indah' }],
   fetchClassTimetable: async () => ({
@@ -190,11 +191,11 @@ describe('Personal tasks — adding one (AC-PTASK-1, 2, 25)', () => {
     await waitFor(() => expect(screen.queryByText('Prepare art materials')).toBeNull());
   });
 
-  it('says who can see the tasks every time — “Your managers can see your tasks.” or “Only you can see your tasks.” — with the note about children’s details (AC-PTASK-25)', async () => {
+  it('says who can see the tasks every time — “Your managers can see your tasks.” or “Only you can see your tasks.” — and no longer adds a note about children’s details (AC-PTASK-25; user, 2026-12-30)', async () => {
     const first = show();
     let s = await openAdd();
     expect(within(s).getByText('Your managers can see your tasks.')).toBeTruthy();
-    expect(within(s).getByText('Don’t include a child’s full name or health details.')).toBeTruthy();
+    expect(within(s).queryByText(/child’s full name/)).toBeNull();
     first.unmount();
     managersCanSee = false;
     store['t-tina'] = [task()];
@@ -202,7 +203,7 @@ describe('Personal tasks — adding one (AC-PTASK-1, 2, 25)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Mark workbooks/ }));
     s = await screen.findByRole('dialog', { name: 'Edit task' });
     expect(within(s).getByText('Only you can see your tasks.')).toBeTruthy();
-    expect(within(s).getByText('Don’t include a child’s full name or health details.')).toBeTruthy();
+    expect(within(s).queryByText(/child’s full name/)).toBeNull();
   });
 
   it('keeps Save off with the reason under the field — a cleared or 81-character title, an end at or before the start — and keeps what was typed', async () => {
@@ -226,6 +227,18 @@ describe('Personal tasks — adding one (AC-PTASK-1, 2, 25)', () => {
     expect(saveButton(s).disabled).toBe(true);
     fireEvent.click(saveButton(s));
     expect(api.addPersonalTask).not.toHaveBeenCalled();
+  });
+
+  it('keeps Save off for a 10-minute task with “Make it at least 15 minutes.”, and turns it on at 15 minutes (user, 2026-12-30)', async () => {
+    show();
+    const s = await openAdd();
+    fill(s, { title: 'Mark workbooks', start: '14:00', end: '14:10' });
+    expect(within(s).getByText('Make it at least 15 minutes.')).toBeTruthy();
+    expect(saveButton(s).disabled).toBe(true);
+    expect((within(s).getByLabelText('Ends') as HTMLInputElement).value).toBe('14:10'); // kept as typed
+    fill(s, { end: '14:15' });
+    expect(within(s).queryByText('Make it at least 15 minutes.')).toBeNull();
+    expect(saveButton(s).disabled).toBe(false);
   });
 
   it('shows the server’s reason when it refuses, keeping the sheet and what was typed', async () => {

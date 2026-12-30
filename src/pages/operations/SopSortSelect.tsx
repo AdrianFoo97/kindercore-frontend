@@ -1,5 +1,6 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowDownWideShort, faChevronDown } from '@fortawesome/free-solid-svg-icons';
+import { STAFF } from '../../components/common/staffTheme.js';
 
 // How-To Guides → the "sort" dropdown, used for both the guide list and the
 // label list. A native <select>, so phones show their own picker.
@@ -18,9 +19,9 @@ export default function SopSortSelect<K extends string>({ options, value, onChan
   if (quiet) {
     const current = options.find(o => o.key === value)?.label ?? '';
     return (
-      <label style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, flexShrink: 0, color: '#334155', fontSize: 15, fontWeight: 600 }}>
+      <label style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, flexShrink: 0, color: STAFF.ink, fontSize: 14, fontWeight: 700 }}>
         <span aria-hidden>{current}</span>
-        <FontAwesomeIcon icon={faChevronDown} aria-hidden style={{ fontSize: 12, color: '#64748b' }} />
+        <FontAwesomeIcon icon={faChevronDown} aria-hidden style={{ fontSize: 11, color: STAFF.dusk }} />
         {/* Over the words, invisible: a tap opens the phone's own picker. */}
         <select value={value} onChange={e => onChange(e.target.value as K)} aria-label={label} title={label} style={{
           position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', fontSize: 16, border: 'none',

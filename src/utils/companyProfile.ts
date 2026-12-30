@@ -1,5 +1,6 @@
 import { isCoreValueIcon } from '../constants/coreValueIcons.js';
 import type { CoreValue } from '../types/index.js';
+import { readCoreValues } from './coreValues.js';
 import { nameKey } from './nameKey.js';
 
 // The company's vision, missions and core values as Settings → Company reads and checks them (ADR 0070; UI-CONVENTIONS §5
@@ -82,4 +83,14 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
   const [item] = next.splice(from, 1);
   next.splice(to, 0, item);
   return next;
+}
+
+/**
+ * Whether the school has anything for staff to read on Our culture: a vision, a mission or a readable core value. Home's
+ * Our culture tile is left out without (UI-CONVENTIONS §5 "Our culture").
+ */
+export function hasCulture(settings: Record<string, unknown>): boolean {
+  return visionOf(settings.company_vision).text.trim() !== ''
+    || missionsOf(settings.company_missions).length > 0
+    || (readCoreValues(settings.company_core_values)?.length ?? 0) > 0;
 }

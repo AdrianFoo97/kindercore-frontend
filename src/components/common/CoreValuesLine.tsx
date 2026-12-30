@@ -6,14 +6,19 @@ import { joinNames } from '../../utils/coreValues.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 
 // The core values something was linked to, every name in full (one can be 191 characters). None: nothing, and no gap.
-// UI-CONVENTIONS §5 "The values line" and "Core value icons" (ADR 0056). A value's Chinese name, when it has one, shows on
-// staff screens only (BR-PTS-282): inline after the name here, under the name where a value has its own line (CoreValueZh).
+// UI-CONVENTIONS §5 "The values line" and "Core value icons" (ADR 0056). The staff app shows English only until it has a
+// language switch (BR-PTS-282): every Chinese name on a staff screen goes through chineseName, which says none while
+// STAFF_SHOWS_CHINESE is off. When it's on: inline after the name here, under the name where a value has its own line.
+
+/** Off until the staff app gets a language switch (backlog); the Chinese stays saved in Settings → Company. */
+const STAFF_SHOWS_CHINESE = false;
 
 type LineSize = 12 | 13;
 const ZH_COLOR = '#64748b';
 
-/** A value's Chinese name, or null when it has none (blank or missing). */
-export const chineseName = (v: { nameZh?: string | null }): string | null => v.nameZh?.trim() || null;
+/** A value's Chinese name for a staff screen, or null when it has none (blank or missing) or the staff app shows English only. */
+export const chineseName = (v: { nameZh?: string | null }): string | null =>
+  (STAFF_SHOWS_CHINESE && v.nameZh?.trim()) || null;
 
 /**
  * The Chinese name under a value's own line (Known for, Also recognised, How to earn's value cards): smaller and muted.

@@ -3,7 +3,7 @@ import type { SentFile } from './pointsRequestFiles.js';
 import type { ShownValue } from './points.js';
 
 // My strengths (FB-116; ADR 0052): what others recognise a person for, counted from the points given to them.
-// Never points, who granted, or what anyone wrote (BR-PTS-193).
+// Never points or who granted (BR-PTS-193); what the nominator wrote only in a moment's own read (ADR 0080).
 
 export type StrengthLevel = 'Starter' | 'Role Model' | 'Champion';
 
@@ -46,29 +46,69 @@ export interface StrengthMoment {
   suggestedByName: string | null;
   /** It came from the person's own nomination (ADR 0055; moments count them, BR-PTS-254). */
   selfRequested?: boolean;
-  /** The photos and videos from the request it came from (BR-PTS-241); a gone one keeps its place (BR-PTS-242). */
-  files?: SentFile[];
+  /** An approved nomination made it (ADR 0080). */
+  nominated: boolean;
+  /** Its files, gone ones too, so the row's count matches the viewer's "1 of 3"; the files come with the sheet. */
+  fileCount: number;
+  /** Every file is a PDF. */
+  onlyPdf: boolean;
+  /** It opens its sheet — the server's answer, every nominated moment (BR-PTS-354); never a direct grant. */
+  canOpen: boolean;
+}
+
+/** A moment's sheet (ADR 0080): what the nominator wrote, when this reader may read it, and the files. */
+export interface OpenedStrengthMoment {
+  id: string;
+  rule: string;
+  date: string;
+  suggestedByName: string | null;
+  selfRequested: boolean;
+  /** Null: none written, sent before the receiver could read it, or not for this reader — the sheet then says nothing of it. */
+  note: string | null;
+  /** The photos, videos and PDFs (BR-PTS-241); a gone one keeps its place (BR-PTS-242). */
+  files: SentFile[];
   /** Whole-school HR and admins may take a file down (ADR 0054 C) — the server's answer. */
-  canRemoveFiles?: boolean;
+  canRemoveFiles: boolean;
 }
 
 /** Both refresh with the person's points: invalidatePoints clears ['points-strengths', id]. */
 export const strengthsKey = (teacherId: string) => ['points-strengths', teacherId] as const;
 export const momentsKey = (teacherId: string) => ['points-strengths', teacherId, 'moments'] as const;
+/** Under momentsKey on purpose: refreshing the list (a take-down, new points) refreshes an open sheet too. */
+export const momentKey = (teacherId: string, momentId: string) => ['points-strengths', teacherId, 'moments', momentId] as const;
 
 export const fetchStrengths = (teacherId: string) => apiFetch<Strengths>(`/api/teachers/${teacherId}/strengths`);
 export const fetchStrengthMoments = (teacherId: string) => apiFetch<StrengthMoment[]>(`/api/teachers/${teacherId}/strengths/moments`);
+export const fetchStrengthMoment = (teacherId: string, momentId: string) =>
+  apiFetch<OpenedStrengthMoment>(`/api/teachers/${encodeURIComponent(teacherId)}/strengths/moments/${encodeURIComponent(momentId)}`);
 
 /** "1 time", "12 times". */
 export const timesLabel = (n: number) => `${n.toLocaleString('en-MY')} ${n === 1 ? 'time' : 'times'}`;
 
 /**
- * Who nominated it: "Nominated by Mei"; their own nomination "Your nomination" to the owner, "Self-nominated" to anyone
- * viewing (BR-PTS-254); null for a direct grant.
+ * Who nominated it: "Nominated by Mei", or "Nominated by a colleague" when no name was kept (BR-PTS-358); their own
+ * nomination "Your nomination" to the owner, "Self-nominated" to anyone viewing (BR-PTS-254); null for a direct grant.
  */
-export function momentWho(m: Pick<StrengthMoment, 'suggestedByName' | 'selfRequested'>, isOwner: boolean): string | null {
+export function momentWho(m: Pick<StrengthMoment, 'suggestedByName' | 'selfRequested' | 'nominated'>, isOwner: boolean): string | null {
   if (m.selfRequested) return isOwner ? 'Your nomination' : 'Self-nominated';
-  return m.suggestedByName ? `Nominated by ${m.suggestedByName}` : null;
+  if (!m.nominated) return null;
+  return m.suggestedByName ? `Nominated by ${m.suggestedByName}` : 'Nominated by a colleague';
+}
+
+/**
+ * A moment's files in words, from the list's count alone: "1 document" / "2 documents" when every one is a PDF, else
+ * "1 file" / "3 files" (the list doesn't say which are photos); null with none.
+ */
+export function momentFilesWords(m: Pick<StrengthMoment, 'fileCount' | 'onlyPdf'>): string | null {
+  if (m.fileCount <= 0) return null;
+  const [one, many] = m.onlyPdf ? ['document', 'documents'] : ['file', 'files'];
+  return `${m.fileCount} ${m.fileCount === 1 ? one : many}`;
+}
+
+/** The open button's name: "Helped a colleague, 21 Dec, nominated by Mei, 2 files" (no files: without the last part). */
+export function momentOpenLabel(m: StrengthMoment, day: string, isOwner: boolean): string {
+  const who = momentWho(m, isOwner);
+  return [m.rule, day, who && who.charAt(0).toLowerCase() + who.slice(1), momentFilesWords(m)].filter(Boolean).join(', ');
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
@@ -103,7 +143,7 @@ export function momentLine(m: StrengthMoment, day: string, isOwner = false): str
 }
 
 /** Moments shown on My strengths before "See all". */
-export const MOMENTS_PREVIEW = 5;
+export const MOMENTS_PREVIEW = 10;
 
 /** "No longer a core value" for a value the school dropped, else "". No level names (user, 2026-12-24). */
 export function strengthLine(s: Strength): string {

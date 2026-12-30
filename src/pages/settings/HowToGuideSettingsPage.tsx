@@ -3,14 +3,15 @@ import SopCategoriesPage from './SopCategoriesPage.js';
 import SopSectionsPage from './SopSectionsPage.js';
 
 // Settings → Operations → How-to guides (/settings/how-to-guides): how guides
-// are organised — the categories they're filed under and the sections inside one.
+// are organised — the categories they're filed under (and who sees each, ADR 0076) and the sections inside one.
+// No "about" line under the tabs (no taglines).
 
 type Tab = 'categories' | 'sections';
-const TABS: { key: Tab; label: string; about: string }[] = [
-  { key: 'categories', label: 'Categories', about: 'What guides are filed under in the library.' },
-  { key: 'sections', label: 'Sections', about: 'The parts a guide’s steps are grouped into.' },
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'categories', label: 'Categories' },
+  { key: 'sections', label: 'Sections' },
 ];
-const C = { text: '#1a1f36', sub: '#475569', muted: '#64748b', border: '#e2e8f0', accent: '#4f5bd5' };
+const C = { sub: '#475569', border: '#e2e8f0', accent: '#4f5bd5' };
 
 export default function HowToGuideSettingsPage() {
   const [tab, setTab] = useState<Tab>('categories');
@@ -30,7 +31,6 @@ export default function HowToGuideSettingsPage() {
           );
         })}
       </div>
-      <p style={{ margin: '12px 0 16px', fontSize: 13, color: C.muted }}>{active.about}</p>
       <div role="tabpanel" aria-label={active.label}>
         {tab === 'categories' ? <SopCategoriesPage embedded /> : <SopSectionsPage embedded />}
       </div>

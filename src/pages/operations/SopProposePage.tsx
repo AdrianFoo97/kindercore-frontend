@@ -14,7 +14,7 @@ import StepPhoto from './guidePhotos/StepPhoto.js';
 import StepPhotoField from './guidePhotos/StepPhotoField.js';
 import { fetchCategories } from '../../api/sop-categories.js';
 import { fetchSections } from '../../api/sop-sections.js';
-import { createRevision, fetchRevision, updateRevision, approveRevision, resubmitRevision, ProposedStep } from '../../api/sop-revisions.js';
+import { createRevision, fetchRevision, updateRevision, approveRevision, resubmitRevision, submitDraft, ProposedStep } from '../../api/sop-revisions.js';
 import SentBackNote from './SentBackNote.js';
 import StepFeedback from './StepFeedback.js';
 import { attachComments, unplaced, type AttachedComments } from './reviewComments.js';
@@ -29,6 +29,8 @@ import { TEACHER_NAV_SPACE } from '../../components/common/TeacherMobileNav.js';
 import GuideBasicsStep from './GuideBasicsStep.js';
 import WizardProgress from './WizardProgress.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import IconChoices, { type IconChoice } from '../../components/common/IconChoices.js';
+import { videoLinkProblem } from '../../utils/externalLink.js';
 
 const C = {
   bg: '#f8fafc',
@@ -49,7 +51,7 @@ const C = {
 // themeIsTeacher below) — matches TeacherHomePage.tsx / TeacherTopBar.tsx.
 const TEACHER_ACCENT = { accent: '#7c3aed', soft: '#f5f3ff', border: '#ddd6fe' };
 const TEACHER_FONT =
-  '"Segoe UI", Roboto, Arial, sans-serif';
+  'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const RADIUS = 14;
 const SHADOW = '0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.06)';
 const NAVBAR_HEIGHT = 50;
@@ -61,6 +63,9 @@ const SECTION_ACCENTS = ['#5a67d8', '#0d9488', '#b45309', '#be185d', '#0369a1', 
 function iconLabel(name: string): string {
   return name.replace(/^fa/, '').replace(/([A-Z])/g, ' $1').trim();
 }
+/** The staff app's icon picker (a centred pop-up on the phone): every allowed icon, 6 to a row. */
+const SOP_ICON_CHOICES: IconChoice[] = ALLOWED_SOP_ICONS.map(name => ({ key: name, icon: resolveSopIcon(name), label: iconLabel(name) }));
+const SOP_ICONS_PER_ROW = 6;
 
 // A line only becomes a bullet if it was actually typed as one ("- …") —
 // matches the admin's own step table exactly (see SopTemplateStepsPage.tsx).
@@ -170,18 +175,21 @@ export default function SopProposePage() {
     queryFn: () => fetchRevision(sourceRevisionId!),
     enabled: !!sourceRevisionId,
   });
-  const { data: allCategories = [] } = useQuery({ queryKey: ['sop-categories'], queryFn: () => fetchCategories() });
+  const { data: allCategories = [], isSuccess: categoriesLoaded } = useQuery({ queryKey: ['sop-categories'], queryFn: () => fetchCategories() });
   const { data: globalSections = [] } = useQuery({ queryKey: ['sop-sections'], queryFn: () => fetchSections() });
 
   const [title, setTitle] = useState('');
   const [goal, setGoal] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
   const [icon, setIcon] = useState<string>(ALLOWED_SOP_ICONS[0]);
-  // Teacher mobile only — the icon picker moved from a cramped inline
-  // scroll row into a proper full-grid bottom sheet (see the redesigned
-  // Title+Icon row below).
+  // Teacher mobile only — the icon picker is a full grid in a centred pop-up (IconChoices), not a cramped inline row.
+  // Centred, so it needs no anchor button to sit under.
   const [iconSheetOpen, setIconSheetOpen] = useState(false);
+  const iconAnchor = useRef<HTMLButtonElement>(null);
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  // Send only the categories the picker shows: a guide's categories closed to this person stay in `categoryIds` (from
+  // the guide or a seeded revision) but they can't see or pick them, and the server adds them back itself (BR-GUIDE-15).
+  const sentCategoryIds = categoriesLoaded ? categoryIds.filter(id => allCategories.some(c => c.id === id)) : categoryIds;
   const [steps, setSteps] = useState<DraftStep[]>([]);
   const [saving, setSaving] = useState(false);
   // Set only when resuming the supervisor's OWN unpublished DRAFT (see the
@@ -200,10 +208,14 @@ export default function SopProposePage() {
   // A teacher improving an existing guide goes through two steps: 1. identify
   // what needs improving (list the reasons), 2. change the steps. Supervisors
   // editing directly skip step 1. Decided once permissions have loaded.
-  const needsReasons = isEditingExisting && !permissionsLoading && !canSelfPublish;
+  // My own resumed draft of an edit improves that guide too, though "continue editing" opens it without the guide in the
+  // address — so it asks for the reasons the server requires (missingReasons), never a 400 after Submit.
+  const draftImprovesGuide = !!workingRevisionId && !!sourceRevision?.sopTemplateId;
+  const needsReasons = (isEditingExisting || draftImprovesGuide) && !permissionsLoading && !canSelfPublish;
   const [reasons, setReasons] = useState<string[]>([]);
   const showReasons = needsReasons && wizardStep === 1;
-  const showBasicInfo = !isEditingExisting && wizardStep === 1;
+  // An edit's title, goal and video are the guide's, not the suggestion's — no Basic info beside the reasons.
+  const showBasicInfo = !isEditingExisting && !needsReasons && wizardStep === 1;
   const showSteps = (isEditingExisting && !needsReasons) || wizardStep === 2;
   // Step 2 is only reachable with reasons listed — a reload or deep link to
   // step 2 starts back at step 1, where they're asked for.
@@ -325,8 +337,8 @@ export default function SopProposePage() {
     if (currentUser?.id && sourceRevision.proposedByUserId === currentUser.id && sourceRevision.status === 'DRAFT') {
       setWorkingRevisionId(sourceRevision.id);
     }
+    if (resubmitId || sourceRevision.status === 'DRAFT') setReasons(sourceRevision.improvementReasonsJson ?? []);
     if (resubmitId) {
-      setReasons(sourceRevision.improvementReasonsJson ?? []);
       // Pin each comment to its step now, so it stays on that step even if the teacher renames it.
       setStepFeedback(attachComments(sourceRevision.reviewCommentsJson, seededSteps));
     }
@@ -485,7 +497,14 @@ export default function SopProposePage() {
     .map(s => ({ section: s.section.trim() || 'General', title: s.title.trim(), detail: (s.detail ?? '').trim() || null, linkedTemplateId: s.linkedTemplateId ?? null, imageId: s.imageId ?? null }));
 
   // Step 1's "Next": reasons listed (suggesting an edit) or title + goal (a new guide).
-  const step1Ready = needsReasons ? canContinue(reasons) : (!!title.trim() && !!goal.trim());
+  // An http or broken video link is said under the field as it's typed, and Next waits until it's fixed or cleared — but
+  // the link this saves over may stay as it is, even an old http one (the server's rule, guideVideo.logic): a resend or my
+  // own draft saves over that revision's link; a suggested edit, over the guide's. A new guide or a copy has none.
+  const storedVideoUrl = resubmitId || (workingRevisionId && workingRevisionId === sourceRevisionId)
+    ? sourceRevision?.videoUrl
+    : isEditingExisting ? target?.videoUrl : null;
+  const videoProblem = videoLinkProblem(videoUrl, storedVideoUrl);
+  const step1Ready = needsReasons ? canContinue(reasons) : (!!title.trim() && !!goal.trim() && !videoProblem);
   // Teacher step 1: Next stays pressable; with something missing it says what and moves to it.
   const [triedNext, setTriedNext] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -493,7 +512,8 @@ export default function SopProposePage() {
   const goToSteps = () => {
     if (step1Ready) { setWizardStep(2); return; }
     setTriedNext(true);
-    (title.trim() ? goalRef : titleRef).current?.focus();
+    if (!title.trim()) titleRef.current?.focus();
+    else if (!goal.trim()) goalRef.current?.focus();
   };
 
   const submit = async () => {
@@ -507,13 +527,17 @@ export default function SopProposePage() {
         videoUrl: videoUrl.trim() || null,
         icon,
         steps: cleanSteps,
-        categoryIds,
+        categoryIds: sentCategoryIds,
         ...(needsReasons ? { improvementReasons: cleanReasons(reasons) } : {}),
       };
+      // My own resumed draft goes in review as that draft (keeping the guide it improves, its link judged against its own);
+      // anything else is a new suggestion.
       if (resubmitId) await resubmitRevision(resubmitId, content);
+      else if (workingRevisionId) await submitDraft(workingRevisionId, content);
       else await createRevision({ ...content, sopTemplateId: templateId ?? null });
       qc.invalidateQueries({ queryKey: ['sop-revisions'] });
-      if (resubmitId) qc.invalidateQueries({ queryKey: ['sop-revision', resubmitId] });
+      const sentId = resubmitId ?? workingRevisionId;
+      if (sentId) qc.invalidateQueries({ queryKey: ['sop-revision', sentId] });
       showToast(resubmitId ? 'Sent for review again' : 'Sent for approval');
       // Land on My guide ideas, where it now shows as "In review" — replacing
       // the form in history, so Back doesn't return to a form that's already been sent.
@@ -536,7 +560,7 @@ export default function SopProposePage() {
       videoUrl: videoUrl.trim() || null,
       icon,
       steps: cleanSteps,
-      categoryIds,
+      categoryIds: sentCategoryIds,
     };
     if (workingRevisionId) {
       await updateRevision(workingRevisionId, payload);
@@ -571,6 +595,7 @@ export default function SopProposePage() {
       await approveRevision(id);
       qc.invalidateQueries({ queryKey: ['sop-revisions'] });
       qc.invalidateQueries({ queryKey: ['sop-templates'] });
+      qc.invalidateQueries({ queryKey: ['sop-template'] });
       qc.invalidateQueries({ queryKey: ['sop-steps'] });
       showToast(isEditingExisting ? 'Published — now live' : 'Guide published');
       navigate(`/operations/sops${contextSuffix}`, { replace: true });
@@ -625,7 +650,7 @@ export default function SopProposePage() {
               const active = categoryIds.includes(c.id);
               return (
                 <button key={c.id} type="button" onClick={() => toggleCategory(c.id)} style={s.categoryMenuItem}>
-                  <span style={{ ...s.categoryCheckbox, ...(active ? { background: c.color, borderColor: c.color } : {}) }}>
+                  <span style={{ ...s.categoryCheckbox, ...(active ? { background: c.color, border: `1.5px solid ${c.color}` } : {}) }}>
                     {active && <FontAwesomeIcon icon={faCheck} style={{ fontSize: 8, color: '#fff' }} />}
                   </span>
                   <span style={{ ...s.categoryDot, background: c.color }} />
@@ -770,7 +795,7 @@ export default function SopProposePage() {
             )}
             {showBasicInfo && themeIsTeacher && (
               <GuideBasicsStep
-                title={title} onTitle={setTitle} goal={goal} onGoal={setGoal} videoUrl={videoUrl} onVideoUrl={setVideoUrl}
+                title={title} onTitle={setTitle} goal={goal} onGoal={setGoal} videoUrl={videoUrl} onVideoUrl={setVideoUrl} videoProblem={videoProblem}
                 icon={resolveSopIcon(icon)} iconName={iconLabel(icon)} onPickIcon={() => setIconSheetOpen(true)}
                 labels={labelPicker} showErrors={triedNext} titleRef={titleRef} goalRef={goalRef}
               />
@@ -844,7 +869,10 @@ export default function SopProposePage() {
                   Video
                   <span style={s.labelHint}>Optional link to a training video.</span>
                 </label>
-                <input type="text" value={videoUrl} onChange={e => setVideoUrl(e.target.value)} placeholder="https://youtube.com/watch?v=…" style={inputStyle} />
+                <input type="text" value={videoUrl} onChange={e => setVideoUrl(e.target.value)} placeholder="https://youtube.com/watch?v=…"
+                  aria-invalid={!!videoProblem} aria-describedby={videoProblem ? 'sop-video-error' : undefined}
+                  style={videoProblem ? { ...inputStyle, border: `1px solid ${C.danger}` } : inputStyle} />
+                {videoProblem && <p id="sop-video-error" role="alert" style={{ margin: '6px 0 0', fontSize: 12.5, fontWeight: 600, color: C.danger }}>{videoProblem}</p>}
               </div>
 
               <div style={themeIsTeacher ? sTeacher.lastField : { ...s.field, marginBottom: 0 }}>
@@ -1293,80 +1321,9 @@ export default function SopProposePage() {
         document.body,
       )}
 
-      {/* Icon picker — full grid in a bottom sheet, replacing the old
-          cramped inline scroll row so all 50 options are actually
-          browsable instead of mostly hidden off-screen. Same sheet
-          language (rounded top, slide-up, backdrop) as TeacherTopBar's
-          own info sheet. */}
-      {themeIsTeacher && iconSheetOpen && createPortal(
-        <>
-          <div
-            onClick={() => setIconSheetOpen(false)}
-            style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.32)', zIndex: 200 }}
-          />
-          <div
-            role="dialog"
-            aria-label="Choose an icon"
-            style={{
-              position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 201,
-              background: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22,
-              boxShadow: '0 -10px 30px rgba(15,23,42,0.18)',
-              maxHeight: '72vh', display: 'flex', flexDirection: 'column' as const,
-              paddingBottom: 'env(safe-area-inset-bottom)',
-            }}
-          >
-            <div style={{ width: 40, height: 4, borderRadius: 999, background: '#e2e8f0', margin: '10px auto 2px', flexShrink: 0 }} />
-            <div style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              padding: '10px 18px 14px', flexShrink: 0,
-            }}>
-              <span style={{ fontSize: 15, fontWeight: 800, color: C.text }}>Choose an icon</span>
-              <button
-                type="button" onClick={() => setIconSheetOpen(false)} aria-label="Close" title="Close"
-                style={{
-                  width: 28, height: 28, borderRadius: 8, border: `1px solid ${C.cardBorder}`,
-                  background: '#fff', color: C.muted, cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}
-              >
-                <FontAwesomeIcon icon={faXmark} />
-              </button>
-            </div>
-            <div style={{
-              overflowY: 'auto' as const, padding: '0 18px 22px',
-              display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10,
-            }}>
-              {ALLOWED_SOP_ICONS.map(name => {
-                const ic = resolveSopIcon(name);
-                const active = icon === name;
-                return (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => { setIcon(name); setIconSheetOpen(false); }}
-                    aria-label={iconLabel(name)} title={iconLabel(name)}
-                    aria-pressed={active}
-                    style={{
-                      aspectRatio: '1', borderRadius: 14, cursor: 'pointer',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      // Concrete values, not the `--sop-accent` CSS var —
-                      // this sheet is portaled to document.body (same as
-                      // the FAB above), outside the page root div where
-                      // that var is declared, so it wouldn't resolve.
-                      background: active ? TEACHER_ACCENT.soft : C.bg,
-                      border: `2px solid ${active ? TEACHER_ACCENT.accent : C.cardBorder}`,
-                      color: active ? TEACHER_ACCENT.accent : C.muted,
-                      fontSize: 19,
-                    }}
-                  >
-                    <FontAwesomeIcon icon={ic} />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </>,
-        document.body,
+      {themeIsTeacher && iconSheetOpen && (
+        <IconChoices anchor={iconAnchor} options={SOP_ICON_CHOICES} perRow={SOP_ICONS_PER_ROW} chosen={icon} title="Choose an icon"
+          phone accent="violet" onChoose={name => { setIcon(name); setIconSheetOpen(false); }} onClose={() => setIconSheetOpen(false)} />
       )}
 
       {drawer.mode !== 'closed' && (

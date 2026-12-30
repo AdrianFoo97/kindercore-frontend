@@ -5,10 +5,12 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faEllipsis, faSpinner } from '@fortawesome/free-solid-svg-icons';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { PHONE_POPUP_BACKDROP_CLASS, PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_POPUP_MAX_HEIGHT, phonePopupBackdrop } from './phonePopup.js';
 
 // A row's ⋯ menu (UI-CONVENTIONS §4): icon + label items, separators, a red last item for the destructive one. A disabled
 // item stays in the list, greyed, and its reason is one line at the menu's foot (a phone has no tooltip) and its title.
-// Escape and a click outside close it, and focus goes back to the ⋯. On a phone it's an action sheet from the bottom.
+// Escape and a click outside close it, and focus goes back to the ⋯. On a phone it's a centred pop-up list with a
+// separate Cancel, 320 wide like ConfirmDialog's phone card — never an action sheet from the bottom (§5 "Phone pop-ups").
 
 export interface RowMenuItem {
   icon: IconDefinition;
@@ -43,7 +45,7 @@ export default function RowMenu({ label, items, title, busy = false }: {
   /** e.g. "Actions for Aisyah binti Rahman". */
   label: string;
   items: RowMenuEntry[];
-  /** Phone: the line at the sheet's top naming the row it acts on (the sheet covers the row). */
+  /** Phone: the line at the pop-up's top naming the row it acts on (the pop-up sits away from the row). */
   title?: string;
   /** Something picked here is still being worked out: the ⋯ takes no presses and, after a moment, spins. Say what in `label`. */
   busy?: boolean;
@@ -53,6 +55,8 @@ export default function RowMenu({ label, items, title, busy = false }: {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  // Phone: only a press that starts AND ends on the backdrop closes — not a drag out of the card.
+  const pressedBackdrop = useRef(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const close = (refocus = true) => { setOpen(false); setPos(null); if (refocus) btn.current?.focus(); };
   useLayoutEffect(ensureStyles, []);
@@ -140,9 +144,12 @@ export default function RowMenu({ label, items, title, busy = false }: {
         <FontAwesomeIcon icon={spinning ? faSpinner : faEllipsis} spin={spinning} style={{ fontSize: 14 }} />
       </button>
       {open && ReactDOM.createPortal(isMobile ? (
-        <div onClick={e => { e.stopPropagation(); close(false); }} style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(15,23,42,0.35)', display: 'flex', alignItems: 'flex-end' }}>
-          <div ref={menu} onClick={e => e.stopPropagation()} style={{
-            width: '100%', background: '#fff', borderRadius: '14px 14px 0 0', padding: '8px 0', paddingBottom: 'calc(8px + env(safe-area-inset-bottom))',
+        <div className={PHONE_POPUP_BACKDROP_CLASS} onPointerDown={e => { pressedBackdrop.current = e.target === e.currentTarget; }}
+          onClick={e => { e.stopPropagation(); if (pressedBackdrop.current && e.target === e.currentTarget) close(false); pressedBackdrop.current = false; }} style={phonePopupBackdrop(9999)}>
+          <style>{PHONE_POPUP_CSS}</style>
+          <div ref={menu} className={PHONE_POPUP_CLASS} onClick={e => e.stopPropagation()} style={{
+            width: 'min(320px, 100%)', maxHeight: PHONE_POPUP_MAX_HEIGHT, overflowY: 'auto', overscrollBehavior: 'contain', boxSizing: 'border-box',
+            background: '#fff', borderRadius: 14, padding: '12px 0 16px', boxShadow: '0 16px 48px rgba(15,23,42,0.25)',
           }}>
             {list}
             <button type="button" onClick={() => close()} style={{

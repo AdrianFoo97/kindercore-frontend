@@ -57,9 +57,9 @@ function open(initial = ['t-a', 't-b', 't-c']) {
 function fillOther(reason = 'Helped at sports day', points = '20') {
   fireEvent.change(screen.getByLabelText('For'), { target: { value: 'other' } });
   fireEvent.change(screen.getByLabelText('Reason'), { target: { value: reason } });
-  fireEvent.change(screen.getByLabelText('Points'), { target: { value: points } });
+  fireEvent.change(screen.getByLabelText('Happiness points'), { target: { value: points } });
 }
-const grantButton = () => screen.getByRole('button', { name: 'Grant points' });
+const grantButton = () => screen.getByRole('button', { name: 'Grant happiness points' });
 const picked = () => (screen.getByLabelText('Staff') as HTMLInputElement).value;
 const grantedTo = () => server.granted.map(g => g.teacherId);
 /** Which people's points screens were marked out of date. */
@@ -85,9 +85,9 @@ describe('Grant points — several people at once (AC-PTS-116)', () => {
     open();
     await screen.findByRole('option', { name: 'Perfect monthly attendance (30)' });
     fireEvent.change(screen.getByLabelText('For'), { target: { value: 'rule-att' } });
-    const points = screen.getByLabelText('Points') as HTMLInputElement;
+    const points = screen.getByLabelText('Happiness points') as HTMLInputElement;
     expect([points.value, points.readOnly]).toEqual(['30', true]);
-    expect(screen.getByRole('status').textContent).toBe('3 staff get 30 points each and are told now.');
+    expect(screen.getByRole('status').textContent).toBe('3 staff get 30 happiness points each and are told now.');
     fireEvent.click(grantButton());
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(server.granted).toEqual(['t-a', 't-b', 't-c'].map(teacherId => ({
@@ -95,7 +95,7 @@ describe('Grant points — several people at once (AC-PTS-116)', () => {
     })));
     // One id per person.
     expect(new Set(idsSent()).size).toBe(3);
-    expect(await screen.findByText('Points granted')).toBeInTheDocument();
+    expect(await screen.findByText('Happiness points granted')).toBeInTheDocument();
     expect(refreshedPeople()).toEqual(['t-a', 't-b', 't-c']);
   });
 
@@ -104,13 +104,13 @@ describe('Grant points — several people at once (AC-PTS-116)', () => {
     fireEvent.change(screen.getByLabelText('For'), { target: { value: 'other' } });
     expect(grantButton()).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Helped' } });
-    fireEvent.change(screen.getByLabelText('Points'), { target: { value: '10001' } });
+    fireEvent.change(screen.getByLabelText('Happiness points'), { target: { value: '10001' } });
     expect(grantButton()).toBeDisabled();
     expect(screen.getByText('Use 1 to 10,000 points.')).toBeInTheDocument();
-    expect((screen.getByLabelText('Points') as HTMLInputElement).value).toBe('10001');
-    fireEvent.change(screen.getByLabelText('Points'), { target: { value: '10000' } });
+    expect((screen.getByLabelText('Happiness points') as HTMLInputElement).value).toBe('10001');
+    fireEvent.change(screen.getByLabelText('Happiness points'), { target: { value: '10000' } });
     expect(grantButton()).toBeEnabled();
-    expect(screen.getByRole('status').textContent).toBe('Aisyah gets 10,000 points and is told now.');
+    expect(screen.getByRole('status').textContent).toBe('Aisyah gets 10,000 happiness points and is told now.');
   });
 });
 
@@ -196,7 +196,7 @@ describe('Grant points — sent twice counts once (AC-PTS-249; ADR 0047)', () =>
     open(['t-a', 't-b']);
     fillOther();
     fireEvent.click(grantButton());
-    const line = 'Granted to Bea. Your earlier grant to Aisyah went through — 1,500 points for “Sports day” — so nothing more was given. To grant this too, choose Aisyah again.';
+    const line = 'Granted to Bea. Your earlier grant to Aisyah went through — 1,500 happiness points for “Sports day” — so nothing more was given. To grant this too, choose Aisyah again.';
     expect(await screen.findByText(line)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(grantedTo()).toEqual(['t-a', 't-b']);

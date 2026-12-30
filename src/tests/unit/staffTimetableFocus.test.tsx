@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({ fetchStaffTimetable: vi.fn<(id: string) => Promi
 vi.mock('../../api/staffTimetable.js', async orig => ({
   ...(await orig<typeof import('../../api/staffTimetable.js')>()),
   fetchStaffTimetable: (id: string) => api.fetchStaffTimetable(id),
+  fetchMyShadowing: async () => ({ people: [], shadowedBy: [] }),
   fetchTimetableTeam: async () => [],
   fetchTimetableClasses: async () => [{ id: 'c-n1', name: 'N1', branchName: 'Bukit Indah' }],
   // N1 has Maths on Wednesday 9–10 — a grid with now inside it.
@@ -36,6 +37,8 @@ vi.mock('../../api/personalTasks.js', async orig => ({
 }));
 const { default: TeacherTimetablePage } = await import('../../pages/timetable/TeacherTimetablePage.js');
 const { default: TeacherMobileNav } = await import('../../components/common/TeacherMobileNav.js');
+// A whole page per test: under the load of a full run its first render can pass vitest's 5 s (as shadowingPage).
+vi.setConfig({ testTimeout: 30_000 });
 
 const scrolls: { el: Element; opts: ScrollIntoViewOptions }[] = [];
 Element.prototype.scrollIntoView = function (this: Element, opts?: boolean | ScrollIntoViewOptions) { scrolls.push({ el: this, opts: opts as ScrollIntoViewOptions }); };

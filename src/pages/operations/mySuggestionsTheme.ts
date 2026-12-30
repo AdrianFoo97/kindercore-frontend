@@ -9,7 +9,7 @@ export const C = {
   bg: '#f8fafc', card: '#ffffff', border: '#e2e8f0', text: '#0f172a', body: '#334155', muted: '#64748b',
   good: '#047857', goodSoft: '#ecfdf5', no: '#b91c1c', noSoft: '#fef2f2', review: '#1d4ed8', reviewSoft: '#eff6ff', action: '#b45309', actionSoft: '#fffbeb',
 };
-const TEACHER = { accent: '#7c3aed', soft: '#f5f3ff', font: '"Segoe UI", Roboto, Arial, sans-serif' };
+const TEACHER = { accent: '#7c3aed', soft: '#f5f3ff', font: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' };
 const ADMIN = { accent: '#5a67d8', soft: '#eef2ff', font: 'system-ui, -apple-system, "Segoe UI", sans-serif' };
 
 export function theme(teacher: boolean) { return teacher ? TEACHER : ADMIN; }

@@ -167,7 +167,7 @@ describe('A redeem refused because the price changed (AC-PTS-223, 245)', () => {
     tea({ cost: 300 });
     confirm();
     await settle();
-    expect(cardText('Tea')).toContain('100 more points needed');
+    expect(cardText('Tea')).toContain('100 more happiness points needed');
     expect(alerts()).toEqual(['The price changed to 300 pts. Nothing was spent.']);
   });
 });

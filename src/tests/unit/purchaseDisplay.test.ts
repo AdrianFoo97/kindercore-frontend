@@ -65,6 +65,7 @@ describe('Shopping list — week picker, money and the request form', () => {
     const ready = { ...d, item: ' Glue ', quantity: ' 2 boxes ', purpose: 'Art', note: ' ', link: '' };
     expect(purchaseDraftProblem(ready)).toBeNull();
     expect(purchaseDraftProblem({ ...ready, link: 'shopee' })).toMatch(/full shop link/);
+    expect(purchaseDraftProblem({ ...ready, link: 'http://shopee.com.my/glue' })).toBe('Paste the full shop link, starting with https://');
     expect(purchaseDraftProblem({ ...ready, link: 'https://shopee.com.my/glue' })).toBeNull();
     expect(purchaseDraftToInput(ready)).toEqual({ buyer: 'SUPERVISOR', item: 'Glue', quantity: '2 boxes', purpose: 'Art', note: null, link: null });
     expect(purchaseDraftToInput({ ...ready, buyer: 'SELF' }).buyer).toBe('SELF');

@@ -14,6 +14,9 @@ export interface SearchOption {
   disabled?: boolean;
   /** MultiSearchSelect: listed only while a search matches it (e.g. staff who have left). */
   searchOnly?: boolean;
+  /** SearchSelect: a heading over each run of options with the same group ("Recent", "Everyone"), shown only while
+   *  nothing is typed. Options keep the caller's order; with no groups the list is as always. */
+  group?: string;
 }
 
 interface Props {
@@ -63,8 +66,16 @@ export default function SearchSelect({ id, ariaLabel, options, value, onChange, 
   // The list is placed against the screen (fixed), so a pop-up's scrolling body can't cut it off;
   // it opens upwards when there isn't room below.
   const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
+  // An open list holds the order it had when it opened, so nothing moves under the finger (or under the arrow keys'
+  // row) if data arrives meanwhile: rows keep their places, new ones join at the end, each row's details stay live, and
+  // group headings show only if the list had them when it opened.
+  const held = useRef<{ values: string[]; grouped: boolean } | null>(null);
+  if (!open) held.current = null;
+  else if (!held.current && options.length) held.current = { values: options.map(o => o.value), grouped: options.some(o => o.group) };
+  const list = held.current ? heldOrder(options, held.current.values) : options;
   const chosen = options.find(o => o.value === value) ?? null;
-  const shown = options.filter(o => matchesQuery(o, query));
+  const shown = list.filter(o => matchesQuery(o, query));
+  const grouped = !query && (held.current ? held.current.grouped : false) && shown.some(o => o.group);
   /** The nearest pickable row from `from` in `step`'s direction, or `from` itself when there's none. */
   const nextPickable = (from: number, step: 1 | -1) => {
     for (let i = from + step; i >= 0 && i < shown.length; i += step) if (!shown[i].disabled) return i;
@@ -139,7 +150,21 @@ export default function SearchSelect({ id, ariaLabel, options, value, onChange, 
           boxShadow: '0 8px 24px rgba(15,23,42,0.12)',
         }}>
           {shown.length === 0 && <li style={{ padding: '8px 12px', fontSize: 14, color: COLORS.muted }}>{noMatches}</li>}
-          {shown.map((o, i) => (
+          {grouped ? groupRuns(shown).map(run => (
+            <li key={`group-${run.start}`} role="presentation">
+              <ul role="group" aria-label={run.group} style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+                <li role="presentation" aria-hidden style={{ padding: '8px 16px 4px', fontSize: 12, fontWeight: 600, color: COLORS.muted }}>{run.group}</li>
+                {run.options.map((o, k) => row(o, run.start + k))}
+              </ul>
+            </li>
+          )) : shown.map((o, i) => row(o, i))}
+        </ul>
+      )}
+    </div>
+  );
+
+  function row(o: SearchOption, i: number) {
+    return (
             <li key={o.value} id={`${listId}-${i}`} role="option" aria-selected={o.value === value} aria-disabled={o.disabled || undefined}
               onMouseDown={e => { e.preventDefault(); pick(o); }} onMouseEnter={() => { if (!o.disabled) setActive(i); }}
               style={{
@@ -151,9 +176,24 @@ export default function SearchSelect({ id, ariaLabel, options, value, onChange, 
               <span>{o.label}</span>
               {(o.hint || o.why) && <span style={{ fontSize: 13, color: COLORS.muted }}>{[o.hint, o.why].filter(Boolean).join(' · ')}</span>}
             </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+    );
+  }
+}
+
+/** `options` in the held order: rows still there keep their places, new ones follow in their own order. */
+function heldOrder(options: SearchOption[], values: string[]): SearchOption[] {
+  const byValue = new Map(options.map(o => [o.value, o]));
+  const kept = new Set(values);
+  return [...values.flatMap(v => byValue.get(v) ?? []), ...options.filter(o => !kept.has(o.value))];
+}
+
+/** Consecutive options with the same group, each with the flat index of its first option (rows keep their ids). */
+function groupRuns(shown: SearchOption[]): { group: string; start: number; options: SearchOption[] }[] {
+  const runs: { group: string; start: number; options: SearchOption[] }[] = [];
+  shown.forEach((o, i) => {
+    const last = runs[runs.length - 1];
+    if (last && last.group === (o.group ?? '')) last.options.push(o);
+    else runs.push({ group: o.group ?? '', start: i, options: [o] });
+  });
+  return runs;
 }

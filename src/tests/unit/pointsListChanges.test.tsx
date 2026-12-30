@@ -427,9 +427,9 @@ describe('Earning rules and Rewards — asking before deleting', () => {
     const INSTEAD = ' To stop using it but keep its record here, switch it off instead.';
     const used = (total: number) => ({ last12Months: 0, total, lastOn: '2025-03-03' });
     for (const [path, over, question] of [
-      [RULES, { usage: NEVER }, 'Nobody has been given points for this.'],
-      [RULES, { usage: used(12) }, `Given 12 times. Those points stay, with this name.${INSTEAD}`],
-      [RULES, { usage: used(1), active: false }, 'Given 1 time. Those points stay, with this name.'],
+      [RULES, { usage: NEVER }, 'Nobody has been given happiness points for this.'],
+      [RULES, { usage: used(12) }, `Given 12 times. Those happiness points stay, with this name.${INSTEAD}`],
+      [RULES, { usage: used(1), active: false }, 'Given 1 time. Those happiness points stay, with this name.'],
       [REWARDS, { usage: NEVER }, 'Nobody has redeemed this.'],
       [REWARDS, { usage: used(5), waiting: 2 }, `Redeemed 5 times. Those keep their name, cost and value; 2 still need delivering.${INSTEAD}`],
       [REWARDS, { usage: used(1), waiting: 1, active: false }, 'Redeemed 1 time. Those keep their name, cost and value; 1 still needs delivering.'],

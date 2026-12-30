@@ -4,8 +4,8 @@ import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
 import type { BoardEvent, BoardItem, PastItem } from '../../api/staffNotices.js';
-import type { ComingUpItem, StaffEvent } from '../../api/schoolEvents.js';
-import type { NoticeCategory } from '../../api/staffNoticeCategories.js';
+import type { StaffEvent } from '../../api/schoolEvents.js';
+import type { NoticeCategoryTag } from '../../api/staffNoticeCategories.js';
 
 // School events in the staff app (school-events.md BR-EV-22 to 27; AC-EV-17, 19; design spec E–G): an event's row on the
 // Notices board and in Past notices, the board's Events filter, the event's own page (seen for the version on screen),
@@ -15,7 +15,7 @@ import type { NoticeCategory } from '../../api/staffNoticeCategories.js';
 const fake = vi.hoisted(() => ({
   mobile: false,
   fetchBoard: vi.fn(), fetchUnread: vi.fn(), fetchPastNotices: vi.fn(), markNewsSeen: vi.fn(), fetchNoticeCategories: vi.fn(),
-  fetchStaffEvent: vi.fn(), markEventSeen: vi.fn(), fetchComingUp: vi.fn(),
+  fetchStaffEvent: vi.fn(), markEventSeen: vi.fn(), 
 }));
 vi.mock('../../api/staffNotices.js', async orig => ({
   ...(await orig<typeof import('../../api/staffNotices.js')>()),
@@ -27,7 +27,7 @@ vi.mock('../../api/staffNoticeCategories.js', async orig => ({
 }));
 vi.mock('../../api/schoolEvents.js', async orig => ({
   ...(await orig<typeof import('../../api/schoolEvents.js')>()),
-  fetchStaffEvent: (id: string) => fake.fetchStaffEvent(id), markEventSeen: (...a: unknown[]) => fake.markEventSeen(...a), fetchComingUp: () => fake.fetchComingUp(),
+  fetchStaffEvent: (id: string) => fake.fetchStaffEvent(id), markEventSeen: (...a: unknown[]) => fake.markEventSeen(...a),
 }));
 vi.mock('../../api/settings.js', async orig => ({ ...(await orig<typeof import('../../api/settings.js')>()), fetchSettings: async () => ({}) }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: () => {} }) }));
@@ -39,13 +39,12 @@ const { default: EventRow } = await import('../../pages/schoolEvents/EventRow.js
 const { default: TeacherEventPage } = await import('../../pages/schoolEvents/TeacherEventPage.js');
 const { default: TeacherNoticesPage } = await import('../../pages/staffNotices/TeacherNoticesPage.js');
 const { PastNoticesPage } = await import('../../pages/staffNotices/TeacherNoticeSubPages.js');
-const { ComingUpCard } = await import('../../pages/teacherHome/ComingUpCard.js');
 const { STAFF_THEME } = await import('../../pages/staffNotices/NoticeParts.js');
 
-const EVENTS_TAG = { id: 'cat-events', name: 'Events', icon: 'faStar', color: '#ec4899' };
-const GENERAL_TAG = { id: 'cat-general', name: 'General', icon: 'faBullhorn', color: '#14b8a6' };
-const cat = (tag: typeof EVENTS_TAG, builtIn: NoticeCategory['builtIn'], sortOrder: number): NoticeCategory => ({ ...tag, sortOrder, builtIn });
-const CATS = [cat(GENERAL_TAG, 'DEFAULT', 0), cat(EVENTS_TAG, 'EVENTS', 1)];
+// The fixed kinds (ADR 0075).
+const EVENTS_TAG: NoticeCategoryTag = { id: 'EVENTS', name: 'Events', icon: 'faStar', color: '#ec4899' };
+const GENERAL_TAG: NoticeCategoryTag = { id: 'ANNOUNCEMENT', name: 'Announcement', icon: 'faBullhorn', color: '#14b8a6' };
+const CATS = [GENERAL_TAG, EVENTS_TAG];
 /** Sports day on Saturday 12 December, 9 AM to noon, in the Hall — confirmed, unread. */
 const ev = (id: string, over: Partial<BoardEvent> = {}): BoardEvent => ({
   type: 'EVENT', id, title: id, at: '2026-12-01T01:00:00Z', pinned: false, waiting: false, seen: false, category: EVENTS_TAG,
@@ -53,7 +52,7 @@ const ev = (id: string, over: Partial<BoardEvent> = {}): BoardEvent => ({
   changed: false, changedFrom: null, reason: null, ...over,
 });
 const notice = (id: string, category = GENERAL_TAG): BoardItem => ({
-  type: 'NOTICE', id, title: id, preview: '', at: '2026-12-01T00:00:00Z', editedAt: null, showUntil: null, pinned: false, asksConfirm: false,
+  type: 'NOTICE', id, title: id, preview: '', at: '2026-12-01T00:00:00Z', editedAt: null, showUntil: null, effectiveFrom: null, pinned: false, asksConfirm: false,
   seen: true, confirmed: false, waiting: false, attachmentCount: 0, counts: null, category,
 });
 const staffEvent = (over: Partial<StaffEvent> = {}): StaffEvent => ({
@@ -77,22 +76,24 @@ function show(address: string, page: React.ReactNode, path: string, qc = new Que
 }
 const squash = (s: string | null) => (s ?? '').replace(/\s+/g, ' ');
 const isSrOnly = (el: Element) => (el as HTMLElement).style.position === 'absolute' && (el as HTMLElement).style.width === '1px';
-/** An event's date tile inside a row (hidden from screen readers — the words beside it say the date): what it reads and its look. */
-const tileIn = (row: Element, size = 36) => {
-  const el = [...row.querySelectorAll<HTMLElement>('span[aria-hidden]')].find(s => s.style.width === `${size}px`)!;
-  const day = el.lastElementChild as HTMLElement;
+/** An event's date tile inside a staff board row (hidden from screen readers — the words beside it say the date): what it
+ *  reads and its look. The board's tile is 40 × 44 (v4 look, SPEC “EventDateTile”): the day on top, the month under it. */
+const tileIn = (row: Element) => {
+  const el = [...row.querySelectorAll<HTMLElement>('span[aria-hidden]')].find(s => s.style.width === '40px' && s.style.height === '44px')!;
+  const day = el.firstElementChild as HTMLElement;
   return {
     reads: [...el.children].map(c => c.textContent).join(' '),
     background: el.style.background, outlined: el.style.border.startsWith('1px solid'), dayStruck: day.style.textDecoration === 'line-through',
     dayColour: day.style.color,
   };
 };
-/** The four looks of a date tile (design: event rows). */
+/** The four looks of the board's date tile (SPEC “EventDateTile”, the staff tones): today a violet fill with white text;
+ *  upcoming #F3F1F8 with an ink day; cancelled / ended white and outlined with a dusk day, struck through when cancelled. */
 const TILE = {
-  upcoming: { background: 'rgb(241, 245, 249)', outlined: false, dayStruck: false },
-  today: { background: 'rgb(245, 243, 255)', outlined: false, dayStruck: false },
-  off: { background: 'rgb(255, 255, 255)', outlined: true, dayStruck: true },
-  ended: { background: 'rgb(255, 255, 255)', outlined: true, dayStruck: false },
+  upcoming: { background: 'rgb(243, 241, 248)', outlined: false, dayStruck: false, dayColour: 'rgb(59, 51, 85)' },
+  today: { background: 'rgb(124, 58, 237)', outlined: false, dayStruck: false, dayColour: 'rgb(255, 255, 255)' },
+  off: { background: 'rgb(255, 255, 255)', outlined: true, dayStruck: true, dayColour: 'rgb(87, 80, 107)' },
+  ended: { background: 'rgb(255, 255, 255)', outlined: true, dayStruck: false, dayColour: 'rgb(87, 80, 107)' },
 };
 const rowOf = (e: BoardEvent, endedOn?: string) => {
   const r = render(<EventRow e={e} t={STAFF_THEME} divider={false} onOpen={() => {}} endedOn={endedOn} />);
@@ -118,8 +119,8 @@ afterEach(() => { vi.useRealTimers(); });
 describe('School events — a row on the board and in Past notices', () => {
   it('shows an upcoming event as Home does — its date tile, the title, then “In 11 days · Sat, 9:00 AM” — with no place, no Events name, unread (AC-EV-17)', () => {
     const { shown, text, tile } = rowOf(ev('Sports day'));
-    expect(tile).toMatchObject({ reads: 'DEC 12', ...TILE.upcoming });
-    expect(shown).toBe('DEC12Sports dayIn 11 days· Sat, 9:00 AM');
+    expect(tile).toMatchObject({ reads: '12 Dec', ...TILE.upcoming });
+    expect(shown).toBe('12DecSports dayIn 11 days· Sat, 9:00 AM');
     expect(shown).not.toMatch(/Hall|Events|12:00 PM|Changed/);
     // A screen reader hears that it's unread, that it's an event, then its title and the date in full.
     expect(text).toContain('Unread. Event. Sports day, Saturday 12 December 2026');
@@ -129,46 +130,46 @@ describe('School events — a row on the board and in Past notices', () => {
     const { shown, tile } = rowOf(ev('Book week', { firstDay: '2026-11-30', lastDay: '2026-12-02', phase: 'ON', changed: true }));
     // Changed sits beside the countdown, in words; the tile shows the first day, violet while it's on.
     expect(shown).toMatch(/On now · Day 2 of 3\s*Changed$/);
-    expect(tile).toMatchObject({ reads: 'NOV 30', ...TILE.today });
+    expect(tile).toMatchObject({ reads: '30 Nov', ...TILE.today });
     const later = rowOf(ev('Sports day', { changed: true, seen: true }));
     expect(later.shown).toMatch(/In 11 days· Sat, 9:00 AM\s*Changed$/);
-    expect(later.text).toMatch(/^DEC12Event\. Sports day/);
+    expect(later.text).toMatch(/^12DecEvent\. Sports day/);
   });
 
   it('shows a cancelled event as Cancelled first with the reason, then “Was” its date struck out — its tile struck, no countdown (AC-EV-13, AC-EV-27)', () => {
     const { shown, struck, tile, r } = rowOf(ev('Sports day', { status: 'CANCELLED', phase: 'CANCELLED', reason: 'Rain' }));
-    expect(shown).toMatch(/^DEC12Sports day\s*Cancelled· RainWas Sat 12 Dec$/);
+    expect(shown).toMatch(/^12DecSports day\s*Cancelled· RainWas Sat 12 Dec$/);
     expect(struck).toEqual(['Sat 12 Dec']);
     expect(tile).toMatchObject(TILE.off);
     expect(shown).not.toContain('In 11 days');
     r.unmount();
     // With no reason given: just Cancelled — never “New date to come.”
-    expect(rowOf(ev('Sports day', { status: 'CANCELLED', phase: 'CANCELLED' })).shown).toMatch(/^DEC12Sports day\s*CancelledWas Sat 12 Dec$/);
+    expect(rowOf(ev('Sports day', { status: 'CANCELLED', phase: 'CANCELLED' })).shown).toMatch(/^12DecSports day\s*CancelledWas Sat 12 Dec$/);
   });
 
   it('reads “Today · 3:00 PM”, “Tomorrow · 10:00 AM” and “Today · until Fri” under date tiles of their first day — violet on the day (AC-EV-27)', () => {
     const today = rowOf(ev('Assembly', { firstDay: '2026-12-01', lastDay: '2026-12-01', startMinute: 900, endMinute: null, phase: 'ON' }));
-    expect(today.shown).toBe('DEC1AssemblyToday· 3:00 PM');
-    expect(today.tile).toMatchObject({ reads: 'DEC 1', ...TILE.today });
+    expect(today.shown).toBe('1DecAssemblyToday· 3:00 PM');
+    expect(today.tile).toMatchObject({ reads: '1 Dec', ...TILE.today });
     today.r.unmount();
     const tomorrow = rowOf(ev('Fire drill', { firstDay: '2026-12-02', lastDay: '2026-12-02', startMinute: 600, endMinute: null }));
-    expect(tomorrow.shown).toBe('DEC2Fire drillTomorrow· 10:00 AM');
-    expect(tomorrow.tile).toMatchObject({ reads: 'DEC 2', ...TILE.upcoming });
+    expect(tomorrow.shown).toBe('2DecFire drillTomorrow· 10:00 AM');
+    expect(tomorrow.tile).toMatchObject({ reads: '2 Dec', ...TILE.upcoming });
     tomorrow.r.unmount();
     const week = rowOf(ev('Book week', { firstDay: '2026-12-01', lastDay: '2026-12-04', startMinute: null, endMinute: null, phase: 'ON' }));
-    expect(week.shown).toBe('DEC1Book weekToday· until Fri');
-    expect(week.tile).toMatchObject({ reads: 'DEC 1', ...TILE.today });
+    expect(week.shown).toBe('1DecBook weekToday· until Fri');
+    expect(week.tile).toMatchObject({ reads: '1 Dec', ...TILE.today });
     expect(week.text).toContain('Book week, Tuesday 1 – Friday 4 December 2026');
   });
 
   it('shows the date tile outlined and grey with “Ended” in Past notices, and on the board for an event that ended while it stayed open (AC-EV-27)', () => {
     const past = rowOf(ev('Book fair', { firstDay: '2026-11-26', lastDay: '2026-11-28', phase: 'PAST', seen: true }), '2026-11-28');
-    expect(past.shown).toBe('NOV26Book fairEnded Sat 28 Nov');
-    expect(past.tile).toMatchObject({ reads: 'NOV 26', ...TILE.ended });
+    expect(past.shown).toBe('26NovBook fairEnded Sat 28 Nov');
+    expect(past.tile).toMatchObject({ reads: '26 Nov', ...TILE.ended });
     past.r.unmount();
     // Still on the board from yesterday (until its next refresh): never a countdown — ended on its last day.
     const stale = rowOf(ev('Open day', { firstDay: '2026-11-30', lastDay: '2026-11-30', phase: 'UPCOMING', seen: true, changed: true }));
-    expect(stale.shown).toBe('NOV30Open dayEnded Mon 30 Nov');
+    expect(stale.shown).toBe('30NovOpen dayEnded Mon 30 Nov');
     expect(stale.tile).toMatchObject(TILE.ended);
   });
 
@@ -184,43 +185,72 @@ describe('School events — a row on the board and in Past notices', () => {
 });
 
 describe('School events — on the board and in Past notices', () => {
-  it('lists an event among the notices and opens its own page', async () => {
-    fake.fetchBoard.mockResolvedValue([ev('Sports day'), notice('Staff meeting')]);
+  it('lists one of the 2 pinned events in Upcoming events and opens its own page', async () => {
+    fake.fetchBoard.mockResolvedValue([ev('Sports day', { pinned: true, upcomingRank: 0 }), notice('Staff meeting')]);
     show('/teachers/t-me/notices', <TeacherNoticesPage />, '/teachers/:id/notices');
     fireEvent.click(await screen.findByRole('button', { name: /Sports day/ }));
     expect(await screen.findByText('EVENT Sports day')).toBeTruthy();
   });
 
-  it('shows each of two events with its date tile, title and countdown with time — not the Events name — while notice rows stay as they were (AC-EV-17)', async () => {
+  it('shows each of the 2 pinned events with its date tile, title and countdown with time — soonest first, not the Events name — while notice rows stay as they were (AC-EV-17; BR-NB-97)', async () => {
     fake.fetchBoard.mockResolvedValue([
-      ev('Sports day'), notice('Staff meeting'), ev('Concert', { firstDay: '2026-12-03', lastDay: '2026-12-03', startMinute: 600, seen: true }),
+      ev('Sports day', { pinned: true, upcomingRank: 1 }), notice('Staff meeting'),
+      ev('Concert', { firstDay: '2026-12-03', lastDay: '2026-12-03', startMinute: 600, seen: true, pinned: true, upcomingRank: 0 }),
     ]);
     show('/teachers/t-me/notices', <TeacherNoticesPage />, '/teachers/:id/notices');
     const sports = await screen.findByRole('button', { name: /Sports day/ });
     const concert = screen.getByRole('button', { name: /Concert/ });
-    expect(tileIn(sports).reads).toBe('DEC 12');
+    expect(tileIn(sports).reads).toBe('12 Dec');
     expect(sports.textContent).toContain('In 11 days· Sat, 9:00 AM');
-    expect(tileIn(concert).reads).toBe('DEC 3');
+    expect(tileIn(concert).reads).toBe('3 Dec');
     expect(concert.textContent).toContain('In 2 days· Thu, 10:00 AM');
     for (const row of [sports, concert]) expect(row.textContent).not.toMatch(/Events|Hall/);
-    // A notice row keeps its category tile and “General · <when>” line, and has no date tile.
+    // Under its own heading, soonest first.
+    const group = screen.getByRole('region', { name: 'Upcoming events' });
+    expect(within(group).getAllByRole('button').map(b => b.textContent?.match(/Concert|Sports day/)?.[0]).filter(Boolean)).toEqual(['Concert', 'Sports day']);
+    // A notice row keeps its kind's tile and “Announcement · <when>” line, and has no date tile.
     const meeting = screen.getByRole('button', { name: /Staff meeting/ });
-    expect(meeting.textContent).toMatch(/General · /);
-    expect([...meeting.querySelectorAll<HTMLElement>('span[aria-hidden]')].some(s => s.style.width === '36px' && /^[A-Z]{3}$/.test(s.firstElementChild?.textContent ?? ''))).toBe(false);
+    expect(meeting.textContent).toMatch(/Announcement · /);
+    expect([...meeting.querySelectorAll<HTMLElement>('span[aria-hidden]')].some(s => s.style.height === '44px' && /^\d{1,2}$/.test(s.firstElementChild?.textContent ?? ''))).toBe(false);
   });
 
-  it('shows the events and the Events notices on the Events filter, and nothing else (AC-EV-17)', async () => {
-    fake.fetchBoard.mockResolvedValue([ev('Sports day'), notice('Costumes due Friday', EVENTS_TAG), notice('Staff meeting')]);
-    show('/teachers/t-me/notices?category=cat-events', <TeacherNoticesPage />, '/teachers/:id/notices');
+  it('shows no event outside the pinned 2 on the board with no filter — not in Latest either (BR-NB-138; AC-NB-134)', async () => {
+    fake.fetchBoard.mockResolvedValue([ev('Sports day', { pinned: true, upcomingRank: 0 }), ev('Concert', { firstDay: '2026-12-20', lastDay: '2026-12-20' }), notice('Staff meeting')]);
+    show('/teachers/t-me/notices', <TeacherNoticesPage />, '/teachers/:id/notices');
+    expect(await screen.findByText('Staff meeting')).toBeTruthy();
+    expect(screen.getByText('Sports day')).toBeTruthy();
+    expect(screen.queryByText('Concert')).toBeNull();
+    expect(screen.queryByRole('button', { name: /See all/ })).toBeNull();
+  });
+
+  it('with 3 or more upcoming, ends Upcoming events with “See all 3 events”, which opens the Events filter (design: Upcoming events)', async () => {
+    fake.fetchBoard.mockResolvedValue([
+      ev('Sports day', { pinned: true, upcomingRank: 0 }), ev('Concert', { pinned: true, upcomingRank: 1, firstDay: '2026-12-15', lastDay: '2026-12-15' }),
+      ev('Fair', { firstDay: '2026-12-20', lastDay: '2026-12-20' }), notice('Staff meeting'),
+    ]);
+    show('/teachers/t-me/notices', <TeacherNoticesPage />, '/teachers/:id/notices');
+    fireEvent.click(await screen.findByRole('button', { name: 'See all 3 events' }));
+    expect(await screen.findByText('Fair')).toBeTruthy();
+    expect(screen.queryByText('Staff meeting')).toBeNull();
+    expect((screen.getByRole('combobox', { name: 'Show' }) as HTMLSelectElement).value).toBe('EVENTS');
+  });
+
+  it('under the Events filter shows every upcoming and cancelled event, soonest first — the pinned 2 and further ones — and nothing else (AC-EV-17; AC-NB-134)', async () => {
+    fake.fetchBoard.mockResolvedValue([
+      ev('Sports day', { pinned: true, upcomingRank: 0 }), ev('Fair', { firstDay: '2026-12-20', lastDay: '2026-12-20' }),
+      ev('Picnic', { status: 'CANCELLED', phase: 'CANCELLED', reason: 'Rain', firstDay: '2026-12-14', lastDay: '2026-12-14' }), notice('Staff meeting'),
+    ]);
+    show('/teachers/t-me/notices?category=EVENTS', <TeacherNoticesPage />, '/teachers/:id/notices');
     expect(await screen.findByText('Sports day')).toBeTruthy();
-    expect(screen.getByText('Costumes due Friday')).toBeTruthy();
+    expect(screen.getByText('Fair')).toBeTruthy();
+    expect(screen.getByText('Picnic')).toBeTruthy();
     expect(screen.queryByText('Staff meeting')).toBeNull();
   });
 
-  it('says “No events or notices in Events.” when the Events filter finds nothing', async () => {
+  it('says “No upcoming events.” when the Events filter finds nothing', async () => {
     fake.fetchBoard.mockResolvedValue([notice('Staff meeting')]);
-    show('/teachers/t-me/notices?category=cat-events', <TeacherNoticesPage />, '/teachers/:id/notices');
-    expect(await screen.findByText('No events or notices in Events.')).toBeTruthy();
+    show('/teachers/t-me/notices?category=EVENTS', <TeacherNoticesPage />, '/teachers/:id/notices');
+    expect(await screen.findByText('No upcoming events.')).toBeTruthy();
   });
 
   it('lists a past event in Past notices with the day it ended, opening its own page', async () => {
@@ -405,108 +435,12 @@ describe('School events — the event’s own page in the staff app', () => {
   });
 });
 
-describe('School events — Home’s Upcoming events', () => {
-  const item = (id: string, firstDay: string, over: Partial<ComingUpItem> = {}): ComingUpItem => ({ id, title: id, firstDay, lastDay: firstDay, startMinute: null, changed: false, ...over });
-  const card = (items: ComingUpItem[] | Promise<never>, eventsCategoryId: string | null = 'cat-events') => {
-    if (items instanceof Promise) fake.fetchComingUp.mockReturnValue(items);
-    else fake.fetchComingUp.mockResolvedValue({ eventsCategoryId, items });
-    return show('/teachers/t-me', <ComingUpCard teacherId="t-me" />, '/teachers/:id');
-  };
-  const line = async (title: string) => (await screen.findByRole('link', { name: new RegExp(`^${title},`) })).textContent!.replace(/\s+/g, ' ');
-
-  it('isn’t shown while loading, after an error, or with nothing coming up (AC-EV-19)', async () => {
-    card(new Promise<never>(() => {}));
-    await new Promise(r => setTimeout(r, 30));
-    expect(screen.queryByText('Upcoming events')).toBeNull();
-    document.body.innerHTML = '';
-    card(Promise.reject(new Error('offline')) as Promise<never>);
-    await waitFor(() => expect(fake.fetchComingUp).toHaveBeenCalled());
-    await new Promise(r => setTimeout(r, 30));
-    expect(screen.queryByText('Upcoming events')).toBeNull();
-    document.body.innerHTML = '';
-    card([]);
-    await new Promise(r => setTimeout(r, 30));
-    expect(screen.queryByText('Upcoming events')).toBeNull();
-  });
-
-  it('on 1 December reads “In 2 days · Thu, 9:00 AM”, “In 2 days · Thu, 2:00 PM” and “In 8 days · Wednesday” (AC-EV-19)', async () => {
-    card([item('3rd 9:00', '2026-12-03', { startMinute: 540 }), item('3rd 14:00', '2026-12-03', { startMinute: 840 }), item('9th', '2026-12-09')]);
-    expect(await screen.findByText('Upcoming events')).toBeTruthy();
-    expect(await line('3rd 9:00')).toContain('In 2 days· Thu, 9:00 AM');
-    expect(await line('3rd 14:00')).toContain('In 2 days· Thu, 2:00 PM');
-    expect(await line('9th')).toContain('In 8 days· Wednesday');
-    expect(screen.getAllByRole('link').filter(a => a.getAttribute('href')?.includes('/notices/events/'))).toHaveLength(3);
-  });
-
-  it('reads a three-day event “In 10 days · Fri – Sun”, then “Today · until Sun” on its first day and “On now · Day 2 of 3” with nothing more on its second (AC-EV-19)', async () => {
-    const fair = item('Fair', '2026-12-11', { lastDay: '2026-12-13' });
-    card([fair]);
-    expect(await line('Fair')).toContain('In 10 days· Fri – Sun');
-    document.body.innerHTML = '';
-    vi.setSystemTime(new Date('2026-12-11T02:00:00Z'));
-    card([fair]);
-    expect(await line('Fair')).toContain('Today· until Sun');
-    document.body.innerHTML = '';
-    vi.setSystemTime(new Date('2026-12-12T02:00:00Z'));
-    card([fair]);
-    const onNow = await line('Fair');
-    expect(onNow).toContain('On now · Day 2 of 3');
-    expect(onNow).not.toContain('·  ');
-    expect(onNow.match(/·/g)).toHaveLength(1);
-  });
-
-  it('says “Tomorrow · 9:00 AM” the day before and “Today · 9:00 AM” on the day, the tile’s day turning violet on the day (AC-EV-19)', async () => {
-    const third = item('3rd 9:00', '2026-12-03', { startMinute: 540 });
-    vi.setSystemTime(new Date('2026-12-02T02:00:00Z'));
-    card([third]);
-    expect(await line('3rd 9:00')).toContain('Tomorrow· 9:00 AM');
-    expect(tileIn(await screen.findByRole('link', { name: /^3rd 9:00,/ }), 44).dayColour).toBe('rgb(15, 23, 42)');
-    document.body.innerHTML = '';
-    vi.setSystemTime(new Date('2026-12-03T02:00:00Z'));
-    card([third]);
-    expect(await line('3rd 9:00')).toContain('Today· 9:00 AM');
-    expect(tileIn(await screen.findByRole('link', { name: /^3rd 9:00,/ }), 44).dayColour).toBe('rgb(124, 58, 237)');
-  });
-
-  it('draws Home’s date tile — 44 px, month over day, on a soft violet tile with a violet month; the day dark ahead and violet on the day', async () => {
-    card([item('Assembly', '2026-12-01', { startMinute: 900 }), item('Sports day', '2026-12-12')]);
-    const ahead = tileIn(await screen.findByRole('link', { name: /^Sports day,/ }), 44);
-    // Home's upcoming tile is the soft violet one (tone “accent”, user's mock-up 2026-12-24) — the board keeps grey for ahead.
-    expect(ahead).toMatchObject({ reads: 'DEC 12', ...TILE.today, dayColour: 'rgb(15, 23, 42)' });
-    const aheadTile = (await screen.findByRole('link', { name: /^Sports day,/ })).querySelector('span[aria-hidden]') as HTMLElement;
-    expect((aheadTile.firstElementChild as HTMLElement).style.color).toBe('rgb(124, 58, 237)'); // the month, violet
-    const onDay = tileIn(screen.getByRole('link', { name: /^Assembly,/ }), 44);
-    expect(onDay).toMatchObject({ reads: 'DEC 1', ...TILE.today, dayColour: 'rgb(124, 58, 237)' });
-    const tile = (await screen.findByRole('link', { name: /^Sports day,/ })).querySelector('span[aria-hidden]') as HTMLElement;
-    expect([tile.style.height, tile.style.borderRadius, (tile.lastElementChild as HTMLElement).style.fontSize]).toEqual(['44px', '12px', '18px']);
-    expect(await line('Assembly')).toContain('Today· 3:00 PM');
-  });
-
-  it('marks a changed event, opens each event from Home, and “See all” opens the board on Events', async () => {
-    card([item('Sports day', '2026-12-12', { changed: true })]);
-    const link = await screen.findByRole('link', { name: /^Sports day,.*, changed$/ });
-    expect(link.textContent).toContain('Changed');
-    expect(link.getAttribute('href')).toBe('/teachers/t-me/notices/events/Sports day?from=home');
-    expect(screen.getByRole('link', { name: 'See all events' }).getAttribute('href')).toBe('/teachers/t-me/notices?category=cat-events');
-    document.body.innerHTML = '';
-    card([item('Sports day', '2026-12-12')], null);
-    expect((await screen.findByRole('link', { name: 'See all events' })).getAttribute('href')).toBe('/teachers/t-me/notices');
-  });
-
-  it('leaves out an event that has already ended, and asks again when the day changes (the day is in its key)', async () => {
-    const qc = card([item('Ended yesterday', '2026-11-30'), item('Sports day', '2026-12-12')]);
-    await screen.findByText('Sports day');
-    expect(screen.queryByText('Ended yesterday')).toBeNull();
-    expect(qc.getQueryCache().findAll().map(q => q.queryKey)).toContainEqual(['school-events', 'coming-up', '2026-12-01']);
-  });
-});
-
 describe('School events — the event row inside the board’s groups', () => {
   it('opens events through the board’s own handler, not the notice one', async () => {
     const { NoticeGroups } = await import('../../pages/staffNotices/NoticeParts.js');
     const onOpen = vi.fn();
     const onOpenEvent = vi.fn();
-    render(<NoticeGroups items={[ev('Sports day'), notice('Staff meeting')]} t={STAFF_THEME} onOpen={onOpen} onOpenEvent={onOpenEvent} />);
+    render(<NoticeGroups items={[ev('Sports day', { pinned: true }), notice('Staff meeting')]} t={STAFF_THEME} onOpen={onOpen} onOpenEvent={onOpenEvent} onOpenPool={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /Sports day/ }));
     fireEvent.click(screen.getByRole('button', { name: /Staff meeting/ }));
     expect(onOpenEvent).toHaveBeenCalledWith('Sports day');

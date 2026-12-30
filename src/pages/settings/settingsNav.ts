@@ -2,7 +2,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faAward, faArrowTrendUp,
   faThumbtack, faBarsProgress, faBookOpen, faBoxesStacked, faBuilding, faChalkboard, faBook, faBullseye, faChalkboardUser, faGift, faTags, faCalendarDays, faClipboardCheck, faClockRotateLeft, faCoins,
-  faFileImport, faBullhorn, faGears, faRobot, faGraduationCap, faIdBadge, faLayerGroup, faUserTie, faListCheck, faMessage, faMoneyBillTrendUp, faNotesMedical, faPlug, faReceipt, faSeedling, faTrash,
+  faFileImport, faGears, faRobot, faGraduationCap, faIdBadge, faLayerGroup, faUserTie, faListCheck, faMessage, faMoneyBillTrendUp, faNotesMedical, faPlug, faReceipt, faSeedling, faTrash,
   faStarHalfStroke, faRankingStar, faTableCells, faSitemap, faUserCheck, faUserPlus, faUserShield, faUsers, faMugHot } from '@fortawesome/free-solid-svg-icons';
 
 // Settings navigation — the ONE list behind the Settings home page, the
@@ -104,9 +104,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         description: 'The ways to earn more that staff see, and their words.', keywords: ['grow', 'earn more', 'promotion', 'level', 'training allowance', 'drive bonus', 'commission', 'enrolment', 'qualification', 'show', 'hide'] },
       // The old Points & rewards page's address opens Earning rules; its reward forms go on to Rewards (PointsRewardsRedirect).
       { key: 'earning-rules', label: 'Earning rules', to: '/settings/earning-rules', icon: faAward, alsoAt: ['/settings/points-rewards'],
-        description: 'What staff earn points for, and how many.', keywords: ['hr', 'points', 'rules', 'earn', 'grant'] },
+        description: 'What staff earn happiness points for, and how many.', keywords: ['hr', 'happiness', 'points', 'rules', 'earn', 'grant'] },
       { key: 'rewards', label: 'Rewards', to: '/settings/rewards', icon: faGift,
-        description: 'What staff can redeem, its cost and RM value.', keywords: ['hr', 'points', 'rewards', 'redeem', 'catalog', 'catalogue', 'voucher', 'benefits'] },
+        description: 'What staff can redeem, its cost and RM value.', keywords: ['hr', 'happiness', 'points', 'rewards', 'redeem', 'catalog', 'catalogue', 'voucher', 'benefits'] },
     ],
   },
   {
@@ -147,9 +147,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     // Employee relations: telling staff what's new (HRMS → Staff notices). For whoever may post notices.
     key: 'employee-relations', label: 'Employee Relations', section: HRMS, items: [
       { key: 'staff-notices', label: 'Staff notices', to: '/settings/staff-notices', icon: faThumbtack,
-        description: 'How long a new notice shows before it moves to Past notices.', keywords: ['notice', 'noticeboard', 'announcement', 'board', 'show until', 'days'] },
-      { key: 'notice-categories', label: 'Notice categories', to: '/settings/notice-categories', icon: faTags,
-        description: 'The kinds of notice, with their icon and colour.', keywords: ['category', 'categories', 'icon', 'colour', 'notice'] },
+        description: 'How long notices stay in Latest, and what else goes on the board.',
+        keywords: ['notice', 'noticeboard', 'announcement', 'board', 'show until', 'days', 'news', 'enrolment', 'new student', 'pin', 'events', 'school visits', 'team pool', 'category', 'categories'] },
     ],
   },
   {
@@ -168,8 +167,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         description: 'Checklist for new students — items can have a link button.', keywords: ['enrolment', 'checklist', 'checklists', 'onboarding', 'students', 'link', 'button'] },
       { key: 'attendance-reader', label: 'Attendance reader', to: '/settings/attendance-reader', icon: faIdBadge,
         description: 'Key for the RFID card reader at the door.', keywords: ['rfid', 'card', 'attendance', 'scanner'] },
-      { key: 'school-news', label: 'School news', to: '/settings/school-news', icon: faBullhorn,
-        description: 'Share each new enrolment on every staff member’s Home.', keywords: ['news', 'enrolment', 'celebrate', 'announcement', 'home', 'new student'] },
     ],
   },
   {
@@ -217,8 +214,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     key: 'test-tools', label: 'Test tools', items: [
       { key: 'reset-candidates', label: 'Reset all candidates', to: '/settings/test/reset-candidates', icon: faTrash,
         description: 'Delete every candidate on this test server.', testServerOnly: true, danger: true },
-      { key: 'seed-points', label: 'Seed dummy points', to: '/settings/test/seed-points', icon: faSeedling,
-        description: 'Fill the points screens with dummy points.', keywords: ['leaderboard', 'rewards', 'redemptions', 'seed'], testServerOnly: true },
+      { key: 'seed-points', label: 'Seed dummy happiness points', to: '/settings/test/seed-points', icon: faSeedling,
+        description: 'Fill the happiness points screens with dummy points.', keywords: ['leaderboard', 'rewards', 'redemptions', 'seed'], testServerOnly: true },
     ],
   },
 ];
@@ -237,7 +234,7 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   // Parents' templates are Marketing's; applicants' are whole-school HR's (the server checks each one on save).
   messages: [...only('MARKETING'), ...HR_ALL],
   crm: only('MARKETING'), packages: only('MARKETING'),
-  students: only('STUDENTS'), 'school-news': only('STUDENTS'),
+  students: only('STUDENTS'),
   // HR set-up is for HR Manager and above. A Team Lead's work (their team's records,
   // missions and points) is in HRMS, so no HR page shows for them here.
   'org-chart': HR_ALL, 'earning-rules': HR_ALL, rewards: HR_ALL, 'career-missions': HR_ALL, 'mission-categories': HR_ALL,
@@ -254,9 +251,8 @@ export const SETTINGS_ACCESS: Record<string, SettingsAccess> = {
   'how-to-guides': only('OPERATION', 'OPERATION_SOP_APPROVE'),
   // Planning school events includes keeping their stages (ADR 0026) — trackers read the names where they move a stage.
   'event-stages': only('OPERATION', 'OPERATION_EVENTS_MANAGE'),
-  // Whoever may post staff notices (an HR function, ADR 0019) sets how long new ones show.
+  // Whoever may post staff notices (an HR function, ADR 0019) sets how long new ones show and what goes on the board (ADR 0075).
   'staff-notices': only('HR', 'HR_NOTICES_POST'),
-  'notice-categories': only('HR', 'HR_NOTICES_POST'),
 };
 
 /** What the person viewing Settings may do (usePermissions). */

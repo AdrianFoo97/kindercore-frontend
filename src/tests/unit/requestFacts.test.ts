@@ -42,8 +42,8 @@ describe('Review nomination — the facts', () => {
   it('says, for a self-nomination, how often they were given points under the rule in the month it was sent (BR-PTS-251)', () => {
     expect(givenThisMonthText({ givenThisMonth: 0, sentMonth: '2026-12' })).toBe('None in December');
     expect(givenThisMonthText({ sentMonth: '2026-12' })).toBe('None in December');
-    expect(givenThisMonthText({ givenThisMonth: 1, sentMonth: '2026-12' })).toBe('Points under this rule once in December.');
-    expect(givenThisMonthText({ givenThisMonth: 3, sentMonth: '2027-01' })).toBe('Points under this rule 3 times in January.');
+    expect(givenThisMonthText({ givenThisMonth: 1, sentMonth: '2026-12' })).toBe('Happiness points under this rule once in December.');
+    expect(givenThisMonthText({ givenThisMonth: 3, sentMonth: '2027-01' })).toBe('Happiness points under this rule 3 times in January.');
   });
 
   it('names the sender by first name, or “Self-nominated” for a nomination of yourself', () => {

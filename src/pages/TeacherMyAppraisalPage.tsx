@@ -22,7 +22,7 @@ import { useOthersStaffApp } from '../hooks/useOthersStaffApp.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FONT =
-  '"Segoe UI", Roboto, Arial, sans-serif';
+  'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 const C = {
   bg: '#f8fafc',

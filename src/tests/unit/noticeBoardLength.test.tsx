@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { BoardItem, PastItem } from '../../api/staffNotices.js';
-import type { NoticeCategory } from '../../api/staffNoticeCategories.js';
+import type { NoticeCategoryTag } from '../../api/staffNoticeCategories.js';
 
 // Staff app → Notices, 15 rows at a time (staff-noticeboard.md §15, BR-NB-63 to 69; AC-NB-60 to 67). The board and Past
 // notices run for real inside a box that scrolls, as in the app; only the server calls (and the toast, screen width and
@@ -33,6 +33,9 @@ vi.mock('../../hooks/usePermissions.js', () => ({
 const { default: TeacherNoticesPage } = await import('../../pages/staffNotices/TeacherNoticesPage.js');
 const { PastNoticesPage } = await import('../../pages/staffNotices/TeacherNoticeSubPages.js');
 const { noticeBoardKey, noticeUnreadKey } = await import('../../api/staffNotices.js');
+// Whole boards of 30 to 45 rows drawn per test, with waits of up to 5 s: vitest's 5 s default can't hold them under a busy
+// machine (7 of this file's tests timed out together on 2026-12-30 while two type-checks and a backend run were going).
+vi.setConfig({ testTimeout: 30_000 });
 
 // ── What the browser does, played by hand ──────────────────────────────────────────────────────────────────────────────
 /** Every IntersectionObserver the page made: what it watches, and whether it's still watching. */
@@ -72,23 +75,25 @@ afterAll(() => {
 });
 
 // ── The school's rows ─────────────────────────────────────────────────────────────────────────────────────────────────
-const tag = (id: string, name: string) => ({ id, name, icon: 'faBullhorn', color: '#14b8a6' });
-const GENERAL = tag('cat-general', 'General');
-const POLICY = tag('cat-policy', 'Policy & procedure');
-const EVENTS = tag('cat-events', 'Events');
-const NEWS = tag('cat-news', 'New students');
-const CATS: NoticeCategory[] = [GENERAL, POLICY, EVENTS, NEWS].map((c, i) => ({
-  ...c, sortOrder: i, builtIn: c === GENERAL ? 'DEFAULT' : c === NEWS ? 'SCHOOL_NEWS' : c === EVENTS ? 'EVENTS' : null,
-  newNoticesAskConfirm: false, newNoticesNoEnd: false,
-}));
+// The fixed kinds (ADR 0075).
+const tag = (id: string, name: string): NoticeCategoryTag => ({ id, name, icon: 'faBullhorn', color: '#14b8a6' });
+const GENERAL = tag('ANNOUNCEMENT', 'Announcement');
+const NEWS = tag('NEW_STUDENTS', 'New students');
+const POOL = tag('TEAM_POOL', 'Team pool');
+const CATS: NoticeCategoryTag[] = [GENERAL, tag('EVENTS', 'Events'), tag('SCHOOL_VISITS', 'School visits'), NEWS, POOL];
 /** A read notice titled "Row n" (Latest unless told otherwise). */
 const row = (n: number, over: Partial<Extract<BoardItem, { type: 'NOTICE' }>> = {}): BoardItem => ({
-  type: 'NOTICE', id: `l${n}`, title: `Row ${n}`, preview: '', at: '2026-12-01T02:00:00Z', editedAt: null, showUntil: null, pinned: false,
+  type: 'NOTICE', id: `l${n}`, title: `Row ${n}`, preview: '', at: '2026-12-01T02:00:00Z', editedAt: null, showUntil: null, effectiveFrom: null, pinned: false,
   asksConfirm: false, seen: true, confirmed: false, waiting: false, attachmentCount: 0, counts: null, category: GENERAL, ...over,
 });
 /** A school news post titled "Row n" — unread unless told otherwise. */
 const newsRow = (n: number, seen = false): BoardItem => ({
   type: 'SCHOOL_NEWS', id: `news-${n}`, title: `Row ${n}`, body: '', at: '2026-12-01T02:00:00Z', pinned: false, waiting: false, seen, category: NEWS,
+});
+/** A Team pool row titled "Row n". */
+const poolRow = (n: number): BoardItem => ({
+  type: 'TEAM_POOL', id: `p${n}`, title: `Row ${n}`, body: 'See My Pay.', at: '2026-12-01T02:00:00Z', year: 2026, month: 10, quarter: '2026-Q4',
+  category: POOL, pinned: false, waiting: false, seen: true,
 });
 const rows = (n: number, from = 1) => Array.from({ length: n }, (_, i) => row(from + i));
 /** The Latest rows drawn, top to bottom, by number. */
@@ -201,33 +206,33 @@ describe('Staff notices — the board shows 15 Latest rows at a time', () => {
     expect(liveSentinels()).toHaveLength(0);
   });
 
-  it('counts after the filter: 15 of 20 New students then the other 5; Events shows its 5 at the top; All categories starts again at 15 — the banner unchanged throughout (AC-NB-62)', async () => {
+  it('counts after the filter: 15 of 20 New students then the other 5; Team pool shows its 5 at the top; All notices starts again at 15 — the banner unchanged throughout (AC-NB-62)', async () => {
     fake.fetchBoard.mockResolvedValue([
-      row(900, { title: 'Medication policy', category: POLICY, waiting: true, asksConfirm: true }),
+      row(900, { title: 'Medication policy', waiting: true, asksConfirm: true }),
       ...Array.from({ length: 20 }, (_, i) => newsRow(i + 1, true)),
-      ...Array.from({ length: 5 }, (_, i) => row(21 + i, { category: EVENTS })),
+      ...Array.from({ length: 5 }, (_, i) => poolRow(21 + i)),
     ]);
     openBoard();
     await screen.findByText('Row 1');
     expect(drawn()).toEqual(upTo(15));
-    const filter = screen.getByRole('combobox', { name: 'Category' });
+    const filter = screen.getByRole('combobox', { name: 'Show' });
 
-    fireEvent.change(filter, { target: { value: 'cat-news' } });
-    await waitFor(() => expect(at.search).toBe('?category=cat-news'));
+    fireEvent.change(filter, { target: { value: 'NEW_STUDENTS' } });
+    await waitFor(() => expect(at.search).toBe('?category=NEW_STUDENTS'));
     expect(drawn()).toEqual(upTo(15));
-    expect(said()).toContain('1 notice is waiting for your confirmation in another category.');
+    expect(said()).toContain('1 notice is waiting for your confirmation.');
     reachEnd();
     await waitFor(() => expect(drawn()).toEqual(upTo(20)));
-    expect(at.search).toBe('?category=cat-news&shown=30');
+    expect(at.search).toBe('?category=NEW_STUDENTS&shown=30');
     expect(liveSentinels()).toHaveLength(0);
 
     scroller.scrollTop = 800;
-    fireEvent.change(filter, { target: { value: 'cat-events' } });
+    fireEvent.change(filter, { target: { value: 'TEAM_POOL' } });
     await waitFor(() => expect(drawn()).toEqual(upTo(25, 21)));
     // A new filter starts again: the count is dropped from the address, and the list is back at the top.
-    expect(at.search).toBe('?category=cat-events');
+    expect(at.search).toBe('?category=TEAM_POOL');
     expect(scroller.scrollTop).toBe(0);
-    expect(said()).toContain('1 notice is waiting for your confirmation in another category.');
+    expect(said()).toContain('1 notice is waiting for your confirmation.');
 
     fireEvent.change(filter, { target: { value: '' } });
     await waitFor(() => expect(screen.getByText('Medication policy')).toBeTruthy());
@@ -305,15 +310,17 @@ describe('Staff notices — a School news bell shows its post', () => {
   /** 40 Latest rows; the 20th is an unread school news post, the rest read notices. */
   const board = () => [...rows(19), newsRow(20), ...rows(20, 21)];
 
+  // Forty rows drawn twice over: give a loaded machine time (it raced before).
   it('opens the board showing 30 rows, scrolled to the 20th row’s post and highlighted, marks it seen and drops the post from the address (AC-NB-64)', async () => {
     fake.fetchBoard.mockResolvedValue(board());
     openBoard('?news=news-20');
-    await waitFor(() => expect(drawn()).toEqual(upTo(30)));
+    await waitFor(() => expect(drawn()).toEqual(upTo(30)), { timeout: 5_000 });
     const post = document.getElementById('news-news-20')!;
     await waitFor(() => expect(scrolledTo).toContain(post));
     expect(post.className).toBe('notice-flash');
     await waitFor(() => expect(fake.markNewsSeen).toHaveBeenCalledWith(['news-20']));
-    expect(at.search).toBe('?shown=30');
+    // The address change is a router transition, a moment after the scroll — wait for it rather than race it under load.
+    await waitFor(() => expect(at.search).toBe('?shown=30'));
     expect(at.how).toBe('REPLACE');
   });
 
@@ -324,12 +331,12 @@ describe('Staff notices — a School news bell shows its post', () => {
     expect(drawn()).toEqual(upTo(15));
     expect(fake.markNewsSeen).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('link', { name: 'School news bell' }));
-    await waitFor(() => expect(drawn()).toEqual(upTo(30)));
+    await waitFor(() => expect(drawn()).toEqual(upTo(30)), { timeout: 5_000 });
     const post = document.getElementById('news-news-20')!;
     await waitFor(() => expect(scrolledTo).toContain(post));
     expect(post.className).toBe('notice-flash');
     await waitFor(() => expect(fake.markNewsSeen).toHaveBeenCalledWith(['news-20']));
-    expect(at.search).toBe('?shown=30');
+    await waitFor(() => expect(at.search).toBe('?shown=30'));
   });
 
   it('shows one step when the post is among the first 15 — or already gone from the board', async () => {
@@ -423,8 +430,8 @@ describe('Staff notices — Drafts and Past notices without scrolling the whole 
     fake.fetchUnread.mockResolvedValue({ unread: 0, waiting: 0, drafts: 1 });
     fake.fetchBoard.mockResolvedValue([row(900, { title: 'Medication policy', waiting: true, asksConfirm: true }), ...rows(20)]);
     const phone = openBoard();
-    const toConfirm = await screen.findByRole('region', { name: 'To confirm' });
-    const headingLine = within(toConfirm).getByText('To confirm').parentElement!;
+    const toConfirm = await screen.findByRole('region', { name: 'Action required' });
+    const headingLine = within(toConfirm).getByRole('heading', { level: 2, name: 'Action required, 1 notice to confirm' }).parentElement!;
     const links = [within(headingLine).getByRole('button', { name: 'Drafts (1)' }), within(headingLine).getByRole('button', { name: 'Past notices' })];
     expect(within(screen.getByRole('region', { name: 'Latest' })).queryByRole('button', { name: 'Past notices' })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Past notices' })).toHaveLength(1);
@@ -474,7 +481,7 @@ describe('Staff notices — when the board can’t refresh', () => {
 
 describe('Staff notices — Past notices 15 at a time', () => {
   const past = (n: number): PastItem[] => Array.from({ length: n }, (_, i) => ({
-    type: 'NOTICE', id: `l${i + 1}`, title: `Row ${i + 1}`, preview: '', at: '2026-11-01T02:00:00Z', showUntil: '2026-11-20',
+    type: 'NOTICE', id: `l${i + 1}`, title: `Row ${i + 1}`, preview: '', at: '2026-11-01T02:00:00Z', showUntil: '2026-11-20', endedOn: '2026-11-20',
     asksConfirm: false, seen: true, confirmed: false, attachmentCount: 0, category: GENERAL,
   }));
 
@@ -506,21 +513,27 @@ describe('Staff notices — Past notices 15 at a time', () => {
     await waitFor(() => expect(scroller.scrollTop).toBe(900));
   });
 
-  it('puts nothing to load more under the “Couldn’t load past notices.” card — on a first load or a failed refresh', async () => {
+  it('puts nothing to load more under the “Couldn’t load past notices.” card on a first load — and on a failed refresh keeps the rows, with “Couldn’t refresh past notices.” and Retry under them', async () => {
     fake.fetchPastNotices.mockRejectedValue(new Error('Failed to fetch'));
     const first = show('/teachers/t-me/notices/past');
     expect(await screen.findByText('Couldn’t load past notices.')).toBeTruthy();
     expect(liveSentinels()).toHaveLength(0);
     first.unmount();
 
-    // Rows loaded, then a refresh fails: the card stands in for the list, with nothing under it that would keep firing.
+    // Rows loaded, then a refresh fails: the rows stay, with one quiet line and Retry under them — never the card
+    // (UI-CONVENTIONS §5; staff-noticeboard.md §15).
     fake.fetchPastNotices.mockResolvedValue(past(60));
     const { qc } = show('/teachers/t-me/notices/past');
     await screen.findByText('Row 1');
     fake.fetchPastNotices.mockRejectedValue(new Error('Failed to fetch'));
     await act(() => qc.refetchQueries());
-    expect(await screen.findByText('Couldn’t load past notices.')).toBeTruthy();
-    expect(liveSentinels()).toHaveLength(0);
+    const line = await screen.findByText(/^Couldn’t refresh past notices\./);
+    expect(screen.getByText('Row 1')).toBeTruthy();
+    expect(screen.queryByText('Couldn’t load past notices.')).toBeNull();
+    fake.fetchPastNotices.mockResolvedValue(past(60));
+    fireEvent.click(within(line.closest('[role="status"]') as HTMLElement).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(/^Couldn’t refresh past notices/)).toBeNull());
+    expect(screen.getByText('Row 1')).toBeTruthy();
   });
 });
 
@@ -593,7 +606,7 @@ describe('Staff notices — the “New notices” prompt while the board is open
 
   it('tapped: goes to the top, shows the new rows and 15 in all (from 30 shown), keeps the category, and puts focus on the first row — not on Past notices', async () => {
     fake.fetchBoard.mockResolvedValue(rows(40));
-    const qc = await openWith(2, '?category=cat-general&shown=30');
+    const qc = await openWith(2, '?category=ANNOUNCEMENT&shown=30');
     await waitFor(() => expect(drawn()).toEqual(upTo(30)));
     scroller.scrollTop = 900;
     await check(qc, 5);
@@ -602,7 +615,7 @@ describe('Staff notices — the “New notices” prompt while the board is open
     expect(prompt()).toBeNull();
     expect(scroller.scrollTop).toBe(0);
     await waitFor(() => expect(drawn()).toEqual([41, 42, 43, ...upTo(12)]));
-    expect(at.search).toBe('?category=cat-general');
+    expect(at.search).toBe('?category=ANNOUNCEMENT');
     await waitFor(() => expect(document.activeElement?.textContent).toContain('Row 41'));
     expect(document.activeElement?.textContent).not.toContain('Past notices');
   });

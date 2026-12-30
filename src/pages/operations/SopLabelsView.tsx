@@ -1,5 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronLeft, faChevronRight, faTag } from '@fortawesome/free-solid-svg-icons';
+import { faChevronLeft, faChevronRight, faEyeSlash, faMagnifyingGlass, faTag } from '@fortawesome/free-solid-svg-icons';
+import StaffStateCard from '../../components/common/StaffStateCard.js';
+import { STAFF } from '../../components/common/staffTheme.js';
 import { NO_LABEL, type LabelSummary } from './sopLabels.js';
 
 // How-To Guides → Labels: every label as a row ("Morning routine · 4 guides ›"),
@@ -16,6 +18,12 @@ export interface ListLook {
   count?: React.CSSProperties;
   empty: React.CSSProperties;
   chevronColor: string;
+  /** The tile's fill and glyph colour in a category's colour; left out, the colour at 13 %. */
+  tileTint?: (color: string) => React.CSSProperties;
+  /** Space between the rows (10 when left out). */
+  gap?: number;
+  /** The staff app: an empty list is the shared state card. */
+  staff?: boolean;
 }
 
 export function SopLabelsList({ labels, unlabelled, query, look, onOpen }: {
@@ -32,18 +40,21 @@ export function SopLabelsList({ labels, unlabelled, query, look, onOpen }: {
   const total = labels.length + (showUnlabelled ? 1 : 0);
 
   if (total === 0) {
+    const text = searching ? `No categories match "${query.trim()}".` : 'No categories yet — give guides a category to group them here.';
+    if (look.staff) return <StaffStateCard icon={searching ? faMagnifyingGlass : faTag} title={text} />;
     return (
       <div style={look.empty}>
         <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
-          {searching ? `No categories match "${query.trim()}".` : 'No categories yet — give guides a category to group them here.'}
+          {text}
         </p>
       </div>
     );
   }
   return (
     <>
-      {look.count && <div style={look.count}>{labels.length} {labels.length === 1 ? 'category' : 'categories'}</div>}
-      <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: look.count ? 12 : 0 }}>
+      {/* Counts real categories; the "No category" row is named, so the count matches what is listed. */}
+      {look.count && <div style={look.count}>{labels.length} {labels.length === 1 ? 'category' : 'categories'}{showUnlabelled && ', plus guides with no category'}</div>}
+      <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: look.gap ?? 10, marginTop: look.count ? 12 : 0 }}>
         {labels.map(l => <LabelRow key={l.id} label={l} look={look} onOpen={() => onOpen(l.id)} />)}
         {showUnlabelled && (
           <LabelRow label={{ id: NO_LABEL, name: 'No category', color: '#94a3b8', count: unlabelled }} look={look} muted onOpen={() => onOpen(NO_LABEL)} />
@@ -59,13 +70,17 @@ function LabelRow({ label: l, look, muted, onOpen }: { label: LabelSummary; look
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
       style={look.row}>
       {/* Same tile as a guide's icon, tinted with the label's own colour. */}
-      <div style={{ ...look.icon, background: `${l.color}22`, color: muted ? '#64748b' : l.color }}>
+      <div style={{ ...look.icon, ...(look.tileTint ? look.tileTint(l.color) : { background: `${l.color}22`, color: l.color }), ...(muted ? { color: look.staff ? STAFF.dusk : '#64748b' } : null) }}>
         <FontAwesomeIcon icon={faTag} />
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ ...look.title, color: muted ? '#64748b' : look.title.color }}>{l.name}</span>
+        <span style={{ ...look.title, color: muted ? (look.staff ? STAFF.dusk : '#64748b') : look.title.color }}>{l.name}</span>
         <div style={{ marginTop: 4 }}>
-          <span style={look.meta}>{l.count} guide{l.count === 1 ? '' : 's'}</span>
+          <span style={look.meta}>
+            {l.count} guide{l.count === 1 ? '' : 's'}
+            {/* Guide managers see every category; only the exception says who sees it (ADR 0076). */}
+            {l.hidden && <> · <FontAwesomeIcon icon={faEyeSlash} aria-hidden style={{ fontSize: 11 }} /> Hidden from staff</>}
+          </span>
         </div>
       </div>
       <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: look.chevronColor, marginLeft: 4, flexShrink: 0 }} />

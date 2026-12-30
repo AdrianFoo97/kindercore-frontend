@@ -185,13 +185,13 @@ const STATUS_META: Record<RewardStatus, { label: string; bg: string; color: stri
   guaranteed:         { label: 'Guaranteed',         bg: C.successSoft, color: C.success, border: C.successBorder, icon: faShieldHalved },
   // Middle tier — the contract: do X, get RM Y. Reads in primary blue
   // with a check-mark, distinct from variable rewards.
-  'confirmed-when-met':{ label: 'Subject to Criteria', bg: C.primarySoft, color: C.primary, border: C.primaryBorder, icon: faCheck },
+  'confirmed-when-met':{ label: 'Conditional earnings', bg: C.primarySoft, color: C.primary, border: C.primaryBorder, icon: faCheck },
   // Variable = uncertain/conditional, NOT premium. Quiet slate treatment;
   // gold is reserved for high-performer perks lower on the page.
   variable:           { label: 'Variable',           bg: C.slateSoft,   color: C.slate,   border: '#e2e8f0',       icon: faSackDollar },
   earned:             { label: 'Earned',             bg: C.successSoft, color: C.success, border: C.successBorder, icon: faCircleCheck },
   achieved:           { label: 'Achieved',           bg: C.successSoft, color: C.success, border: C.successBorder, icon: faTrophy },
-  'in-progress':      { label: 'In Progress',        bg: C.primarySoft, color: C.primary, border: C.primaryBorder, icon: faClock },
+  'in-progress':      { label: 'In progress',        bg: C.primarySoft, color: C.primary, border: C.primaryBorder, icon: faClock },
   pending:            { label: 'Pending',            bg: C.goldSoft,    color: C.gold,    border: C.goldBorder,    icon: faClock },
   unlocked:           { label: 'Unlocked',           bg: C.goldSoft,    color: C.gold,    border: C.goldBorder,    icon: faLockOpen },
   locked:             { label: 'Locked',             bg: C.slateSoft,   color: C.slate,   border: '#e2e8f0',       icon: faLock },
@@ -802,7 +802,8 @@ function Hero({ teacher, teacherId, eligibility, badgeUrl }: { teacher: any; tea
 // Monthly Salary Breakdown — Basic + KPI + Attendance = Total
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function MonthlySalaryBreakdown({ compact = false }: { compact?: boolean }) {
+// `embedded`: the rows only, for My Pay, whose Monthly pay card above already shows the total (user, 2026-12-30).
+export function MonthlySalaryBreakdown({ compact = false, embedded = false }: { compact?: boolean; embedded?: boolean }) {
   // Cards mirror the EditTeacherPage allowances 1:1. Basic always
   // shows; level incentive shows if the position has one; every
   // remaining allowance with amount > 0 gets its own card. Parent
@@ -963,6 +964,14 @@ export function MonthlySalaryBreakdown({ compact = false }: { compact?: boolean 
   // though, not hidden: knowing what you *could* be earning is the
   // point of a breakdown, not noise to collapse away. Same `lines`
   // data as the compact chip grid above, just laid out as rows.
+  if (embedded) {
+    return (
+      <section aria-label="Pay breakdown" style={{ ...s.card, padding: '4px 16px 12px', marginBottom: 16 }}>
+        {guaranteedLines.length > 0 && <BreakdownGroup title="Guaranteed" items={guaranteedLines} />}
+        {confirmedLines.length > 0 && <BreakdownGroup title="Conditional earnings" items={confirmedLines} spaced={guaranteedLines.length > 0} />}
+      </section>
+    );
+  }
   return (
     <section style={s.section}>
       {/* Plain title, no eyebrow — this page has no separate page-level
@@ -1006,7 +1015,7 @@ export function MonthlySalaryBreakdown({ compact = false }: { compact?: boolean 
           <BreakdownGroup title="Guaranteed" items={guaranteedLines} />
         )}
         {confirmedLines.length > 0 && (
-          <BreakdownGroup title="Subject to Criteria" items={confirmedLines} />
+          <BreakdownGroup title="Conditional earnings" items={confirmedLines} spaced={guaranteedLines.length > 0} />
         )}
       </div>
     </section>
@@ -1018,9 +1027,10 @@ type BreakdownLine = {
   sub?: string; muted?: boolean; breakdownItems?: { name: string; amount: number }[];
 };
 
-function BreakdownGroup({ title, items }: { title: string; items: BreakdownLine[] }) {
+// `spaced`: a group under another one gets a clear gap above its heading (user, 2026-12-30).
+function BreakdownGroup({ title, items, spaced }: { title: string; items: BreakdownLine[]; spaced?: boolean }) {
   return (
-    <div>
+    <div style={spaced ? { marginTop: 16 } : undefined}>
       <div style={{
         fontSize: 10.5, fontWeight: 800, color: C.muted,
         textTransform: 'uppercase', letterSpacing: '0.07em',
@@ -1479,10 +1489,12 @@ function SalaryLadder({ ladder }: {
   );
 }
 
-export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide' }: {
+export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide', titled = true }: {
   eligibility: ReturnType<typeof eligibilityFromAppraisal>;
   /** With every card hidden: 'hide' leaves the section out (the desktop page); 'say' says so under the title (Earn more). */
   whenEmpty?: 'hide' | 'say';
+  /** False on the staff app's Grow My Pay page, whose own title already names it (user, 2026-12-30: "why double title"). */
+  titled?: boolean;
 }) {
   const { isMobile } = useIsMobile();
   const { id } = useParams<{ id: string }>();
@@ -1504,7 +1516,7 @@ export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide' }: {
     ? `+${rm(compensationData.basicSalaryUplift)} / month · ongoing`
     : 'Salary bump · ongoing';
   const showLevel = compensationData.positionName && !compensationData.isFixedSalary;
-  const header = <SectionHeader eyebrow="Earn More" title="Ways your earnings can grow" />;
+  const header = titled ? <SectionHeader eyebrow="Earn More" title="Ways your earnings can grow" /> : null;
 
   if (grow.isPending) return null;
   if (!grow.data) {

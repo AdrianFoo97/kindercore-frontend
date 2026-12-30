@@ -30,6 +30,8 @@ export interface PillOption {
   short?: string;
   /** PillSelect: options in a row with the same group show under one <optgroup> heading (e.g. "One month"). */
   group?: string;
+  /** Shown but not pickable — e.g. a last line saying why the list is short. */
+  disabled?: boolean;
 }
 
 /** Options in runs: ungrouped ones alone, consecutive ones with the same group together. */
@@ -125,8 +127,8 @@ export function PillSelect({ icon, value, onChange, options, disabled, height, g
         }}
       >
         {runsOf(options).map(r => r.group
-          ? <optgroup key={`g-${r.options[0].value}`} label={r.group}>{r.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>
-          : <option key={r.options[0].value} value={r.options[0].value}>{r.options[0].label}</option>)}
+          ? <optgroup key={`g-${r.options[0].value}`} label={r.group}>{r.options.map(o => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}</optgroup>
+          : <option key={r.options[0].value} value={r.options[0].value} disabled={r.options[0].disabled}>{r.options[0].label}</option>)}
       </select>
     </div>
   );

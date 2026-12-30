@@ -23,6 +23,12 @@ const api = vi.hoisted(() => ({
   fetchSettings: vi.fn(),
   isAdmin: true,
   toast: vi.fn((_message: string, _type?: string) => {}),
+  /** How many redeemed ones turning HR's OK off would free, as the server counts it at Save (ADR 0073 §2). */
+  freed: vi.fn(async (_id: string) => ({ count: 0 })),
+}));
+vi.mock('../../api/rewardReceipts.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../api/rewardReceipts.js')>()),
+  fetchFreedByUseApprovalOff: api.freed,
 }));
 vi.mock('../../api/points.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/points.js')>()),
@@ -68,7 +74,7 @@ const describedBy = (box: HTMLElement) => (box.getAttribute('aria-describedby') 
   .map(id => document.getElementById(id) as HTMLElement);
 const described = (box: HTMLElement) => describedBy(box).map(el => el.textContent?.trim());
 
-const points = () => screen.getByRole('textbox', { name: /^(Points granted|Cost \(points\))$/ }) as HTMLInputElement;
+const points = () => screen.getByRole('textbox', { name: /^(Happiness points granted|Cost \(happiness points\))$/ }) as HTMLInputElement;
 /** Lets everything already on its way arrive and be drawn. */
 const settle = () => act(async () => { await new Promise(done => setTimeout(done, 30)); });
 
@@ -81,6 +87,8 @@ beforeEach(() => {
   api.createRule.mockClear(); api.createReward.mockClear(); api.updateRule.mockClear();
   api.createReward.mockImplementation(async () => ({ id: 'new' }));
   api.updateReward.mockClear(); api.toast.mockClear();
+  api.updateReward.mockImplementation(async () => ({ id: 'x' }));
+  api.freed.mockReset(); api.freed.mockImplementation(async () => ({ count: 0 }));
 });
 
 describe('Settings — an earning rule’s or a reward’s form', () => {
@@ -124,7 +132,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
     }
   });
 
-  it('sends a new rule exactly as filled in: icon, name without spaces around it, description, points, switched off, and the request limit it starts with', async () => {
+  it('sends a new rule exactly as filled in: icon, name without spaces around it, description, points, switched off, the request limit it starts with and evidence Optional', async () => {
     open('/settings/earning-rules/new');
     type(screen.getByRole('textbox', { name: 'Activity' }), '  Bring a friend ');
     type(points(), ' 50 ');
@@ -149,7 +157,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
     await waitFor(() => expect(api.createRule.mock.calls).toEqual([[
       {
         icon: 'excellence', label: 'Bring a friend', description: 'When they join', amount: 50, coreValueIds: [], active: false,
-        staffCanRequest: false, requestLimit: 1, staffCanRequestSelf: false, selfRequestLimit: 1,
+        receiveLimit: null, staffCanRequest: false, requestLimit: 1, staffCanRequestSelf: false, selfRequestLimit: 1, evidenceRequired: false,
       },
     ]]));
   });
@@ -172,7 +180,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
   it('sends only what was changed on a reward: cost, stock, an emptied description and switched off — not its name, icon or RM value', async () => {
     api.rewards = [{ id: 'w-1', icon: 'gift', label: 'Coffee voucher', sub: 'Any drink', cost: 80, rmValue: '15.00', stock: 'in', category: 'other', active: true, waiting: 2 }];
     open('/settings/rewards/w-1/edit');
-    type(await screen.findByRole('textbox', { name: 'Cost (points)' }), '120');
+    type(await screen.findByRole('textbox', { name: 'Cost (happiness points)' }), '120');
     type(screen.getByRole('combobox', { name: 'Stock' }), 'out');
     type(screen.getByRole('textbox', { name: 'Description' }), ' ');
     const active = screen.getByRole('switch', { name: 'Active' });
@@ -201,7 +209,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
   it('keeps what was typed in a rule’s points, shows why it can’t be saved, and keeps Save off', async () => {
     open('/settings/earning-rules/new');
     type(screen.getByPlaceholderText('Complete a mission'), 'Complete a mission');
-    const points = screen.getByRole('textbox', { name: 'Points granted' });
+    const points = screen.getByRole('textbox', { name: 'Happiness points granted' });
     type(points, '50');
     expect(saveButton('Add rule').disabled).toBe(false);
 
@@ -223,7 +231,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
   it('takes a rule worth exactly 10,000 points: the reason goes and Save sends that number', async () => {
     open('/settings/earning-rules/new');
     type(screen.getByPlaceholderText('Complete a mission'), 'Run the open day');
-    const points = screen.getByRole('textbox', { name: 'Points granted' });
+    const points = screen.getByRole('textbox', { name: 'Happiness points granted' });
     type(points, '10001');
     type(points, '10000');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -237,7 +245,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
   it('refuses a reward costing more than 100,000 points, keeping the number as typed', async () => {
     open('/settings/rewards/new');
     type(screen.getByPlaceholderText('Coffee voucher'), 'Weekend away');
-    const cost = screen.getByRole('textbox', { name: 'Cost (points)' });
+    const cost = screen.getByRole('textbox', { name: 'Cost (happiness points)' });
     type(screen.getByRole('textbox', { name: 'RM value' }), '800');
     type(cost, '100001');
     expect((cost as HTMLInputElement).value).toBe('100001');
@@ -254,7 +262,7 @@ describe('Settings — an earning rule’s or a reward’s form', () => {
       if (button === 'Add reward') type(screen.getByRole('textbox', { name: 'RM value' }), '15');
       expect(points().value, path).toBe('');
       for (const text of ['5', '']) if (points().value !== text) type(points(), text);
-      expect(described(points()).pop(), path).toBe('Enter the points.');
+      expect(described(points()).pop(), path).toBe('Enter the happiness points.');
       expect([points().getAttribute('aria-invalid'), screen.queryByRole('alert'), saveButton(button).disabled], path).toEqual(['false', null, true]);
       fireEvent.submit(saveButton(button).closest('form')!);
       type(points(), '50');
@@ -667,7 +675,7 @@ describe('Settings — “Staff can nominate a colleague” on a rule’s form (
     await waitFor(() => expect(api.createRule.mock.calls).toEqual([[
       {
         icon: 'mission', label: 'Love children', description: null, amount: 20, coreValueIds: [], active: true,
-        staffCanRequest: true, requestLimit: 1, staffCanRequestSelf: false, selfRequestLimit: 1,
+        receiveLimit: null, staffCanRequest: true, requestLimit: 1, staffCanRequestSelf: false, selfRequestLimit: 1, evidenceRequired: false,
       },
     ]]));
   });
@@ -691,9 +699,38 @@ describe('Settings — “Staff can nominate a colleague” on a rule’s form (
     await waitFor(() => expect(api.updateRule.mock.calls[1]).toEqual(['r-2', { amount: 60 }]));
   });
 
-  it('has no nomination switches, and no limit, on a reward’s form', () => {
+  it('asks whether evidence is Optional or Required only while someone can nominate under the rule — Optional on a new rule — and sends the choice; an edit sends only that change (ADR 0081; BR-PTS-362)', async () => {
+    const evidence = () => screen.queryByRole('radiogroup', { name: 'Evidence' });
+    const first = open('/settings/earning-rules/new');
+    expect(evidence()).toBeNull();
+    fireEvent.click(ask());
+    expect(screen.getByRole('radio', { name: 'Optional' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'Required' }));
+    // Both switches off: the choice is hidden, and kept.
+    fireEvent.click(ask());
+    expect(evidence()).toBeNull();
+    fireEvent.click(ask());
+    expect(screen.getByRole('radio', { name: 'Required' }).getAttribute('aria-checked')).toBe('true');
+    type(screen.getByRole('textbox', { name: 'Activity' }), 'Class photo day');
+    type(points(), '20');
+    fireEvent.click(saveButton('Add rule'));
+    await waitFor(() => expect(api.createRule).toHaveBeenCalledTimes(1));
+    expect(api.createRule.mock.calls[0][0]).toMatchObject({ staffCanRequest: true, evidenceRequired: true });
+    first.unmount();
+
+    api.rules = [{ ...rule('r-1'), staffCanRequest: true, evidenceRequired: true }];
+    open('/settings/earning-rules/r-1/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(screen.getByRole('radio', { name: 'Required' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'Optional' }));
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-1', { evidenceRequired: false }]]));
+  });
+
+  it('has no nomination switches, and no limit, on a reward’s form — only how it’s used, then Active', () => {
     open('/settings/rewards/new');
-    expect(screen.getAllByRole('switch')).toEqual([screen.getByRole('switch', { name: 'Active' })]);
+    expect(screen.getAllByRole('switch').map(s => s.getAttribute('aria-labelledby') && document.getElementById(s.getAttribute('aria-labelledby')!)!.textContent))
+      .toEqual(['Needs HR’s OK to use', 'Ready to use at once', 'Needs a receipt', 'Active']);
     expect(screen.queryByRole('group', { name: 'Nominations' })).toBeNull();
     // Its only choice of two is “Use within” — no nomination limit.
     expect(screen.getAllByRole('radiogroup').map(g => g.getAttribute('aria-label'))).toEqual(['Use within']);
@@ -722,7 +759,8 @@ describe('Settings — a rule’s nomination limit, shown only while its switch 
   it('shows no limit while the switch is off, and once it is switched on shows it at once under the switch: A set number, 1 time a month for each colleague', async () => {
     await newRule();
     expect(ask()).not.toBeChecked();
-    expect(screen.queryByRole('radiogroup')).toBeNull();
+    // The rule's own “Limit per person” is its own group (BR-PTS-286); no nomination limit shows.
+    expect(screen.getAllByRole('radiogroup').map(g => g.getAttribute('aria-label'))).toEqual(['Limit per person']);
     expect(screen.queryByRole('textbox', { name: /^Times a month/ })).toBeNull();
     expect(ask()).not.toHaveAttribute('aria-controls');
     expect(saveButton('Add rule').disabled).toBe(false);
@@ -764,7 +802,7 @@ describe('Settings — a rule’s nomination limit, shown only while its switch 
     await waitFor(() => expect(api.createRule.mock.calls).toEqual([[
       {
         icon: 'mission', label: 'Help a colleague', description: null, amount: 10, coreValueIds: [], active: true,
-        staffCanRequest: true, requestLimit: 10, staffCanRequestSelf: false, selfRequestLimit: 1,
+        receiveLimit: null, staffCanRequest: true, requestLimit: 10, staffCanRequestSelf: false, selfRequestLimit: 1, evidenceRequired: false,
       },
     ]]));
   });
@@ -812,7 +850,7 @@ describe('Settings — a rule’s nomination limit, shown only while its switch 
     api.rules = [{ ...rule('r-1'), staffCanRequest: false, requestLimit: null }, { ...rule('r-2'), staffCanRequest: true, requestLimit: null }];
     const first = open('/settings/earning-rules/r-1/edit');
     await screen.findByDisplayValue('A saved rule');
-    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.getAllByRole('radiogroup').map(g => g.getAttribute('aria-label'))).toEqual(['Limit per person']);
     fireEvent.click(ask());
     expect(picked(COLLEAGUE)).toEqual(['No limit']);
     first.unmount();
@@ -982,5 +1020,237 @@ describe('Settings — a reward’s “Use within” (1.268.0)', () => {
     fireEvent.click(saveButton('Save'));
     await waitFor(() => expect(api.updateReward).toHaveBeenCalledTimes(1));
     expect(api.updateReward.mock.calls[0]).toEqual(['r-leave', { useWithinDays: 7 }]);
+  });
+});
+
+// How a reward is used (ADR 0073; points-rewards.md §6.21–6.23; BR-PTS-312, 331, 335; AC-PTS-338, 351, 352): under
+// "Using it", Needs HR's OK to use (on for every reward), and under it Ready to use at once, Needs a receipt and Use within.
+// While HR's OK is off the other two show off and can't be changed, and save as off; turned on again in the same edit, what
+// was picked comes back. A receipt needs an RM value above RM 0.00. Turning HR's OK off on a saved reward asks first how
+// many redeemed ones it frees, counted at Save, and sends the count confirmed.
+describe('Settings — how a reward is used: HR’s OK, ready at once, a receipt (ADR 0073)', () => {
+  const sw = (name: string) => screen.getByRole('switch', { name }) as HTMLInputElement;
+  const hintOf = (name: string) => described(sw(name)).join(' ');
+  const rm = () => screen.getByRole('textbox', { name: 'RM value' }) as HTMLInputElement;
+  const newReward = (rmValue = '15.00') => {
+    open('/settings/rewards/new');
+    type(screen.getByPlaceholderText('Coffee voucher'), 'RM 15 treat');
+    type(points(), '300');
+    if (rmValue) type(rm(), rmValue);
+  };
+  const saved = (over: Record<string, unknown> = {}) => ({
+    id: 'r-treat', icon: 'gift', label: 'RM 15 treat', sub: null, cost: 300, rmValue: '15.00', stock: 'in', category: 'other',
+    active: true, useWithinDays: null, needsUseApproval: true, readyAtOnce: false, needsReceipt: false,
+    createdAt: '2026-12-01T02:00:00Z', updatedAt: '2026-12-01T02:00:00Z', ...over,
+  });
+  const openSaved = async (over: Record<string, unknown> = {}) => {
+    api.rewards = [saved(over)];
+    open('/settings/rewards/r-treat/edit');
+    await screen.findByDisplayValue('RM 15 treat');
+  };
+
+  it('starts a new reward needing HR’s OK, not ready at once and with no receipt, “Use within” offering A set number then No limit — and saves those', async () => {
+    newReward();
+    expect(sw('Needs HR’s OK to use')).toBeChecked();
+    expect(sw('Ready to use at once')).not.toBeChecked();
+    expect(sw('Needs a receipt')).not.toBeChecked();
+    expect(within(screen.getByRole('radiogroup', { name: 'Use within' })).getAllByRole('radio').map(r => r.textContent)).toEqual(['A set number', 'No limit']);
+    fireEvent.click(saveButton('Add reward'));
+    await waitFor(() => expect(api.createReward).toHaveBeenCalledTimes(1));
+    expect(api.createReward.mock.calls[0][0]).toMatchObject({ needsUseApproval: true, readyAtOnce: false, needsReceipt: false });
+  });
+
+  it('keeps Needs a receipt from being turned on, saying “Set an RM value first.”, until the RM value is above RM 0.00 — then saves it on (AC-PTS-338)', async () => {
+    newReward('');
+    for (const typed of ['', '0', '0.00']) {
+      type(rm(), typed);
+      expect(sw('Needs a receipt').getAttribute('aria-disabled'), typed).toBe('true');
+      expect(hintOf('Needs a receipt'), typed).toBe('Set an RM value first.');
+      fireEvent.click(sw('Needs a receipt'));
+      expect(sw('Needs a receipt'), typed).not.toBeChecked();
+    }
+    type(rm(), '15.00');
+    expect(sw('Needs a receipt').getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(sw('Needs a receipt'));
+    expect(sw('Needs a receipt')).toBeChecked();
+    fireEvent.click(saveButton('Add reward'));
+    await waitFor(() => expect(api.createReward).toHaveBeenCalledTimes(1));
+    expect(api.createReward.mock.calls[0][0]).toMatchObject({ rmValue: '15.00', needsReceipt: true, needsUseApproval: true });
+  });
+
+  it('with a receipt on and the RM value then set to 0, keeps Save off and says so under the RM value: “Set an RM value above RM 0.00 to need a receipt.” (AC-PTS-338)', () => {
+    newReward();
+    fireEvent.click(sw('Needs a receipt'));
+    for (const typed of ['0', '0.00']) {
+      type(rm(), typed);
+      expect(rm().value, typed).toBe(typed);
+      expect(saveButton('Add reward').disabled, typed).toBe(true);
+      expect(rm().getAttribute('aria-invalid'), typed).toBe('true');
+      expect(screen.getByRole('alert').textContent, typed).toBe('Set an RM value above RM 0.00 to need a receipt.');
+    }
+    fireEvent.click(sw('Needs a receipt'));
+    expect(saveButton('Add reward').disabled).toBe(false);
+  });
+
+  it('with HR’s OK off, shows Ready to use at once and Needs a receipt off and unchangeable — “Only when it needs HR’s OK to use.” — and saves them off; turned on again, what was picked comes back', async () => {
+    newReward();
+    fireEvent.click(sw('Ready to use at once'));
+    fireEvent.click(sw('Needs a receipt'));
+    fireEvent.click(sw('Needs HR’s OK to use'));
+    for (const name of ['Ready to use at once', 'Needs a receipt']) {
+      expect(sw(name), name).not.toBeChecked();
+      expect(sw(name).getAttribute('aria-disabled'), name).toBe('true');
+      expect(hintOf(name), name).toBe('Only when it needs HR’s OK to use.');
+      fireEvent.click(sw(name));
+      expect(sw(name), name).not.toBeChecked();
+    }
+    expect(screen.getByRole('group', { name: 'Use within' }).textContent).toContain('Doesn’t apply while it needs no OK to use.');
+    fireEvent.click(sw('Needs HR’s OK to use'));
+    expect(sw('Ready to use at once')).toBeChecked();
+    expect(sw('Needs a receipt')).toBeChecked();
+    fireEvent.click(sw('Needs HR’s OK to use'));
+    fireEvent.click(saveButton('Add reward'));
+    await waitFor(() => expect(api.createReward).toHaveBeenCalledTimes(1));
+    expect(api.createReward.mock.calls[0][0]).toMatchObject({ needsUseApproval: false, readyAtOnce: false, needsReceipt: false });
+    expect(api.freed).not.toHaveBeenCalled(); // a new reward frees nothing
+  });
+
+  it('turning HR’s OK off on a saved reward asks first — “3 redeemed “RM 15 treat” will no longer need your OK to use.” — and sends the 3 confirmed; Cancel sends nothing', async () => {
+    api.freed.mockImplementation(async () => ({ count: 3 }));
+    await openSaved();
+    fireEvent.click(sw('Needs HR’s OK to use'));
+    fireEvent.click(saveButton('Save'));
+    const ask = await screen.findByRole('alertdialog');
+    expect(api.freed.mock.calls).toEqual([['r-treat']]);
+    expect(ask.textContent).toContain('Stop needing your OK for “RM 15 treat”?');
+    expect(ask.textContent).toContain('3 redeemed “RM 15 treat” will no longer need your OK to use.');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(api.updateReward).not.toHaveBeenCalled();
+    fireEvent.click(saveButton('Save'));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.updateReward).toHaveBeenCalledTimes(1));
+    expect(api.updateReward.mock.calls[0]).toEqual(['r-treat', { needsUseApproval: false, expectedFreed: 3 }]);
+  });
+
+  it('saves straight away, sending 0, when turning HR’s OK off frees none — and asks again with the new count when the server says it has changed', async () => {
+    await openSaved();
+    fireEvent.click(sw('Needs HR’s OK to use'));
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateReward).toHaveBeenCalledTimes(1));
+    expect(api.updateReward.mock.calls[0]).toEqual(['r-treat', { needsUseApproval: false, expectedFreed: 0 }]);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // Meanwhile someone redeemed two more: the server refuses the 0 with the live count, and it's asked again.
+    cleanup();
+    api.updateReward.mockClear();
+    api.updateReward.mockImplementationOnce(async () => { throw new ApiError('Changed', 409, 'FREED_COUNT_CHANGED', { code: 'FREED_COUNT_CHANGED', count: 2 }); });
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await openSaved();
+    fireEvent.click(sw('Needs HR’s OK to use'));
+    fireEvent.click(saveButton('Save'));
+    const ask = await screen.findByRole('alertdialog');
+    expect(ask.textContent).toContain('2 redeemed “RM 15 treat” will no longer need your OK to use.');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.updateReward).toHaveBeenCalledTimes(2));
+    expect(api.updateReward.mock.calls[1]).toEqual(['r-treat', { needsUseApproval: false, expectedFreed: 2 }]);
+  });
+
+  it('opens a saved reward on its own switches, and an edit sends only the switch changed — never the count unless HR’s OK goes off', async () => {
+    await openSaved({ readyAtOnce: true });
+    expect(sw('Ready to use at once')).toBeChecked();
+    fireEvent.click(sw('Ready to use at once'));
+    fireEvent.click(sw('Needs a receipt'));
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateReward).toHaveBeenCalledTimes(1));
+    expect(api.updateReward.mock.calls[0]).toEqual(['r-treat', { readyAtOnce: false, needsReceipt: true }]);
+    expect(api.freed).not.toHaveBeenCalled();
+  });
+});
+
+// A rule's own monthly limit per person received (ADR 0071; points-rewards.md BR-PTS-286 to 288; AC-PTS-325, 326;
+// UI-CONVENTIONS §5 "Limit per person"): its own group after Active and before Nominations, with no switch over it — it holds
+// whichever way the points come — starting on No limit; a set number is a whole number from 1 to 31, checked as the
+// nomination limits are.
+describe('Settings — a rule’s “Limit per person”: how often one person may be given it a month (ADR 0071; BR-PTS-286 to 288; AC-PTS-325, 326)', () => {
+  const GROUP = 'Limit per person';
+  const box = () => screen.getByRole('textbox', { name: 'Times a month for each person' }) as HTMLInputElement;
+  const choice = (name: 'A set number' | 'No limit') => within(screen.getByRole('radiogroup', { name: GROUP })).getByRole('radio', { name });
+  const picked = () => within(screen.getByRole('radiogroup', { name: GROUP })).getAllByRole('radio')
+    .filter(r => r.getAttribute('aria-checked') === 'true').map(r => r.textContent);
+  async function newRule() {
+    open('/settings/earning-rules/new');
+    type(screen.getByRole('textbox', { name: 'Activity' }), 'Help a colleague');
+    type(points(), '10');
+  }
+
+  it('starts a new rule on No limit, with no number box, shows it after Active and before Nominations with both nomination switches off, and sends no limit', async () => {
+    await newRule();
+    expect(picked()).toEqual(['No limit']);
+    expect(screen.queryByRole('textbox', { name: 'Times a month for each person' })).toBeNull();
+    const group = screen.getByRole('radiogroup', { name: GROUP });
+    const active = screen.getByRole('switch', { name: 'Active' });
+    const nominations = screen.getByRole('group', { name: 'Nominations' });
+    expect(active.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(group.compareDocumentPosition(nominations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nominations).not.toContainElement(group);
+    // Still there with the rule inactive: it limits HR's grants too.
+    fireEvent.click(active);
+    expect(screen.getByRole('radiogroup', { name: GROUP })).toBeInTheDocument();
+    fireEvent.click(saveButton('Add rule'));
+    await waitFor(() => expect(api.createRule.mock.calls[0][0]).toMatchObject({ receiveLimit: null, active: false, staffCanRequest: false }));
+  });
+
+  it('with A set number, starts at 1 time a month for each person, keeps Save off with the reason for 0, 32, 2.5 or nothing, and sends a whole number from 1 to 31 (AC-PTS-326)', async () => {
+    await newRule();
+    fireEvent.click(choice('A set number'));
+    expect(box()).toHaveValue('1');
+    expect(box().nextElementSibling?.textContent).toBe('time a month for each person');
+    for (const [text, why] of [['0', 'Use 1 to 31.'], ['32', 'Use 1 to 31.'], ['2.5', 'Use a whole number.']]) {
+      type(box(), text);
+      expect(box(), text).toHaveValue(text);
+      expect(described(box()), text).toEqual([why]);
+      expect(box(), text).toHaveAttribute('aria-invalid', 'true');
+      expect(saveButton('Add rule').disabled, text).toBe(true);
+    }
+    type(box(), '');
+    expect(described(box())).toEqual(['Enter the limit.']);
+    expect(saveButton('Add rule').disabled).toBe(true);
+    // No limit takes a wrong number away and lets Save on; A set number brings it back.
+    type(box(), '0');
+    fireEvent.click(choice('No limit'));
+    expect(saveButton('Add rule').disabled).toBe(false);
+    fireEvent.click(choice('A set number'));
+    expect(box()).toHaveValue('0');
+    type(box(), ' 3 ');
+    expect(box().nextElementSibling?.textContent).toBe('times a month for each person');
+    expect(saveButton('Add rule').disabled).toBe(false);
+    fireEvent.click(saveButton('Add rule'));
+    await waitFor(() => expect(api.createRule.mock.calls[0][0]).toMatchObject({ receiveLimit: 3 }));
+  });
+
+  it('opens a rule saved with a limit on it, sends null when it is changed to No limit, and nothing about it for an older rule saved for another change', async () => {
+    api.rules = [{ ...rule('r-1'), receiveLimit: 4 }, rule('r-2'), { ...rule('r-3'), receiveLimit: 2 }];
+    const first = open('/settings/earning-rules/r-1/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(picked()).toEqual(['A set number']);
+    expect(box()).toHaveValue('4');
+    fireEvent.click(choice('No limit'));
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-1', { receiveLimit: null }]]));
+    await screen.findByText('Left the form');
+    first.unmount();
+    const second = open('/settings/earning-rules/r-2/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(picked()).toEqual(['No limit']);
+    type(points(), '60');
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls[1]).toEqual(['r-2', { amount: 60 }]));
+    await screen.findByText('Left the form');
+    second.unmount();
+    open('/settings/earning-rules/r-3/edit');
+    await screen.findByDisplayValue('A saved rule');
+    type(box(), '5');
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls[2]).toEqual(['r-3', { receiveLimit: 5 }]));
   });
 });

@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBan, faBoxOpen, faCircleExclamation, faCircleInfo, faHourglassHalf, faReceipt, faUser } from '@fortawesome/free-solid-svg-icons';
 import SegmentedControl from '../../../components/common/SegmentedControl.js';
+import { PillSelect } from '../../../components/common/FilterPill.js';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import LoadMoreSentinel from '../../../components/common/LoadMoreSentinel.js';
 import RowMenu, { type RowMenuEntry } from '../../../components/common/RowMenu.js';
@@ -16,6 +17,7 @@ import {
   POINTS_LIMITS, REDEMPTION_SUMMARY_KEY, approveRewardUse, cancelRedemption, fetchRedemptionSummary, fetchRedemptions, invalidatePoints, redemptionsKey, updateRedemption,
   type HrRedemption, type HrRedemptionView,
 } from '../../../api/points.js';
+import { senText } from '../../../api/rewardReceipts.js';
 import { HR_REWARD_STATUS, resolveRewardIcon } from '../../../constants/pointsMeta.js';
 import { formatMoney } from '../../../utils/money.js';
 import { todayInMalaysia, malaysiaDay } from '../../../utils/malaysiaDate.js';
@@ -25,13 +27,15 @@ import { HR, fieldStyle } from '../points/pointsHrUi.js';
 import DeliverRewardModal from './DeliverRewardModal.js';
 import DeliveryDetailsModal from './DeliveryDetailsModal.js';
 import { AskedToUseList, DeclineUseDialog, UseLine } from './AskedToUse.js';
+import ToPay from './ToPay.js';
 import {
-  CANCEL_REASON_HINT, OWN_REWARD, OWN_REWARD_LINE, alreadyDoneLine, leaverCounts, leaverSentences, parseView, personWord,
+  CANCEL_REASON_HINT, OWN_REWARD, OWN_REWARD_LINE, alreadyDoneLine, cancelsWhenDelivered, leaverCounts, leaverSentences, parseView, personWord, toPaySen,
 } from './rewardsHrUi.js';
 
 // HRMS → Compensation & Benefits → Rewards to deliver (FB-102 F2 §6): whole-school HR delivers what staff redeemed.
 // To deliver (New and Pending, oldest first), Asked to use (staff asking to use a received reward, oldest first — approve
-// or decline), Delivered and Cancelled (newest first, 50 at a time). Nobody delivers, cancels, approves or declines their
+// or decline), To pay (receipt rewards approved and paid back outside payroll, ADR 0073; `?view=pay&paid=1` for the paid
+// ones), Delivered and Cancelled (newest first, 50 at a time). Nobody delivers, cancels, approves, declines or pays their
 // own (BR-PTS-39). A notification's link (`?r=`, with `?view=use` for an ask) picks its row out.
 
 const REASON_MAX = POINTS_LIMITS.reasonMax;
@@ -49,6 +53,7 @@ export default function RewardsToDeliverPage() {
   const today = todayInMalaysia();
   const [params, setParams] = useSearchParams();
   const view = parseView(params.get('view'));
+  const paid = view === 'pay' && params.get('paid') === '1';
   const picked = params.get('r');
   const [highlight, setHighlight] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -58,6 +63,12 @@ export default function RewardsToDeliverPage() {
   const setView = (v: HrRedemptionView) => setParams(p => {
     const next = new URLSearchParams(p);
     if (v === 'open') next.delete('view'); else next.set('view', v);
+    next.delete('paid');
+    return next;
+  }, { replace: true });
+  const setPaid = (on: boolean) => setParams(p => {
+    const next = new URLSearchParams(p);
+    if (on) next.set('paid', '1'); else next.delete('paid');
     return next;
   }, { replace: true });
 
@@ -70,12 +81,14 @@ export default function RewardsToDeliverPage() {
   const whole = view === 'open' || view === 'use';
   const wholeQ = view === 'use' ? asked : open;
   const pagedView = view === 'cancelled' ? 'cancelled' : 'delivered';
+  /** To pay brings its own lists (ToPay). */
+  const isPay = view === 'pay';
   const paged = useInfiniteQuery({
     queryKey: redemptionsKey(pagedView),
     queryFn: ({ pageParam }) => fetchRedemptions(pagedView, pageParam),
     initialPageParam: 0,
     getNextPageParam: last => last.nextOffset ?? undefined,
-    enabled: !whole,
+    enabled: !whole && !isPay,
   });
 
   /** After a reward moves: HR's lists, the count, and the person's own Rewards (status) and points (a cancel refunds). Settles once refetched. */
@@ -135,7 +148,9 @@ export default function RewardsToDeliverPage() {
     setApproving(row.id);
     try {
       await approveRewardUse(row.id);
-      showToast('Use approved');
+      // A receipt reward moves to To pay: the toast says what's to pay.
+      const pay = row.receipt ? toPaySen(row) : null;
+      showToast(pay !== null ? `Approved · ${senText(pay)} to pay` : 'Use approved');
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : 'Couldn’t approve it. Try again.', e instanceof ApiError && e.status === 409 ? 'info' : 'error');
     }
@@ -146,10 +161,15 @@ export default function RewardsToDeliverPage() {
   const menuFor = (row: HrRedemption): RowMenuEntry[] => {
     const own = row.isOwn ? OWN_REWARD : null;
     const { whose } = personWord(row.teacherName);
-    if (view === 'delivered') return [{ icon: faReceipt, label: 'View delivery details…', onClick: () => setDialog({ kind: 'details', row }) }];
+    if (view === 'delivered') {
+      const details: RowMenuEntry = { icon: faReceipt, label: 'View delivery details…', onClick: () => setDialog({ kind: 'details', row }) };
+      // Ready at once: never delivered by hand, so it can still be cancelled while it's theirs to use (BR-PTS-311).
+      if (!cancelsWhenDelivered(row)) return [details];
+      return [details, 'separator', { icon: faBan, label: 'Cancel reward…', danger: true, disabledReason: own, onClick: () => setDialog({ kind: 'cancel', row }) }];
+    }
     return [
       { icon: faHourglassHalf, label: 'Mark as pending', disabledReason: own ?? (moving === row.id ? 'Saving…' : row.status === 'pending' ? 'Already pending.' : null), onClick: () => void markPending(row) },
-      { icon: faUser, label: row.isOwn ? 'Open my points' : `Open ${whose} points`, onClick: () => navigate(`/hr/points/${row.teacherId}`) },
+      { icon: faUser, label: row.isOwn ? 'Open my happiness points' : `Open ${whose} happiness points`, onClick: () => navigate(`/hr/points/${row.teacherId}`) },
       'separator',
       { icon: faBan, label: 'Cancel reward…', danger: true, disabledReason: own, onClick: () => setDialog({ kind: 'cancel', row }) },
     ];
@@ -165,6 +185,7 @@ export default function RewardsToDeliverPage() {
   const banner = open.data ? leaverSentences(leaverCounts(open.data.rows)) : [];
 
   const body = () => {
+    if (isPay) return <ToPay paid={paid} onPaidChange={setPaid} today={today} isMobile={isMobile} refresh={refresh} />;
     if (loading) return <div style={{ minHeight: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(whole ? slowWhole : slowPaged) && <LoadingSpinner inline />}</div>;
     if (failed) return <Empty title="Couldn’t load rewards." action={{ label: 'Retry', onClick: () => void (whole ? wholeQ.refetch() : paged.refetch()) }} mobile={isMobile} />;
     if (!rows.length) {
@@ -196,6 +217,14 @@ export default function RewardsToDeliverPage() {
 
   const toDeliver = summary.data?.toDeliver;
   const askedToUse = summary.data?.askedToUse;
+  const toPay = summary.data?.toPay;
+  const views: { key: HrRedemptionView; label: string; count?: number }[] = [
+    { key: 'open', label: 'To deliver', count: toDeliver || undefined },
+    { key: 'use', label: 'Asked to use', count: askedToUse || undefined },
+    { key: 'pay', label: 'To pay', count: toPay || undefined },
+    { key: 'delivered', label: 'Delivered' },
+    { key: 'cancelled', label: 'Cancelled' },
+  ];
   return (
     <div style={{ padding: isMobile ? '20px 16px 40px' : '24px 32px 48px', minHeight: '100vh', background: HR.bg }}>
       <div style={{ maxWidth: 1040, margin: '0 auto' }}>
@@ -209,17 +238,17 @@ export default function RewardsToDeliverPage() {
             <span>{banner.map((s, i) => <span key={i}>{i ? ' ' : ''}<strong>{s.bold}</strong>{s.rest}</span>)}</span>
           </div>
         )}
-        {/* Phone: four views don't fit 390 wide whole — the control scrolls sideways rather than cutting the words. */}
-        <div style={{ margin: isMobile ? '16px -16px' : '16px 0', padding: isMobile ? '0 16px' : undefined, maxWidth: isMobile ? undefined : 520, overflowX: isMobile ? 'auto' : undefined }}>
-          <div style={{ minWidth: isMobile ? 460 : undefined }}>
-          <SegmentedControl ariaLabel="Rewards view" value={view} onChange={setView} accent={HR.accentText} segments={[
-            { key: 'open', label: 'To deliver', count: toDeliver ? toDeliver : undefined },
-            { key: 'use', label: 'Asked to use', count: askedToUse ? askedToUse : undefined },
-            { key: 'delivered', label: 'Delivered' },
-            { key: 'cancelled', label: 'Cancelled' },
-          ]} />
+        {/* Phone: five views don't fit 360 wide — one full-width pick ("To pay · 4") instead of the segments. */}
+        {isMobile ? (
+          <div style={{ display: 'flex', margin: '16px 0' }}>
+            <PillSelect prefix="View" grow value={view} onChange={v => setView(parseView(v))}
+              options={views.map(v => ({ value: v.key, label: v.count ? `${v.label} · ${v.count}` : v.label }))} />
           </div>
-        </div>
+        ) : (
+          <div style={{ margin: '16px 0', maxWidth: 640 }}>
+            <SegmentedControl ariaLabel="Rewards view" value={view} onChange={setView} accent={HR.accentText} segments={views} />
+          </div>
+        )}
         <div style={{ background: '#fff', border: `1px solid ${HR.border}`, borderRadius: HR.radius, overflow: 'hidden' }}>{body()}</div>
       </div>
 
@@ -279,7 +308,7 @@ function CancelRewardDialog({ row, onDone, onClose }: { row: HrRedemption; onDon
       onConfirm={() => void cancel()} onCancel={onClose}
       message={
         <div style={{ textAlign: 'left' }}>
-          <p style={{ margin: '0 0 12px' }}>The {row.pointsSpent.toLocaleString('en-MY')} points go back to {who}, and {who} is told your reason.</p>
+          <p style={{ margin: '0 0 12px' }}>The {row.pointsSpent.toLocaleString('en-MY')} happiness points go back to {who}, and {who} is told your reason.</p>
           <label style={{ display: 'block' }}>
             <span style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 600, color: HR.text }}>Reason</span>
             <textarea ref={box} rows={4} value={reason} onChange={e => setReason(e.target.value)} aria-invalid={tooLong}
@@ -386,7 +415,7 @@ function RewardsTable({ rows, view, today, highlight, highlightRef, moving, menu
             const when = view === 'open'
               ? <>{fmtDay(r.redeemedDate)}<span style={sub}>{daysAgoText(r.redeemedDate, today)}</span></>
               : view === 'delivered'
-                ? <>{fmtDay(deliveredDay(r))}{r.deliveredByName && <span style={sub}>by {r.deliveredByName}</span>}</>
+                ? <>{fmtDay(deliveredDay(r))}{r.deliveredByName ? <span style={sub}>by {r.deliveredByName}</span> : r.readyAtOnce && <span style={sub}>Ready at once</span>}</>
                 : <>{fmtDay(cancelledDay(r))}{r.cancelledByName && <span style={sub}>by {r.cancelledByName}</span>}</>;
             const cell: React.CSSProperties = { padding: '12px 16px', verticalAlign: 'top' };
             return (
@@ -442,7 +471,7 @@ function PhoneCards({ rows, view, today, highlight, highlightRef, moving, menuFo
         const facts = view === 'open'
           ? [fmtDay(r.redeemedDate), daysAgoText(r.redeemedDate, today), ...(r.rmValue ? [formatMoney(Number(r.rmValue))] : [])]
           : view === 'delivered'
-            ? [`Delivered ${fmtDay(deliveredDay(r))}${r.deliveredByName ? ` by ${r.deliveredByName}` : ''}`, ...(r.rmValue ? [formatMoney(Number(r.rmValue))] : [])]
+            ? [r.readyAtOnce && !r.deliveredByName ? `Ready at once ${fmtDay(deliveredDay(r))}` : `Delivered ${fmtDay(deliveredDay(r))}${r.deliveredByName ? ` by ${r.deliveredByName}` : ''}`, ...(r.rmValue ? [formatMoney(Number(r.rmValue))] : [])]
             : [`Cancelled ${fmtDay(cancelledDay(r))}${r.cancelledByName ? ` by ${r.cancelledByName}` : ''}`];
         return (
           <div key={r.id} ref={lit ? el => { highlightRef.current = el; } : undefined}

@@ -75,7 +75,7 @@ export default function StaffPointsPage() {
   const blocker = refusalText(refusal, { name, lastWorkingDay: p?.lastWorkingDay ?? null }, today);
   const personReason = isPersonRefusal(refusal) ? blocker : null;
   const grantOff = refusal === 'noGrant' ? `View only. ${NO_GRANT_ACCESS}` : blocker;
-  const deductOff = grantOff ?? (balance <= 0 ? `${who} has no points to deduct.` : null);
+  const deductOff = grantOff ?? (balance <= 0 ? `${who} has no happiness points to deduct.` : null);
 
   const status = points.error instanceof ApiError ? points.error.status : null;
   const backLink = (
@@ -83,7 +83,7 @@ export default function StaffPointsPage() {
       display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: isMobile ? 44 : 28, padding: 0, border: 'none', background: 'none',
       color: isMobile ? '#475569' : HR.muted, fontSize: isMobile ? 15 : 13, fontWeight: isMobile ? 600 : 500, fontFamily: 'inherit', cursor: 'pointer',
     }}>
-      <FontAwesomeIcon icon={faChevronLeft} style={{ fontSize: 11 }} />Staff points
+      <FontAwesomeIcon icon={faChevronLeft} style={{ fontSize: 11 }} />Staff happiness points
     </button>
   );
   const frame = (children: React.ReactNode) => (
@@ -95,8 +95,8 @@ export default function StaffPointsPage() {
   if (status === 403 || status === 404) {
     return frame(
       <Card style={{ marginTop: 16 }}>
-        <Message title={status === 403 ? 'You can’t see this person’s points.' : 'This person isn’t on the staff list.'}
-          action={{ label: 'Back to Staff points', onClick: goBack }} mobile={isMobile} />
+        <Message title={status === 403 ? 'You can’t see this person’s happiness points.' : 'This person isn’t on the staff list.'}
+          action={{ label: 'Back to Staff happiness points', onClick: goBack }} mobile={isMobile} />
       </Card>,
     );
   }
@@ -104,7 +104,7 @@ export default function StaffPointsPage() {
   if (points.isError && !p) {
     return frame(
       <Card style={{ marginTop: 16 }}>
-        <Message title="Couldn’t load this person’s points." action={{ label: 'Retry', onClick: () => void points.refetch() }} mobile={isMobile} />
+        <Message title="Couldn’t load this person’s happiness points." action={{ label: 'Retry', onClick: () => void points.refetch() }} mobile={isMobile} />
       </Card>,
     );
   }
@@ -126,7 +126,7 @@ export default function StaffPointsPage() {
     const row = isCorrectable(t) ? (t as Correctable) : null;
     // Whole-school HR can cancel the reward instead: the reason links there.
     const note = !personReason && t.kind === 'redeemed' && wholeSchool
-      ? <>Points spent on a reward can’t be changed. To give them back, cancel the reward in <Link to="/hr/rewards" style={{ color: HR.accent, fontWeight: 600 }}>Rewards to deliver</Link>, if it hasn’t been delivered yet.</>
+      ? <>Happiness points spent on a reward can’t be changed. To give them back, cancel the reward in <Link to="/hr/rewards" style={{ color: HR.accent, fontWeight: 600 }}>Rewards to deliver</Link>, if it hasn’t been delivered yet.</>
       : undefined;
     return [
       { icon: faPen, label: 'Correct…', disabledReason: reason, disabledNote: note, onClick: () => { if (row) setDialog({ kind: 'correct', row }); } },
@@ -148,7 +148,7 @@ export default function StaffPointsPage() {
           color: off ? HR.muted : grant ? '#fff' : HR.text, cursor: off ? 'default' : 'pointer',
         }}>
         <FontAwesomeIcon icon={grant ? faPlus : faMinus} style={{ fontSize: 11 }} />
-        {grant ? 'Grant points' : isMobile ? 'Deduct' : 'Deduct points'}
+        {grant ? 'Grant happiness points' : isMobile ? 'Deduct' : 'Deduct happiness points'}
       </button>
     );
   };
@@ -172,7 +172,7 @@ export default function StaffPointsPage() {
   const historyBody = () => {
     if (history.isPending) return <Waiting slow />;
     if (history.isError) return <Message title="Couldn’t load the history." action={{ label: 'Retry', onClick: () => void history.refetch() }} mobile={isMobile} />;
-    if (!rows.length) return <Message title="No points yet." line={`Points granted to ${who} show here.`} mobile={isMobile} />;
+    if (!rows.length) return <Message title="No happiness points yet." line={`Happiness points granted to ${who} show here.`} mobile={isMobile} />;
     const page = rows.slice(0, shown);
     return (
       <>
@@ -281,8 +281,8 @@ function RemoveDialog({ row, name, balance, onClose }: { row: Correctable; name:
     <DeleteDialog entityType={isGrant ? 'Grant' : 'Deduction'} entityName={row.label} actionLabel="Remove"
       title={`Remove “${row.label}”?`}
       consequence={isGrant
-        ? `${who} loses these ${n} points and is told why. The change is logged.`
-        : `${who} gets these ${n} points back and is told why. The change is logged.`}
+        ? `${who} loses these ${n} happiness points and is told why. The change is logged.`
+        : `${who} gets these ${n} happiness points back and is told why. The change is logged.`}
       blocked={removeWouldGoNegative(row, balance)}
       blockedHint={`${who} has spent some of these points, so removing this grant would take the balance below zero.`}
       confirmDisabled={!reason.trim() || tooLong}

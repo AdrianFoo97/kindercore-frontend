@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -14,6 +13,9 @@ import StaffMoreMenu from './StaffMoreMenu.js';
 import { teacherNavMatch } from './TeacherMobileNav.js';
 import { readSignedInUser } from '../../utils/signedInUser.js';
 import { hasInAppHistory } from '../../hooks/useGoBack.js';
+import FormModal from './FormModal.js';
+import { GLASS_CIRCLE, GLASS_RIM_TOP, GLASS_SHEEN } from './glassCircle.js';
+import { STAFF } from './staffTheme.js';
 
 // The staff app is the same for everyone, whatever their position. Anyone who
 // also manages something gets one extra ⋯ item, "Manager view": the tiles
@@ -33,7 +35,7 @@ import { hasInAppHistory } from '../../hooks/useGoBack.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FONT =
-  '"Segoe UI", Roboto, Arial, sans-serif';
+  'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 export const TEACHER_TOPBAR_HEIGHT = 52;
 export const TEACHER_TOPBAR_SPACE = `calc(${TEACHER_TOPBAR_HEIGHT}px + env(safe-area-inset-top))`;
@@ -54,6 +56,40 @@ export const TEACHER_TOPBAR_SPACE = `calc(${TEACHER_TOPBAR_HEIGHT}px + env(safe-
 export const TEACHER_CONTENT_TOP =
   `var(--teacher-content-top, calc(${TEACHER_TOPBAR_HEIGHT}px + env(safe-area-inset-top) + 10px))`;
 
+/** The glass layer's fade-out strip below the bar (the scroll-edge fade, in place of a hard line). */
+const SCROLL_EDGE = 16;
+const SCROLL_EDGE_MASK = `linear-gradient(to bottom, #000 calc(100% - ${SCROLL_EDGE}px), transparent)`;
+/** The bar's glass states. The circles (back, bell, ⋯, info) carry `kc-glass-circle`; their glass is inline, hence
+ *  !important. The collapsed bar is Liquid Glass like the tab bar (user, 2026-12-31): a light top edge, a diagonal
+ *  sheen (::before). No rim where it ends: the fade strip is the edge (no hard line, UI-CONVENTIONS §5).
+ *  The fallbacks come last so they win: Reduce Transparency → solid, no blur; Increase Contrast → solid,
+ *  no blur, a defined border (the bar's at its own bottom edge, no fade). */
+const TOPBAR_CSS = `
+  .kc-topbar-glass { isolation: isolate; box-shadow: ${GLASS_RIM_TOP}; }
+  .kc-topbar-glass::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: ${GLASS_SHEEN};
+  }
+  .kc-topbar[data-collapsed] .kc-glass-circle { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  @media (prefers-reduced-transparency: reduce) {
+    .kc-topbar-glass { background: #f8fafc !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+    .kc-topbar-glass::before { display: none; }
+    .kc-topbar .kc-glass-circle { background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  }
+  @media (prefers-contrast: more) {
+    .kc-topbar-glass {
+      background: #f8fafc !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+      -webkit-mask-image: none !important; mask-image: none !important;
+      height: calc(${TEACHER_TOPBAR_HEIGHT}px + env(safe-area-inset-top)) !important; border-bottom: 1px solid #cbd5e1;
+    }
+    .kc-topbar-glass::before { display: none; }
+    .kc-topbar .kc-glass-circle {
+      background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+      border: 1px solid #cbd5e1 !important;
+    }
+  }
+`;
+
 const TEACHER_PATH = /^\/teachers\/([^/]+)\/(.+?)\/?$/;
 
 // Exact route tail → display title. Routes are fixed, so this is a
@@ -68,20 +104,20 @@ const TITLES: Record<string, string> = {
   'my-strengths/moments': 'Moments',
   'career/missions': 'Mission Board',
   'my-compensation': 'My Pay',
-  'my-compensation/breakdown': 'Pay Breakdown',
   'my-compensation/earn-more': 'Grow My Pay',
   'my-compensation/benefits': 'Benefits & Perks',
   'my-compensation/appraisal': 'My Appraisal',
   'my-compensation/pools': 'Profit Sharing Pool',
   'my-compensation/annual-bonus': 'Annual Bonus',
   'rewards': 'Rewards',
-  'rewards/earn': 'How to Earn Points',
+  'rewards/earn': 'How to Earn Happiness Points',
   'rewards/catalog': 'Rewards Catalogue',
   'rewards/pending': 'Pending Rewards',
   'rewards/past': 'Past Rewards',
-  'rewards/history': 'Point History',
+  'rewards/history': 'Happiness Point History',
   'rewards/requests': 'My Nominations',
-  'rewards/requests/new': 'Nominate for Points',
+  'rewards/requests/new': 'Nominate',
+  'rewards/requests/new/details': 'Nomination Details',
   'leaderboard': 'Leaderboard',
   'settings': 'My Profile',
   'settings/report-bug': 'Report a Bug',
@@ -261,6 +297,10 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
     const title = tail === 'purchases' ? 'Requests' : tail === 'purchases/new' ? 'Request an Item' : 'Edit Request';
     return { title, showBack: true, backTo: GO_BACK };
   }
+  if (tail === 'culture') {
+    // Our culture, opened from Home's Around school — real history back.
+    return { title: 'Our Culture', showBack: true, backTo: GO_BACK };
+  }
   // Which section this tail belongs to (picks the default title; every spoke goes back through history).
   const section: 'my-career' | 'my-compensation' | 'rewards' | 'home' | 'leaderboard' | null =
     tail === 'home' || tail.startsWith('my-strengths') ? 'home'
@@ -296,7 +336,7 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
   return { title, showBack: true, backTo: GO_BACK };
 }
 
-// Routes that get a top-right info button in the bar. Its bottom sheet holds
+// Routes that get a top-right info button in the bar. Its pop-up holds
 // the three honest reminders, so neither pool page spells them out in its body.
 const INFO_ROUTES = /^\/teachers\/[^/]+\/my-compensation\/(pools|annual-bonus)\/?$/;
 // Both pools (Profit Sharing Pool, Annual Bonus) say the same three things:
@@ -337,14 +377,6 @@ export default function TeacherTopBar() {
     if (!showInfo && infoOpen) setInfoOpen(false);
   }, [showInfo, infoOpen]);
 
-  // Escape closes the popover — small but expected affordance.
-  useEffect(() => {
-    if (!infoOpen) return;
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setInfoOpen(false); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [infoOpen]);
-
   // Every teacher-app page: once scrolled, the back chevron / "⋯" and a
   // small centred title pin to the top on a blurred glass bar (iOS
   // large-title → compact bar), so navigation never scrolls away.
@@ -384,8 +416,12 @@ export default function TeacherTopBar() {
           This sits low z-index, full width, fixed — a real "liquid
           glass nav bar" the pills now sit on top of, not isolated
           islands with dead transparent space between them. */}
+      <style>{TOPBAR_CSS}</style>
+      {/* The scroll-edge fade (UI-CONVENTIONS §5 "Staff Home in the merged style" → Chrome): no hard line or shadow under
+          the bar — the glass layer is SCROLL_EDGE px taller than the bar and fades out over that strip. It fades in
+          (opacity) once the page has scrolled. */}
       {collapsesOnScroll && (
-        <div style={{
+        <div className="kc-topbar-glass" aria-hidden style={{
           // Below 5, not 44: <header> below sets `position: relative` +
           // `zIndex: 5`, which makes it establish its own stacking
           // context — everything inside it, title/back/"⋯" included,
@@ -395,18 +431,22 @@ export default function TeacherTopBar() {
           // opposite of "behind the pills" the comment above claims;
           // header's own z-index (5) is what this needs to lose to.
           position: 'fixed', top: 0, left: 0, right: 0, zIndex: 3,
-          height: `calc(${TEACHER_TOPBAR_HEIGHT}px + env(safe-area-inset-top))`,
-          background: collapsed ? 'rgba(255,255,255,0.04)' : 'transparent',
-          backdropFilter: collapsed ? 'blur(26px) saturate(180%)' : undefined,
-          WebkitBackdropFilter: collapsed ? 'blur(26px) saturate(180%)' : undefined,
-          borderBottom: collapsed ? '1px solid rgba(255,255,255,0.14)' : '1px solid transparent',
-          boxShadow: collapsed ? '0 2px 6px rgba(15,23,42,0.04)' : 'none',
-          transition: 'background 180ms ease, box-shadow 180ms ease, border-color 180ms ease',
+          height: `calc(${TEACHER_TOPBAR_HEIGHT + SCROLL_EDGE}px + env(safe-area-inset-top))`,
+          // Enough white that the title reads clearly over whatever has scrolled under it.
+          background: 'rgba(245,243,255,0.68)',
+          backdropFilter: 'blur(16px) saturate(190%) brightness(1.06)',
+          WebkitBackdropFilter: 'blur(16px) saturate(190%) brightness(1.06)',
+          maskImage: SCROLL_EDGE_MASK,
+          WebkitMaskImage: SCROLL_EDGE_MASK,
+          opacity: collapsed ? 1 : 0,
+          transition: 'opacity 180ms ease',
           pointerEvents: 'none',
         }} />
       )}
       <header
       ref={headerRef}
+      // While collapsed the glass circles sit on the glass bar: they drop their own blur (never glass on glass).
+      className="kc-topbar" data-collapsed={collapsed || undefined}
       style={{
         // In-flow first child of the scroll container, so it scrolls
         // away WITH the page (not fixed, not sticky). The negative
@@ -474,7 +514,7 @@ export default function TeacherTopBar() {
         </div>
       )}
       {bar.showBack && (
-        <button className="tap"
+        <button className="tap kc-glass-circle"
           type="button"
           onClick={() => {
             // replace, not push: "back" is an undo, and pushing a new
@@ -507,11 +547,7 @@ export default function TeacherTopBar() {
             top: `calc(env(safe-area-inset-top) + ${(TEACHER_TOPBAR_HEIGHT - 32) / 2}px)`,
             width: 32, height: 32, borderRadius: '50%',
             boxSizing: 'border-box' as const,
-            border: '1px solid rgba(255,255,255,0.32)',
-            background: 'rgba(255,255,255,0.22)',
-            backdropFilter: 'blur(22px) saturate(180%)',
-            WebkitBackdropFilter: 'blur(22px) saturate(180%)',
-            boxShadow: '0 2px 10px rgba(15,23,42,0.12)',
+            ...GLASS_CIRCLE,
             fontSize: 15,
             zIndex: 45,
             cursor: 'pointer',
@@ -521,7 +557,6 @@ export default function TeacherTopBar() {
             padding: 0,
             outline: 'none',
             pointerEvents: 'auto',
-            color: '#334155',
             transition: 'background 180ms ease, box-shadow 180ms ease, border-color 180ms ease',
             WebkitAppearance: 'none' as const,
             WebkitTapHighlightColor: 'transparent',
@@ -534,7 +569,7 @@ export default function TeacherTopBar() {
       <h1
         style={{
           margin: 0,
-          color: '#334155',
+          color: STAFF.plum,
           letterSpacing: '-0.02em',
           overflow: 'hidden',
           textOverflow: 'ellipsis',
@@ -581,7 +616,8 @@ export default function TeacherTopBar() {
                 margin: '0 auto',
                 fontSize: 15,
                 fontWeight: 700,
-                textShadow: '0 1px 2px rgba(255,255,255,0.6)',
+                color: STAFF.plum,
+                textShadow: '0 0 2px rgba(255,255,255,.95), 0 0 10px rgba(255,255,255,.9)',
               }
             : isCareerHub
               ? {
@@ -623,7 +659,7 @@ export default function TeacherTopBar() {
               compete with the page's violet accents. Always fixed +
               liquid-glass, same as the back chevron/"⋯", on every page
               regardless of scroll position. */}
-          <button className="tap"
+          <button className="tap kc-glass-circle"
             type="button"
             aria-label="What this means" title="What this means"
             aria-expanded={infoOpen}
@@ -635,19 +671,14 @@ export default function TeacherTopBar() {
               zIndex: 45,
               width: 32, height: 32, borderRadius: '50%',
               boxSizing: 'border-box' as const,
-              border: '1px solid rgba(255,255,255,0.32)',
-              background: 'rgba(255,255,255,0.22)',
-              backdropFilter: 'blur(22px) saturate(180%)',
-              WebkitBackdropFilter: 'blur(22px) saturate(180%)',
-              boxShadow: '0 2px 10px rgba(15,23,42,0.12)',
-              transition: 'background 180ms ease, box-shadow 180ms ease, border-color 180ms ease, color 160ms ease',
+              ...GLASS_CIRCLE,
+              transition: 'background 180ms ease, box-shadow 180ms ease, border-color 180ms ease',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               cursor: 'pointer',
               fontSize: 17,
               padding: 0,
               outline: 'none',
               pointerEvents: 'auto',
-              color: infoOpen ? '#475569' : '#94a3b8',
               WebkitAppearance: 'none' as const,
               WebkitTapHighlightColor: 'transparent',
             }}
@@ -655,78 +686,25 @@ export default function TeacherTopBar() {
             <FontAwesomeIcon icon={faCircleInfo} />
           </button>
 
-          {infoOpen && createPortal(
-            <>
-              {/* Dimmed backdrop — tap to dismiss. Portaled to <body> so
-                  it escapes the header's stacking context and sits above
-                  the floating bottom nav (zIndex 50). */}
-              <div
-                onClick={() => setInfoOpen(false)}
-                style={{
-                  position: 'fixed', inset: 0, zIndex: 1000,
-                  background: 'rgba(15,23,42,0.35)',
-                  animation: 'tinfo-fade 180ms ease-out',
-                }}
-              />
-              {/* Bottom sheet — slides up. Rounded top, respects iOS
-                  home indicator. Same portal target so it also clears the
-                  nav stacking context. */}
-              <div
-                role="dialog"
-                aria-label="What this means"
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  position: 'fixed', left: 0, right: 0, bottom: 0,
-                  zIndex: 1001,
-                  background: '#ffffff',
-                  borderTopLeftRadius: 22, borderTopRightRadius: 22,
-                  boxShadow: '0 -10px 30px rgba(15,23,42,0.18)',
-                  paddingTop: 10,
-                  paddingLeft: 18, paddingRight: 18,
-                  paddingBottom: 'calc(22px + env(safe-area-inset-bottom))',
-                  fontFamily: FONT,
-                  animation: 'tinfo-slide 240ms cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-              >
-                <div style={{
-                  width: 40, height: 4, borderRadius: 999, background: '#e2e8f0',
-                  margin: '0 auto 14px',
-                }} />
-                <div style={{
-                  fontSize: 13.5, fontWeight: 800, color: '#334155',
-                  marginBottom: 14, letterSpacing: '-0.005em',
-                }}>
-                  About this page
-                </div>
-
-                {/* The three honest reminders; the mission itself lives on the page. */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {info.caveats.map((line, i) => (
-                    <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                      <FontAwesomeIcon
-                        icon={faCircleInfo}
-                        style={{ fontSize: 13, color: '#64748b', flexShrink: 0, marginTop: 3 }}
-                      />
-                      <span style={{ fontSize: 13, fontWeight: 600, color: '#475569', lineHeight: 1.55 }}>
-                        {line}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
+          {/* A read-only centred pop-up (never a bottom sheet — UI-CONVENTIONS §5 "Phone pop-ups"): Close, the backdrop or
+              Escape dismiss it. Portaled to <body> by FormModal, so it sits above the floating bottom nav. */}
+          {infoOpen && (
+            <FormModal title="About this page" onClose={() => setInfoOpen(false)} width={420} accent="#7c3aed">
+              {/* The three honest reminders; the mission itself lives on the page. */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: FONT }}>
+                {info.caveats.map((line, i) => (
+                  <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                    <FontAwesomeIcon
+                      icon={faCircleInfo}
+                      style={{ fontSize: 13, color: STAFF.dusk, flexShrink: 0, marginTop: 3 }}
+                    />
+                    <span style={{ fontSize: 13, fontWeight: 600, color: STAFF.ink, lineHeight: 1.55 }}>
+                      {line}
+                    </span>
+                  </div>
+                ))}
               </div>
-              <style>{`
-                @keyframes tinfo-slide {
-                  from { transform: translateY(100%); }
-                  to   { transform: translateY(0); }
-                }
-                @keyframes tinfo-fade {
-                  from { opacity: 0; }
-                  to   { opacity: 1; }
-                }
-              `}</style>
-            </>,
-            document.body,
+            </FormModal>
           )}
         </>
       )}

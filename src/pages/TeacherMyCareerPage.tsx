@@ -1054,7 +1054,7 @@ const s: Record<string, React.CSSProperties> = {
     flexDirection: 'column' as const,
     // Clean cross-platform sans-serif — matches the Mission Board
     // page so the teacher-facing hub reads as one app.
-    fontFamily: '"Segoe UI", Roboto, Arial, sans-serif',
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     color: C.text,
   },
   inner: {

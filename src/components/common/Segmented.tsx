@@ -13,10 +13,15 @@ const OFF = '#94a3b8';
 const NEXT_KEYS = new Set(['ArrowRight', 'ArrowDown']);
 const BACK_KEYS = new Set(['ArrowLeft', 'ArrowUp']);
 
-export default function Segmented<K extends string | number>({ label, options, isOn, onPick, fit, height = 32 }: {
+export default function Segmented<K extends string | number>({ label, options, isOn, onPick, fit, height = 32, describedBy }: {
   label: string; isOn: (k: K) => boolean; onPick: (k: K) => void;
-  /** `disabled`: shown but can't be picked (say why beside the control). */
-  options: { key: K; text: string; disabled?: boolean }[];
+  /**
+   * `disabled`: shown but can't be picked (say why beside the control, and point `describedBy` at it). `ariaLabel`:
+   * what it's read as when the text alone isn't enough ("EN" → "English"); `lang`: the text's language ("中文" → zh).
+   */
+  options: { key: K; text: string; disabled?: boolean; ariaLabel?: string; lang?: string }[];
+  /** The id of the line that says why a choice is off. */
+  describedBy?: string;
   /** As wide as its choices (in a label-left row), not the whole width. */
   fit?: boolean;
   /** Choice height — 44 on a phone where it stands alone. */
@@ -50,11 +55,12 @@ export default function Segmented<K extends string | number>({ label, options, i
   };
 
   return (
-    <div role="radiogroup" aria-label={label} style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 10, background: '#f1f5f9', width: fit ? 'fit-content' : undefined }}>
+    <div role="radiogroup" aria-label={label} aria-describedby={describedBy} style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 10, background: '#f1f5f9', width: fit ? 'fit-content' : undefined }}>
       {options.map((o, i) => {
         const on = isOn(o.key);
         return (
           <button key={String(o.key)} ref={el => { buttons.current[i] = el; }} type="button" role="radio" aria-checked={on} aria-disabled={o.disabled || undefined}
+            aria-label={o.ariaLabel} lang={o.lang}
             tabIndex={i === tabStop ? 0 : -1}
             onClick={() => { if (!o.disabled) onPick(o.key); }} onKeyDown={e => onKeyDown(e, i)}
             style={{

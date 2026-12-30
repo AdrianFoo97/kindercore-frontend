@@ -1,5 +1,6 @@
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { fetchMyRewards, fetchTeacherPoints } from '../../api/points.js';
 import { ON_RETURN } from '../../api/refresh.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
@@ -16,10 +17,11 @@ export default function RewardsPendingPage() {
   const { isOwner, preview, link } = useRewardsViewer(id);
   const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id && !isOwner, ...ON_RETURN });
   const q = useQuery({ queryKey: ['points-redemptions', id], queryFn: () => fetchMyRewards(id), enabled: !!id, ...ON_RETURN });
+  const load = useFailedLoad(q);
   const name = isOwner ? null : points.data?.name;
 
   const body = () => {
-    if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="pending rewards" />;
+    if (!q.data) return <LoadState loading={q.isLoading} error={load.failed} busy={load.retrying} onRetry={load.retry} what="pending rewards" />;
     const waiting = q.data.filter(isWaiting)
       .sort((a, b) => b.redeemedDate.localeCompare(a.redeemedDate) || b.createdAt.localeCompare(a.createdAt));
     if (waiting.length === 0) {

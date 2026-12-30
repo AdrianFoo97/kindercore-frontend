@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  audienceLabel, boardGroups, changesOnlyCategory, countKeeping, countToReach, counterLabel, dateLabel, dateTimeLabel, dayLabel, defaultShowUntil, emptyCategoryLabel,
-  emptyViewInCategory, filterBoard, formProblem, hiddenWaitingLabel, historySentence, noticeAttachmentRules, noticeFilesProblem, plural,
-  showDaysProblem, splitMonthTotal, startsWithLabel, visibleBoard, whenLabel,
+  audienceLabel, boardGroups, countKeeping, countToReach, counterLabel, dateLabel, dateTimeLabel, dayLabel, daysProblem, defaultShowUntil, emptyKindLabel,
+  filterBoard, formProblem, hiddenWaitingLabel, historySentence, inLatest, noticeAttachmentRules, noticeFilesProblem, plural, splitMonthTotal,
+  visibleBoard, whenLabel,
 } from '../../pages/staffNotices/noticeDisplay';
-import type { BoardItem, NoticeInput } from '../../api/staffNotices';
+import type { BoardEvent, BoardItem, NoticeInput } from '../../api/staffNotices';
 import { malaysiaDay, todayInMalaysia } from '../../utils/malaysiaDate';
 import { fileStem } from '../../api/client';
 
@@ -15,7 +15,7 @@ import { fileStem } from '../../api/client';
 
 const ok: NoticeInput = {
   title: 'New pick-up procedure', body: 'From 5 January parents collect at gate B.', audience: { everyone: true, branchIds: [], departmentIds: [] },
-  pinned: false, asksConfirm: false, showUntil: '2026-12-31', categoryId: 'cat-general',
+  pinned: false, asksConfirm: false, showUntil: '2026-12-31', effectiveFrom: null,
 };
 const TODAY = '2026-12-01';
 const posting = { forPosting: true, audienceCount: 12, today: TODAY, checkDate: true };
@@ -137,13 +137,26 @@ describe('Staff notices — dates and times in Malaysia time', () => {
   });
 });
 
-const GENERAL = { id: 'cat-general', name: 'General', icon: 'faBullhorn', color: '#14b8a6' };
-const NEW_STUDENTS = { id: 'cat-news', name: 'New students', icon: 'faChildren', color: '#84cc16' };
+// The fixed kinds, as the server sends them on each item (ADR 0075).
+const GENERAL = { id: 'ANNOUNCEMENT', name: 'Announcement', icon: 'faBullhorn', color: '#14b8a6' };
+const NEW_STUDENTS = { id: 'NEW_STUDENTS', name: 'New students', icon: 'faChildren', color: '#84cc16' };
+const EVENTS = { id: 'EVENTS', name: 'Events', icon: 'faStar', color: '#ec4899' };
+const VISITS = { id: 'SCHOOL_VISITS', name: 'School visits', icon: 'faDoorOpen', color: '#3b82f6' };
+const POOL = { id: 'TEAM_POOL', name: 'Team pool', icon: 'faSackDollar', color: '#f59e0b' };
 const notice = (id: string, over: Partial<Extract<BoardItem, { type: 'NOTICE' }>> = {}): BoardItem => ({
-  type: 'NOTICE', id, title: id, preview: '', at: '2026-12-01T02:00:00Z', postedByName: 'Pat', editedAt: null, showUntil: null,
+  type: 'NOTICE', id, title: id, preview: '', at: '2026-12-01T02:00:00Z', postedByName: 'Pat', editedAt: null, showUntil: null, effectiveFrom: null,
   pinned: false, asksConfirm: false, seen: false, confirmed: false, waiting: false, attachmentCount: 0, counts: null, category: GENERAL, ...over,
 });
-const news = (id: string): BoardItem => ({ type: 'SCHOOL_NEWS', id, title: id, body: '', at: '2026-12-01T02:00:00Z', pinned: false, waiting: false, seen: false, category: NEW_STUDENTS });
+const news = (id: string, pinned = false): BoardItem => ({ type: 'SCHOOL_NEWS', id, title: id, body: '', at: '2026-12-01T02:00:00Z', pinned, waiting: false, seen: !pinned, category: NEW_STUDENTS });
+const event = (id: string, over: Partial<BoardEvent> = {}): BoardItem => ({
+  type: 'EVENT', id, title: id, at: '2026-12-01T02:00:00Z', pinned: false, waiting: false, seen: false, category: EVENTS, status: 'CONFIRMED', phase: 'UPCOMING',
+  firstDay: '2026-12-20', lastDay: '2026-12-20', startMinute: null, endMinute: null, place: null, changed: false, changedFrom: null, reason: null, ...over,
+});
+const visit = (id: string): BoardItem => ({ type: 'VISIT', id, day: '2026-12-05', startMinute: 600, count: 1, pinned: false, waiting: false, seen: true, category: VISITS });
+const pool = (id: string): BoardItem => ({
+  type: 'TEAM_POOL', id, title: 'November’s team pool is published', body: 'See My Pay.', at: '2026-12-02T02:00:00Z', year: 2026, month: 10, quarter: '2026-Q4',
+  category: POOL, pinned: false, waiting: false, seen: true,
+});
 
 describe('Staff notices — the board in groups', () => {
   it('puts notices waiting for my confirmation first, then pinned ones, then the rest with school news — keeping the server’s order in each (AC-NB-13)', () => {
@@ -152,10 +165,32 @@ describe('Staff notices — the board in groups', () => {
       notice('waiting-and-pinned', { waiting: true, pinned: true }), notice('plain-old'),
     ]);
     expect(groups.map(g => [g.key, g.label, g.items.map(i => i.id)])).toEqual([
-      ['confirm', 'To confirm', ['waiting', 'waiting-and-pinned']],
+      ['confirm', 'Action required', ['waiting', 'waiting-and-pinned']],
       ['pinned', 'Pinned', ['pinned']],
       ['latest', 'Latest', ['plain-new', 'news', 'plain-old']],
     ]);
+  });
+
+  it('groups the board as To confirm, New students, Pinned, Upcoming events, School visits, then Latest — the 2 pinned events soonest first, the Team pool row in Latest (BR-NB-97; AC-NB-101, 118)', () => {
+    const groups = boardGroups([
+      event('later', { pinned: true, upcomingRank: 1, firstDay: '2026-12-22' }), notice('plain'), pool('pool'), news('enrolled', true), visit('visit'),
+      event('sooner-timed', { pinned: true, upcomingRank: 0, firstDay: '2026-12-20', startMinute: 540 }), notice('hr-pinned', { pinned: true }),
+      news('older-news'), notice('waiting', { waiting: true, asksConfirm: true }),
+    ]);
+    expect(groups.map(g => [g.key, g.label, g.items.map(i => i.id)])).toEqual([
+      ['confirm', 'Action required', ['waiting']],
+      ['news', 'New students', ['enrolled']],
+      ['pinned', 'Pinned', ['hr-pinned']],
+      ['events', 'Upcoming events', ['sooner-timed', 'later']],
+      ['visits', 'School visits', ['visit']],
+      ['latest', 'Latest', ['plain', 'pool', 'older-news']],
+    ]);
+  });
+
+  it('puts an all-day event before a timed one on the same day, and never an unpinned event anywhere — not in Latest (BR-NB-138)', () => {
+    const groups = boardGroups([event('timed', { pinned: true, startMinute: 540 }), event('all-day', { pinned: true }), event('further-ahead'), notice('n')]);
+    expect(groups.map(g => [g.key, g.items.map(i => i.id)])).toEqual([['events', ['all-day', 'timed']], ['latest', ['n']]]);
+    expect([event('x'), visit('v'), pool('p'), news('n', true)].map(inLatest)).toEqual([false, false, true, false]);
   });
 
   it('heads the list only when there is more than one group, and leaves out empty groups', () => {
@@ -166,8 +201,11 @@ describe('Staff notices — the board in groups', () => {
 });
 
 describe('Staff notices — the other words on the screens', () => {
-  it('takes “Show new notices for” only as a whole number of days from 1 to 365, with the server’s reason (AC-NB-28)', () => {
+  it('takes “Keep in Latest for” only as a whole number of days from 1 to 365, and “Pin for” from 1 to 30, with the server’s reason (AC-NB-28, 79, 129)', () => {
+    const showDaysProblem = (text: string) => daysProblem(text, 1, 365);
     for (const fine of ['1', '30', '365', ' 14 ']) expect(showDaysProblem(fine), fine).toBeNull();
+    expect(daysProblem('31', 1, 30)).toBe('Use 1 to 30 days.');
+    expect(daysProblem('30', 1, 30)).toBeNull();
     expect(showDaysProblem('0')).toBe('Use 1 to 365 days.');
     expect(showDaysProblem('366')).toBe('Use 1 to 365 days.');
     expect(showDaysProblem('-5')).toBe('Use 1 to 365 days.');
@@ -236,47 +274,6 @@ describe('Staff notices — the other words on the screens', () => {
   });
 });
 
-const EVENTS = { id: 'cat-events', name: 'Events', icon: 'faStar', color: '#ec4899' };
-const HEALTH = { id: 'cat-health', name: 'Health & safety', icon: 'faShieldHalved', color: '#ef4444' };
-
-describe('Staff notices — categories on the form', () => {
-  it('says what a category starts a new notice with — only when it sets something (AC-NB-50)', () => {
-    expect(startsWithLabel({ name: 'Policy & procedure', newNoticesAskConfirm: true, newNoticesNoEnd: true })).toBe('New Policy & procedure notices ask staff to confirm and have no end date.');
-    expect(startsWithLabel({ name: 'Health & safety', newNoticesAskConfirm: true, newNoticesNoEnd: false })).toBe('New Health & safety notices ask staff to confirm.');
-    expect(startsWithLabel({ name: 'Calendar', newNoticesAskConfirm: false, newNoticesNoEnd: true })).toBe('New Calendar notices have no end date.');
-    expect(startsWithLabel({ name: 'General', newNoticesAskConfirm: false, newNoticesNoEnd: false })).toBeNull();
-    expect(startsWithLabel(undefined)).toBeNull();
-  });
-
-  it('sees an edit that changes only the category — audience ids in another order and spaces round the title don’t count — as the server does (AC-NB-51)', () => {
-    const before: NoticeInput = { ...ok, audience: { everyone: false, branchIds: ['A', 'B'], departmentIds: ['ACADEMIC'] }, asksConfirm: true };
-    expect(changesOnlyCategory(before, { ...before, categoryId: 'cat-policy' }, false)).toBe(true);
-    expect(changesOnlyCategory(before, {
-      ...before, categoryId: 'cat-policy', title: ` ${before.title} `, audience: { everyone: false, branchIds: ['B', 'A'], departmentIds: ['ACADEMIC'] },
-    }, false)).toBe(true);
-  });
-
-  it('doesn’t count it as category-only when the category stayed, or the text, audience, pin, confirm, end date or files changed too (AC-NB-51)', () => {
-    const moved = { ...ok, categoryId: 'cat-policy' };
-    expect(changesOnlyCategory(ok, ok, false)).toBe(false);
-    for (const over of [{ title: 'Changed' }, { body: 'Changed.' }, { pinned: true }, { asksConfirm: true }, { showUntil: null },
-      { audience: { everyone: false, branchIds: ['A'], departmentIds: [] } }] as Partial<NoticeInput>[]) {
-      expect(changesOnlyCategory(ok, { ...moved, ...over }, false), JSON.stringify(over)).toBe(false);
-    }
-    expect(changesOnlyCategory(ok, moved, true)).toBe(false);
-  });
-
-  it('doesn’t count it as category-only when some branches were removed with the department kept, or the department removed with the branches kept (AC-NB-51)', () => {
-    const before: NoticeInput = { ...ok, audience: { everyone: false, branchIds: ['A', 'B'], departmentIds: ['ACADEMIC'] } };
-    const after = (audience: NoticeInput['audience']) => ({ ...before, categoryId: 'cat-policy', audience });
-    expect(changesOnlyCategory(before, after({ everyone: false, branchIds: ['A'], departmentIds: ['ACADEMIC'] }), false)).toBe(false);
-    expect(changesOnlyCategory(before, after({ everyone: false, branchIds: ['A', 'B'], departmentIds: [] }), false)).toBe(false);
-    // Lists ignored once the notice is for Everyone (as the server, which stores none then).
-    const everyone: NoticeInput = { ...ok, audience: { everyone: true, branchIds: ['A'], departmentIds: [] } };
-    expect(changesOnlyCategory(everyone, { ...everyone, categoryId: 'cat-policy', audience: { everyone: true, branchIds: [], departmentIds: [] } }, false)).toBe(true);
-  });
-});
-
 describe('Staff notices — a notice’s history in words', () => {
   it('says a category-only edit as “Edited by … — category changed from A to B” (AC-NB-51)', () => {
     expect(historySentence('EDITED', 'Pat Principal', { categoryFrom: 'General', categoryTo: 'Policy & procedure' }))
@@ -302,58 +299,52 @@ describe('Staff notices — a notice’s history in words', () => {
   });
 });
 
-describe('Staff notices — the board’s category filter', () => {
+describe('Staff notices — the board’s filter by kind (BR-NB-57, 58; AC-NB-111, 134)', () => {
   const board = [
-    notice('health-waiting', { category: HEALTH, waiting: true, asksConfirm: true }), notice('events-1', { category: EVENTS }),
-    notice('general-waiting', { waiting: true, asksConfirm: true }), news('news-1'), notice('events-2', { category: EVENTS, pinned: true }),
+    notice('waiting', { waiting: true, asksConfirm: true }), news('enrolled', true), event('pinned-event', { pinned: true, upcomingRank: 0 }),
+    event('further-event'), event('cancelled', { status: 'CANCELLED', phase: 'CANCELLED' }), event('ended', { phase: 'PAST' }), visit('visit'),
+    notice('plain'), pool('pool'), news('older-news'),
   ];
 
-  it('shows everything with no category chosen, leaving nothing out', () => {
-    expect(filterBoard(board, null)).toEqual({ shown: board, hiddenWaiting: 0 });
+  it('with no kind chosen, shows everything but the events outside the pinned 2, leaving no confirmation out (BR-NB-138; AC-NB-134)', () => {
+    const { shown, hiddenWaiting } = filterBoard(board, null);
+    expect(shown.map(i => i.id)).toEqual(['waiting', 'enrolled', 'pinned-event', 'visit', 'plain', 'pool', 'older-news']);
+    expect(hiddenWaiting).toBe(0);
   });
 
-  it('shows only the category chosen, in the same order, and counts the notices waiting for me in other categories (AC-NB-54, 55)', () => {
-    const { shown, hiddenWaiting } = filterBoard(board, 'cat-events');
-    expect(shown.map(i => i.id)).toEqual(['events-1', 'events-2']);
-    expect(hiddenWaiting).toBe(2);
-    expect(filterBoard(board, 'cat-health').shown.map(i => i.id)).toEqual(['health-waiting']);
-    expect(filterBoard(board, 'cat-health').hiddenWaiting).toBe(1);
+  it('shows only the kind chosen, in the same order, and counts the notices waiting for me that it leaves out (AC-NB-54, 55)', () => {
+    expect(filterBoard(board, 'NEW_STUDENTS')).toEqual({ shown: [board[1], board[9]], hiddenWaiting: 1 });
+    expect(filterBoard(board, 'TEAM_POOL').shown.map(i => i.id)).toEqual(['pool']);
+    expect(filterBoard(board, 'SCHOOL_VISITS').shown.map(i => i.id)).toEqual(['visit']);
+    expect(filterBoard(board, 'ANNOUNCEMENT')).toMatchObject({ hiddenWaiting: 0 });
+    expect(filterBoard(board, 'ANNOUNCEMENT').shown.map(i => i.id)).toEqual(['waiting', 'plain']);
   });
 
-  it('shows only school news for New students, and no school news for any other category (AC-NB-54)', () => {
-    expect(filterBoard(board, 'cat-news').shown.map(i => i.id)).toEqual(['news-1']);
-    expect(filterBoard(board, 'cat-general').shown.some(i => i.type === 'SCHOOL_NEWS')).toBe(false);
+  it('under Events, shows every upcoming and cancelled event in Upcoming events — not only the pinned 2 — but never an ended one (BR-NB-138; AC-NB-134)', () => {
+    const { shown } = filterBoard(board, 'EVENTS');
+    expect(shown.map(i => i.id)).toEqual(['pinned-event', 'further-event', 'cancelled']);
+    expect(boardGroups(shown).map(g => [g.key, g.items.map(i => i.id)])).toEqual([['events', ['pinned-event', 'further-event', 'cancelled']]]);
   });
 
-  it('shows nothing for a category no longer in the list — every waiting notice counted as left out', () => {
-    expect(filterBoard(board, 'cat-gone')).toEqual({ shown: [], hiddenWaiting: 2 });
+  it('reads a visit from an older server, with no kind on it, as a School visit', () => {
+    const { category: _gone, ...old } = visit('old-visit') as Extract<BoardItem, { type: 'VISIT' }>;
+    expect(filterBoard([old as BoardItem], 'SCHOOL_VISITS').shown.map(i => i.id)).toEqual(['old-visit']);
+  });
+
+  it('shows nothing for a kind no longer offered — every waiting notice counted as left out', () => {
+    expect(filterBoard(board, 'COMPETITIONS')).toEqual({ shown: [], hiddenWaiting: 1 });
   });
 
   it('says how many confirmations the filter hides, one or many (AC-NB-55)', () => {
-    expect(hiddenWaitingLabel(1)).toBe('1 notice is waiting for your confirmation in another category.');
-    expect(hiddenWaitingLabel(2)).toBe('2 notices are waiting for your confirmation in other categories.');
+    expect(hiddenWaitingLabel(1)).toBe('1 notice is waiting for your confirmation.');
+    expect(hiddenWaitingLabel(2)).toBe('2 notices are waiting for your confirmation.');
   });
 
-  it('says a chosen category is empty — school news in its own words, over the period set (AC-NB-58, AC-NB-84)', () => {
-    expect(emptyCategoryLabel({ name: 'Events', builtIn: null }, 4)).toBe('No notices in Events.');
-    expect(emptyCategoryLabel({ name: 'General', builtIn: 'DEFAULT' }, 4)).toBe('No notices in General.');
-    expect(emptyCategoryLabel({ name: 'New friends', builtIn: 'SCHOOL_NEWS' }, 4)).toBe('No new students in the last 4 days.');
-    expect(emptyCategoryLabel({ name: 'New friends', builtIn: 'SCHOOL_NEWS' }, 1)).toBe('No new students in the last day.');
-    expect(emptyCategoryLabel({ name: 'New friends', builtIn: 'SCHOOL_NEWS' }, 30)).toBe('No new students in the last 30 days.');
-  });
-
-  it('says the built-in Events category has no events or notices — whatever it was renamed (AC-EV-17)', () => {
-    expect(emptyCategoryLabel({ name: 'Events', builtIn: 'EVENTS' }, 4)).toBe('No events or notices in Events.');
-    expect(emptyCategoryLabel({ name: 'School events', builtIn: 'EVENTS' }, 4)).toBe('No events or notices in School events.');
-    // An ordinary category that happens to be called Events is just a category of notices.
-    expect(emptyCategoryLabel({ name: 'Events', builtIn: null }, 4)).toBe('No notices in Events.');
-  });
-
-  it('says a view of the desktop list is empty in a category', () => {
-    expect(emptyViewInCategory('current', 'Events')).toBe('No current notices in Events.');
-    expect(emptyViewInCategory('drafts', 'Events')).toBe('No drafts in Events.');
-    expect(emptyViewInCategory('past', 'Events')).toBe('No past notices in Events.');
-    expect(emptyViewInCategory('withdrawn', 'Events')).toBe('No withdrawn notices in Events.');
+  it('says a chosen kind is empty in its own words, and “No notices in …” for a kind it doesn’t know (BR-NB-61)', () => {
+    expect([GENERAL, EVENTS, VISITS, NEW_STUDENTS, POOL].map(emptyKindLabel)).toEqual([
+      'No announcements.', 'No upcoming events.', 'No school visits booked.', 'No new students yet.', 'No team pool news.',
+    ]);
+    expect(emptyKindLabel({ id: 'SOMETHING_NEW', name: 'Something new', icon: 'faStar', color: '#000000' })).toBe('No notices in Something new.');
   });
 });
 

@@ -1,11 +1,13 @@
 import type { CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useFailedLoad } from '../hooks/useFailedLoad.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faGift } from '@fortawesome/free-solid-svg-icons';
 import { useGoBack } from '../hooks/useGoBack.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { fetchTeacherPoints, fetchRewardCatalog } from '../api/points.js';
+import { upToText } from '../api/rewardReceipts.js';
 import { resolveRewardIcon } from '../constants/pointsMeta.js';
 import { ON_RETURN } from '../api/refresh.js';
 import { RedeemProblemLine, useRedeem } from './rewards/useRedeem.js';
@@ -30,6 +32,7 @@ export default function TeacherRewardDetailsPage() {
 
   const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id, ...ON_RETURN });
   const catalog = useQuery({ queryKey: ['points-rewards'], queryFn: fetchRewardCatalog, ...ON_RETURN });
+  const load = useFailedLoad(points, catalog);
   const { ask, busy, problem, view, dialog } = useRedeem({
     teacherId: id, balance: points.data?.balance.current ?? 0, rewards: catalog.data,
     open: (created, here) => navigate(`/teachers/${id}/rewards/my/${created.id}`, { replace: here }),
@@ -39,8 +42,7 @@ export default function TeacherRewardDetailsPage() {
   if (!points.data || !catalog.data) {
     return (
       <RewardsFrame title="Reward">
-        <LoadState loading={points.isLoading || catalog.isLoading} error={points.isError || catalog.isError}
-          onRetry={() => { points.refetch(); catalog.refetch(); }} what="this reward" />
+        <LoadState loading={points.isLoading || catalog.isLoading} error={load.failed} busy={load.retrying} onRetry={load.retry} what="this reward" />
       </RewardsFrame>
     );
   }
@@ -74,9 +76,14 @@ export default function TeacherRewardDetailsPage() {
 
   // Phone: full width. Wider: 320, left-aligned (as the Rewards hub).
   const width: CSSProperties = isMobile ? {} : { width: 320 };
+  // A receipt reward says the most it pays back, under its points.
+  const upTo = upToText(item);
   const cost = (
-    <span style={{ fontSize: 22, fontWeight: 800, color: RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-      {fmtPts(item.cost)} <span style={{ fontSize: 13, fontWeight: 700, color: RC.muted }}>pts</span>
+    <span style={{ display: 'flex', flexDirection: 'column', alignItems: isMobile ? 'flex-start' : 'flex-end', gap: 2, flexShrink: 0 }}>
+      <span style={{ fontSize: 22, fontWeight: 800, color: RC.body, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+        {fmtPts(item.cost)} <span style={{ fontSize: 13, fontWeight: 700, color: RC.muted }}>pts</span>
+      </span>
+      {upTo && <span style={{ fontSize: 13, color: RC.sub, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{upTo}</span>}
     </span>
   );
 
@@ -92,7 +99,7 @@ export default function TeacherRewardDetailsPage() {
             <FontAwesomeIcon icon={resolveRewardIcon(item.icon)} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: RC.text, lineHeight: 1.25 }}>{item.label}</h1>
+            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: RC.heading, lineHeight: 1.25 }}>{item.label}</h1>
             {item.sub && <p style={{ margin: '4px 0 0', fontSize: 15, color: RC.sub, lineHeight: 1.45 }}>{item.sub}</p>}
             {/* On a phone the cost goes under the name, so a long name isn't squeezed into a narrow column. */}
             {isMobile && <div style={{ marginTop: 8 }}>{cost}</div>}

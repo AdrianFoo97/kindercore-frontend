@@ -15,8 +15,12 @@ import CardCue, { CARD_CUE_ROOM, CARD_LINK } from '../CardCue.js';
 
 const C = { card: '#ffffff', border: '#eceef2', muted: '#64748b', track: '#e8eaee' };
 
-export default function TierCard({ score, rules, style, to }: {
+// Which appraisal the score is from ("Nov 2026 appraisal"), and "No score yet" before the first one — moved here from
+// My Pay's old Performance score card (user, 2026-12-29 "if possible show which months"; BR-GMP-23).
+export default function TierCard({ score, rules, style, to, scored = true, month }: {
   score: number; rules: TierRules; style?: React.CSSProperties;
+  /** False before their first appraised month: the 0 isn't a real score. */ scored?: boolean;
+  /** "Nov 2026" — the month the score is from. */ month?: string | null;
   /** Where the card leads (the Pay hub: Benefits & Perks). Without it, a plain section. */
   to?: string;
 }) {
@@ -34,7 +38,13 @@ export default function TierCard({ score, rules, style, to }: {
     background: premium ? GOLD.wash : C.card, border: `1px solid ${premium ? GOLD.border : C.border}`, borderRadius: 18, padding: '16px 16px 18px',
     boxShadow: premium ? GOLD.glow : '0 1px 2px rgba(15,23,42,0.04)', marginBottom: 14, ...style,
   };
-  const body = (
+  const body = !scored ? (
+    <>
+      <div style={label}>Current Tier</div>
+      <div style={{ fontSize: 16, fontWeight: 800, color: C.muted }}>No score yet</div>
+      <div style={{ marginTop: 4, fontSize: 13, color: C.muted }}>Your first appraisal sets your tier.</div>
+    </>
+  ) : (
     <>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
         <div style={{ minWidth: 0 }}>
@@ -81,9 +91,11 @@ export default function TierCard({ score, rules, style, to }: {
         <span style={{ ...tick, left: `${hm}%`, transform: 'translateX(-50%)', fontWeight: 800, color: TIER_COLORS.goldDeep }}>{highMin}</span>
         <span style={{ ...tick, right: 0, fontWeight: 700, color: C.muted }}>100</span>
       </div>
+      {/* The score is their latest appraised month, not an average: say which. */}
+      {month && <div style={{ marginTop: 10, fontSize: 13, color: C.muted }}>Score from the {month} appraisal</div>}
     </>
   );
-  const name = `Current tier: ${tier.label}`;
+  const name = scored ? `Current tier: ${tier.label}` : 'Current tier: no score yet';
   if (!to) return <section aria-label={name} style={frame}>{body}</section>;
   return (
     <Link to={to} aria-label={`${name}. See benefits`} className={premium ? `${CARD_LINK} is-gold` : CARD_LINK}

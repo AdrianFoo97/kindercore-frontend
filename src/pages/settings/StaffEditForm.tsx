@@ -6,6 +6,7 @@ import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { wasRefused } from '../../api/client.js';
 import { invalidateMedical } from '../../api/medicalClaims.js';
 import { createTeacher, updateTeacher, PLAN_TIMETABLE_VIEW } from '../../api/planner.js';
+import { saveStaffShadowing } from '../../api/staffTimetable.js';
 import { fetchSettings } from '../../api/settings.js';
 import { useToast } from '../../components/common/Toast.js';
 import { MODULES } from '../../constants/authModules.js';
@@ -16,12 +17,16 @@ import { defaultLunch, lunchProblem } from '../../utils/lunchBreak.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { useSignedInUser } from '../../utils/signedInUser.js';
 import { useBranch } from '../branches/useBranch.js';
+import { untilScreenHasSaved } from '../planner/keepOpen.js';
+import { WHOLE_SCHOOL_HR } from '../teachers/staffAccess.js';
+import ShadowingField, { invalidateShadowing, useStaffShadowing } from '../timetable/ShadowingField.js';
+import { halfSavedText, samePeople, shadowersOf, shadowingOptions, shadowsOf } from '../timetable/shadowing.js';
 import MedicalLimitField, { useMedicalLimit } from './MedicalLimitField.js';
 import ReportsToField from './ReportsToField.js';
 import { NOBODY, directReportsOf, inManagement, leftBy, managementFrom, reportsToAnswer, reportsToProblem, type LinePerson } from './orgStructure.js';
 import { confirmationProblem } from './staffDates.js';
 import { EmploymentGroup, PayGroup, PersonalGroup, ScheduleGroup, type ChangeDraft } from './StaffEditGroups.js';
-import { EC, EDIT_FORM_CSS, Group, ROW_GAP_VAR } from './StaffEditParts.js';
+import { EC, EDIT_FORM_CSS, Field, Group, ROW_GAP_VAR } from './StaffEditParts.js';
 import { draftOf, formulaWeight, staffPayload, weightProblem, type CareerStep, type StaffDraft } from './staffRecordForm.js';
 
 // The staff record's Edit page (staff-records.md): Personal, Employment, Reporting, Schedule and — with "See pay &
@@ -59,6 +64,8 @@ export interface StaffEditFormProps {
   /** Allowances typed on Salary and not saved yet — Edit's Save sends them too, so they aren't "nothing changed". */
   allowancesChanged: boolean;
   goBack: () => void;
+  /** Drop the typed copy: the form takes the saved record as its starting point (after a half-save, ADR 0079). */
+  resetDraft: () => void;
 }
 
 export default function StaffEditForm(p: StaffEditFormProps) {
@@ -107,6 +114,22 @@ export default function StaffEditForm(p: StaffEditFormProps) {
   // older server) = the safe reading, view only.
   const tickRefusal = isNew || !teacher ? null : teacher.onLeaderboardRefusal === undefined ? 'notWholeSchool' : teacher.onLeaderboardRefusal;
 
+  // Shadowing (ADR 0079; BR-PLAN-131, 132): only whoever may set it — planners, whole-school HR, admins — sees it at all.
+  // It has its own request, sent after the record and only when it changed.
+  const canShadow = !isNew && !!id && (hasView(WHOLE_SCHOOL_HR) || hasView(PLAN_TIMETABLE_VIEW));
+  const shadowingQ = useStaffShadowing(canShadow);
+  const savedShadows = id ? shadowsOf(shadowingQ.data, id) : [];
+  const [shadowDraft, setShadowDraft] = useState<string[] | null>(null);
+  const shadows = shadowDraft ?? savedShadows;
+  const shadowChanged = shadowDraft !== null && !samePeople(shadowDraft, savedShadows);
+  /** The record part of this Save went through and shadowing didn't: later errors say what was kept. */
+  const [recordKept, setRecordKept] = useState(false);
+  const nameById = new Map(teachers.map(t => [t.id, t.name]));
+  const shadowOptions = shadowingOptions(teachers.filter(t => !t.isPlaceholder && t.isActive !== false).map(t => ({
+    id: t.id, name: t.name, position: p.positions.find(x => x.positionId === t.positionId)?.name ?? null,
+    leftOn: leftBy(t.resignedAt, today) ? t.resignedAt : null,
+  })), id ?? '', today);
+
   const payloadOf = (d: StaffDraft) => staffPayload(d, {
     reportsTo: reportsToAnswer(reportsValueOf(d)), sendTerms: !readOnly, sendTick: !tickRefusal, seesPay,
   });
@@ -145,22 +168,50 @@ export default function StaffEditForm(p: StaffEditFormProps) {
       if (!wasRefused(e)) void qc.invalidateQueries({ queryKey: ['planner-teachers'] });
     },
   });
+  const who = (teacher?.name ?? form.name).trim();
+  /** Shadowing's own request (ADR 0079): true when saved; else the reason is on screen and the page stays open. */
+  const sendShadowing = async (teacherId: string, recordSaved: boolean): Promise<boolean> => {
+    try {
+      await saveStaffShadowing(teacherId, shadows);
+      invalidateShadowing(qc);
+      return true;
+    } catch (e) {
+      const reason = wasRefused(e) ? e.message : recordSaved ? 'no answer from the server. Try again.' : 'No answer from the server. Try again.';
+      setSaveError(recordSaved ? halfSavedText(who, reason) : reason);
+      // A refusal may come from a list that changed meanwhile: read it again (what's picked stays as picked).
+      void qc.invalidateQueries({ queryKey: ['staff-shadowing'] });
+      return false;
+    }
+  };
   const updateMut = useMutation({
     mutationFn: ({ teacherId, data }: { teacherId: string; data: Record<string, unknown> }) => updateTeacher(teacherId, data),
     onSuccess: async (_saved, { teacherId, data }) => {
       await p.saveAllowances(teacherId);
-      afterSave();
+      void qc.invalidateQueries({ queryKey: ['salary-teachers'] });
       void qc.invalidateQueries({ queryKey: ['teacher-allowances', teacherId] });
       // The join date moves every onboarding due date (ADR 0043).
       void qc.invalidateQueries({ queryKey: ['staff-onboarding'] });
       void qc.invalidateQueries({ queryKey: ['my-onboarding', teacherId] });
       if ('medicalOwnLimitSen' in data) void invalidateMedical(qc);
+      // The record first, then shadowing only if it changed (ADR 0079). Refused: the page stays, on the saved record.
+      if (shadowChanged && !(await sendShadowing(teacherId, true))) {
+        setRecordKept(true);
+        // Re-seed from the saved record only once it has arrived — offline the refetch pauses, and Save would stay on "Saving…".
+        if (await untilScreenHasSaved(qc.invalidateQueries({ queryKey: ['planner-teachers'] }))) p.resetDraft();
+        return;
+      }
+      void qc.invalidateQueries({ queryKey: ['planner-teachers'] });
       showToast(`${form.name.trim()} updated`);
       p.goBack();
     },
     onError: e => setSaveError(failText(e)),
   });
-  const saving = createMut.isPending || updateMut.isPending;
+  // Only shadowing differs (it alone changed, or the record already went through on an earlier press).
+  const shadowMut = useMutation({
+    mutationFn: async (teacherId: string) => { if (!(await sendShadowing(teacherId, recordKept))) throw new Error('refused'); },
+    onSuccess: () => { showToast(`${form.name.trim()} updated`); p.goBack(); },
+  });
+  const saving = createMut.isPending || updateMut.isPending || shadowMut.isPending;
 
   const save = () => {
     if (readOnly || block || saving) return;
@@ -169,6 +220,7 @@ export default function StaffEditForm(p: StaffEditFormProps) {
     if (isNew) { createMut.mutate(body as Parameters<typeof createTeacher>[0]); return; }
     // Nothing that would be sent has changed: just go back.
     const unchanged = teacher && limit.sendSen === undefined && !p.allowancesChanged && JSON.stringify(payloadOf(form)) === JSON.stringify(payloadOf(draftOf(teacher)));
+    if (unchanged && shadowChanged) { shadowMut.mutate(id!); return; }
     if (unchanged) { p.goBack(); return; }
     updateMut.mutate({ teacherId: id!, data: body });
   };
@@ -212,7 +264,15 @@ export default function StaffEditForm(p: StaffEditFormProps) {
     ),
     schedule: (
       <ScheduleGroup form={form} change={change} isMobile={isMobile} showHoursMissing={p.touched && hoursMissing} schoolLunch={schoolLunch}
-        lunchIssue={lunchIssue} termsLocked={readOnly} branchOptions={branches.map(b => ({ value: b.id, label: b.name }))} canPlan={canPlan} />
+        lunchIssue={lunchIssue} termsLocked={readOnly} branchOptions={branches.map(b => ({ value: b.id, label: b.name }))} canPlan={canPlan}
+        shadowingSlot={canShadow ? (
+          <Field id="et-shadowing" label="Shadowing" isMobile={isMobile}>
+            <ShadowingField id="et-shadowing" options={shadowOptions} values={shadows} compact={!isMobile}
+              onChange={v => { setSaveError(null); setShadowDraft(v); }} disabled={shadowingQ.isPending}
+              failed={shadowingQ.isError && !shadowingQ.data} retrying={shadowingQ.isFetching} onRetry={() => void shadowingQ.refetch()}
+              shadowedBy={id ? shadowersOf(shadowingQ.data, id).map(x => nameById.get(x) ?? '').filter(Boolean).sort((a, b) => a.localeCompare(b)) : []} />
+          </Field>
+        ) : undefined} />
     ),
     pay: seesPay ? (
       <PayGroup form={form} change={change} isMobile={isMobile} formula={formula} weightIssue={weightIssue}

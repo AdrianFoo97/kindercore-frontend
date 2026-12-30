@@ -17,6 +17,6 @@ export default function LeaderboardTick({ on, onChange, refusal, isMobile }: {
 }) {
   return (
     <FormSwitch on={on} onChange={onChange} title="Show on the Leaderboard" trailing={isMobile} disabled={!!refusal}
-      hint={`Ranked with colleagues by points earned. ${refusal ? WHY[refusal] : 'Points and rewards work either way.'}`} />
+      hint={`Ranked with colleagues by happiness points earned. ${refusal ? WHY[refusal] : 'Happiness points and rewards work either way.'}`} />
   );
 }

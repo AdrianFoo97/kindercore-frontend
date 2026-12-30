@@ -33,6 +33,8 @@ vi.mock('../../api/allowance.js', async orig => ({
   fetchAllowanceTypes: async () => [], fetchTeacherAllowances: async () => [], upsertTeacherAllowances: async () => ({}),
 }));
 vi.mock('../../api/settings.js', async orig => ({ ...(await orig<typeof import('../../api/settings.js')>()), fetchSettings: async () => ({}) }));
+// Who they shadow (operations-planner.md §14) answers too, with no one, so nothing reaches a real server.
+vi.mock('../../api/staffTimetable.js', async orig => ({ ...(await orig<typeof import('../../api/staffTimetable.js')>()), fetchStaffShadowing: async () => [], saveStaffShadowing: async () => undefined }));
 vi.mock('../../hooks/usePermissions.js', () => ({
   usePermissions: () => ({
     isAdmin: false, hasAnyModule: true, loading: false,
@@ -102,7 +104,7 @@ describe('Adding a new staff member at /teachers/new', () => {
     expect(screen.getByRole('region', { name: 'Employment' })).toContainElement(tick());
     expect(tick().checked).toBe(true);
     expect(tick()).not.toHaveAttribute('aria-disabled');
-    expect(hint()).toBe('Ranked with colleagues by points earned. Points and rewards work either way.');
+    expect(hint()).toBe('Ranked with colleagues by happiness points earned. Happiness points and rewards work either way.');
   });
 });
 
@@ -129,7 +131,7 @@ describe('A staff record — the Leaderboard tick (BR-PTS-125; AC-PTS-144)', () 
     await screen.findByDisplayValue('Hana HR');
     expect(tick()).toHaveAttribute('aria-disabled', 'true');
     expect(tick().checked).toBe(false);
-    expect(hint()).toBe('Ranked with colleagues by points earned. Someone else in whole-school HR changes this for you.');
+    expect(hint()).toBe('Ranked with colleagues by happiness points earned. Someone else in whole-school HR changes this for you.');
     fireEvent.click(tick());
     expect(tick().checked).toBe(false);
     // Something else changed, so Save sends the record — without the tick.
@@ -147,7 +149,7 @@ describe('A staff record — the Leaderboard tick (BR-PTS-125; AC-PTS-144)', () 
       await screen.findByDisplayValue('Aisyah Rahman');
       expect(tick(), String(refusal)).toHaveAttribute('aria-disabled', 'true');
       expect(tick().checked).toBe(true);
-      expect(hint()).toBe('Ranked with colleagues by points earned. Only whole-school HR changes this.');
+      expect(hint()).toBe('Ranked with colleagues by happiness points earned. Only whole-school HR changes this.');
       fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '012-345 6789' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(server.updates).toHaveLength(1));

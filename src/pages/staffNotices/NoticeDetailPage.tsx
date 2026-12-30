@@ -14,10 +14,11 @@ import { useGoBack } from '../../hooks/useGoBack.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
+import { STAFF } from '../../components/common/staffTheme.js';
 import CategoryTile from './CategoryTile.js';
 import { NoticeMenu } from './NoticeMenu.js';
 import { NoticeFiles, NoticeText, STAFF_THEME as T, StateCard, StatusPill, cardStyle } from './NoticeParts.js';
-import { dateLabel, dateTimeLabel, dayLabel } from './noticeDisplay.js';
+import { dateLabel, dateTimeLabel, dayLabel, effectiveLabel } from './noticeDisplay.js';
 
 // Staff app → one notice (design: "staff-app reading view"): one card — pills, title, when it was posted, the text, files,
 // and "I've read this" at the end when it asks (for the version on screen; a notice changed meanwhile is reloaded first).
@@ -52,7 +53,7 @@ export default function NoticeDetailPage() {
   return (
     <div style={{
       paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingLeft: isMobile ? 16 : 32, paddingRight: isMobile ? 16 : 32, paddingBottom: 40,
-      minHeight: '100vh', fontFamily: '"Nunito", "Segoe UI", Roboto, Arial, sans-serif', color: T.text, background: '#f8fafc',
+      minHeight: '100vh', fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: T.text, background: '#f8fafc',
     }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
         {q.isPending ? <LoadingSpinner />
@@ -87,12 +88,13 @@ function NoticeView({ n, own, poster, base, onGone }: { n: Notice; own: boolean;
   const pills = [
     n.canConfirm && <StatusPill key="c" icon={faCircleExclamation} label="To confirm" fg="#b45309" bg="#fffbeb" />,
     confirmed && <StatusPill key="d" icon={faCircleCheck} label="Confirmed" fg="#047857" bg="#ecfdf5" />,
-    n.pinned && <StatusPill key="p" icon={faThumbtack} label="Pinned" fg="#475569" bg="#f1f5f9" />,
-    !n.current && n.showUntil && <StatusPill key="e" icon={faClock} label={`Ended ${dateLabel(n.showUntil)}`} fg="#475569" bg="#f1f5f9" />,
-    poster && n.status === 'DRAFT' && <StatusPill key="r" icon={faPen} label="Draft" fg="#475569" bg="#f1f5f9" />,
-    poster && n.status === 'WITHDRAWN' && <StatusPill key="w" icon={faEyeSlash} label="Withdrawn" fg="#475569" bg="#f1f5f9" />,
+    n.pinned && <StatusPill key="p" icon={faThumbtack} label="Pinned" fg={STAFF.dusk} bg={STAFF.tileFill} />,
+    !n.current && n.endedOn && <StatusPill key="e" icon={faClock} label={`Ended ${dateLabel(n.endedOn)}`} fg={STAFF.dusk} bg={STAFF.tileFill} />,
+    poster && n.status === 'DRAFT' && <StatusPill key="r" icon={faPen} label="Draft" fg={STAFF.dusk} bg={STAFF.tileFill} />,
+    poster && n.status === 'WITHDRAWN' && <StatusPill key="w" icon={faEyeSlash} label="Withdrawn" fg={STAFF.dusk} bg={STAFF.tileFill} />,
   ].filter(Boolean);
-  const when = [n.postedAt && dateTimeLabel(n.postedAt), n.editedAt && `Edited ${dayLabel(n.editedAt)}`].filter(Boolean).join(' · ');
+  // The time line: posted, edited, and the day it takes effect beside them (BR-NB-145).
+  const when = [n.postedAt && dateTimeLabel(n.postedAt), n.editedAt && `Edited ${dayLabel(n.editedAt)}`, n.effectiveFrom && effectiveLabel(n.effectiveFrom)].filter(Boolean).join(' · ');
   const rule = <div style={{ height: 1, background: T.border, margin: '16px 0' }} />;
   return (
     <>
@@ -109,14 +111,14 @@ function NoticeView({ n, own, poster, base, onGone }: { n: Notice; own: boolean;
               {[n.asksConfirm && `${n.counts.seen} seen`, n.showUntil ? `Until ${dateLabel(n.showUntil)}` : 'No end date'].filter(Boolean).join(' · ')}
             </span>
           </span>
-          <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 13, color: '#94a3b8' }} />
+          <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 13, color: STAFF.chevron }} />
         </button>
       )}
       <article style={{ ...cardStyle(T), overflow: 'visible', padding: isMobile ? 20 : 24 }}>
         {/* Top row: the category, then the pills that apply (wrapping); the ⋯ at its right on a wider screen. */}
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 12 }}>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 6 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0, fontSize: 14, fontWeight: 700, color: '#334155' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0, fontSize: 14, fontWeight: 700, color: T.text }}>
               <CategoryTile color={n.category.color} icon={n.category.icon} size={28} />{n.category.name}
             </span>
             {pills.length > 0 && <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{pills}</span>}
@@ -139,9 +141,9 @@ function NoticeView({ n, own, poster, base, onGone }: { n: Notice; own: boolean;
                 </div>
               ) : (
                 <>
-                  <div style={{ fontSize: 14, color: '#475569', marginBottom: 10 }}>Please confirm you’ve read this.</div>
+                  <div style={{ fontSize: 14, color: T.muted, marginBottom: 10 }}>Please confirm you’ve read this.</div>
                   <button type="button" onClick={() => confirm.mutate()} disabled={confirm.isPending} style={{
-                    width: '100%', minHeight: 48, border: 'none', borderRadius: 12, background: T.accent, color: '#fff', fontSize: 16, fontWeight: 700,
+                    width: '100%', minHeight: 48, border: 'none', borderRadius: 999, background: T.accent, color: '#fff', fontSize: 16, fontWeight: 700,
                     fontFamily: 'inherit', cursor: confirm.isPending ? 'default' : 'pointer', opacity: confirm.isPending ? 0.7 : 1,
                   }}>{confirm.isPending ? 'Saving…' : 'I’ve read this'}</button>
                   {error && <div role="alert" style={{ marginTop: 6, fontSize: 12, fontWeight: 700, color: '#b91c1c' }}>{error}</div>}

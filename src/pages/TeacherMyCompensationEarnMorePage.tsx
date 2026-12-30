@@ -38,7 +38,7 @@ export default function TeacherMyCompensationEarnMorePage() {
         }}>
           Grow My Pay
         </h1>
-        <MoneyQuests eligibility={eligibility} whenEmpty="say" />
+        <MoneyQuests eligibility={eligibility} whenEmpty="say" titled={false} />
       </div>
     </div>
   );

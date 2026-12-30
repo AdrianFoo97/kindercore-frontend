@@ -9,9 +9,9 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
 /** The function that lets someone post and manage notices (HR); admins always may. */
 export const POST_NOTICES_VIEW = 'HR_NOTICES_POST';
-/** Settings → HRMS → Employee Relations → Staff notices: a new notice's default Show until, in days. */
+/** Settings → Staff notices "Keep in Latest for": days an item stays in Latest before Past notices; a new notice's Show until starts from it. */
 export const SHOW_DAYS_SETTING = 'staff_notice_show_days';
-export const SHOW_DAYS_DEFAULT = 30;
+export const SHOW_DAYS_DEFAULT = 7;
 export const NOTICE_TITLE_MAX = 120;
 export const NOTICE_TEXT_MAX = 5000;
 export const MAX_NOTICE_FILES = 5;
@@ -31,6 +31,8 @@ export interface BoardNotice {
   postedByName?: string | null;
   editedAt: string | null;
   showUntil: string | null;
+  /** The day what it announces takes effect (BR-NB-143) — shown only; null = none. */
+  effectiveFrom: string | null;
   pinned: boolean;
   asksConfirm: boolean;
   seen: boolean;
@@ -41,11 +43,17 @@ export interface BoardNotice {
   counts: NoticeCounts | null;
   category: NoticeCategoryTag;
 }
-/** School news — shown as the built-in New students category (BR-NB-50). */
-export interface BoardNews { type: 'SCHOOL_NEWS'; id: string; title: string; body: string; at: string; pinned: false; waiting: false; seen: boolean; category: NoticeCategoryTag }
-/** A school event, as itself, in the built-in Events category (BR-EV-22): what staff were told and its status. */
+/**
+ * School news — the New students kind (BR-NB-50). `pinned` while it's in the school's pin period (the New students group,
+ * ADR 0075); after that it stays in Latest by its time.
+ */
+export interface BoardNews { type: 'SCHOOL_NEWS'; id: string; title: string; body: string; at: string; pinned: boolean; waiting: false; seen: boolean; category: NoticeCategoryTag }
+/**
+ * A school event, as itself, in the Events kind (BR-EV-22): what staff were told and its status. `pinned`: one of the 2
+ * soonest Confirmed events this person is in (the Upcoming events group, ADR 0075; `upcomingRank` 0 or 1).
+ */
 export interface BoardEvent {
-  type: 'EVENT'; id: string; title: string; at: string; pinned: false; waiting: false; seen: boolean; category: NoticeCategoryTag;
+  type: 'EVENT'; id: string; title: string; at: string; pinned: boolean; upcomingRank?: number | null; waiting: false; seen: boolean; category: NoticeCategoryTag;
   status: 'CONFIRMED' | 'CANCELLED'; phase: 'UPCOMING' | 'ON' | 'CANCELLED' | 'PAST';
   firstDay: string; lastDay: string; startMinute: number | null; endMinute: number | null; place: string | null;
   changed: boolean; changedFrom: { firstDay: string; lastDay: string; startMinute: number | null; endMinute: number | null; place: string | null } | null;
@@ -59,16 +67,28 @@ export interface BoardEvent {
 export interface BoardVisit {
   type: 'VISIT'; id: string; day: string; startMinute: number; count: number;
   pinned: false; waiting: false; seen: boolean;
+  /** The School visits kind (ADR 0075); absent from an older server. */
+  category?: NoticeCategoryTag;
 }
-export type BoardItem = BoardNotice | BoardNews | BoardEvent | BoardVisit;
+/**
+ * A month's team pool published (ADR 0075): "July’s team pool is published" / "See My Pay." — the month only, never an
+ * amount. Opens My Pay's pools on `quarter` ('YYYY-Qn'). Never unread (the publish bell already told everyone).
+ */
+export interface BoardPool {
+  type: 'TEAM_POOL'; id: string; title: string; body: string; at: string; year: number; month: number; quarter: string;
+  category: NoticeCategoryTag; pinned: false; waiting: false; seen: boolean;
+}
+export type BoardItem = BoardNotice | BoardNews | BoardEvent | BoardVisit | BoardPool;
 
+/** In Past notices every item carries `endedOn` ('YYYY-MM-DD'): the day it left the board (newest first, at most 100). */
 export interface PastNotice {
-  type: 'NOTICE'; id: string; title: string; preview: string; at: string;
+  type: 'NOTICE'; id: string; title: string; preview: string; at: string; endedOn: string;
   showUntil: string | null; asksConfirm: boolean; seen: boolean; confirmed: boolean; attachmentCount: number; category: NoticeCategoryTag;
 }
 /** A past or cancelled event in Past notices — `endedOn` is the day it left the board. */
 export type PastEvent = BoardEvent & { endedOn: string };
-export type PastItem = PastNotice | PastEvent;
+/** Enrolment news and Team pool rows older than "Keep in Latest for" — the board's own shapes, shown read-only. */
+export type PastItem = PastNotice | PastEvent | (BoardNews & { endedOn: string }) | (BoardPool & { endedOn: string });
 
 export interface Notice {
   id: string;
@@ -79,7 +99,11 @@ export interface Notice {
   postedAt: string | null;
   editedAt: string | null;
   showUntil: string | null;
+  /** The day what it announces takes effect (BR-NB-143) — shown only; null = none. */
+  effectiveFrom: string | null;
   current: boolean;
+  /** The Malaysian day it left Latest (Show until or the "Keep in Latest for" days, whichever came first); null while current. */
+  endedOn: string | null;
   pinned: boolean;
   asksConfirm: boolean;
   seenAt: string | null;
@@ -119,7 +143,7 @@ export interface NoticeHistory {
 
 export interface ManagedNotice {
   id: string; status: Notice['status']; title: string; audience: NoticeAudience; pinned: boolean; asksConfirm: boolean;
-  showUntil: string | null; current: boolean; postedAt: string | null; postedByName: string | null;
+  showUntil: string | null; effectiveFrom: string | null; current: boolean; postedAt: string | null; postedByName: string | null;
   updatedAt: string; updatedByName: string | null; withdrawnAt: string | null; counts: NoticeCounts; category: NoticeCategoryTag;
 }
 export interface NoticeDeletion {
@@ -134,7 +158,8 @@ export interface NoticeInput {
   pinned: boolean;
   asksConfirm: boolean;
   showUntil: string | null;
-  categoryId: string;
+  /** The day what it announces takes effect (BR-NB-143) — shown only; null = none. */
+  effectiveFrom: string | null;
 }
 
 // ── React Query keys: one prefix, so any write refreshes everything (invalidateStaffNotices). ──
@@ -152,7 +177,7 @@ export const invalidateStaffNotices = (qc: QueryClient) => qc.invalidateQueries(
 
 export const fetchBoard = () => apiFetch<BoardItem[]>('/api/staff-notices');
 /** The tab badge; `drafts` only for those who may post. */
-export const fetchUnread = () => apiFetch<{ unread: number; waiting: number; drafts?: number; newsShowDays?: number }>('/api/staff-notices/summary');
+export const fetchUnread = () => apiFetch<{ unread: number; waiting: number; drafts?: number }>('/api/staff-notices/summary');
 export interface DraftNotice { id: string; title: string; updatedAt: string; updatedByName: string | null }
 export const fetchDrafts = () => apiFetch<DraftNotice[]>('/api/staff-notices/drafts');
 export const fetchPastNotices = () => apiFetch<PastItem[]>('/api/staff-notices/past');

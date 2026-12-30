@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowLeft, faPrint } from '@fortawesome/free-solid-svg-icons';
-import { fetchPosterImage, fetchTemplates, type SopTemplate } from '../../../api/sop-templates.js';
+import { faArrowLeft, faCircleExclamation, faPrint } from '@fortawesome/free-solid-svg-icons';
+import { fetchPosterImage, fetchTemplate, sopTemplateKey, type SopTemplate } from '../../../api/sop-templates.js';
+import { ApiError } from '../../../api/client.js';
 import { fetchSteps } from '../../../api/sop-steps.js';
 import { fetchGuideImage } from '../../../api/guideImages.js';
 import { guideShareUrl } from '../../../utils/shareLink.js';
@@ -34,14 +35,16 @@ export default function GuidePosterPage() {
   const [params] = useSearchParams();
   const fromTeacherApp = params.get('app') === 'teacher';
   const { isMobile } = useIsMobile();
+  const navigate = useNavigate();
   const { hasView } = usePermissions();
   const goBack = useGoBack(`/operations/sops/${templateId}${fromTeacherApp ? '?app=teacher' : ''}`);
   // The staff app (?app=teacher) is the same for every position — editing guides lives in the manager view.
   const isAuthor = !fromTeacherApp && (isAdminUser() || hasView('OPERATION_SOP_APPROVE'));
 
-  const templates = useQuery({ queryKey: ['sop-templates'], queryFn: () => fetchTemplates() });
-  const steps = useQuery({ queryKey: ['sop-steps', templateId], queryFn: () => fetchSteps(templateId), enabled: !!templateId });
-  const template = templates.data?.find(t => t.id === templateId);
+  // This guide on its own (ADR 0076): 404 = missing or hidden from the reader; their training still opens it.
+  const one = useQuery({ queryKey: sopTemplateKey(templateId), queryFn: () => fetchTemplate(templateId), enabled: !!templateId, retry: noRetryOn404 });
+  const steps = useQuery({ queryKey: ['sop-steps', templateId], queryFn: () => fetchSteps(templateId), enabled: !!templateId, retry: noRetryOn404 });
+  const template = one.data;
   const pages = useMemo(() => posterPages((steps.data ?? []).map(s => ({ id: s.id, section: s.section, title: s.title, imageId: s.imageId }))), [steps.data]);
   const view = template ? posterView(template, isAuthor) : 'simple';
 
@@ -60,12 +63,33 @@ export default function GuidePosterPage() {
     background: POSTER_C.bg, minHeight: '100vh', boxSizing: 'border-box',
   };
 
-  if (templates.isPending || steps.isPending) return <div style={pagePad}><LoadingSpinner /></div>;
-  if (templates.isError || steps.isError || !template) {
+  if (one.isPending || steps.isPending) return <div style={pagePad}><LoadingSpinner /></div>;
+  // A load failure can be retried; a guide that isn't there (or isn't for them) can't: the guide page's "not found",
+  // never saying it exists (ADR 0076).
+  const failed = !([one.error, steps.error].some(is404)) && (one.isError || steps.isError);
+  if (failed) {
     return (
       <div style={pagePad}>
-        <p style={{ fontSize: 14, color: POSTER_C.sub }}>{templates.isError || steps.isError ? 'Couldn’t load this guide.' : 'This guide isn’t available.'}</p>
-        <button type="button" onClick={() => { void templates.refetch(); void steps.refetch(); }} style={s.secondary}>Retry</button>
+        <p style={{ fontSize: 14, color: POSTER_C.sub }}>Couldn’t load this guide.</p>
+        <button type="button" onClick={() => { void one.refetch(); void steps.refetch(); }} style={s.secondary}>Retry</button>
+      </div>
+    );
+  }
+  if (!template) {
+    const accent = fromTeacherApp ? { text: '#7c3aed', soft: '#f5f3ff', border: '#ddd6fe' } : { text: '#5a67d8', soft: '#eef2ff', border: '#c7d2fe' };
+    return (
+      <div style={pagePad}>
+        <div style={{ maxWidth: 640, margin: '0 auto', background: '#fff', border: `1px solid ${POSTER_C.border}`, borderRadius: 14, textAlign: 'center', padding: '64px 32px' }}>
+          <FontAwesomeIcon icon={faCircleExclamation} style={{ fontSize: 28, color: POSTER_C.muted, marginBottom: 14 }} />
+          <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, color: POSTER_C.text }}>How-To Guide not found</h3>
+          <button type="button" onClick={() => navigate(`/operations/sops${fromTeacherApp ? '?app=teacher' : ''}`)} style={{
+            padding: '8px 16px', borderRadius: 10, border: `1px dashed ${accent.border}`, background: accent.soft, color: accent.text,
+            fontWeight: 600, fontSize: 13, fontFamily: 'inherit', cursor: 'pointer',
+          }}>
+            <FontAwesomeIcon icon={faArrowLeft} style={{ marginRight: 6 }} />
+            Back to How-To Guides
+          </button>
+        </div>
       </div>
     );
   }
@@ -116,6 +140,10 @@ function renderSheets(view: ReturnType<typeof posterView>, template: SopTemplate
     <SimplePosterSheet key={i} template={template} page={page} pageNo={i + 1} pageCount={pages.length} qr={qr} style={style} />
   ));
 }
+
+const is404 = (e: unknown) => e instanceof ApiError && e.status === 404;
+/** A guide that isn't there (or isn't for this reader) won't be by trying again. */
+const noRetryOn404 = (n: number, e: unknown) => !is404(e) && n < 2;
 
 function isAdminUser(): boolean {
   try {

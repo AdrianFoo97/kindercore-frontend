@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { fetchTeacherPoints, fetchTransactions, type PointTransaction } from '../../api/points.js';
 import { LEDGER_KIND_WORD } from '../../constants/pointsMeta.js';
 import { ON_RETURN } from '../../api/refresh.js';
@@ -15,19 +16,20 @@ export default function PointHistoryPage() {
   const { isOwner, preview, link } = useRewardsViewer(id);
   const points = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id && !isOwner, ...ON_RETURN });
   const q = useQuery({ queryKey: ['points-tx', id], queryFn: () => fetchTransactions(id), enabled: !!id, ...ON_RETURN });
+  const load = useFailedLoad(q);
   const [count, setCount] = useState(PAGE);
   const name = isOwner ? null : points.data?.name;
 
   const body = () => {
-    if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="the point history" />;
+    if (!q.data) return <LoadState loading={q.isLoading} error={load.failed} busy={load.retrying} onRetry={load.retry} what="the happiness point history" />;
     if (q.data.length === 0) {
       // Its own screen now, with no balance card above: the way to earn is said here (AC-PTS-151).
       return (
         <EmptyCard line={<>
-          {`Points ${whoDoes(isOwner, name, 'earn')} show here.`}{' '}
+          {`Happiness points ${whoDoes(isOwner, name, 'earn')} show here.`}{' '}
           <Link to={link(`/teachers/${id}/rewards/earn`)} style={{ ...textButton, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>How to earn ›</Link>
         </>}>
-          {name ? `${name} has no points yet.` : 'No points yet.'}
+          {name ? `${name} has no happiness points yet.` : 'No happiness points yet.'}
         </EmptyCard>
       );
     }
@@ -41,8 +43,8 @@ export default function PointHistoryPage() {
     );
   };
   return (
-    <RewardsFrame title="Point history">
-      {!isOwner && <ViewOnlyBand name={points.data?.name} preview={preview} what="point history" />}
+    <RewardsFrame title="Happiness point history">
+      {!isOwner && <ViewOnlyBand name={points.data?.name} preview={preview} what="happiness point history" />}
       {body()}
     </RewardsFrame>
   );
@@ -55,12 +57,12 @@ function ActivityRow({ t, first, isOwner }: { t: PointTransaction; first: boolea
   return (
     <li style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '10px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: RC.text }}>{word ? `${word}: ${t.label}` : t.label}</span>
+        <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: RC.heading }}>{word ? `${word}: ${t.label}` : t.label}</span>
         <CoreValuesLine values={t.coreValues ?? []} />
         {/* From a colleague's request: who suggested it (ADR 0045); never who approved it or what was written. */}
         <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{fmtDay(t.date)}{t.selfRequested ? (isOwner ? ' · Your nomination' : ' · Self-nominated') : t.suggestedByName ? ` · Nominated by ${t.suggestedByName}` : ''}</span>
       </div>
-      <span style={{ fontSize: 15, fontWeight: 800, color: t.kind === 'earned' ? RC.green : RC.strong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+      <span style={{ fontSize: 15, fontWeight: 800, color: t.kind === 'earned' ? RC.green : RC.body, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
         {plus ? '+' : '−'}{fmtPts(Math.abs(t.delta))}
       </span>
     </li>

@@ -3,6 +3,8 @@
 // (kindercore-backend/src/services/checklist.logic.ts); this copy lets the
 // Settings editor explain a problem before saving.
 
+import { isFullWebLink } from '../utils/externalLink.js';
+
 export const MAX_TASK_LENGTH = 300;
 export const MAX_LINK_LABEL_LENGTH = 40;
 export const MAX_DESCRIPTION_LENGTH = 500;
@@ -30,20 +32,29 @@ export function validWhen(w: unknown): ChecklistWhen | undefined {
 
 export interface ChecklistItem { task: string; description?: string; linkLabel?: string; linkUrl?: string; when?: ChecklistWhen }
 
-/** Why a link can't be used — or null. Web addresses (http/https) or a page in this app ("/…"). */
+const isAppPage = (u: string) => u.startsWith('/') && !u.startsWith('//');
+
+/** Why a new or changed link can't be used — or null. A whole https web address or a page in this app ("/…"). */
 export function checklistLinkProblem(url: string): string | null {
   const u = url.trim();
   if (!u) return 'Add the link the button opens.';
-  if (u.startsWith('/') && !u.startsWith('//')) return null;
-  try {
-    const parsed = new URL(u);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return null;
-  } catch { /* not a URL */ }
+  if (isAppPage(u) || isFullWebLink(u)) return null;
   return 'Use a web address starting with https:// (or a page in the app starting with /).';
 }
 
-/** Why one item can't be saved — or null. */
-export function checklistItemProblem(item: ChecklistItem): string | null {
+/** Whether a saved link is kept when a list is read: what the rule took before links had to be https (the server's linkKept). */
+function linkKept(url: string): boolean {
+  if (isAppPage(url)) return true;
+  try { return ['http:', 'https:'].includes(new URL(url).protocol); } catch { return false; }
+}
+
+/** The links on a saved list: sent back unchanged they are kept, even an http one (the server's storedLinksOf). */
+export function storedLinksOf(items: readonly ChecklistItem[]): Set<string> {
+  return new Set(items.flatMap(i => (i.linkUrl ? [i.linkUrl] : [])));
+}
+
+/** Why one item can't be saved — or null. `stored`: the links already saved, which may stay as they are. */
+export function checklistItemProblem(item: ChecklistItem, stored: ReadonlySet<string> = new Set()): string | null {
   const task = item.task.trim();
   if (!task) return 'Every item needs some text.';
   if (task.length > MAX_TASK_LENGTH) return `Keep each item under ${MAX_TASK_LENGTH} characters.`;
@@ -53,7 +64,7 @@ export function checklistItemProblem(item: ChecklistItem): string | null {
   if (!label && !url) return null;
   if (!label) return 'Give the button a label.';
   if (label.length > MAX_LINK_LABEL_LENGTH) return `Keep the button label under ${MAX_LINK_LABEL_LENGTH} characters.`;
-  return checklistLinkProblem(url);
+  return stored.has(url) && linkKept(url) ? null : checklistLinkProblem(url);
 }
 
 /** A checklist template from settings — old plain-text lists and lists with links alike. */
@@ -70,7 +81,8 @@ export function parseChecklistTemplate(raw: unknown): ChecklistItem[] {
     if (about) item.description = about;
     const label = typeof linkLabel === 'string' ? linkLabel.trim() : '';
     const url = typeof linkUrl === 'string' ? linkUrl.trim() : '';
-    if (label && url && !checklistLinkProblem(url)) { item.linkLabel = label; item.linkUrl = url; }
+    // A saved http link is kept and drawn as before; only a new or changed link must be https (checklistItemProblem).
+    if (label && url && linkKept(url)) { item.linkLabel = label; item.linkUrl = url; }
     const due = validWhen(when);
     if (due !== undefined) item.when = due;
     return [item];

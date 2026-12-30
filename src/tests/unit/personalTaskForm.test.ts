@@ -22,7 +22,7 @@ describe('Personal-task form — what’s wrong, beside its field (AC-PTASK-2)',
     expect(problems()).toEqual({});
     expect(isValid(problems())).toBe(true);
     expect(problems({ title: 'x'.repeat(80) })).toEqual({});
-    expect(problems({ endMinute: at(14, 5) })).toEqual({}); // 5 minutes, the shortest
+    expect(problems({ endMinute: at(14, 15) })).toEqual({}); // 15 minutes, the shortest (user, 2026-12-30)
   });
 
   it('asks for a title only once one was typed and cleared (grey), and says a title of 81 is too long (red)', () => {
@@ -31,14 +31,22 @@ describe('Personal-task form — what’s wrong, beside its field (AC-PTASK-2)',
     expect(problems({ title: 'x'.repeat(81) }).title).toEqual({ tone: 'wrong', text: 'Keep it to 80 characters — it’s 81.' });
   });
 
-  it('says an end at or before the start, under 5 minutes, or off the 5-minute steps is wrong — and asks for a missing time', () => {
+  it('says an end at or before the start, under 15 minutes, or off the 5-minute steps is wrong — and asks for a missing time', () => {
     const time = (over: Partial<TaskDraft>) => problems(over).time;
     expect(time({ endMinute: at(13) })).toEqual({ tone: 'wrong', text: 'Ends before it starts.' });
     expect(time({ endMinute: at(14) })).toEqual({ tone: 'wrong', text: 'Ends when it starts.' });
-    expect(time({ endMinute: at(14, 4) })).toEqual({ tone: 'wrong', text: 'Make it at least 5 minutes.' });
+    expect(time({ endMinute: at(14, 4) })).toEqual({ tone: 'wrong', text: 'Make it at least 15 minutes.' });
+    expect(time({ endMinute: at(14, 10) })).toEqual({ tone: 'wrong', text: 'Make it at least 15 minutes.' });
     expect(time({ startMinute: at(14, 2), endMinute: at(15, 2) })).toEqual({ tone: 'wrong', text: 'Use 5-minute steps, like 10:00 or 10:05.' });
     expect(time({ startMinute: null })).toEqual({ tone: 'missing', text: 'Choose a start time.' });
     expect(time({ endMinute: null })).toEqual({ tone: 'missing', text: 'Choose an end time.' });
+  });
+
+  it('draws the shortest task at 15 minutes — 14 minutes is wrong, 15 minutes is fine (user, 2026-12-30)', () => {
+    expect(problems({ endMinute: at(14, 14) }).time).toEqual({ tone: 'wrong', text: 'Make it at least 15 minutes.' });
+    expect(isValid(problems({ endMinute: at(14, 14) }))).toBe(false);
+    expect(problems({ endMinute: at(14, 15) })).toEqual({});
+    expect(problems({ endMinute: at(14, 20) })).toEqual({});
   });
 
   it('never changes what was typed', () => {

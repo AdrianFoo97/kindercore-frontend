@@ -17,6 +17,8 @@ interface Props {
   title: string; onTitle: (v: string) => void;
   goal: string; onGoal: (v: string) => void;
   videoUrl: string; onVideoUrl: (v: string) => void;
+  /** Why the video link can't be kept (an http or broken one), shown under it as it's typed — null when fine. */
+  videoProblem: string | null;
   icon: IconDefinition; iconName: string; onPickIcon: () => void;
   /** The label picker (chips + "Add label"), owned by the page. */
   labels: ReactNode;
@@ -62,9 +64,10 @@ export default function GuideBasicsStep(p: Props) {
         {p.labels}
       </Field>
 
-      <Field id="guide-video" label="Training video" optional hint="A YouTube or Google Drive link.">
+      <Field id="guide-video" label="Training video" optional hint="A YouTube or Google Drive link." error={p.videoProblem}>
         <input id="guide-video" type="url" inputMode="url" value={p.videoUrl} onChange={e => p.onVideoUrl(e.target.value)}
-          placeholder="https://" style={input(false)} />
+          placeholder="https://" aria-invalid={!!p.videoProblem} aria-describedby={p.videoProblem ? 'guide-video-error' : undefined}
+          style={input(!!p.videoProblem)} />
       </Field>
     </div>
   );

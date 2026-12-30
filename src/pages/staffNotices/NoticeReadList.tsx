@@ -7,9 +7,10 @@ import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import SegmentedControl from '../../components/common/SegmentedControl.js';
 import { useToast } from '../../components/common/Toast.js';
-import { StateCard, cardStyle, type NoticeTheme } from './NoticeParts.js';
+import { RefreshFailedLine, StateCard, cardStyle, type NoticeTheme } from './NoticeParts.js';
 import { dateTimeLabel, dayLabel } from './noticeDisplay.js';
 import { malaysiaDay, todayInMalaysia } from '../../utils/malaysiaDate.js';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { FRESH } from '../../api/refresh.js';
 
@@ -26,6 +27,7 @@ export default function NoticeReadList({ noticeId, title, t, embedded = false }:
   const { showToast } = useToast();
   const { isMobile } = useIsMobile();
   const q = useQuery({ queryKey: readListKey(noticeId), queryFn: () => fetchReadList(noticeId), ...FRESH });
+  const load = useFailedLoad(q);
   const [pane, setPane] = useState<ReadState | null>(null);
   const [query, setQuery] = useState('');
   const [asking, setAsking] = useState(false);
@@ -35,8 +37,8 @@ export default function NoticeReadList({ noticeId, title, t, embedded = false }:
     onError: (e: unknown) => { setAsking(false); showToast(e instanceof Error ? e.message : 'Couldn’t send the reminder.', 'error'); },
   });
 
-  if (q.isPending) return <LoadingSpinner />;
-  if (q.isError) return <StateCard t={t} title="Couldn’t load the read list." action={{ label: 'Retry', onClick: () => void q.refetch() }} />;
+  if (load.failed) return <StateCard t={t} tone="error" title="Couldn’t load the read list." action={{ label: 'Retry', onClick: load.retry, busy: load.retrying }} />;
+  if (!q.data) return <LoadingSpinner />;
   const list = q.data;
   const states: ReadState[] = list.asksConfirm ? ['NOT_YET', 'SEEN', 'CONFIRMED'] : ['NOT_YET', 'SEEN'];
   // "Seen" on a confirming notice = seen but not yet confirmed; without confirmation, Seen includes everyone who opened it.
@@ -104,6 +106,7 @@ export default function NoticeReadList({ noticeId, title, t, embedded = false }:
           ))}
         </div>
       )}
+      {q.isError && <RefreshFailedLine t={t} what="the read list" onRetry={() => void q.refetch()} />}
       {asking && (
         <ConfirmDialog title={`Remind ${notYet} staff?`} confirmLabel="Remind" loading={remind.isPending}
           message={`They get a notification asking them to confirm “${title}”.`} onConfirm={() => remind.mutate()} onCancel={() => setAsking(false)} />

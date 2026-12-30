@@ -40,7 +40,7 @@ export default function DeductPointsModal({ teacherId, name, balance, onClose }:
   const rangeProblem = pointsProblem(pointsText, 1, max);
   // Past the balance, say what they have rather than the bare range.
   const pointsWrong = rangeProblem && /^\d+$/.test(t) && Number(t) >= 1
-    ? `${who} has ${balance.toLocaleString('en-MY')} points. Deduct ${max.toLocaleString('en-MY')} or fewer.`
+    ? `${who} has ${balance.toLocaleString('en-MY')} happiness points. Deduct ${max.toLocaleString('en-MY')} or fewer.`
     : rangeProblem;
   const missing = reason.trim() ? null : 'Add a reason.';
   // Shown in red at its field, so not repeated above the buttons.
@@ -57,7 +57,7 @@ export default function DeductPointsModal({ teacherId, name, balance, onClose }:
       const done = await deductPoints(teacherId, { amount: n, reason: reason.trim(), note: note.trim() || null, requestId: requestIdFor(purpose) });
       forgetRequestId(purpose);
       invalidatePoints(qc, [teacherId]);
-      showToast(done.repeated ? 'Already deducted' : 'Points deducted');
+      showToast(done.repeated ? 'Already deducted' : 'Happiness points deducted');
       onClose();
     } catch (e) {
       if (usedUp(e)) forgetRequestId(purpose);
@@ -76,24 +76,24 @@ export default function DeductPointsModal({ teacherId, name, balance, onClose }:
   const typedWrong = t !== '' && !!pointsWrong;
 
   return (
-    <FormModal title="Deduct points" subtitle={name} onClose={onClose} width={440}
-      primary={{ label: busy ? 'Deducting…' : isMobile ? 'Deduct' : 'Deduct points', onClick: () => void deduct(), busy, disabled: !!problem, hint: problem ?? undefined, tone: HR.red }}
+    <FormModal title="Deduct happiness points" subtitle={name} onClose={onClose} width={440}
+      primary={{ label: busy ? 'Deducting…' : isMobile ? 'Deduct' : 'Deduct happiness points', onClick: () => void deduct(), busy, disabled: !!problem, hint: problem ?? undefined, tone: HR.red }}
       problemText={failure ?? ((!typedWrong && (pointsWrong ?? missing)) || undefined)} problemTone={failure ? failureTone : 'info'}
-      notice={!problem ? <span><FontAwesomeIcon icon={faBell} style={{ color: HR.muted, marginRight: 6 }} /><strong>{who} loses {n.toLocaleString('en-MY')} points</strong> and is told why.</span> : undefined}>
+      notice={!problem ? <span><FontAwesomeIcon icon={faBell} style={{ color: HR.muted, marginRight: 6 }} /><strong>{who} loses {n.toLocaleString('en-MY')} happiness points</strong> and is told why.</span> : undefined}>
       <div style={{ display: 'grid', gap: 16 }}>
         <p style={{ margin: 0, fontSize: 12, color: HR.muted }}>
           <span>Granted by mistake? Correct or remove that grant instead, so the Leaderboard stays right.</span>
         </p>
-        <FormRow label="Points" htmlFor={`${ids}-points`} isMobile={isMobile}>
+        <FormRow label="Happiness points" htmlFor={`${ids}-points`} isMobile={isMobile}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <input id={`${ids}-points`} inputMode="numeric" value={pointsText} onChange={e => setPointsText(e.target.value)}
               aria-invalid={typedWrong} aria-describedby={`${ids}-points-hint`}
               style={{ ...field, width: 96, ...(typedWrong ? { borderColor: HR.red } : {}) }} />
-            <span style={{ fontSize: 13, color: HR.muted }}>points</span>
+            <span style={{ fontSize: 13, color: HR.muted }}>pts</span>
           </span>
           {typedWrong
             ? <FieldHint tone="error" id={`${ids}-points-hint`}>{pointsWrong}</FieldHint>
-            : <FieldHint id={`${ids}-points-hint`}>{who} has {balance.toLocaleString('en-MY')} points.</FieldHint>}
+            : <FieldHint id={`${ids}-points-hint`}>{who} has {balance.toLocaleString('en-MY')} happiness points.</FieldHint>}
         </FormRow>
         <FormRow label="Reason" htmlFor={`${ids}-reason`} isMobile={isMobile}>
           <input id={`${ids}-reason`} value={reason} onChange={e => setReason(e.target.value)} style={{ ...field, width: '100%', ...limitBorder(reason, POINTS_LIMITS.labelMax) }} />

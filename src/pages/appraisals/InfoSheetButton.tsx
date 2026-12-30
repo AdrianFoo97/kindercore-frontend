@@ -7,7 +7,7 @@ import type { RunPalette } from './runTheme.js';
 const TAP = 44;
 
 /**
- * An "i" beside a title: opens a pop-up (a bottom sheet on a phone) with what it
+ * An "i" beside a title: opens a pop-up (centred on a phone too) with what it
  * means — a description, a rubric, how it's marked — so the list itself stays short.
  */
 export default function InfoSheetButton({ title, label, children, palette: p }: { title: string; label: string; children: ReactNode; palette: RunPalette }) {

@@ -2,17 +2,19 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faUser } from '@fortawesome/free-solid-svg-icons';
 import { PERSONAL_BLOCK, blockFill } from '../../utils/blockFill.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
+import { categoryTone } from '../../components/common/categoryTone.js';
 import { clock } from '../planner/timeline.js';
 import { useNow } from './useNow.js';
 import { useFocusNow, type FocusNow } from './focusNow.js';
-import { AddLink, ClashMark, DAY_C, type GridItem } from './DayCard.js';
+import { STAFF } from '../../components/common/staffTheme.js';
+import { AddLink, BLOCK_RADIUS, ClashMark, ClassChip, DAY_C, type GridItem } from './DayCard.js';
 import { PLAN_MAX_MINUTES, TALL_FREE_MINUTES, columnTime, dayAgenda, durationText, shortRange, type AgendaRow } from './dayAgenda.js';
 
 // Staff app → Timetable on a phone → the Planner (your own Mine; user, 2026-12-28: "the planner should show like before"):
 // the day as an agenda — a one-line time column, each lesson, school task and personal task, the free time inside your
 // working hours with "+ Add task" on it, the end of the day with a hairline, and today's now line.
 
-const C = { ...DAY_C, freeFill: '#f5f3ff', freeEdge: '#c4b5fd', endLine: '#e2e8f0' };
+const C = { ...DAY_C, freeFill: STAFF.lilacSoft, freeEdge: '#c4b5fd', endLine: STAFF.hairline };
 
 /** The time column: "8:30 AM", one quiet line (user's mock-up, 2026-12-27). */
 const TIME_W = 72;
@@ -131,14 +133,10 @@ function RowBody({ row, onAdd }: { row: Exclude<AgendaRow<GridItem>, { kind: 'en
 /** A lesson: its colour's wash with a bar in its colour; the class chip (or who teaches it) beside the title. */
 function LessonRow({ it }: { it: GridItem }) {
   return (
-    <div style={{ padding: '10px 12px', background: blockFill(it.color, false), borderLeft: `4px solid ${it.color}`, borderRadius: 12 }}>
+    <div style={{ padding: '10px 12px', background: blockFill(it.color, false), borderLeft: `4px solid ${it.color}`, borderRadius: BLOCK_RADIUS }}>
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, rowGap: 2 }}>
         <span style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.3, color: C.heading, overflowWrap: 'anywhere' }}>{it.name}</span>
-        {it.chip && (
-          <span style={{ padding: '1px 8px', borderRadius: 6, background: `color-mix(in srgb, ${it.color} 22%, white)`, color: `color-mix(in srgb, ${it.color} 55%, #0f172a)`, fontSize: 13, fontWeight: 800 }}>
-            <span style={SR_ONLY}>Class </span>{it.chip}
-          </span>
-        )}
+        {it.chip && <ClassChip name={it.chip} color={it.color} fontSize={13} />}
         {it.beside && <span style={{ fontSize: 14, fontWeight: 600, color: C.text, fontStyle: it.subMuted ? 'italic' : 'normal' }}>{it.beside}</span>}
       </div>
       <div style={{ marginTop: 2, fontSize: 14, color: C.text, fontVariantNumeric: 'tabular-nums' }}>
@@ -148,12 +146,12 @@ function LessonRow({ it }: { it: GridItem }) {
   );
 }
 
-/** A school task (e.g. Lunch break): a grey row, its icon and title, how long on the right. */
+/** A school task (e.g. Lunch break): a grey row with its category's colour on the bar and the icon (BR-TCAT-17), its title, how long on the right. */
 function SchoolTaskRow({ it }: { it: GridItem }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, padding: '8px 12px', boxSizing: 'border-box', background: C.taskFill, borderRadius: 10 }}>
-      {it.icon && <FontAwesomeIcon icon={it.icon} aria-hidden style={{ flex: 'none', fontSize: 15, color: C.muted }} />}
-      <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 800, color: C.heading, overflowWrap: 'anywhere' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, padding: '8px 12px', boxSizing: 'border-box', background: C.taskFill, borderLeft: `4px solid ${it.color}`, borderRadius: BLOCK_RADIUS }}>
+      {it.icon && <FontAwesomeIcon icon={it.icon} aria-hidden style={{ flex: 'none', fontSize: 15, color: categoryTone(it.color).fg }} />}
+      <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 800, color: C.text, overflowWrap: 'anywhere' }}>
         <span style={SR_ONLY}>Task, </span>{it.name}<span style={SR_ONLY}>, {shortRange(it.startMinute, it.durationMinutes)}</span>
       </span>
       <span aria-hidden style={{ flex: 'none', fontSize: 14, color: C.muted }}>{durationText(it.durationMinutes)}</span>
@@ -175,9 +173,9 @@ function PersonalRow({ it }: { it: GridItem }) {
       <div style={{ marginTop: 2, fontSize: 14, color: C.text, fontVariantNumeric: 'tabular-nums' }}>{shortRange(it.startMinute, it.durationMinutes)}</div>
     </>
   );
-  const frame: React.CSSProperties = { ...PERSONAL_BLOCK, display: 'block', width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 12, textAlign: 'left', color: C.strong };
+  const frame: React.CSSProperties = { ...PERSONAL_BLOCK, display: 'block', width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: BLOCK_RADIUS, textAlign: 'left', color: C.strong };
   return it.onOpen
-    ? <button type="button" onClick={it.onOpen} className="kc-ptask" style={{ ...frame, font: 'inherit', cursor: 'pointer' }}>{body}</button>
+    ? <button type="button" onClick={it.onOpen} className="kc-ptask kc-press-row" style={{ ...frame, font: 'inherit', cursor: 'pointer' }}>{body}</button>
     : <div style={frame}>{body}</div>;
 }
 
@@ -200,7 +198,7 @@ function FreeTime({ startMinute, minutes, onAdd }: { startMinute: number; minute
     );
   }
   return (
-    <div style={{ ...box, display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 2px 0 12px', borderRadius: 10 }}>
+    <div style={{ ...box, display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 2px 0 12px', borderRadius: BLOCK_RADIUS }}>
       <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, color: C.text }}>
         {durationText(minutes)}<span style={SR_ONLY}> free, {range}</span>
       </span>

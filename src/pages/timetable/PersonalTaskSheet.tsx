@@ -15,7 +15,7 @@ import {
   type Problem, type TaskDraft, type WorkHours,
 } from './personalTaskForm.js';
 
-// Staff app → Timetable → one personal task: add, change or delete your own (a bottom sheet on a phone), or read a team
+// Staff app → Timetable → one personal task: add, change or delete your own (a centred pop-up on a phone), or read a team
 // member's (managers, read-only). UI-CONVENTIONS §5 "Your own blocks on the grid"; personal-tasks.md UC-PTASK-1, 3–5.
 
 const C = { strong: '#334155', text: '#475569', muted: '#64748b', border: '#e2e8f0', accent: '#7c3aed', red: '#b91c1c', amber: '#b45309' };
@@ -154,7 +154,7 @@ function EditSheet({ teacherId, task, day, slot, work, managersCanSee, tasks, sc
           <label htmlFor="ptask-title" style={label}>Title</label>
           <input id="ptask-title" style={field} value={draft.title} placeholder="e.g. Mark workbooks" autoComplete="off"
             onChange={e => { set({ title: e.target.value }); setTitleTouched(true); }} />
-          <FieldNote problem={problems.title} note="Don’t include a child’s full name or health details." />
+          <FieldNote problem={problems.title} />
         </div>
         <div>
           <span style={label}>Day</span>
@@ -188,7 +188,7 @@ const firstProblem = (p: { title?: Problem; day?: Problem; time?: Problem }) => 
 
 /**
  * Under a field: its problem (grey = still to fill in, red = fix it), else a quiet hint (`fallback`, replaced by the
- * problem). A `note` is a line of its own that always shows (the children's-details note, the days they don't work).
+ * problem). A `note` is a line of its own that always shows (e.g. the days they don't work).
  */
 function FieldNote({ problem, fallback, note }: { problem?: Problem; fallback?: string | null; note?: string | null }) {
   const wrong = problem?.tone === 'wrong';

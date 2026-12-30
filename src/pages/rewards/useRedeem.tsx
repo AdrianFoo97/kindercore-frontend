@@ -140,10 +140,12 @@ export function useRedeem({ teacherId, balance, rewards, open, stay = false }: {
         }
         return;
       }
+      // Ready to use at once: received the moment it's redeemed (ADR 0073), so the toast says that.
+      const done = created.status === 'delivered' ? 'Ready to use' : 'Reward redeemed';
       if (stay || !here.current) {
-        showToast('Reward redeemed', 'success', undefined, { label: 'View', onClick: () => open(created, false) });
+        showToast(done, 'success', undefined, { label: 'View', onClick: () => open(created, false) });
       } else {
-        showToast('Reward redeemed');
+        showToast(done);
         open(created, true);
       }
     } catch (e) {

@@ -7,7 +7,7 @@ import type { PoolProgress, TeacherPayPools } from '../../api/finance';
 // Staff Pay → the team Profit Sharing Pool and Annual Bonus Pool (pay-pools.md, FB-101). Staff see the TEAM pool as
 // Finance published it — never a personal share — on two cards at the foot of My Pay (moved from Pay Breakdown, user 2026-12-24), and on the two pool pages with
 // the person's average appraisal against the school's minimum (ADR 0066; display only). The real pages, hooks, top bar and release switches run; only the server's answer
-// (GET /api/teachers/:id/pay-pools) is faked, and the salary table above the cards (it has its own tests).
+// (GET /api/teachers/:id/pay-pools) is faked, and the pay record behind My Pay's figures (compensationData, set per test).
 
 const api = vi.hoisted(() => ({
   /** What the server answers next: the figures, an error, or nothing yet (a request left hanging). */
@@ -30,7 +30,6 @@ vi.mock('../../api/finance.js', async orig => ({
 }));
 vi.mock('../../pages/TeacherCompensationPage.js', async orig => ({
   ...(await orig<typeof import('../../pages/TeacherCompensationPage.js')>()),
-  MonthlySalaryBreakdown: () => null,
   useCompensationData: () => ({ teacher: undefined, teacherSalary: undefined, eligibility: undefined }),
 }));
 // The top bar's bell and More menu load their own data; they play no part here.
@@ -38,7 +37,6 @@ vi.mock('../../components/common/NotificationBell.js', () => ({ default: () => n
 vi.mock('../../components/common/StaffMoreMenu.js', () => ({ default: () => null }));
 vi.mock('../../pages/manage/useManagerAreas.js', () => ({ useManagerAreas: () => ({ groups: [], loading: false }), MANAGER_HOME: '/manage' }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: () => {} }) }));
-const { default: TeacherPayBreakdownPage } = await import('../../pages/TeacherPayBreakdownPage.js');
 const { default: TeacherMyCompensationPoolsPage } = await import('../../pages/TeacherMyCompensationPoolsPage.js');
 const { default: TeacherMyAnnualBonusPage } = await import('../../pages/TeacherMyAnnualBonusPage.js');
 const { default: TeacherPayPage } = await import('../../pages/TeacherPayPage.js');
@@ -80,7 +78,6 @@ const open = (path: string) => render(
       <TeacherTopBar />
       <Routes>
         <Route path="/teachers/:id/my-compensation" element={<TeacherPayPage />} />
-        <Route path="/teachers/:id/my-compensation/breakdown" element={<TeacherPayBreakdownPage />} />
         <Route path="/teachers/:id/my-compensation/pools" element={<TeacherMyCompensationPoolsPage />} />
         <Route path="/teachers/:id/my-compensation/annual-bonus" element={<TeacherMyAnnualBonusPage />} />
         <Route path="/teachers/:id/my-compensation/benefits" element={<TeacherMyCompensationBenefitsPage />} />
@@ -88,6 +85,7 @@ const open = (path: string) => render(
     </MemoryRouter>
   </QueryClientProvider>,
 );
+/** The old Pay Breakdown address: the breakdown is on My Pay itself now (App.tsx sends old links there). */
 const BREAKDOWN = '/teachers/t-me/my-compensation/breakdown';
 const MY_PAY = '/teachers/t-me/my-compensation';
 const POOLS = '/teachers/t-me/my-compensation/pools';
@@ -95,12 +93,8 @@ const ANNUAL = '/teachers/t-me/my-compensation/annual-bonus';
 /** The words that would mean a personal share, or a payout condition that isn't applied (BR-POOL-6, 8). */
 const NO_SHARE = /your (estimated )?share is RM|my share|estimated share|\d+ ?%|appraisal|attendance/i;
 const ELIGIBILITY = /eligible|Not part of/;
-/** The page's words outside My Pay's own two link cards (Monthly pay, Performance score) — the pools and the rest. */
-const poolText = () => {
-  let text = document.body.textContent!;
-  for (const card of screen.queryAllByRole('link', { name: /See breakdown$|\. See benefits$/ })) text = text.replace(card.textContent!, '');
-  return text;
-};
+/** The words in My Pay's Team incentive pools section (the pay figures above it have their own tests below). */
+const poolText = () => screen.getByRole('region', { name: 'Team incentive pools' }).textContent!;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -114,7 +108,7 @@ describe('Staff Pay → My Pay — the team pools list', () => {
   const quarterRow = () => screen.findByRole('link', { name: /^Profit sharing, / });
   const yearRow = () => screen.getByRole('link', { name: /^Annual bonus, / });
 
-  it('lists Profit sharing for this quarter and Annual bonus for this year under “Team pools”, each opening its own page', async () => {
+  it('lists Profit sharing for this quarter and Annual bonus for this year under “Team incentive pools” — “Amounts shown are team totals.” — each opening its own page', async () => {
     open(MY_PAY);
     const quarter = await quarterRow();
     expect(quarter).toHaveAccessibleName('Profit sharing, Q4 2026, In progress, team total RM 2,500');
@@ -123,9 +117,10 @@ describe('Staff Pay → My Pay — the team pools list', () => {
     const year = yearRow();
     expect(year).toHaveAccessibleName('Annual bonus, 2026, In progress, team total RM 4,800');
     expect(year.getAttribute('href')).toBe(ANNUAL);
-    expect(screen.getByRole('heading', { level: 2, name: 'Team pools' })).toBeTruthy();
-    // No caption under the heading (no-subtitle rule, design review 2026-12-25).
-    expect(screen.queryByText('These totals are shared by the team.')).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Team incentive pools' })).toBeTruthy();
+    // One line under the heading says the amounts are the team's, not theirs (user, 2026-12-30).
+    const pools = screen.getByRole('region', { name: 'Team incentive pools' });
+    expect(within(pools).getByText('Amounts shown are team totals.').tagName).toBe('P');
     expect(api.calls).toBe(1); // both rows come from one request
   });
 
@@ -198,12 +193,12 @@ describe('Staff Pay → My Pay — the team pools list', () => {
     expect(api.picks).toEqual([undefined]);
   });
 
-  it('leaves Pay Breakdown without the pools — they are on My Pay now', async () => {
-    open(BREAKDOWN);
-    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
-    expect(screen.queryByRole('link', { name: /^(Profit sharing|Annual bonus), / })).toBeNull();
-    expect(poolText()).not.toMatch(/Team pools|Profit sharing|Annual bonus/i);
-    expect(api.calls).toBe(0);
+  it('lists the pools once, on My Pay — with Pay Breakdown gone, they show nowhere twice', async () => {
+    open(MY_PAY);
+    await quarterRow();
+    expect(screen.getAllByRole('region', { name: 'Team incentive pools' })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: /^Profit sharing, / })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: /^Annual bonus, / })).toHaveLength(1);
   });
 });
 
@@ -280,6 +275,8 @@ describe('Staff Pay → the pool pages — the team pool and her average apprais
     await screen.findByRole('heading', { level: 1, name: title });
   };
   const appraisalCard = () => screen.findByRole('region', { name: 'Average appraisal' });
+  /** The words on the page — not the CSS in a <style> the top bar’s glass puts in the page (its gradients say "0%"). */
+  const shownText = () => { const c = document.body.cloneNode(true) as HTMLElement; c.querySelectorAll('style, script').forEach(e => e.remove()); return c.textContent ?? ''; };
   /** A personal share, or a promise of payment — never on these pages (BR-POOL-6, 8); the appraisal is display only. */
   const NO_PAYOUT = /your (estimated )?share is RM|my share|estimated share|\d+ ?%|attendance|you will (be paid|get)/i;
 
@@ -294,7 +291,7 @@ describe('Staff Pay → the pool pages — the team pool and her average apprais
     expect(card.textContent).toBe('Average appraisalThis quarter7260 neededMeets the 60 needed');
     // Without the appraisal card the old one-liner would show; with it, no eligibility sentence.
     expect(screen.queryByText(ELIGIBILITY)).toBeNull();
-    expect(document.body.textContent).not.toMatch(NO_PAYOUT);
+    expect(shownText()).not.toMatch(NO_PAYOUT);
   });
 
   it('names under the track only the bar kinds it shows — “Hit target”, “Missed”, “Not published”, and “Still to come” only while months lie ahead', async () => {
@@ -320,7 +317,7 @@ describe('Staff Pay → the pool pages — the team pool and her average apprais
     expect(screen.getByText('4,800.00')).toBeTruthy();
     expect(screen.getByText('7 of 11 published months hit target')).toBeTruthy();
     expect((await appraisalCard()).textContent).toBe('Average appraisalThis year5560 neededBelow the 60 needed');
-    expect(document.body.textContent).not.toMatch(NO_PAYOUT);
+    expect(shownText()).not.toMatch(NO_PAYOUT);
   });
 
   it('says “No appraisal yet this year” with a dash, never a 0, when she has no score in the period — and follows the school’s minimum, e.g. 75', async () => {
@@ -370,7 +367,7 @@ describe('Staff Pay → the pool pages — the team pool and her average apprais
     open(POOLS);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('Couldn’t load the profit sharing pool.Retry');
-    expect(document.body.textContent).not.toMatch(/RM|Nothing published yet/);
+    expect(shownText()).not.toMatch(/RM|Nothing published yet/);
     expect(screen.queryByRole('region', { name: 'Average appraisal' })).toBeNull();
     api.fail = false;
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
@@ -385,96 +382,97 @@ describe('Staff Pay → the pool pages — the team pool and her average apprais
   });
 });
 
-describe('Staff Pay → the pool pages — the info sheet', () => {
+describe('Staff Pay → the pool pages — the info pop-up', () => {
   it('holds only the three reminders — team pool, published months, share worked out at payout — and no levers, appraisal or attendance', async () => {
     for (const path of [POOLS, ANNUAL]) {
       const { unmount } = open(path);
       fireEvent.click(await screen.findByRole('button', { name: 'What this means' }));
-      const sheet = screen.getByRole('dialog', { name: 'What this means' });
+      // A centred pop-up (FormModal), read-only: its title, the three lines, and Close.
+      const sheet = screen.getByRole('dialog', { name: 'About this page' });
       expect(sheet.textContent, path).toBe([
         'About this page',
         'This is the team’s pool, not your payout.',
         'A month shows here once Finance publishes it.',
         'Your share is worked out at payout.',
+        'Close',
       ].join(''));
       expect(sheet.textContent).not.toMatch(/Enrolment growth|Cost control|appraisal|attendance/i);
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog', { name: 'About this page' })).toBeNull();
       unmount();
     }
   });
 });
 
-describe('Staff Pay — My Pay’s two link cards and what stays hidden this release', () => {
+describe('Staff Pay — My Pay: the monthly pay, its breakdown under it, and what stays hidden this release', () => {
   const savedPay = { ...compensationData };
   afterEach(() => { Object.assign(compensationData, savedPay); });
-  it('makes the Monthly pay card one link to Pay Breakdown and the Performance score card one link to Benefits & Perks — no separate rows for them', async () => {
-    Object.assign(compensationData, { basicSalary: 2_400, levelIncentive: 0, allowances: [], appraisalScore: 72, appraisalScored: true });
-    open(MY_PAY);
-    await screen.findByText('Monthly pay');
-    const to = (href: string) => screen.getAllByRole('link').filter(l => l.getAttribute('href') === href);
-    const pay = to(BREAKDOWN);
-    expect(pay).toHaveLength(1);
-    expect(pay[0].textContent).toContain('Monthly pay');
-    expect(pay[0].textContent).toContain('2,400');
-    const tier = to('/teachers/t-me/my-compensation/benefits');
-    expect(tier).toHaveLength(1);
-    // Each says where it goes in its name (the › is drawn; the words are for screen readers).
-    expect(pay[0]).toHaveAccessibleName('Monthly pay RM 2,400. See breakdown');
-    expect(tier[0]).toHaveAccessibleName(/^Performance score 72 of 100, .+\. See benefits$/);
-    expect(screen.queryByRole('link', { name: /^Pay Breakdown/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: /^Benefits & Perks/ })).toBeNull();
-  });
-
-  /** My Pay’s Performance score card: the link, what it shows (without the screen-reader words) and its track. */
-  const performanceCard = async () => {
-    const link = (await screen.findAllByRole('link')).find(l => l.getAttribute('href') === '/teachers/t-me/my-compensation/benefits')!;
-    const shown = link.querySelector('[aria-hidden]') as HTMLElement;
-    const lastLine = shown.lastElementChild as HTMLElement;
-    return { link, shown, track: lastLine.previousElementSibling as HTMLElement };
+  /** A Junior EI at level 2: basic RM 2,400, level RM 150, a guaranteed Qualification Allowance RM 200 and a
+   *  criteria-based Training Completion Allowance RM 100 — RM 2,850 a month. */
+  const JUNIOR_EI = {
+    basicSalary: 2_400, levelIncentive: 150, level: 2, positionName: 'Junior EI', appraisalScore: 82, appraisalScored: true, appraisalMonth: 'Nov 2026',
+    parentTypes: [
+      { id: 'p-qual', name: 'Qualification Allowance', isGuaranteed: true },
+      { id: 'p-train', name: 'Training Completion Allowance', isGuaranteed: false },
+    ],
+    allowances: [
+      { typeId: 'p-qual', typeName: 'Qualification Allowance', amount: 200, parentId: null },
+      { typeId: 'p-train', typeName: 'Training Completion Allowance', amount: 100, parentId: null },
+    ],
   };
 
-  it('shows the score out of 100, its tier and a track filled to the score once they have an appraised month', async () => {
-    Object.assign(compensationData, { appraisalScore: 72, appraisalScored: true });
+  it('shows Monthly pay as a plain card, not a link — no Pay Breakdown link and no Performance score card, as the breakdown is right under it', async () => {
+    Object.assign(compensationData, JUNIOR_EI);
     open(MY_PAY);
-    const { link, shown, track } = await performanceCard();
-    expect(link.textContent).toMatch(/^Performance score 72 of 100, .+\. See benefits/);
-    const tierName = link.textContent!.match(/^Performance score 72 of 100, (.+)\. See benefits/)![1];
-    expect(shown.textContent).toContain('72/100');
-    expect(shown.textContent).toContain(tierName); // the tier chip
-    expect(shown.textContent).not.toContain('No score yet');
-    expect(shown.textContent).not.toContain('Your first appraisal sets your tier.');
-    const widths = [...track.children].map(c => (c as HTMLElement).style.width);
-    expect(widths).toContain('72%'); // the fill
-    expect(widths).toContain('20px'); // the dot where they are
+    const label = await screen.findByText('Monthly pay');
+    const card = label.parentElement!.parentElement!;
+    expect(card.textContent).toContain('2,850');
+    expect(card.textContent).toContain('Junior EI · Level 2');
+    expect(label.closest('a')).toBeNull();
+    const hrefs = screen.getAllByRole('link').map(l => l.getAttribute('href'));
+    expect(hrefs).not.toContain(BREAKDOWN);
+    expect(hrefs).not.toContain('/teachers/t-me/my-compensation/benefits');
+    expect(screen.queryByText(/Performance score|No score yet|82\/100|Nov 2026 appraisal/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /See breakdown|See benefits/ })).toBeNull();
   });
 
-  it('says which month the score is from — “Nov 2026 appraisal” by the title — to the eye and to a screen reader (AC-GMP-18)', async () => {
-    Object.assign(compensationData, { appraisalScore: 82, appraisalScored: true, appraisalMonth: 'Nov 2026' });
+  it('lists the pay lines in one “Pay breakdown” card — Guaranteed first, then Conditional earnings — with no heading and no total of its own', async () => {
+    Object.assign(compensationData, JUNIOR_EI);
     open(MY_PAY);
-    const { link, shown } = await performanceCard();
-    expect(shown.textContent).toMatch(/^Performance scoreNov 2026 appraisal/);
-    expect(shown.textContent).toContain('82/100');
-    expect(link).toHaveAccessibleName(/^Performance score 82 of 100 from the Nov 2026 appraisal, .+. See benefits$/);
+    const breakdown = await screen.findByRole('region', { name: 'Pay breakdown' });
+    const text = breakdown.textContent!;
+    const at = (words: string) => { const i = text.indexOf(words); expect(i, words).toBeGreaterThanOrEqual(0); return i; };
+    // Basic first, then the other guaranteed lines highest to lowest, then the criteria-based ones.
+    const order = ['Guaranteed', 'Basic Salary', 'RM 2,400', 'Qualification Allowance', 'RM 200', 'Level Allowance', 'RM 150', 'Conditional earnings', 'Training Completion Allowance', 'RM 100'].map(at);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // Monthly pay above is the total: the card repeats no title and no sum.
+    expect(within(breakdown).queryAllByRole('heading')).toHaveLength(0);
+    expect(text).not.toMatch(/Total|Pay Breakdown|2,850/);
+    expect(screen.getAllByRole('region', { name: 'Pay breakdown' })).toHaveLength(1);
   });
 
-  it('names no month before their first appraised month, even if one is left over', async () => {
-    Object.assign(compensationData, { appraisalScore: 0, appraisalScored: false, appraisalMonth: 'Nov 2026' });
+  it('leaves a clear gap above “Conditional earnings” when it sits under the Guaranteed lines — none above Guaranteed (user, 2026-12-30)', async () => {
+    Object.assign(compensationData, JUNIOR_EI);
     open(MY_PAY);
-    const { link, shown } = await performanceCard();
-    expect(shown.textContent).toBe('Performance scoreNo score yetYour first appraisal sets your tier.');
-    expect(link).toHaveAccessibleName('No performance score yet. See benefits');
+    const breakdown = await screen.findByRole('region', { name: 'Pay breakdown' });
+    const groupOf = (title: string) => within(breakdown).getByText(title).parentElement as HTMLElement;
+    expect(groupOf('Conditional earnings').style.marginTop).toBe('16px');
+    expect(groupOf('Guaranteed').style.marginTop).toBe('');
   });
 
-  it('says “No score yet” before their first appraised month — no 0/100, no tier, an empty track and “Your first appraisal sets your tier.”', async () => {
-    Object.assign(compensationData, { appraisalScore: 0, appraisalScored: false });
+  it('follows the breakdown with “Ways your earnings can grow”, opening Grow my pay, then the team pools — in that order, the link not pulled up under the card', async () => {
+    Object.assign(compensationData, JUNIOR_EI);
     open(MY_PAY);
-    const { link, shown, track } = await performanceCard();
-    expect(link).toHaveAccessibleName('No performance score yet. See benefits');
-    // Only the title, the words and the line — no score, no tier chip (a new joiner never reads a failing grade).
-    expect(shown.textContent).toBe('Performance scoreNo score yetYour first appraisal sets your tier.');
-    const widths = [...track.children].map(c => (c as HTMLElement).style.width);
-    expect(widths).not.toContain('0%');
-    expect(widths).not.toContain('20px');
-    expect(track.children).toHaveLength(2); // the grey track and the High Performer mark only
+    const breakdown = await screen.findByRole('region', { name: 'Pay breakdown' });
+    const grow = screen.getAllByRole('link').find(l => l.getAttribute('href') === '/teachers/t-me/my-compensation/earn-more')!;
+    expect(grow.textContent).toContain('Ways your earnings can grow');
+    const pools = screen.getByRole('region', { name: 'Team incentive pools' });
+    const after = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(after(screen.getByText('Monthly pay'), breakdown)).toBe(true);
+    expect(after(breakdown, grow)).toBe(true);
+    expect(after(grow, pools)).toBe(true);
+    // It used to pull up 40px on the old Pay Breakdown page; on My Pay it must not overlap the breakdown card.
+    expect(grow.style.marginTop).toBe('0px');
   });
 
   it('keeps the pool cards on My Pay only — Home’s cards and Benefits’ Shared Rewards stay held back (FB-133)', async () => {
@@ -483,5 +481,39 @@ describe('Staff Pay — My Pay’s two link cards and what stays hidden this rel
     open('/teachers/t-me/my-compensation/benefits');
     await screen.findByRole('heading', { level: 1, name: 'Benefits & Perks' });
     expect(screen.queryByText(/Shared Rewards|Profit Sharing Pool|Annual Bonus Pool/)).toBeNull();
+  });
+});
+
+describe('Staff Pay → Benefits & Perks — the Current tier card says which appraisal the score is from (AC-GMP-18)', () => {
+  const savedPay = { ...compensationData };
+  afterEach(() => { Object.assign(compensationData, savedPay); });
+  const BENEFITS = '/teachers/t-me/my-compensation/benefits';
+  const tierCard = () => screen.findByRole('region', { name: /^Current tier: / });
+
+  it('shows the tier and a track at their score, with “Score from the Nov 2026 appraisal” under it — their latest appraised month, not an average', async () => {
+    Object.assign(compensationData, { appraisalScore: 82, appraisalScored: true, appraisalMonth: 'Nov 2026' });
+    open(BENEFITS);
+    const card = await tierCard();
+    expect(card.getAttribute('aria-label')).not.toBe('Current tier: no score yet');
+    expect(within(card).getByRole('img', { name: /^Appraisal score 82 of 100 — Performer from \d+, High Performer from \d+$/ })).toBeTruthy();
+    expect(within(card).getByText('Score from the Nov 2026 appraisal')).toBeTruthy();
+    // The card on its own page is a plain section, never a link back to itself.
+    expect(card.closest('a')).toBeNull();
+  });
+
+  it('names no month when the month isn’t known', async () => {
+    Object.assign(compensationData, { appraisalScore: 82, appraisalScored: true, appraisalMonth: null });
+    open(BENEFITS);
+    const card = await tierCard();
+    expect(within(card).getByRole('img', { name: /^Appraisal score 82 of 100/ })).toBeTruthy();
+    expect(card.textContent).not.toMatch(/Score from|appraisal$/);
+  });
+
+  it('says “No score yet” and “Your first appraisal sets your tier.” before their first appraised month — no track, no 0, no month even if one is left over — named “Current tier: no score yet”', async () => {
+    Object.assign(compensationData, { appraisalScore: 0, appraisalScored: false, appraisalMonth: 'Nov 2026' });
+    open(BENEFITS);
+    const card = await screen.findByRole('region', { name: 'Current tier: no score yet' });
+    expect(card.textContent).toBe('Current TierNo score yetYour first appraisal sets your tier.');
+    expect(within(card).queryByRole('img')).toBeNull();
   });
 });

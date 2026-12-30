@@ -39,7 +39,7 @@ export default function TermsOfServicePage() {
         <p>
           The Service is a software platform that helps kindergartens manage day-to-day
           operations, including (but not limited to) lead enquiries, student onboarding,
-          staff records, payroll, timetables, finance summaries, points and rewards, and
+          staff records, payroll, timetables, finance summaries, happiness points and rewards, and
           calendar scheduling. Specific features may change from time to time.
         </p>
 

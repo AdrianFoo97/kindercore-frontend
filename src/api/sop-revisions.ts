@@ -118,6 +118,11 @@ export function resubmitRevision(id: string, payload: ResubmitRevisionPayload) {
   return apiFetch<SopTemplateRevision>(`/api/sop-revisions/${id}/resubmit`, { method: 'POST', body: JSON.stringify(payload) });
 }
 
+/** My own resumed draft sent for review — the same draft goes in review, keeping the guide it improves. */
+export function submitDraft(id: string, payload: ResubmitRevisionPayload) {
+  return apiFetch<SopTemplateRevision>(`/api/sop-revisions/${id}/submit`, { method: 'POST', body: JSON.stringify(payload) });
+}
+
 /** Try a suggestion in practice before approving it (approval needs a trial first). */
 export function startTrial(id: string) {
   return apiFetch<SopTemplateRevision>(`/api/sop-revisions/${id}/trial`, { method: 'POST' });

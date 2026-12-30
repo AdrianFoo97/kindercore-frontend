@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBan, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import type { PointsRewardItem, RewardRedemption } from '../../api/points.js';
+import { upToText } from '../../api/rewardReceipts.js';
 import { RedeemProblemLine, type RedeemProblem } from './useRedeem.js';
 import { resolveRewardIcon } from '../../constants/pointsMeta.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
@@ -86,13 +87,14 @@ function RewardCard({ item, balance, isOwner, to, isMobile, onRedeem, problem, o
       }}>
         <FontAwesomeIcon icon={resolveRewardIcon(item.icon)} />
       </span>
-      <Link to={to} className="rc-open" style={{ ...clamp(3), fontSize: 15, fontWeight: 700, lineHeight: 1.3, color: RC.text }}>
+      <Link to={to} className="rc-open" style={{ ...clamp(3), fontSize: 15, fontWeight: 700, lineHeight: 1.3, color: RC.heading }}>
         {item.label}
       </Link>
       {item.sub && <span style={{ ...clamp(2), marginTop: 2, fontSize: 13, lineHeight: 1.4, color: RC.muted }}>{item.sub}</span>}
       <span style={{ marginTop: 6, fontSize: 13, fontWeight: 700, color: soldOut ? RC.sub : '#5b21b6', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
         <span style={{ fontSize: 20, fontWeight: 800, letterSpacing: '-0.01em' }}>{fmtPts(item.cost)}</span> pts
       </span>
+      {upToText(item) && <span style={{ marginTop: 2, fontSize: 13, color: RC.sub, fontVariantNumeric: 'tabular-nums' }}>{upToText(item)}</span>}
       {/* Pushed down, so the buttons of cards side by side line up. */}
       <div style={{ marginTop: 'auto', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: isMobile ? 4 : 8 }}>
         <Standing id={reasonId} soldOut={soldOut} short={short} fewLeft={item.stock === 'limited'} />

@@ -141,7 +141,7 @@ describe('Redeem on a catalogue card (BR-PTS-201, 202)', () => {
   it('is off with “1 more point needed” or “100 more points needed” when the points are short, and pressing it does nothing (AC-PTS-213)', async () => {
     api.catalog = [reward('r-a', 'Mug', 201), reward('r-b', 'Book', 300)];
     open(CATALOGUE);
-    for (const [label, says] of [['Mug', '1 more point needed'], ['Book', '100 more points needed']]) {
+    for (const [label, says] of [['Mug', '1 more happiness point needed'], ['Book', '100 more happiness points needed']]) {
       const redeem = await cardRedeem(label);
       expect([isOn(redeem), cardSays(label), readWith(redeem)], label).toEqual([false, [says], says]);
       press(redeem);
@@ -173,7 +173,7 @@ describe('Redeem on a catalogue card (BR-PTS-201, 202)', () => {
     api.catalog = [reward('r-a', 'Mug', 100, 'limited'), reward('r-b', 'Book', 300, 'limited')];
     open(CATALOGUE);
     expect([isOn(await cardRedeem('Mug')), cardSays('Mug')]).toEqual([true, ['Only a few left']]);
-    expect([isOn(await cardRedeem('Book')), cardSays('Book')]).toEqual([false, ['100 more points needed', 'Only a few left']]);
+    expect([isOn(await cardRedeem('Book')), cardSays('Book')]).toEqual([false, ['100 more happiness points needed', 'Only a few left']]);
   });
 
   it('is on every card but off for someone looking and in the Settings preview, explained by the view-only band; pressing it does nothing (AC-PTS-217)', async () => {
@@ -213,11 +213,11 @@ describe('The question before redeeming (BR-PTS-203)', () => {
     const after = async (change: () => void) => { change(); await learn(); return [asks()[1], confirmButton().disabled]; };
     const tea = (over: object) => () => { api.catalog = [PEN, { ...TEA, ...over }]; };
     expect(await after(tea({ cost: 180 })), 'dearer').toEqual(['180 pts will come off your balance, leaving 20.', false]);
-    expect(await after(tea({ cost: 300 })), 'too dear').toEqual(['You need 100 more points.', true]);
+    expect(await after(tea({ cost: 300 })), 'too dear').toEqual(['You need 100 more happiness points.', true]);
     expect(await after(tea({ stock: 'out' })), 'sold out').toEqual(['Sold out — check again later.', true]);
     expect(await after(tea({})), 'back as it was').toEqual(['150 pts will come off your balance, leaving 50.', false]);
     expect(await after(() => { api.balance = 160; }), 'points taken off').toEqual(['150 pts will come off your balance, leaving 10.', false]);
-    expect(await after(() => { api.balance = 149; }), 'too few now').toEqual(['You need 1 more point.', true]);
+    expect(await after(() => { api.balance = 149; }), 'too few now').toEqual(['You need 1 more happiness point.', true]);
     api.balance = 200;
     expect(await after(tea({ active: false })), 'switched off').toEqual(['This reward was taken off the list.', true]);
     expect(await after(() => { api.catalog = [PEN]; }), 'gone').toEqual(['This reward was taken off the list.', true]);
@@ -235,7 +235,7 @@ describe('The question before redeeming (BR-PTS-203)', () => {
     expect(asks()[1]).toBe('180 pts will come off your balance, leaving 20.');
     api.balance = 100;
     await learn();
-    expect([asks()[1], confirmButton().disabled]).toEqual(['You need 80 more points.', true]);
+    expect([asks()[1], confirmButton().disabled]).toEqual(['You need 80 more happiness points.', true]);
   });
 
   it('asks the server for the balance and the catalogue again as it opens, so an old screen never offers an old price', async () => {
@@ -336,12 +336,12 @@ describe('After redeeming (BR-PTS-203)', () => {
     expect(here()).toBe(`${CATALOGUE} by PUSH`);
     noQuestion();
     expect(api.toast.mock.calls.map(c => c[0])).toEqual(['Reward redeemed']);
-    for (const [label, says] of [['Tea', '100 more points needed'], ['Pen', '50 more points needed']]) {
+    for (const [label, says] of [['Tea', '100 more happiness points needed'], ['Pen', '50 more happiness points needed']]) {
       expect([isOn(await cardRedeem(label)), cardSays(label)], label).toEqual([false, [says]]);
     }
     goBack();
     expect(await screen.findByRole('link', { name: 'Pending rewards, 1 waiting' })).toBeTruthy();
-    await waitFor(() => expect(screen.getByRole('region', { name: 'Points' }).textContent).toContain('50 pts'));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Happiness points' }).textContent).toContain('50 pts'));
   });
 
   it('offers “View” on the message from a card, which opens the redeemed reward; Back returns to the catalogue', async () => {
@@ -402,7 +402,7 @@ describe('After redeeming (BR-PTS-203)', () => {
     api.balance = 40;
     fireEvent.click(confirmButton());
     await settle();
-    await waitFor(() => expect(cardSays('Pen')).toEqual(['60 more points needed', 'Your balance has changed. Nothing was spent.']));
+    await waitFor(() => expect(cardSays('Pen')).toEqual(['60 more happiness points needed', 'Your balance has changed. Nothing was spent.']));
     expect(screen.getByText('You have 40 pts')).toBeTruthy();
     expect(cardSays('Tea')).toEqual(['Sold out']);
     expect(isOn(await cardRedeem('Pen'))).toBe(false);
@@ -414,7 +414,7 @@ describe('After redeeming (BR-PTS-203)', () => {
     api.balance = 120;
     fireEvent.click(confirmButton());
     expect((await screen.findByRole('alert')).textContent).toBe('Your balance has changed. Nothing was spent.');
-    expect(await screen.findByText('You need 30 more points.')).toBeTruthy();
+    expect(await screen.findByText('You need 30 more happiness points.')).toBeTruthy();
     expect(screen.getByText('You have 120 pts.')).toBeTruthy();
     expect(isOn(screen.getByRole('button', { name: 'Redeem' }))).toBe(false);
     expect(here()).toBe(`${TEA_PAGE} by POP`);

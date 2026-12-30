@@ -4,6 +4,9 @@ import { useState } from 'react';
 // only" — each section's step titles, with one step opened at a tap. The
 // choice is remembered on this device (a convenience only; it can be missing).
 
+export type StepsView = 'full' | 'steps';
+export const STEPS_VIEW_SEGMENTS: { key: StepsView; label: string }[] = [{ key: 'full', label: 'Full' }, { key: 'steps', label: 'Steps only' }];
+
 const STORAGE_KEY = 'kc-guide-steps-only';
 
 function readSaved(): boolean {

@@ -75,7 +75,7 @@ export default function TeacherRequestFeaturePage() {
   return (
     <div style={{
       paddingTop: isMobile ? TEACHER_CONTENT_TOP : 32, paddingRight: 16, paddingBottom: 48, paddingLeft: 16,
-      minHeight: '100vh', fontFamily: 'Nunito, "Segoe UI", Roboto, Arial, sans-serif', color: C.text, background: C.bg,
+      minHeight: '100vh', fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: C.text, background: C.bg,
     }}>
       <div style={{ maxWidth: isMobile ? 640 : 480, margin: '0 auto' }}>
         {sent ? <SentConfirmation onDone={done} /> : (

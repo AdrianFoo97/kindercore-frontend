@@ -5,9 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '../../components/common/Toast.js';
 import { ApiError } from '../../api/client.js';
 
-// Staff app → My Profile: people on the Leaderboard are told, by their photo, that all staff see it there (points-rewards.md
-// BR-PTS-59, AC-PTS-54) — with or without a photo, as information only. Changing or removing the photo refreshes the
-// Leaderboard. The real page runs; only the server's answers (and shrinking a photo, which needs a real browser) are faked.
+// Staff app → My Profile: everyone is told, by their photo, “All staff can see your profile photo.” — always, as photos now
+// show to colleagues on the Leaderboard and on Nominate (points-rewards.md BR-PTS-59, 349; AC-PTS-54; user, 2026-12-30) — with
+// or without a photo, as information only. Changing or removing the photo refreshes the Leaderboard and Nominate. The real page runs; only the server's answers (and shrinking a photo, which needs a real browser) are faked.
 
 const server = vi.hoisted(() => ({
   board: (() => Promise.resolve({ onBoard: true, rows: [], me: null })) as () => Promise<unknown>,
@@ -32,7 +32,7 @@ vi.mock('../../api/career-missions.js', async orig => ({
 vi.mock('../../api/planner.js', async orig => ({ ...(await orig<typeof import('../../api/planner.js')>()), fetchTeachers: async () => server.teachers }));
 const { default: TeacherMySettingsPage } = await import('../../pages/TeacherMySettingsPage.js');
 
-const NOTICE = 'All staff see your photo on the Leaderboard.';
+const NOTICE = 'All staff can see your profile photo.';
 const real = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
 beforeEach(() => {
   server.board = async () => ({ onBoard: true, rows: [], me: null });
@@ -58,8 +58,8 @@ const openProfile = (client = new QueryClient({ defaultOptions: { queries: { ret
 /** The page has drawn everything the server sent. */
 const loaded = async () => { await screen.findAllByText('Class Teacher'); await waitFor(() => expect(server.boardAsked).toBeGreaterThan(0)); };
 
-describe('My Profile — “All staff see your photo on the Leaderboard.”', () => {
-  it('tells someone on the Leaderboard, with a photo or without one yet, with no switch to turn it off (AC-PTS-54)', async () => {
+describe('My Profile — “All staff can see your profile photo.”', () => {
+  it('tells everyone, with a photo or without one yet, with no switch to turn it off (AC-PTS-54; BR-PTS-349)', async () => {
     const without = openProfile();
     expect(await screen.findByText(NOTICE)).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Add a photo' })).toBeTruthy();
@@ -73,25 +73,21 @@ describe('My Profile — “All staff see your photo on the Leaderboard.”', ()
     expect(await screen.findByText(NOTICE)).toBeTruthy();
   });
 
-  it('doesn’t tell someone who isn’t on the Leaderboard — and does the next time they open My Profile after HR puts them on (AC-PTS-54)', async () => {
+  it('tells someone who isn’t on the Leaderboard too — colleagues see the photo on Nominate — and no longer says “on the Leaderboard”', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     server.board = async () => ({ onBoard: false, rows: [], me: null });
-    const before = openProfile(client);
+    openProfile(client);
     await loaded();
     await waitFor(() => expect(client.getQueryState(['points-standings', 't-1', 'current'])?.status).toBe('success'));
-    expect(screen.queryByText(NOTICE)).toBeNull();
-    before.unmount();
-
-    server.board = async () => ({ onBoard: true, rows: [], me: null });
-    openProfile(client);
-    expect(await screen.findByText(NOTICE)).toBeTruthy();
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('on the Leaderboard');
   });
 
-  it('says nothing until it knows, or if it can’t find out, and the rest of the page still shows', async () => {
+  it('says it while the Leaderboard is still loading, or if it can’t be loaded — it doesn’t wait on it — and the rest of the page shows', async () => {
     server.board = () => new Promise(() => {});
     const waiting = openProfile();
-    await loaded();
-    expect(screen.queryByText(NOTICE)).toBeNull();
+    await screen.findAllByText('Class Teacher');
+    expect(screen.getByText(NOTICE)).toBeTruthy();
     waiting.unmount();
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -99,26 +95,35 @@ describe('My Profile — “All staff see your photo on the Leaderboard.”', ()
     openProfile(client);
     await waitFor(() => expect(client.getQueryState(['points-standings', 't-1', 'current'])?.status).toBe('error'));
     await loaded();
-    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(screen.getByText(NOTICE)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Logout' })).toBeTruthy();
   });
 });
 
 describe('My Profile — changing your photo', () => {
-  it('asks for the Leaderboard again after a photo is added or removed, so your own row there shows the new one', async () => {
-    openProfile();
-    await screen.findByText(NOTICE);
+  it('asks for the Leaderboard and Nominate’s colleague list again after a photo is added or removed, so both show the new one', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // Nominate's list as it was before the change (ADR 0074: it carries each colleague's photo).
+    client.setQueryData(['points-request-options', 't-1'], { rules: [], colleagues: [] });
+    const nominate = () => client.getQueryState(['points-request-options', 't-1'])!.isInvalidated;
+    openProfile(client);
+    await loaded();
     expect(server.boardAsked).toBe(1);
+    expect(nominate()).toBe(false);
     const picker = document.querySelector('input[type="file"]')!;
     fireEvent.change(picker, { target: { files: [new File(['jpeg'], 'me.jpg', { type: 'image/jpeg' })] } });
     expect(await screen.findByRole('button', { name: 'Change your photo' })).toBeTruthy();
     await waitFor(() => expect(server.boardAsked).toBe(2));
+    expect(nominate()).toBe(true);
+    client.setQueryData(['points-request-options', 't-1'], { rules: [], colleagues: [] });
+    expect(nominate()).toBe(false);
 
     const remove = screen.getByRole('button', { name: 'Remove' });
     await waitFor(() => expect(remove).toHaveProperty('disabled', false));
     fireEvent.click(remove);
     expect(await screen.findByRole('button', { name: 'Add a photo' })).toBeTruthy();
     await waitFor(() => expect(server.boardAsked).toBe(3));
+    expect(nominate()).toBe(true);
   });
 });
 
@@ -132,7 +137,7 @@ describe('My Profile — someone else’s, read-only (View Staff App, or a manag
     openAmy();
     expect(await screen.findByText('Amirah Binti Ali')).toBeTruthy();
     expect(await screen.findByText('Amy')).toBeTruthy();
-    expect(screen.getByText('All staff see their photo on the Leaderboard.')).toBeTruthy();
+    expect(screen.getByText('All staff can see their profile photo.')).toBeTruthy();
     expect(document.body.textContent).not.toContain('Tina Tan');
     expect(document.body.textContent).not.toContain('tina@kindertech.test');
   });

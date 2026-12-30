@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { SchoolNewsPost } from '../../api/schoolNews.js';
@@ -98,7 +98,7 @@ describe('Home → School news, only for 3 days', () => {
     fresh.unmount();
     news.posts = [post('n1', FULL_DAY, 72.1), post('n2', HALF_DAY, 24 * 10)];
     const { container } = show();
-    await new Promise(r => setTimeout(r, 50));
+    await act(() => new Promise(r => setTimeout(r, 50))); // the news read answers inside act
     expect(container.textContent).toBe('');
     expect(screen.queryByRole('region', { name: 'School news' })).toBeNull();
   });
@@ -141,15 +141,19 @@ describe('Home → School news, opening the board', () => {
 });
 
 describe('Home → School news, × hides it for this person on this device', () => {
-  it('× takes the banner away at once and remembers that post for this person — still gone after Home opens again', async () => {
+  it('× remembers that post for this person at once and fades the banner away — still gone after Home opens again', async () => {
     news.posts = [post('n1', FULL_DAY)];
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss this news' }));
-    expect(screen.queryByRole('region', { name: 'School news' })).toBeNull();
     expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual(['n1']);
+    // It fades out first (150 ms), then leaves the layout.
+    expect(screen.getByRole('region', { name: 'School news' }).style.opacity).toBe('0');
+    // The fade's timer runs inside act, so its update is React's to apply (no act() warning).
+    await act(() => new Promise(r => setTimeout(r, 200)));
+    expect(screen.queryByRole('region', { name: 'School news' })).toBeNull();
     cleanup();
     const again = show();
-    await new Promise(r => setTimeout(r, 50));
+    await act(() => new Promise(r => setTimeout(r, 50)));
     expect(again.container.textContent).toBe('');
     expect(news.hidden).toEqual([]); // nothing sent to the server — others still see it
   });

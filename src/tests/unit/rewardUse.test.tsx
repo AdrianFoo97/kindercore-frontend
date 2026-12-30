@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
-import type { HrRedemption } from '../../api/points.js';
+import type { HrReceipt, HrRedemption } from '../../api/points.js';
 
 // Using a received reward, and its expiry (points-rewards.md, 1.268.0). Staff side — a received reward's page: its owner
 // taps Use, picks a day (optional, today or later, by its last day) and a note (optional), and asks; while it waits the
@@ -328,6 +328,20 @@ describe('Rewards to deliver → declining an ask to use (HR)', () => {
     expect(await screen.findByText('Couldn’t decline it. Try again.')).toBeTruthy();
     expect(second.onClose).not.toHaveBeenCalled();
   });
+
+  it('declining a receipt asks “Decline Mia’s receipt?”, says the reward stays hers to use, and says “Receipt declined”', async () => {
+    const onClose = vi.fn();
+    const receipt = { id: 'rc-1', status: 'SUBMITTED', spentSen: 1250, receiptDate: '2026-12-10', payableSen: null, note: null, declineReason: null,
+      decidedAt: null, decidedByName: null, paidOn: null, paidReference: null, paidAt: null, paidByName: null, files: [] } satisfies HrReceipt;
+    render(<DeclineUseDialog row={ask({ id: 'a-1', label: 'RM 15 treat', receipt })} onDone={async () => {}} onClose={onClose} />);
+    expect(screen.getByRole('alertdialog').textContent).toContain('Decline Mia’s receipt?');
+    expect(screen.getByText('RM 15 treat stays Mia’s to use, and Mia is told your reason.')).toBeTruthy();
+    set(screen.getByRole('textbox'), 'This is a dinner receipt.');
+    fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.decline).toHaveBeenCalledWith('a-1', 'This is a dinner receipt.');
+    expect(api.toast).toHaveBeenCalledWith('Receipt declined');
+  });
 });
 
 describe('Using a reward — in the staff lists (Ready to use, Past rewards)', () => {
@@ -352,5 +366,148 @@ describe('Using a reward — in the staff lists (Ready to use, Past rewards)', (
     expect(row({ status: 'use_requested' })).toBe('Half-day leave8 Dec · 300 pts · Use by 22 Dec Waiting for approval to use');
     expect(row({ status: 'used', usedAt: '2026-12-16T02:00:00Z' })).toBe('Half-day leaveUsed 16 Dec Used');
     expect(row({ expired: true, expiresOn: '2026-12-14' })).toBe('Half-day leaveExpired 14 Dec Expired');
+  });
+});
+
+// A receipt reward (ADR 0073; points-rewards.md §6.23; BR-PTS-314 to 317; AC-PTS-340 to 345): Use asks for the receipt
+// (1–3 photos or PDFs), the amount spent (kept as typed), the receipt's date (from the day it became theirs, not in the
+// future, by its last day) and a note, then "Send receipt". Under a valid amount: what will be paid, up to the reward's
+// value. While it waits the page says "Receipt sent", and Withdraw says "Receipt withdrawn"; HR's decline says "Receipt
+// declined". The receipt reward here is RM 15.00, received 8 Dec, to use by 22 Dec; today is 15 Dec 2026.
+describe('Using a receipt reward — its owner sends the receipt', () => {
+  const treat = (over: Record<string, unknown> = {}) => received({
+    label: 'RM 15 treat', needsUseApproval: true, readyAtOnce: false, needsReceipt: true, upToRm: '15.00', receiptState: null, receipt: null, ...over,
+  });
+  const pdf = () => new File(['%PDF-1.4'], 'receipt.pdf', { type: 'application/pdf' });
+  const sendButton = () => within(dialog()).getByRole('button', { name: 'Send receipt' }) as HTMLButtonElement;
+  const spentBox = () => within(dialog()).getByLabelText('Amount spent') as HTMLInputElement;
+  const receiptDay = () => within(dialog()).getByLabelText('Receipt date') as HTMLInputElement;
+  const spentLine = () => document.getElementById('use-spent-line')!.textContent;
+  const addPdf = async () => {
+    fireEvent.change(dialog().querySelector('input[type="file"]')!, { target: { files: [pdf()] } });
+    await waitFor(() => expect(within(dialog()).getByText('receipt.pdf')).toBeTruthy());
+  };
+  // jsdom has no blob addresses: a picked file's tile asks for one.
+  beforeEach(() => { URL.createObjectURL = () => 'blob:picked'; URL.revokeObjectURL = () => {}; });
+  const openSheet = async () => {
+    api.mine = [treat()];
+    openReward();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    expect(within(dialog()).getByText('Use RM 15 treat')).toBeTruthy();
+  };
+
+  it('asks for the receipt, the amount spent and the receipt’s date — no day to use it — and keeps Send receipt off, saying “Add a photo or PDF of the receipt.”, until a file is added', async () => {
+    await openSheet();
+    expect(within(dialog()).queryByLabelText(/^When/)).toBeNull();
+    expect(receiptDay().value).toBe('2026-12-15');
+    expect([receiptDay().min, receiptDay().max]).toEqual(['2026-12-08', '2026-12-15']);
+    set(spentBox(), '12.50');
+    expect(sendButton().disabled).toBe(true);
+    expect(dialog().textContent).toContain('Add a photo or PDF of the receipt.');
+    await addPdf();
+    expect(sendButton().disabled).toBe(false);
+  });
+
+  it('says under a valid amount what will be paid — what was spent, up to RM 15.00 — and keeps the amount exactly as typed', async () => {
+    await openSheet();
+    set(spentBox(), '12.5');
+    expect(spentLine()).toBe('You’ll be paid RM 12.50.');
+    set(spentBox(), '15');
+    expect(spentLine()).toBe('You’ll be paid RM 15.00.');
+    set(spentBox(), '20.00');
+    expect(spentLine()).toBe('You’ll be paid RM 15.00, the most this reward pays.');
+    expect(spentBox().value).toBe('20.00');
+  });
+
+  it('keeps Send receipt off for a wrong amount, saying why beside it — grey while empty or half typed, red for a mistake — never changing it', async () => {
+    await openSheet();
+    await addPdf();
+    for (const [typed, words, red] of [
+      ['', 'Enter the amount spent.', false], ['12.', 'Enter the amount spent in ringgit, with at most 2 decimals.', false],
+      ['abc', 'Enter the amount spent in ringgit, with at most 2 decimals.', true], ['12.345', 'Enter the amount spent in ringgit, with at most 2 decimals.', true],
+      ['0.00', 'The amount spent must be more than RM 0.00.', true], ['100000', 'The amount spent can be at most RM 99,999.99.', true],
+    ] as const) {
+      set(spentBox(), typed);
+      expect(spentBox().value, typed).toBe(typed);
+      expect(spentLine(), typed).toBe(words);
+      expect(spentBox().getAttribute('aria-invalid'), typed).toBe(red ? 'true' : null);
+      expect(sendButton().disabled, typed).toBe(true);
+    }
+  });
+
+  it('refuses a receipt dated before the reward was theirs, in the future, or after its last day — in the server’s words', async () => {
+    await openSheet();
+    await addPdf();
+    set(spentBox(), '12.00');
+    for (const [day, words] of [
+      ['2026-12-07', 'The receipt must be dated from 8 Dec 2026, when this reward became yours.'],
+      ['2026-12-16', 'The date on the receipt can’t be in the future.'],
+      ['', 'Add the date on the receipt.'],
+    ] as const) {
+      set(receiptDay(), day);
+      expect(sendButton().disabled, day).toBe(true);
+      if (day) expect(within(dialog()).getByRole('alert').textContent, day).toBe(words);
+      else expect(sendButton().title).toBe(words);
+    }
+    set(receiptDay(), '2026-12-08');
+    expect(sendButton().disabled).toBe(false);
+  });
+
+  it('refuses a receipt dated after the reward’s last day — there is no extra time after it', async () => {
+    vi.setSystemTime(new Date('2026-12-21T04:00:00Z'));
+    api.mine = [treat({ expiresOn: '2026-12-20' })];
+    openReward();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use' }));
+    await addPdf();
+    set(spentBox(), '12.00');
+    expect(receiptDay().max).toBe('2026-12-20');
+    set(receiptDay(), '2026-12-21');
+    expect(within(dialog()).getByRole('alert').textContent).toBe('The receipt must be dated by 20 Dec 2026, this reward’s last day.');
+    expect(sendButton().disabled).toBe(true);
+  });
+
+  it('sends the file, the amount as typed, the date and the note — “Receipt sent” — and shows a refusal in the server’s words inside the sheet', async () => {
+    api.ask.mockImplementationOnce(async () => { throw new ApiError('This reward expired on 14 Dec 2026.', 409); });
+    await openSheet();
+    await addPdf();
+    set(spentBox(), ' 12.50 ');
+    set(receiptDay(), '2026-12-10');
+    set(within(dialog()).getByLabelText(/^Note/), '  Lunch with the class  ');
+    fireEvent.click(sendButton());
+    expect(await within(dialog()).findByText('This reward expired on 14 Dec 2026.')).toBeTruthy();
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Receipt sent'));
+    const [teacherId, id, body, files] = api.ask.mock.calls[1] as unknown as [string, string, unknown, File[]];
+    expect([teacherId, id, body]).toEqual(['t-1', 'm-1', { spent: '12.50', receiptDate: '2026-12-10', note: 'Lunch with the class' }]);
+    expect(files.map(f => f.name)).toEqual(['receipt.pdf']);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('while it waits says “Receipt sent · RM 12.50 spent.” with Withdraw, which says “Receipt withdrawn”', async () => {
+    api.mine = [treat({ status: 'use_requested', useRequestedAt: '2026-12-15T03:00:00Z', receiptState: 'sent',
+      receipt: { id: 'rc-1', spentSen: 1250, receiptDate: '2026-12-10', payableSen: null, paidOn: null, declineReason: null, files: [] } })];
+    openReward();
+    expect(await screen.findByText('Receipt sent · RM 12.50 spent.')).toBeTruthy();
+    expect(useButton()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+    await waitFor(() => expect(api.withdraw).toHaveBeenCalledWith('t-1', 'm-1'));
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Receipt withdrawn'));
+  });
+
+  it('once approved says what is to be paid, once paid the amount and the day, and once declined HR’s reason with Use again', async () => {
+    const rc = { id: 'rc-1', spentSen: 1250, receiptDate: '2026-12-10', payableSen: 1250, paidOn: null, declineReason: null, files: [] };
+    api.mine = [treat({ status: 'used', usedAt: '2026-12-12T02:00:00Z', receiptState: 'approved', receipt: rc })];
+    const page = openReward();
+    expect(await screen.findByText('Approved · RM 12.50 to be paid.')).toBeTruthy();
+    page.unmount();
+    api.mine = [treat({ status: 'used', usedAt: '2026-12-12T02:00:00Z', receiptState: 'paid', receipt: { ...rc, paidOn: '2026-12-14' } })];
+    const paid = openReward();
+    expect(await screen.findByText(/^Paid · RM 12\.50 on /)).toBeTruthy();
+    paid.unmount();
+    api.mine = [treat({ receiptState: 'declined', receipt: { ...rc, payableSen: null, declineReason: 'This is a dinner receipt.' } })];
+    openReward();
+    expect(await screen.findByText('Your receipt was declined.')).toBeTruthy();
+    expect(screen.getByText(/This is a dinner receipt\./)).toBeTruthy();
+    expect(useButton()).toBeTruthy();
   });
 });

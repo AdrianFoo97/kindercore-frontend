@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPlus } from '@fortawesome/free-solid-svg-icons';
-import { TEACHER_NAV_BOTTOM, TEACHER_NAV_HEIGHT } from './TeacherMobileNav.js';
+import { TEACHER_NAV_TOP } from './TeacherMobileNav.js';
 
 // Teacher app (phone): the round "+" button pinned to the bottom-right
 // corner, just above the bottom nav — the main "add" action of a list page
@@ -13,8 +13,10 @@ import { TEACHER_NAV_BOTTOM, TEACHER_NAV_HEIGHT } from './TeacherMobileNav.js';
 // element pinned when an ancestor is itself a scroll container.
 
 const SIZE = 54;
-/** Its gap from the screen's right edge — and the same gap above the bottom bar, so it sits evenly in the corner. */
+/** Its gap from the screen's right edge. */
 const MARGIN = 20;
+/** Its gap above the tab bar's capsule (UI-CONVENTIONS §5 "The tab bar, redesigned"). */
+const ABOVE_BAR = 16;
 /** The violet accent (#7c3aed) as tinted glass — opaque enough for the white + to read clearly. */
 const GLASS_TINT = 'rgba(124,58,237,0.82)';
 
@@ -29,7 +31,7 @@ export default function TeacherFab({ label, onClick }: { label: string; onClick:
       aria-label={label}
       title={label}
       style={{
-        position: 'fixed', right: MARGIN, bottom: `calc(env(safe-area-inset-bottom) + ${TEACHER_NAV_BOTTOM + TEACHER_NAV_HEIGHT + MARGIN}px)`,
+        position: 'fixed', right: MARGIN, bottom: `calc(${TEACHER_NAV_TOP} + ${ABOVE_BAR}px)`,
         width: SIZE, height: SIZE, borderRadius: '50%', boxSizing: 'border-box',
         border: '1px solid rgba(255,255,255,0.38)',
         background: `linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 55%), ${GLASS_TINT}`,

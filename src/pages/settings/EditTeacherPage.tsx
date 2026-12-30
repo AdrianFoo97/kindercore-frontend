@@ -274,7 +274,7 @@ function StaffRecordPage() {
       {editing && (
         <StaffEditForm id={id} isNew={isNew} teacher={teacher} teachers={teachers} form={form} change={change} touched={draft !== null}
           seesPay={seesPay} careerHistory={careerHistory} positions={allPositions} departments={departmentList}
-          saveAllowances={saveAllowances} allowancesChanged={allowancesChanged} goBack={goBack} />
+          saveAllowances={saveAllowances} allowancesChanged={allowancesChanged} goBack={goBack} resetDraft={() => setDraft(null)} />
       )}
 
       {show('career') && <StaffCareerSection id={id} isNew={isNew} seesPay={seesPay} form={form} change={change} careerHistory={careerHistory} allPositions={allPositions} departmentList={departmentList}

@@ -14,6 +14,7 @@ import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import { User } from '../types/index.js';
 import { useInstallApp } from '../hooks/useInstallApp.js';
 import ProfilePhotoButton from './profile/ProfilePhotoButton.js';
+import FavouriteIconRow from './profile/FavouriteIconRow.js';
 
 import DisplayNameEditor from './profile/DisplayNameEditor.js';
 import { shownName, useSignedInUser } from '../utils/signedInUser.js';
@@ -33,7 +34,7 @@ function fmtBirthday(iso: string) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FONT =
-  '"Segoe UI", Roboto, Arial, sans-serif';
+  'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 const C = {
   bg: '#f8fafc',
@@ -75,7 +76,7 @@ export default function TeacherMySettingsPage() {
   });
   const teacher = teachers.find(t => t.id === id);
 
-  // Whether they're on the Leaderboard, where their photo shows — the Leaderboard's own query.
+  // For the header row's name and photo — the Leaderboard's own query.
   const { data: board } = useQuery({ queryKey: ['points-standings', id, 'current'], queryFn: () => fetchStandings(id!), enabled: !!id });
   // Their own Leaderboard row: the name they chose and their photo (someone else's app only).
   const boardRow = board ? [...board.rows, ...(board.me ? [board.me] : [])].find(r => r.teacherId === id) ?? null : null;
@@ -149,9 +150,8 @@ export default function TeacherMySettingsPage() {
                 {positionName}
               </div>
             )}
-            {board?.onBoard && (
-              <p style={{ margin: '4px 0 0', fontSize: 13, lineHeight: 1.4, color: C.muted }}>All staff see {others ? 'their' : 'your'} photo on the Leaderboard.</p>
-            )}
+            {/* Photos show to colleagues on the Leaderboard and on Nominate, so everyone is told, always (BR-PTS-349; user, 2026-12-30). */}
+            <p style={{ margin: '4px 0 0', fontSize: 13, lineHeight: 1.4, color: C.muted }}>All staff can see {others ? 'their' : 'your'} profile photo.</p>
           </div>
         </div>
 
@@ -189,15 +189,22 @@ export default function TeacherMySettingsPage() {
 
         {/* The viewer's own settings and account — not in someone else's app. */}
         {!others && <>
-        <button type="button" onClick={() => navigate(`/teachers/${id}/settings/notifications`)} style={{
-          display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 52, marginBottom: 16, padding: '14px 16px',
-          background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 14, cursor: 'pointer',
-          textAlign: 'left', fontFamily: 'inherit', boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
+        {/* Their own settings: the favourite icon on their Home card, then notifications — one card, a hairline between. */}
+        <div style={{
+          marginBottom: 16, background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 14, overflow: 'hidden',
+          boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
         }}>
-          <FontAwesomeIcon icon={faBell} style={{ width: 16, color: C.pAccent }} />
-          <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: C.textStrong }}>Notifications</span>
-          <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: C.muted }} />
-        </button>
+          <FavouriteIconRow phone={isMobile} />
+          <div aria-hidden style={{ height: 1, background: C.cardBorder }} />
+          <button type="button" onClick={() => navigate(`/teachers/${id}/settings/notifications`)} style={{
+            display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 52, padding: '14px 16px',
+            background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
+          }}>
+            <FontAwesomeIcon icon={faBell} style={{ width: 16, color: C.pAccent }} />
+            <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: C.textStrong }}>Notifications</span>
+            <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: C.muted }} />
+          </button>
+        </div>
 
         {/* Android only, while Chrome says the app can be installed — opens Chrome's install dialog. */}
         {installApp.canInstall && (

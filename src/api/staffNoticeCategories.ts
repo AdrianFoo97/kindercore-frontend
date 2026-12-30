@@ -1,37 +1,16 @@
-import type { QueryClient } from '@tanstack/react-query';
 import { apiFetch } from './client.js';
-import { invalidateStaffNotices } from './staffNotices.js';
 
-// Notice categories (staff-noticeboard.md §14; ADR 0020) — mirrors kindercore-backend's staffNoticeCategories.controller.
-// Everyone reads the list (the board's filter); those who may post keep it (Settings → Notice categories).
+// Notice kinds (ADR 0075; staff-noticeboard.md) — a fixed list in the server's code, no longer kept by the school. What a
+// board item carries of its kind, and the board filter's list: the kinds switched on in Settings → Staff notices, in
+// fixed order, Announcement (every HR notice) first.
 
-export type BuiltIn = 'DEFAULT' | 'SCHOOL_NEWS' | 'EVENTS';
+/** The kinds as the server names them (`category.id`). */
+export type NoticeKindId = 'ANNOUNCEMENT' | 'NEW_STUDENTS' | 'EVENTS' | 'SCHOOL_VISITS' | 'TEAM_POOL' | 'COMPETITIONS';
 
-/** What a notice carries of its category. */
+/** What an item carries of its kind: `id` is the kind id. */
 export interface NoticeCategoryTag { id: string; name: string; icon: string; color: string }
 
-export interface NoticeCategory extends NoticeCategoryTag {
-  sortOrder: number;
-  builtIn: BuiltIn | null;
-  /** Posters only (null for New students). */
-  noticeCount?: number | null;
-  newNoticesAskConfirm?: boolean | null;
-  newNoticesNoEnd?: boolean | null;
-}
-
-export interface NoticeCategoryInput { name: string; icon: string; color: string; newNoticesAskConfirm: boolean; newNoticesNoEnd: boolean }
-
-/** Under the noticeboard's prefix, so any category write refreshes the board, past list, notices and the manage list. */
+/** Under the noticeboard's prefix, so a notice write or a Settings switch refreshes it with the board. */
 export const noticeCategoriesKey = ['staff-notices', 'categories'] as const;
 
-export const fetchNoticeCategories = () => apiFetch<{ categories: NoticeCategory[]; icons?: string[] }>('/api/staff-notice-categories');
-export const createNoticeCategory = (d: NoticeCategoryInput) =>
-  apiFetch<{ id: string }>('/api/staff-notice-categories', { method: 'POST', body: JSON.stringify(d) });
-export const updateNoticeCategory = (id: string, d: Partial<NoticeCategoryInput>) =>
-  apiFetch<{ ok: true }>(`/api/staff-notice-categories/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(d) });
-export const reorderNoticeCategories = (orderedIds: string[]) =>
-  apiFetch<{ ok: true }>('/api/staff-notice-categories/reorder', { method: 'POST', body: JSON.stringify({ orderedIds }) });
-export const deleteNoticeCategory = (id: string, moveTo?: string) =>
-  apiFetch<{ moved: number }>(`/api/staff-notice-categories/${encodeURIComponent(id)}${moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : ''}`, { method: 'DELETE' });
-
-export const invalidateNoticeCategories = (qc: QueryClient) => invalidateStaffNotices(qc);
+export const fetchNoticeCategories = () => apiFetch<{ categories: NoticeCategoryTag[] }>('/api/staff-notice-categories');

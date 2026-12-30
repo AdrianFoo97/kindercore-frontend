@@ -61,7 +61,6 @@ export interface EventInput extends EventWhen {
 }
 
 export interface EventHistoryEntry { id: string; kind: string; byName: string | null; at: string; detail: Record<string, unknown> | null }
-export interface ComingUpItem { id: string; title: string; firstDay: string; lastDay: string; startMinute: number | null; changed: boolean }
 
 export interface EventConflict { message: string; event: ManagedEvent; updatedByName: string | null; updatedAt: string }
 
@@ -72,7 +71,6 @@ export const managedEventsKey = (v: ManagedView) => ['school-events', 'manage', 
 export const eventKey = (id: string) => ['school-events', 'detail', id] as const;
 export const eventHistoryKey = (id: string) => ['school-events', 'history', id] as const;
 export const eventCheckKey = (q: string) => ['school-events', 'check', q] as const;
-export const comingUpKey = ['school-events', 'coming-up'] as const;
 
 export const invalidateSchoolEvents = (qc: QueryClient) => Promise.all([
   qc.invalidateQueries({ queryKey: SCHOOL_EVENTS_KEY }), qc.invalidateQueries({ queryKey: STAFF_NOTICES_KEY }),
@@ -92,7 +90,6 @@ export const staffEventKey = (id: string) => ['school-events', 'staff', id] as c
 export const fetchEventHistory = (id: string) => apiFetch<{ events: EventHistoryEntry[] }>(`${at(id)}/history`);
 export const inChargeOptionsKey = ['school-events', 'in-charge'] as const;
 export const fetchInChargeOptions = () => apiFetch<{ staff: { id: string; name: string; positionName: string | null }[] }>('/api/school-events/staff');
-export const fetchComingUp = () => apiFetch<{ eventsCategoryId: string | null; items: ComingUpItem[] }>('/api/school-events/coming-up');
 
 /** The live form check: the audience's staff count now, and the clashes for these dates (none for a month, or no date yet). */
 export function fetchEventCheck(q: { firstDay: string; lastDay: string; month?: string | null; audience: EventAudience; excludeId?: string }) {

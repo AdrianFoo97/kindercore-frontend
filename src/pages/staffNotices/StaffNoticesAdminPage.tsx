@@ -6,20 +6,19 @@ import { faArrowLeft, faChevronDown, faChevronRight, faCircleExclamation, faPlus
 import { fetchSettings } from '../../api/settings.js';
 import { fetchDepartments } from '../../api/salary.js';
 import { fetchManagedNotices, manageNoticesKey, type ManagedNotice, type NoticeDeletion } from '../../api/staffNotices.js';
-import { fetchNoticeCategories, noticeCategoriesKey, type NoticeCategoryTag } from '../../api/staffNoticeCategories.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import SegmentedControl from '../../components/common/SegmentedControl.js';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { branchesFrom } from '../branches/useBranch.js';
-import CategoryTile from './CategoryTile.js';
-import { ADMIN_THEME as T, StateCard, cardStyle } from './NoticeParts.js';
-import { audienceLabel, dateLabel, emptyViewInCategory, whenLabel } from './noticeDisplay.js';
+import { ADMIN_THEME as T, RefreshFailedLine, StateCard, cardStyle } from './NoticeParts.js';
+import { audienceLabel, dateLabel, effectiveLabel, whenLabel } from './noticeDisplay.js';
 import { CALM } from '../../api/refresh.js';
 
 // HRMS → Employee Relations → Staff notices (design spec G): every notice by state — Current, Drafts, Past, Withdrawn —
 // with the records of deleted ones a quiet row at the end (an audit view, rarely opened). On a phone the four views are
 // a dropdown (five labels don't fit a segmented control). Only for those with "Post staff notices" (the route checks).
-// A category filter beside the views (one at a time; the views' counts follow it) — e.g. to see how much lands in General.
+// Every notice here is an Announcement (ADR 0075), so the rows carry no category and there is no category filter.
 
 type Tab = 'current' | 'drafts' | 'past' | 'withdrawn' | 'deleted';
 const VIEWS: { key: Exclude<Tab, 'deleted'>; label: string }[] = [
@@ -37,18 +36,13 @@ export default function StaffNoticesAdminPage() {
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
   const [tab, setTab] = useState<Tab>('current');
-  const [categoryId, setCategoryId] = useState('');
-  const categories = useQuery({ queryKey: noticeCategoriesKey, queryFn: fetchNoticeCategories });
-  // New students holds only school news — never a notice here.
-  const pickable = (categories.data?.categories ?? []).filter(c => c.builtIn !== 'SCHOOL_NEWS');
   const q = useQuery({ queryKey: manageNoticesKey, queryFn: fetchManagedNotices, ...CALM, refetchOnWindowFocus: 'always' });
+  const load = useFailedLoad(q);
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
   const departments = useQuery({ queryKey: ['departments'], queryFn: fetchDepartments });
   const branches = branchesFrom(settings.data as Record<string, unknown> | undefined);
   const forLabel = (n: ManagedNotice) => audienceLabel(n.audience, id => branches.find(b => b.id === id)?.name, id => departments.data?.find(d => d.departmentId === id)?.name);
-  // A category deleted meanwhile (another tab) counts as no filter.
-  const active = pickable.find(c => c.id === categoryId);
-  const notices = (q.data?.notices ?? []).filter(n => !active || n.category.id === active.id);
+  const notices = q.data?.notices ?? [];
   const shown = notices.filter(n => inTab(n, tab));
   const count = (k: Tab) => (k === 'deleted' ? q.data?.deletions.length ?? 0 : notices.filter(n => inTab(n, k)).length);
   const label = (v: { key: Tab; label: string }) => (count(v.key) ? `${v.label} (${count(v.key)})` : v.label);
@@ -69,7 +63,7 @@ export default function StaffNoticesAdminPage() {
             <FontAwesomeIcon icon={faArrowLeft} style={{ marginRight: 6 }} />All notices
           </button>
         ) : isMobile ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+          <div style={{ marginBottom: 16 }}>
           <label style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
             <select aria-label="Which notices" value={tab} onChange={e => setTab(e.target.value as Tab)} style={{
               appearance: 'none', minHeight: 44, padding: '0 34px 0 14px', borderRadius: 999, border: `1px solid ${T.border}`, background: '#fff',
@@ -79,21 +73,16 @@ export default function StaffNoticesAdminPage() {
             </select>
             <FontAwesomeIcon icon={faChevronDown} aria-hidden style={{ position: 'absolute', right: 14, fontSize: 11, color: T.muted, pointerEvents: 'none' }} />
           </label>
-          {pickable.length > 0 && <CategoryPick categories={pickable} value={active?.id ?? ''} onChange={setCategoryId} mobile />}
           </div>
         ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-            <div style={{ flex: 1, maxWidth: 560 }}>
-              <SegmentedControl<Tab> ariaLabel="Which notices" accent={T.accent} value={tab} onChange={setTab}
-                segments={VIEWS.map(v => ({ key: v.key, label: v.label, count: q.data && count(v.key) ? count(v.key) : undefined }))} />
-            </div>
-            {pickable.length > 0 && <CategoryPick categories={pickable} value={active?.id ?? ''} onChange={setCategoryId} />}
+          <div style={{ maxWidth: 560, marginBottom: 16 }}>
+            <SegmentedControl<Tab> ariaLabel="Which notices" accent={T.accent} value={tab} onChange={setTab}
+              segments={VIEWS.map(v => ({ key: v.key, label: v.label, count: q.data && count(v.key) ? count(v.key) : undefined }))} />
           </div>
         )}
-        {q.isPending ? <LoadingSpinner />
-          : q.isError ? <StateCard t={T} title="Couldn’t load notices." action={{ label: 'Retry', onClick: () => void q.refetch() }} />
+        {load.failed ? <StateCard t={T} tone="error" title="Couldn’t load notices." action={{ label: 'Retry', onClick: load.retry, busy: load.retrying }} />
+          : !q.data ? <LoadingSpinner />
           : tab === 'deleted' ? <Deleted rows={q.data.deletions} mobile={isMobile} />
-          : shown.length === 0 && active ? <StateCard t={T} title={emptyViewInCategory(tab, active.name)} action={{ label: 'Show all categories', onClick: () => setCategoryId('') }} />
           : shown.length === 0 ? <StateCard t={T} title={EMPTY[tab]} action={tab === 'current' ? { label: 'New notice', onClick: newNotice } : undefined} />
           : isMobile ? (
             <div style={cardStyle(T)}>
@@ -102,10 +91,9 @@ export default function StaffNoticesAdminPage() {
                   display: 'flex', alignItems: 'center', gap: 8, padding: '12px 14px', minHeight: 44, textDecoration: 'none', color: 'inherit',
                   borderTop: i ? `1px solid ${T.border}` : 'none',
                 }}>
-                  <CategoryTile color={n.category.color} icon={n.category.icon} />
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: 'block', fontSize: 14, fontWeight: 700, color: T.strong }}>{n.title}</span>
-                    <span style={{ display: 'block', fontSize: 12, color: T.muted, marginTop: 2 }}>{n.category.name} · {forLabel(n)}{n.status === 'DRAFT' ? '' : ` · ${readLabel(n)}`}</span>
+                    <span style={{ display: 'block', fontSize: 12, color: T.muted, marginTop: 2 }}>{forLabel(n)}{n.status === 'DRAFT' ? '' : ` · ${readLabel(n)}`}{n.effectiveFrom ? ` · ${effectiveLabel(n.effectiveFrom)}` : ''}</span>
                   </span>
                   <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 12, color: '#94a3b8' }} />
                 </Link>
@@ -125,20 +113,18 @@ export default function StaffNoticesAdminPage() {
                     // The title is the link (keyboard and screen readers); a click anywhere on the row does the same.
                     <tr key={n.id} className="row-hover" onClick={() => navigate(openPath(n))} style={{ cursor: 'pointer', borderTop: `1px solid ${T.border}` }}>
                       <td style={cell}>
-                        <span style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                          <CategoryTile color={n.category.color} icon={n.category.icon} />
-                          <span style={{ minWidth: 0 }}>
-                            <Link to={openPath(n)} onClick={e => e.stopPropagation()} style={{ fontWeight: 700, color: T.strong, textDecoration: 'none' }}>{n.title}</Link>
-                            {n.pinned && <span style={{ marginLeft: 8, fontSize: 12, color: T.muted }}><FontAwesomeIcon icon={faThumbtack} style={{ fontSize: 10 }} /> Pinned</span>}
-                            <span style={{ display: 'block', fontSize: 12, color: T.muted, marginTop: 2 }}>{n.category.name}</span>
-                          </span>
-                        </span>
+                        <Link to={openPath(n)} onClick={e => e.stopPropagation()} style={{ fontWeight: 700, color: T.strong, textDecoration: 'none' }}>{n.title}</Link>
+                        {n.pinned && <span style={{ marginLeft: 8, fontSize: 12, color: T.muted }}><FontAwesomeIcon icon={faThumbtack} style={{ fontSize: 10 }} /> Pinned</span>}
                       </td>
                       <td style={cell}>{forLabel(n) === 'No staff match'
                         ? <span style={{ color: '#b45309' }}><FontAwesomeIcon icon={faCircleExclamation} /> No staff match</span> : forLabel(n)}</td>
-                      {tab === 'drafts' ? <td style={cell}>{whenLabel(n.updatedAt)}{n.updatedByName ? ` · ${n.updatedByName}` : ''}</td>
-                        : tab === 'withdrawn' ? <td style={cell}>{n.withdrawnAt ? whenLabel(n.withdrawnAt) : ''}{n.updatedByName ? ` · ${n.updatedByName}` : ''}</td>
-                        : <td style={cell}>{n.postedAt ? whenLabel(n.postedAt) : ''}{n.postedByName ? ` · ${n.postedByName}` : ''}</td>}
+                      <td style={cell}>
+                        {tab === 'drafts' ? <>{whenLabel(n.updatedAt)}{n.updatedByName ? ` · ${n.updatedByName}` : ''}</>
+                          : tab === 'withdrawn' ? <>{n.withdrawnAt ? whenLabel(n.withdrawnAt) : ''}{n.updatedByName ? ` · ${n.updatedByName}` : ''}</>
+                          : <>{n.postedAt ? whenLabel(n.postedAt) : ''}{n.postedByName ? ` · ${n.postedByName}` : ''}</>}
+                        {/* With its other dates, in every list — never sorted or filtered by (BR-NB-146). */}
+                        {n.effectiveFrom && <div style={{ fontSize: 12, color: T.muted, marginTop: 2 }}>{effectiveLabel(n.effectiveFrom)}</div>}
+                      </td>
                       {tab !== 'drafts' && <td style={{ ...cell, fontVariantNumeric: 'tabular-nums' }}>{readLabel(n)}</td>}
                       {tab !== 'withdrawn' && <td style={cell}>{n.showUntil ? dateLabel(n.showUntil) : 'No end'}</td>}
                       <td style={{ ...cell, color: '#94a3b8' }}><FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 11 }} /></td>
@@ -148,6 +134,7 @@ export default function StaffNoticesAdminPage() {
               </table>
             </div>
           )}
+        {q.isError && q.data && <RefreshFailedLine t={T} what="notices" onRetry={() => void q.refetch()} />}
         {tab !== 'deleted' && count('deleted') > 0 && (
           <button type="button" onClick={() => setTab('deleted')} style={{
             display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 44, marginTop: 16, padding: '0 14px', border: `1px solid ${T.border}`,
@@ -170,30 +157,6 @@ function columns(tab: Tab): string[] {
   if (tab === 'drafts') return ['Notice', 'For', 'Last edited', 'Until'];
   if (tab === 'withdrawn') return ['Notice', 'For', 'Withdrawn', 'Read'];
   return ['Notice', 'For', 'Posted', 'Read', tab === 'past' ? 'Ended' : 'Until'];
-}
-
-/** "All categories ▾" — hugs its text (the select lies invisibly over the pill, as BranchPicker). */
-function CategoryPick({ categories, value, onChange, mobile = false }: {
-  categories: NoticeCategoryTag[]; value: string; onChange: (id: string) => void; mobile?: boolean;
-}) {
-  const chosen = categories.find(c => c.id === value);
-  const name = chosen?.name;
-  return (
-    <label className="frame" title="Category" style={{
-      position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0, maxWidth: 260, minHeight: mobile ? 44 : 36,
-      padding: '0 12px', boxSizing: 'border-box', borderRadius: 999, border: `1px solid ${value ? T.accent : T.border}`,
-      background: value ? T.soft : '#fff', color: value ? T.accent : '#475569', fontSize: 13, fontWeight: value ? 700 : 600, cursor: 'pointer',
-    }}>
-      {chosen && <CategoryTile color={chosen.color} icon={chosen.icon} size={20} />}
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name ?? 'All categories'}</span>
-      <FontAwesomeIcon icon={faChevronDown} aria-hidden style={{ fontSize: 10, flexShrink: 0 }} />
-      <select className="in-frame" aria-label="Category" value={value} onChange={e => onChange(e.target.value)}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, opacity: 0, appearance: 'none', WebkitAppearance: 'none', cursor: 'pointer', fontSize: 16 }}>
-        <option value="">All categories</option>
-        {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </select>
-    </label>
-  );
 }
 
 function Deleted({ rows, mobile }: { rows: NoticeDeletion[]; mobile: boolean }) {

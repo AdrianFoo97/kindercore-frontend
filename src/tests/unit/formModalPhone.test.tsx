@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 
-// A form pop-up on a phone (FormModal): a bottom sheet with a grabber by default — and, opted into with phone="popup",
-// a centred card with the same Cancel / title / main-action header and no grabber (user, 2026-12-28, for the staff
-// Timetable's task form: "use pop up instead of this"). A computer's dialog is the same either way. The real component
-// runs; only the screen size is faked. The task form's own use of it: staffTimetableList.test.tsx.
+// A form pop-up on a phone (FormModal): always a centred card with Cancel / title / main action along its top — never
+// a bottom sheet with a grabber (user, 2026-12-30: "use popup in center or new page instead"). Escape asks the caller
+// to close; a tap on the backdrop closes only a read-only pop-up (no main action), never a form. A computer's dialog is
+// unchanged. The real component runs; only the screen size is faked. The task form's own use of it:
+// staffTimetableList.test.tsx.
 
 const screenSize = vi.hoisted(() => ({ mobile: true }));
 vi.mock('../../hooks/useIsMobile.js', () => ({
@@ -14,19 +15,19 @@ const { default: FormModal } = await import('../../components/common/FormModal.j
 
 const onClose = vi.fn();
 const onAdd = vi.fn();
-const open = (phone?: 'sheet' | 'popup') => render(
+const open = (phone?: 'popup') => render(
   <FormModal title="New task" onClose={onClose} primary={{ label: 'Add', onClick: onAdd }} phone={phone}>
     <label>Title <input /></label>
   </FormModal>,
 );
-/** The sheet's grabber: a 36 × 5 pill at the top. */
+/** The old bottom sheet's grabber: a 36 × 5 pill at the top. */
 const grabberIn = (el: Element) => [...el.querySelectorAll('span')].find(s => s.style.width === '36px' && s.style.height === '5px') ?? null;
 
 beforeEach(() => { screenSize.mobile = true; onClose.mockClear(); onAdd.mockClear(); });
 
-describe('A form pop-up on a phone — sheet or centred pop-up', () => {
-  it('with phone="popup" is a centred card — no grabber — with Cancel, the title and Add along its top', () => {
-    open('popup');
+describe('A form pop-up on a phone — a centred pop-up, never a bottom sheet', () => {
+  it('is a centred card — no grabber — with Cancel, the title and Add along its top', () => {
+    open();
     const dialog = screen.getByRole('dialog', { name: 'New task' });
     expect(dialog.className).toBe('kc-popup');
     expect(grabberIn(dialog)).toBeNull();
@@ -45,16 +46,30 @@ describe('A form pop-up on a phone — sheet or centred pop-up', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('by default (and with phone="sheet") stays a bottom sheet with its grabber — every other form is unchanged', () => {
-    for (const phone of [undefined, 'sheet'] as const) {
-      const r = open(phone);
-      const dialog = screen.getByRole('dialog', { name: 'New task' });
-      expect(dialog.className, String(phone)).toBe('');
-      expect(grabberIn(dialog), String(phone)).not.toBeNull();
-      expect([dialog.style.position, dialog.style.bottom, dialog.style.borderRadius]).toEqual(['fixed', '0px', '16px 16px 0 0']);
-      expect(within(dialog).getAllByRole('button').map(b => b.textContent)).toEqual(['Cancel', 'Add']);
-      r.unmount();
-    }
+  it('ignores a tap on the backdrop when it has a main action (a form) — Escape still closes it', () => {
+    open();
+    const backdrop = screen.getByRole('dialog', { name: 'New task' }).parentElement as HTMLElement;
+    fireEvent.pointerDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'New task' })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes a read-only pop-up on a tap on the backdrop — but not on a tap inside it, or a drag out of it', () => {
+    render(<FormModal title="About this page" onClose={onClose}><p>Read me</p></FormModal>);
+    const dialog = screen.getByRole('dialog', { name: 'About this page' });
+    const backdrop = dialog.parentElement as HTMLElement;
+    const text = within(dialog).getByText('Read me');
+    fireEvent.pointerDown(text);
+    fireEvent.click(text);
+    fireEvent.pointerDown(text);
+    fireEvent.click(backdrop);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.pointerDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('on a computer is the same dialog either way — never the phone pop-up or sheet', () => {

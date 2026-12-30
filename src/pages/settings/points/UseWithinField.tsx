@@ -22,8 +22,10 @@ export function useWithinProblem(text: string): string | null {
 }
 
 /** "Use within · No limit | A set number · [90] days after it's received". */
-export default function UseWithinField({ mobile, mode, days, problem, onMode, onDays }: {
+export default function UseWithinField({ mobile, mode, days, problem, note, onMode, onDays }: {
   mobile: boolean; mode: UseWithinMode; days: string; problem: ReactNode; onMode: (mode: UseWithinMode) => void; onDays: (days: string) => void;
+  /** Grey, under it: why it doesn't apply now (its value is kept). */
+  note?: string;
 }) {
   const labelId = useId();
   const problemId = useId();
@@ -32,7 +34,7 @@ export default function UseWithinField({ mobile, mode, days, problem, onMode, on
     <div role="group" aria-labelledby={labelId}>
       <span id={labelId} style={{ display: 'block', marginBottom: 6, fontSize: 13, fontWeight: 600, color: '#334155' }}>Use within</span>
       <Segmented<UseWithinMode> label="Use within" fit={!mobile} height={mobile ? 44 : 32} isOn={k => k === mode} onPick={onMode}
-        options={[{ key: 'none', text: 'No limit' }, { key: 'set', text: 'A set number' }]} />
+        options={[{ key: 'set', text: 'A set number' }, { key: 'none', text: 'No limit' }]} />
       {mode === 'set' && (
         <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
           <input className="pts-input" type="text" inputMode="numeric" value={days} onChange={e => onDays(e.target.value)}
@@ -42,6 +44,7 @@ export default function UseWithinField({ mobile, mode, days, problem, onMode, on
         </div>
       )}
       {showsProblem && <div id={problemId} style={{ display: 'flex', marginTop: 4 }}>{problem}</div>}
+      {note && <span style={{ display: 'block', marginTop: 4, fontSize: 12, color: '#64748b' }}>{note}</span>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { formatMoney } from '../../utils/money.js';
-import { malaysiaClock, malaysiaDay } from '../../utils/malaysiaDate.js';
+import { isRealDay, malaysiaClock, malaysiaDay } from '../../utils/malaysiaDate.js';
 import { MEDICAL_CLAIM_LIMITS, type ClaimStatus, type HistoryLine, type HrClaim, type Period } from '../../api/medicalClaims.js';
 
 // Medical claims' words and form rules (medical-claims.md BR-MED-8 to 22; UI-CONVENTIONS §5 "Medical claims"). Pure:
@@ -89,9 +89,6 @@ export interface PersonDates { name: string; joinDate: string; lastWorkingDay: s
 /** Why Save is off: `missing` (grey, still to fill in) or `wrong` (red). Null when it can be saved. */
 export type FormProblem = { text: string; tone: 'missing' | 'wrong' } | null;
 
-/** A real calendar day, "YYYY-MM-DD". */
-export const isDay = (d: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
-
 /** Whether a visit date can't be: in the future, before the join date, after the last working day (BR-MED-9). */
 export function visitDateProblem(day: string, who: PersonDates | null, today: string): string | null {
   if (day > today) return 'The date of visit can’t be in the future.';
@@ -106,7 +103,7 @@ export function visitDateProblem(day: string, who: PersonDates | null, today: st
 export function claimFormProblem(d: ClaimDraft, who: PersonDates | null, today: string): FormProblem {
   if (!d.teacherId) return { text: 'Choose who it’s for.', tone: 'missing' };
   if (!d.visitDate) return { text: 'Add the date of visit.', tone: 'missing' };
-  if (!isDay(d.visitDate)) return { text: 'Add the date of visit.', tone: 'wrong' };
+  if (!isRealDay(d.visitDate)) return { text: 'Add the date of visit.', tone: 'wrong' };
   const dateProblem = visitDateProblem(d.visitDate, who, today);
   if (dateProblem) return { text: dateProblem, tone: 'wrong' };
   if (!d.clinic.trim()) return { text: 'Add the clinic.', tone: 'missing' };

@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../../api/staffTimetable.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/staffTimetable.js')>()),
   fetchStaffTimetable: api.mine,
+  fetchMyShadowing: async () => ({ people: [], shadowedBy: [] }),
   fetchTimetableClasses: api.classes,
   fetchTimetableTeam: async () => [],
   // Each class has one lesson a day, named after it, so the grid shows whose it is.

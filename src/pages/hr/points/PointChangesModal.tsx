@@ -57,7 +57,7 @@ export default function PointChangesModal({ teacherId, name, onClose }: { teache
   };
 
   return (
-    <FormModal title={`Changes to ${firstNameOf(name)}’s points`} onClose={onClose} width={520}>
+    <FormModal title={`Changes to ${firstNameOf(name)}’s happiness points`} onClose={onClose} width={520}>
       {body()}
     </FormModal>
   );

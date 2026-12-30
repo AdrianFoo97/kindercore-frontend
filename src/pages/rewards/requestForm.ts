@@ -1,6 +1,7 @@
 import type { RequestColleague, RequestOptions, RequestableRule } from '../../api/points.js';
 import type { SearchOption } from '../../components/common/SearchSelect.js';
 import { REQUEST_FILE_LIMITS } from '../../api/pointsRequestFiles.js';
+import { monthNames } from '../../utils/malaysiaDate.js';
 
 // The Nominate form's rules, on their own (ADR 0045, 0054, 0055; UI-CONVENTIONS §5 "Nominate").
 
@@ -21,7 +22,7 @@ export const allowsWho = (rule: Pick<RequestableRule, 'forColleague' | 'forSelf'
 export function whoReasons(options: Pick<RequestOptions, 'rules' | 'self'>): Record<Who, string | null> {
   return {
     self: !options.rules.some(r => r.forSelf) ? 'No earning rule allows nominating yourself yet.'
-      : options.self.blocked === 'noDecider' ? 'Nobody can decide points for you at the moment.' : null,
+      : options.self.blocked === 'noDecider' ? 'Nobody can decide happiness points for you at the moment.' : null,
     colleague: options.rules.some(r => r.forColleague) ? null : 'No earning rule allows nominating a colleague yet.',
   };
 }
@@ -41,20 +42,59 @@ export const wrongWhoText = (rule: string, who: Who): string =>
 export const limitName = (who: Who, colleagueName: string): string => (who === 'self' ? 'yourself' : colleagueName);
 
 /** "Bangsar", "Bangsar · Teacher": only two people with the same name get one (BR-PTS-166). */
-const twinHint = (c: RequestColleague) => [c.branch, c.position].filter(Boolean).join(' · ');
+export const twinHint = (c: RequestColleague) => [c.branch, c.position].filter(Boolean).join(' · ');
+
+/** "Nur Aisyah, Bangsar · Teacher" for a twin, else the name: how a colleague is announced where only the name shows. */
+export const colleagueLabel = (c: RequestColleague): string => [c.name, twinHint(c)].filter(Boolean).join(', ');
+
+/** Still offered on Nominate: anyone some approver can decide for (the Who slots and the Find list). */
+export const isPickable = (c: RequestColleague): boolean => c.blocked !== 'noDecider';
 
 /**
- * The colleague list: the ones that can be picked A–Z, then those nobody can approve for, off. The hint is only for
- * same-name twins; why one can't be (or needn't be) asked for is `why`, shown in the list and never in the closed box.
+ * The Colleague box's rows: the up-to-3 colleagues nominated most recently first ("Recent"), then everyone else A–Z
+ * ("Everyone"), those no one can approve for last, greyed (user, 2026-12-30; designer's spec). Someone no one can approve
+ * for is never in Recent. With no recent colleague there are no groups. `recentIds` is newest first.
  */
-export function colleagueOptions(colleagues: RequestColleague[]): SearchOption[] {
+export function colleagueOptions(colleagues: RequestColleague[], recentIds: string[] = []): SearchOption[] {
   const option = (c: RequestColleague): SearchOption => {
-    const why = c.blocked === 'noDecider' ? 'No one can approve points for them yet'
-      : c.blocked === 'canGrant' ? 'You can grant them points yourself' : '';
+    const why = c.blocked === 'noDecider' ? 'No one can approve happiness points for them yet'
+      : c.blocked === 'canGrant' ? 'You can grant them happiness points yourself' : '';
     const hint = twinHint(c);
     return { value: c.teacherId, label: c.name, ...(hint ? { hint } : {}), ...(why ? { why } : {}), ...(c.blocked === 'noDecider' ? { disabled: true } : {}) };
   };
-  return [...colleagues.filter(c => c.blocked !== 'noDecider'), ...colleagues.filter(c => c.blocked === 'noDecider')].map(option);
+  const pickable = colleagues.filter(c => c.blocked !== 'noDecider');
+  const recent = recentIds.map(id => pickable.find(c => c.teacherId === id)).filter((c): c is RequestColleague => !!c).slice(0, RECENT_COLLEAGUES);
+  const rest = [...pickable.filter(c => !recent.includes(c)), ...colleagues.filter(c => c.blocked === 'noDecider')];
+  if (!recent.length) return rest.map(option);
+  return [...recent.map(c => ({ ...option(c), group: 'Recent' })), ...rest.map(c => ({ ...option(c), group: 'Everyone' }))];
+}
+
+/** How many recent colleagues lead the list. */
+export const RECENT_COLLEAGUES = 3;
+
+/**
+ * Who's slots after Myself (up to RECENT_COLLEAGUES): `extra` — a colleague picked from Find who isn't recent — first,
+ * then the recent ones that can be picked, newest first; any slots left are filled with other colleagues A–Z, so the
+ * card always offers a few (user, 2026-12-30). Someone no one can approve for, or whom you can grant yourself, never
+ * fills a slot.
+ */
+export function colleagueSlots(colleagues: RequestColleague[], recentIds: string[], extra: string | null): RequestColleague[] {
+  const pickable = (id: string) => colleagues.find(c => c.teacherId === id && isPickable(c));
+  const ids = [...(extra ? [extra] : []), ...recentIds.filter(id => id !== extra)];
+  const lead = ids.map(pickable).filter((c): c is RequestColleague => !!c).slice(0, RECENT_COLLEAGUES);
+  const fill = colleagues
+    .filter(c => !c.blocked && !lead.includes(c))
+    .sort((x, y) => x.name.localeCompare(y.name));
+  return [...lead, ...fill].slice(0, RECENT_COLLEAGUES);
+}
+
+/** The colleagues someone nominated, newest first, each once; nominating themselves doesn't count. */
+export function recentColleagueIds(mine: { teacherId: string; self?: boolean; createdAt: string }[]): string[] {
+  const ids: string[] = [];
+  for (const r of [...mine].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))) {
+    if (!r.self && !ids.includes(r.teacherId)) ids.push(r.teacherId);
+  }
+  return ids;
 }
 
 /**
@@ -70,13 +110,6 @@ export function ruleLimit(options: Pick<RequestOptions, 'askedThisMonth'>, perso
   return { limit, used, left: Math.max(0, limit - used) };
 }
 
-/** '2026-12' → ['December', 'January']: the month the limit counts by, and when it starts again. */
-export function monthNames(month: string): [string, string] {
-  const [y, m] = month.split('-').map(Number);
-  const name = (i: number) => new Date(Date.UTC(y, i, 1)).toLocaleString('en-MY', { month: 'long', timeZone: 'UTC' });
-  return [name(m - 1), name(m)];
-}
-
 /** At the limit, in the server’s words (BR-PTS-225). `used` is above the limit when it was lowered later (BR-PTS-224). */
 export function limitReachedText(colleague: string, rule: string, limit: number, month: string, used = limit): string {
   const [now, next] = monthNames(month);
@@ -88,10 +121,38 @@ export function limitReachedText(colleague: string, rule: string, limit: number,
     : `You’ve nominated ${colleague} under “${rule}” ${limit} times in ${now}, the most this rule allows. You can nominate again in ${next}.`;
 }
 
+/**
+ * The person can't be given this rule again this month: its limit per person is reached (BR-PTS-286, 290). The options
+ * say only who, never how many times. `personId` is the colleague, or the asker themselves for Myself.
+ */
+export const receiveIsFull = (options: Pick<RequestOptions, 'receiveFull'>, personId: string, ruleId: string): boolean =>
+  !!personId && !!options.receiveFull?.[ruleId]?.includes(personId);
+
+/** "Ali can’t receive “Help a colleague” again in December." / "You can’t …" — never the count (BR-PTS-290). */
+export function receiveFullText(who: Who, name: string, rule: string, month: string): string {
+  return `${who === 'self' ? 'You' : name} can’t receive “${rule}” again in ${monthNames(month)[0]}.`;
+}
+
 /** The count line: only when the limit is above 1, some are used and some are left. */
 export function limitLeftText(colleague: string, l: RuleLimit | null): string | null {
   if (!l || l.limit <= 1 || l.used === 0 || l.left === 0) return null;
   return `You can nominate ${colleague} ${l.left} more ${l.left === 1 ? 'time' : 'times'} this month under this rule.`;
+}
+
+/**
+ * Why this rule can't be used for this person now, or null: their nominator's limit (said first when both are reached),
+ * then the person's own limit per month (BR-PTS-286, 290 — never the count). "Nominated this month" /
+ * "Nominated 10 of 10 this month" / "Nominated 5, limit 3" / "Ali can’t receive it this month".
+ */
+export function ruleBlockedWhy(options: RequestOptions, personId: string, rule: RequestableRule, who: Who, personName?: string): string | null {
+  if (!personId) return null;
+  const l = ruleLimit(options, personId, rule, who);
+  if (l && l.left === 0) {
+    return l.limit > 1 && l.used > l.limit ? `Nominated ${l.used}, limit ${l.limit}`
+      : l.limit === 1 ? 'Nominated this month' : `Nominated ${l.used} of ${l.limit} this month`;
+  }
+  if (receiveIsFull(options, personId, rule.id)) return who === 'self' ? 'You can’t receive it this month' : `${personName ?? 'They'} can’t receive it this month`;
+  return null;
 }
 
 /**
@@ -101,30 +162,43 @@ export function limitLeftText(colleague: string, l: RuleLimit | null): string | 
  */
 export function ruleOptions(
   options: RequestOptions, personId: string, asSearch: boolean, fmt: (n: number) => string,
-  pick: { who?: Who; keep?: string } = {},
+  pick: { who?: Who; keep?: string; personName?: string } = {},
 ): SearchOption[] {
   const who = pick.who ?? 'colleague';
   const list = options.rules.filter(r => allowsWho(r, who) || r.id === pick.keep).map((r): SearchOption => {
     const label = `${r.label} (${fmt(r.amount)})`;
     if (!allowsWho(r, who)) return { value: r.id, label, disabled: true };
-    const l = personId ? ruleLimit(options, personId, r, who) : null;
-    if (!l || l.left > 0) return { value: r.id, label };
-    const why = l.limit > 1 && l.used > l.limit ? `nominated ${l.used}, limit ${l.limit}`
-      : l.limit === 1 ? 'nominated this month' : `nominated ${l.used} of ${l.limit} this month`;
-    return asSearch ? { value: r.id, label, why: why[0].toUpperCase() + why.slice(1), disabled: true } : { value: r.id, label: `${label} · ${why}`, disabled: true };
+    const why = ruleBlockedWhy(options, personId, r, who, pick.personName);
+    if (!why) return { value: r.id, label };
+    // The native list says it in the label, lower case after the dot ("· they can’t…") — but a name keeps its capital.
+    // The search box says it in `why`.
+    const named = !!pick.personName && why.startsWith(pick.personName);
+    const inLabel = named ? why : why[0].toLowerCase() + why.slice(1);
+    return asSearch ? { value: r.id, label, why, disabled: true } : { value: r.id, label: `${label} · ${inLabel}`, disabled: true };
   });
   // The search box lists the ones that can be picked first.
   return asSearch ? [...list.filter(o => !o.disabled), ...list.filter(o => o.disabled)] : list;
 }
 
-/** What keeps Send off, first first, or null. Files are optional (BR-PTS-228). Myself has no colleague to choose. */
-export function missing(v: Pick<RequestDraft, 'colleague' | 'ruleId' | 'note'> & { who?: Who }): string | null {
-  const self = v.who === 'self';
-  if (!self && !v.colleague) return 'Choose a colleague.';
-  if (!v.ruleId) return 'Choose an earning rule.';
-  if (!v.note.trim()) return self ? 'Write what you did.' : 'Write what you saw.';
+/**
+ * What keeps Send off on Nomination details, or null: the words (the person and rule were picked on step 1). Files are
+ * optional (BR-PTS-228). "Write what Nikki did." / "Write what you did."
+ */
+export function missing(v: Pick<RequestDraft, 'note'> & { who?: Who }, name: string): string | null {
+  if (!v.note.trim()) return v.who === 'self' ? 'Write what you did.' : `Write what ${name} did.`;
   return null;
 }
+
+/** A draft that names who and what (step 1 done): Nomination details opens on it; anything less goes back to step 1. */
+export const draftIsReady = (d: Pick<RequestDraft, 'who' | 'colleague' | 'ruleId'>): boolean =>
+  !!d.ruleId && (d.who === 'self' || !!d.colleague);
+
+// Sent from Nomination details: step 1, under it in history, replaces itself with My nominations (UI-CONVENTIONS §5
+// "The form in two steps"). Per person, in memory.
+const justSent = new Set<string>();
+export const markJustSent = (teacherId: string): void => { justSent.add(teacherId); };
+export const isJustSent = (teacherId: string): boolean => justSent.has(teacherId);
+export const clearJustSent = (teacherId: string): void => { justSent.delete(teacherId); };
 
 // What's typed and picked is kept per person while the app is open, so leaving the form any way (Back, the tab bar, a
 // link) never loses it; sending clears it. In memory only, never in the browser's storage: the words or photos may show
@@ -255,3 +329,41 @@ export function refusedFilesText(files: readonly File[], serverWords: string): s
 /** The host in front of the server refused the size: a 413 with no reply of ours. */
 export const FILES_TOO_BIG_TO_SEND = 'The files are too big to send. Use a shorter video.';
 
+
+// ── Step 1's Core values filter (UI-CONVENTIONS §5 "The form in two steps") ─────────────────────────────────────────
+
+/** The last tile, for rules with no core value (as How to earn). */
+export const OTHER_ACTIVITIES = 'Other activities';
+
+/**
+ * One Core values tile: a value with at least one of the rules shown, in the company's order. `place` is its place in
+ * Settings → Company's list (for `valueTile`), so a value keeps its colour when others come and go; values no longer in
+ * that list follow it. Null for Other activities.
+ */
+export interface ValueFilter { name: string; icon: string | null; place: number | null; ruleIds: string[] }
+
+export function valueFilters(rules: readonly RequestableRule[], companyOrder: readonly string[]): ValueFilter[] {
+  const order = [...companyOrder];
+  for (const r of rules) for (const v of r.coreValues) if (!order.includes(v.name)) order.push(v.name);
+  const out: ValueFilter[] = [];
+  order.forEach((name, place) => {
+    const of = rules.filter(r => r.coreValues.some(v => v.name === name));
+    if (!of.length) return;
+    const icon = of.flatMap(r => r.coreValues).find(v => v.name === name)?.icon ?? null;
+    out.push({ name, icon, place, ruleIds: of.map(r => r.id) });
+  });
+  const loose = rules.filter(r => r.coreValues.length === 0);
+  if (loose.length) out.push({ name: OTHER_ACTIVITIES, icon: null, place: null, ruleIds: loose.map(r => r.id) });
+  return out;
+}
+
+// ── Evidence an activity requires (ADR 0081; BR-PTS-364) ──────────────────────────────────────────────────────────────
+
+export { evidenceMissing } from './evidenceRule.js';
+
+/**
+ * Step 2's reason under the picker while a Required activity has no file ready: "… of what Alicia Tan did." / "… of what
+ * you did." — `name` as the note's reason says it.
+ */
+export const evidenceText = (who: Who, name: string): string =>
+  `Add a photo, video or document of what ${who === 'self' ? 'you' : name} did.`;

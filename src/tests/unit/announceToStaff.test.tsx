@@ -53,7 +53,6 @@ vi.stubGlobal('fetch', () => new Promise(() => {}));
 const { default: LeadsPage } = await import('../../pages/LeadsPage.js');
 const { default: EditStudentPage } = await import('../../pages/EditStudentPage.js');
 const { default: AddStudentModal } = await import('../../components/students/AddStudentModal.js');
-const { default: SchoolNewsSettingsPage } = await import('../../pages/settings/SchoolNewsSettingsPage.js');
 const { firstDayProblem, isOldStart } = await import('../../components/students/announceRules.js');
 
 const at = (iso: string) => vi.setSystemTime(new Date(iso));
@@ -309,12 +308,5 @@ describe('Announce to staff — where else', () => {
     await waitFor(() => expect(api.updateStudent).toHaveBeenCalledTimes(1));
     expect(api.updateStudent.mock.calls[0][1]).toMatchObject({ startDate: '2026-01-05' });
     expect(api.updateStudent.mock.calls[0][1]).not.toHaveProperty('announce');
-  });
-
-  it('Settings → School news says whoever enrols a child can choose, and that old first days aren’t announced unless they tick it', async () => {
-    show(<SchoolNewsSettingsPage />);
-    expect((await screen.findByRole('switch', { name: 'Share new enrolments' }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByRole('note').textContent).toBe('Posts share only the class and start date, never the child’s name. '
-      + 'Whoever enrols a child can choose not to announce it. A first day more than 30 days ago isn’t announced unless they tick it.');
   });
 });

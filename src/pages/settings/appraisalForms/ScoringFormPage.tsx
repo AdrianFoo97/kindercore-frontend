@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleCheck, faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faCircleExclamation, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
 import {
   SCORING_FORMS_KEY, createScoringForm, deleteScoringForm, fetchScoringForm, scoringFormKey, updateScoringForm, type ScoringForm,
 } from '../../../api/appraisal-scoring-forms.js';
@@ -11,7 +11,8 @@ import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import { useToast } from '../../../components/common/Toast.js';
 import { fetchPositions } from '../../../api/salary.js';
 import { fetchTemplates } from '../../../api/sop-templates.js';
-import { DEFAULT_SOP_SECTION, fromOldSopShape, isOldSopShape, sopIdsFor } from './scoringForms.js';
+import { usePermissions } from '../../../hooks/usePermissions.js';
+import { DEFAULT_SOP_SECTION, fromOldSopShape, isOldSopShape, sopIdsKeepingHidden } from './scoringForms.js';
 import SopChecksCard from './SopChecksCard.js';
 import FormTabs from './FormTabs.js';
 import SectionsCard from './SectionsCard.js';
@@ -46,6 +47,7 @@ export default function ScoringFormPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { showToast } = useToast();
+  const { hasView } = usePermissions();
   const [params, setParams] = useSearchParams();
   const isNew = id === NEW_SCORING_FORM_ID;
   const fromId = isNew ? params.get('from') : null;
@@ -94,8 +96,14 @@ export default function ScoringFormPage() {
   const sopMode = fromSops || (form?.sopTemplateIds?.length ?? 0) > 0;
   const [sharesProblem, setSharesProblem] = useState<string | null>(null);
   const sops = useQuery({ queryKey: ['sop-templates'], queryFn: fetchTemplates, enabled: sopMode });
-  const sopIdsNow = sopMode && sections ? sopIdsFor(sections.flatMap(s => s.criteria.map(c => c.name)), sops.data ?? []) : [];
-  const payload = sections ? { name: name.trim(), sections: sectionsPayload(sections), positionIds: sortIds(picked), sopTemplateIds: sopMode ? sopIdsNow : form?.sopTemplateIds ?? [] } : null;
+  // A guide manager sees every guide, so one missing from their list was deleted: that link goes, as before.
+  const seesEveryGuide = hasView('OPERATION_SOP_APPROVE');
+  // Only once the SOP list has arrived: matched against no list, every saved SOP would count as one they can't see. Until
+  // then (or if it fails) the saved links stand, so nothing looks changed.
+  const sopLinks = sopMode && sections && sops.data
+    ? sopIdsKeepingHidden(sections.flatMap(s => s.criteria.map(c => c.name)), sops.data, seesEveryGuide ? [] : form?.sopTemplateIds ?? [])
+    : { ids: form?.sopTemplateIds ?? [], hidden: 0 };
+  const payload = sections ? { name: name.trim(), sections: sectionsPayload(sections), positionIds: sortIds(picked), sopTemplateIds: sopMode ? sopLinks.ids : form?.sopTemplateIds ?? [] } : null;
   const dirty = !!payload && JSON.stringify(payload) !== saved;
   const overWeight = sections ? overWeightProblems(sections) : [];
   const blocker = saveBlocker(name, overWeight) ?? (sopMode ? sharesProblem : null);
@@ -182,7 +190,16 @@ export default function ScoringFormPage() {
         )}
         {tab === 'scoring' && (
           sopMode
-            ? <SopChecksCard sections={sections} onChange={setSections} onProblem={setSharesProblem} />
+            ? <>
+                {/* A guide hidden from this editor stays in the form — said, never dropped (ADR 0076). */}
+                {sopLinks.hidden > 0 && (
+                  <p role="note" style={{ margin: '0 0 12px', fontSize: 13, color: '#475569', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <FontAwesomeIcon icon={faEyeSlash} aria-hidden style={{ color: '#64748b' }} />
+                    {sopLinks.hidden === 1 ? '1 SOP in this form isn’t one your position can see. It stays in the form.' : `${sopLinks.hidden} SOPs in this form aren’t ones your position can see. They stay in the form.`}
+                  </p>
+                )}
+                <SopChecksCard sections={sections} onChange={setSections} onProblem={setSharesProblem} />
+              </>
             : <SectionsCard sections={sections} onChange={setSections} issues={issuesOf('scoring')} inScoringForm />
         )}
       </div>

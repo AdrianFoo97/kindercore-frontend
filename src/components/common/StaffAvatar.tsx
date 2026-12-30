@@ -1,8 +1,9 @@
 // Someone else's round avatar (MyAvatar is your own): their photo, or — with none, until it arrives, or if it fails —
 // their initial on their colour (staffAvatarColor), in the same circle, so nothing shifts. Decorative: their name is
-// always beside it, so it's hidden from screen readers.
+// always beside it, so it's hidden from screen readers. `lazy`: the photo is fetched only once the circle comes into view
+// (a long list, e.g. Nominate's Find a colleague).
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchBoardPhoto, type BoardPhoto } from '../../api/points.js';
 import { useBlobUrl } from '../../hooks/useBlobUrl.js';
@@ -19,23 +20,41 @@ interface Props {
   ring?: string;
   /** Lifts the initial (padding under it) clear of a badge over the circle's bottom — the podium's medal disc. */
   initialLift?: number;
+  /** Fetch the photo only once the circle is in view; the initial on its colour until then. */
+  lazy?: boolean;
 }
 
-export default function StaffAvatar({ teacherId, name, color, size, photo, ring, initialLift }: Props) {
+export default function StaffAvatar({ teacherId, name, color, size, photo, ring, initialLift, lazy = false }: Props) {
   // Their colour goes once the photo covers it — it would show as a thin ring round the edge.
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const covered = !!photo && loadedId === photo.id;
+  const circle = useRef<HTMLSpanElement>(null);
+  const seen = useInView(circle, lazy && !!photo);
   return (
-    <span aria-hidden style={{
+    <span ref={circle} aria-hidden style={{
       position: 'relative', width: size, height: size, borderRadius: 999, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
       overflow: 'hidden', background: covered ? 'transparent' : staffAvatarColor(teacherId, color), color: '#fff', fontSize: Math.round(size * 0.42), fontWeight: 800,
       ...(ring ? { boxShadow: ring } : {}),
       ...(initialLift ? { paddingBottom: initialLift, boxSizing: 'border-box' as const } : {}),
     }}>
       {name.trim().charAt(0).toUpperCase()}
-      {photo && <Photo key={photo.id} teacherId={teacherId} photo={photo} onLoaded={() => setLoadedId(photo.id)} />}
+      {photo && (!lazy || seen) && <Photo key={photo.id} teacherId={teacherId} photo={photo} onLoaded={() => setLoadedId(photo.id)} />}
     </span>
   );
+}
+
+/** Whether the element has come into view (stays true after). Off: true at once — nothing to wait for. */
+function useInView(el: RefObject<Element>, watch: boolean): boolean {
+  const [seen, setSeen] = useState(!watch);
+  useEffect(() => {
+    if (!watch || seen) return;
+    const target = el.current;
+    if (!target || typeof IntersectionObserver === 'undefined') { setSeen(true); return; }
+    const io = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) setSeen(true); }, { rootMargin: '100px' });
+    io.observe(target);
+    return () => io.disconnect();
+  }, [el, watch, seen]);
+  return seen;
 }
 
 /** Covers the initial once it has loaded. Kept by the photo's id, not its link, so a new link never downloads it again. */

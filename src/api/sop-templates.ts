@@ -50,6 +50,17 @@ export function fetchTemplates() {
   return apiFetch<SopTemplate[]>('/api/sop-templates');
 }
 
+/** One guide as the reader may read it, with its open categories (ADR 0076). `trainingOnly`: open to them only through
+ *  their training, so it isn't in their lists or favourites. A 404 = missing or hidden from them: "not available". */
+export interface ReadableSopTemplate extends SopTemplate { categories: SopTemplateCategoryRef[]; stepCount: number; trainingOnly: boolean }
+
+/** The cache key of one guide — invalidate it beside ['sop-templates'] whenever a guide changes. */
+export const sopTemplateKey = (id: string) => ['sop-template', id] as const;
+
+export function fetchTemplate(id: string) {
+  return apiFetch<ReadableSopTemplate>(`/api/sop-templates/${encodeURIComponent(id)}`);
+}
+
 export function createTemplate(payload: UpsertSopTemplatePayload) {
   return apiFetch<SopTemplate>('/api/sop-templates', { method: 'POST', body: JSON.stringify(payload) });
 }

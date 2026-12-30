@@ -1,7 +1,6 @@
 import type { WaitingPointsRequest } from '../../../api/points.js';
 import { shortDay } from '../../../utils/lastDay.js';
-import { malaysiaDay } from '../../../utils/malaysiaDate.js';
-import { monthNames } from '../../rewards/requestForm.js';
+import { malaysiaDay, monthNames } from '../../../utils/malaysiaDate.js';
 import { firstNameOf } from './pointsHrUi.js';
 
 // A colleague's points request, as its decider reads it (ADR 0045 piece 6; UI-CONVENTIONS §5 "Staff points gets two
@@ -42,7 +41,7 @@ export function givenThisMonthText(r: Pick<WaitingPointsRequest, 'givenThisMonth
   const n = r.givenThisMonth ?? 0;
   const month = monthNames(r.sentMonth)[0];
   if (n <= 0) return `None in ${month}`;
-  return `Points under this rule ${n === 1 ? 'once' : `${n} times`} in ${month}.`;
+  return `Happiness points under this rule ${n === 1 ? 'once' : `${n} times`} in ${month}.`;
 }
 
 /** "Mei for Aisyah: 2 · Aisyah for Mei: 1", or "None between them" (none at all for a self-nomination, which has no counts). */

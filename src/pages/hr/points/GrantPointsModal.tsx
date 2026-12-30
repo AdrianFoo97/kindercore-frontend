@@ -10,11 +10,11 @@ import { useToast } from '../../../components/common/Toast.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { ApiError, wasRefused } from '../../../api/client.js';
 import {
-  POINTS_LIMITS, fetchEarningRules, fetchStaffPoints, grantPoints, invalidatePoints, pointsProblem, staffPointsKey,
-  type PointsEarningRule, type StaffPointsRow, type StaffPointsViewer,
+  POINTS_LIMITS, RECEIVE_LIMIT, fetchEarningRules, fetchReceivedOfRule, fetchStaffPoints, grantPoints, invalidatePoints, pointsProblem, reachedLimitText,
+  receivedLimitText, receivedOfRuleKey, receivedSoFarText, refusedMonth, staffPointsKey, type PointsEarningRule, type StaffPointsRow, type StaffPointsViewer,
 } from '../../../api/points.js';
 import { useSignedInUser } from '../../../utils/signedInUser.js';
-import { todayInMalaysia } from '../../../utils/malaysiaDate.js';
+import { monthNames, todayInMalaysia } from '../../../utils/malaysiaDate.js';
 import { leftDayText } from '../../../utils/lastDay.js';
 import { FieldHint, HR, LimitHint, SHORT_REFUSAL, fieldStyle, firstNameOf, limitBorder, listNames } from './pointsHrUi.js';
 import { joinNames } from '../../../utils/coreValues.js';
@@ -71,8 +71,22 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
   // The picked one stays in the list, as picked.
   const choices = rule && !live.some(r => r.id === rule.id) ? [rule, ...live] : live.map(r => (r.id === rule?.id ? rule : r));
   const choose = (id: string) => { setChoice(id === OTHER ? OTHER : choices.find(r => r.id === id) ?? null); setFailure(null); };
+
+  // The rule's limit per person (BR-PTS-286, 289, 294): who has had it as often as it allows this month can't be given it.
+  // Read once per chosen rule ("Other reason" never has a limit): the staff rules list carries none (it's also How to earn).
+  const received = useQuery({
+    queryKey: receivedOfRuleKey(rule?.id ?? ''), queryFn: () => fetchReceivedOfRule(rule!.id), enabled: !!rule, staleTime: 30_000,
+  });
+  const limit = rule ? received.data?.limit ?? null : null;
+  const countOf = (id: string) => received.data?.counts.find(c => c.teacherId === id)?.count ?? 0;
+  const fullKey = limit === null ? '' : (received.data?.counts ?? []).filter(c => c.count >= limit).map(c => c.teacherId).join(',');
+  const fullIds = useMemo(() => new Set(fullKey.split(',').filter(Boolean)), [fullKey]);
+  const monthName = monthNames(today.slice(0, 7))[0];
   const options = useMemo<SearchOption[]>(() => [
-    ...staff.filter(s => !s.changeRefusal).map(s => ({ value: s.teacherId, label: s.name, hint: s.positionName ?? undefined })),
+    // At the rule's limit: listed after those who can be picked, off (MultiSearchSelect keeps one already picked, to remove).
+    ...staff.filter(s => !s.changeRefusal).map(s => (fullIds.has(s.teacherId)
+      ? { value: s.teacherId, label: s.name, disabled: true, hint: [s.positionName, `Limit reached in ${monthName}`].filter(Boolean).join(' · ') }
+      : { value: s.teacherId, label: s.name, hint: s.positionName ?? undefined })),
     // Outside the reader's line (ADR 0042): found by a search, so "where's Mei?" has an answer, but never picked.
     ...staff.filter(s => s.changeRefusal).map(s => ({
       value: s.teacherId, label: s.name, disabled: true, searchOnly: true,
@@ -85,23 +99,33 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
     })),
     ...(viewer.onStaff && me ? [{ value: `self:${me.id}`, label: `${me.displayName || me.name} (you)`, hint: 'You can’t grant to yourself', disabled: true }] : []),
     ...(viewer.scope === 'team' || staff.some(s => s.changeRefusal) ? [{ value: 'rule:team', label: 'Only staff in your team', disabled: true }] : []),
-  ], [staff, leavers.data, viewer, me, today]);
+  ], [staff, leavers.data, viewer, me, today, fullIds, monthName]);
 
   const points = rule ? rule.amount : Number(pointsText.trim());
   const pointsWrong = rule ? null : pointsProblem(pointsText, 1, POINTS_LIMITS.grantMax);
   const label = rule ? rule.label : reason.trim();
-  const problem = !picked.length ? 'Choose who gets the points.'
+  const nameOf = (id: string) => staff.find(s => s.teacherId === id)?.name ?? '';
+  // Picked before the rule was chosen, and already at its limit: they stay picked, and Grant waits until they're removed.
+  const pickedFull = limit === null ? [] : picked.filter(id => fullIds.has(id));
+  const limitProblem = limit === null || !pickedFull.length ? null : pickedFull.length === 1
+    ? `${receivedLimitText(firstNameOf(nameOf(pickedFull[0])), label, { count: countOf(pickedFull[0]), limit }, monthName)} Remove ${firstNameOf(nameOf(pickedFull[0]))} to grant.`
+    : `${listNames(pickedFull.map(id => firstNameOf(nameOf(id))))} have reached this rule’s limit for ${monthName}. Remove them to grant.`;
+  const problem = !picked.length ? 'Choose who gets the happiness points.'
     : !ruleId ? 'Choose a reason.'
     : ruleId === OTHER && !label ? 'Add a reason.'
-    : pointsWrong
+    : limitProblem
+      ?? pointsWrong
       ?? (ruleId === OTHER ? tooLongText(reason, POINTS_LIMITS.labelMax) : null)
       ?? tooLongText(note, POINTS_LIMITS.noteMax);
   // Still being filled in (grey, said here), or a mistake shown at its field (red). Empty points say so at the field.
-  const unfinished = !picked.length || !ruleId || (ruleId === OTHER && !label);
-  const nameOf = (id: string) => staff.find(s => s.teacherId === id)?.name ?? '';
-  const notice = !picked.length || !ruleId || pointsWrong || !label ? null : picked.length === 1
-    ? <><strong>{firstNameOf(nameOf(picked[0]))} gets {points.toLocaleString('en-MY')} points</strong> and is told now.</>
-    : <><strong>{picked.length} staff get {points.toLocaleString('en-MY')} points each</strong> and are told now.</>;
+  // A limit reached is said the same way, grey: a limit, not a mistake.
+  const unfinished = !picked.length || !ruleId || (ruleId === OTHER && !label) || !!limitProblem;
+  // One person picked, under a rule with a limit: where they stand, grey (BR-PTS-294). At it, the problem line says so instead.
+  const soFar = limit !== null && picked.length === 1 && !pickedFull.length
+    ? receivedSoFarText(firstNameOf(nameOf(picked[0])), { count: countOf(picked[0]), limit }, monthName) : null;
+  const notice = !picked.length || !ruleId || pointsWrong || !label || limitProblem ? null : picked.length === 1
+    ? <><strong>{firstNameOf(nameOf(picked[0]))} gets {points.toLocaleString('en-MY')} happiness points</strong> and is told now.</>
+    : <><strong>{picked.length} staff get {points.toLocaleString('en-MY')} happiness points each</strong> and are told now.</>;
 
   const grant = async () => {
     if (problem || busy) return;
@@ -115,6 +139,8 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
     // unsure: no answer, or the server failed (status 0 / 5xx) — the grant may have been saved. They stay in the field with
     // their id, so the next press can't grant twice (ADR 0047).
     let refused: { id: string; message: string; unsure: boolean; used: boolean; error: unknown } | null = null;
+    /** At the rule's limit meanwhile (another manager, another tab): not granted, and the others still are. */
+    const limited: { id: string; month: string }[] = [];
     for (const id of picked) {
       // One id per person, kept until the server says it was used.
       const purpose = purposeOf.grant(id);
@@ -126,21 +152,23 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
         if (usedUp(e)) forgetRequestId(purpose);
         const was = earlierOf(e);
         if (was) { earlier.push({ id, earlier: was }); continue; }
+        if (e instanceof ApiError && e.code === RECEIVE_LIMIT) { limited.push({ id, month: refusedMonth(e.body, today.slice(0, 7)) }); continue; }
         refused = { id, message: e instanceof ApiError ? e.message : 'Something went wrong.', unsure: !wasRefused(e), used: idWasUsed(e), error: e };
         break;
       }
     }
     const maybe = refused?.unsure ? refused.id : null;
     const granted = [...done, ...repeated];
-    invalidatePoints(qc, [...granted, ...earlier.map(x => x.id), ...(maybe ? [maybe] : [])]);
+    invalidatePoints(qc, [...granted, ...earlier.map(x => x.id), ...(maybe ? [maybe] : []), ...limited.map(x => x.id)]);
     setBusy(false);
     if (granted.length) setGrantedAny(true);
-    if (!refused && !earlier.length) {
-      showToast(!repeated.length ? 'Points granted' : picked.length === 1 ? 'Already granted' : 'Granted once each');
+    if (!refused && !earlier.length && !limited.length) {
+      showToast(!repeated.length ? 'Happiness points granted' : picked.length === 1 ? 'Already granted' : 'Granted once each');
       onClose();
       return;
     }
-    // Those granted, and those whose earlier send went through, leave the field; the rest — the unsure one included — stay.
+    // Those granted, and those whose earlier send went through, leave the field; the rest — the unsure one and those at the
+    // limit included — stay (at the limit, they then show as that).
     const leave = new Set([...granted, ...earlier.map(x => x.id)]);
     setPicked(p => p.filter(id => !leave.has(id)));
     const first = (id: string) => firstNameOf(nameOf(id));
@@ -150,6 +178,12 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
     if (repeated.length === 1) lines.push(`${first(repeated[0])}’s earlier grant went through, so nothing more was given.`);
     else if (repeated.length > 1) lines.push(`${listNames(repeated.map(id => `${first(id)}’s`))} earlier grants went through, so nothing more was given.`);
     for (const x of earlier) lines.push(earlierGrantLine(first(x.id), x.earlier));
+    if (limited.length) {
+      const reached = reachedLimitText(listNames(limited.map(x => first(x.id))), limited.length > 1, monthNames(limited[0].month)[0]);
+      // Nothing else to say: a toast, and the field then says why Grant is off. Otherwise one line with the rest.
+      if (!lines.length && !refused) { showToast(`Couldn’t grant: ${reached}`, 'info'); setFailure(null); return; }
+      lines.push(`Not granted: ${reached}`);
+    }
     if (refused) {
       const who = first(refused.id);
       const moved = ruleMoved(refused.error, granted.length > 0);
@@ -159,7 +193,7 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
           : `Couldn’t grant to ${who}: ${refused.message}`));
     }
     setFailureTone(refused ? 'error' : 'info');
-    setFailure(lines.join(' '));
+    setFailure(lines.join(' ') || null);
   };
 
   useEffect(() => {
@@ -182,14 +216,14 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
     }
     const now = (error as ApiError).body?.rule as Pick<PointsEarningRule, 'label' | 'amount' | 'coreValues'>;
     setChoice({ ...rule, ...now });
-    return `${someDone ? 'Then the' : 'The'} points changed from ${rule.amount.toLocaleString('en-MY')} to ${now.amount.toLocaleString('en-MY')}. Check before you grant${someDone ? ' to the rest' : ''}.`;
+    return `${someDone ? 'Then the' : 'The'} happiness points changed from ${rule.amount.toLocaleString('en-MY')} to ${now.amount.toLocaleString('en-MY')}. Check before you grant${someDone ? ' to the rest' : ''}.`;
   };
 
   const field = fieldStyle(isMobile);
 
   return (
-    <FormModal title="Grant points" onClose={onClose} width={560} cancelLabel={grantedAny ? 'Close' : undefined}
-      primary={{ label: busy ? 'Granting…' : isMobile ? 'Grant' : 'Grant points', onClick: () => void grant(), busy, disabled: !!problem, hint: problem ?? undefined }}
+    <FormModal title="Grant happiness points" onClose={onClose} width={560} cancelLabel={grantedAny ? 'Close' : undefined}
+      primary={{ label: busy ? 'Granting…' : isMobile ? 'Grant' : 'Grant happiness points', onClick: () => void grant(), busy, disabled: !!problem, hint: problem ?? undefined }}
       problemText={failure ?? (problem && unfinished ? problem : undefined)} problemTone={failure ? failureTone : 'info'}
       notice={notice && <span><FontAwesomeIcon icon={faBell} style={{ color: HR.muted, marginRight: 6 }} />{notice}</span>}>
       {/* Off while it's sent: the reply is about what was chosen when they pressed Grant. */}
@@ -209,6 +243,7 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
             <option value={OTHER}>Other reason</option>
           </select>
           {!!rule?.coreValues?.length && <FieldHint>Core values: {joinNames(rule.coreValues.map(v => v.name))}</FieldHint>}
+          {soFar && <FieldHint>{soFar}</FieldHint>}
           {rules.isSuccess && !choices.length && <FieldHint>No earning rules yet.{viewer.scope === 'all' && <> <a href="/settings/earning-rules" target="_blank" rel="noreferrer" style={{ color: HR.accent, fontWeight: 600 }}>Add rules <FontAwesomeIcon icon={faArrowUpRightFromSquare} style={{ fontSize: 10 }} /></a></>}</FieldHint>}
         </FormRow>
         {ruleId === OTHER && (
@@ -217,12 +252,12 @@ export default function GrantPointsModal({ staff, viewer, initial = [], onClose 
             <LimitHint text={reason} max={POINTS_LIMITS.labelMax}>Staff see this in their history.</LimitHint>
           </FormRow>
         )}
-        <FormRow label="Points" htmlFor={`${ids}-points`} isMobile={isMobile}>
+        <FormRow label="Happiness points" htmlFor={`${ids}-points`} isMobile={isMobile}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <input id={`${ids}-points`} inputMode="numeric" readOnly={!!rule} aria-invalid={!rule && !!pointsWrong && pointsText.trim() !== ''}
               aria-describedby={`${ids}-points-hint`} value={rule ? String(rule.amount) : pointsText} onChange={e => setPointsText(e.target.value)}
               style={{ ...field, width: 96, ...(rule ? { background: HR.bg, cursor: 'default', color: HR.text } : {}), ...(!rule && pointsWrong && pointsText.trim() !== '' ? { borderColor: HR.red } : {}) }} />
-            <span style={{ fontSize: 13, color: HR.muted }}>points</span>
+            <span style={{ fontSize: 13, color: HR.muted }}>pts</span>
           </span>
           {rule ? <FieldHint id={`${ids}-points-hint`}>Set by the rule.</FieldHint>
             : ruleId === OTHER && pointsWrong ? <FieldHint tone={pointsText.trim() === '' ? 'muted' : 'error'} id={`${ids}-points-hint`}>{pointsWrong}</FieldHint>

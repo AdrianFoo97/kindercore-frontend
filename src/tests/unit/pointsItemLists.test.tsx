@@ -37,7 +37,7 @@ const { default: PointsRewardsRedirect } = await import('../../pages/settings/po
 const { default: SettingsLayout } = await import('../../pages/settings/SettingsLayout.js');
 
 const DAY = '2026-12-01T02:00:00Z';
-type Rule = { id: string; label: string; amount?: number; coreValues?: { id: string; name: string }[]; active?: boolean; description?: string | null; staffCanRequest?: boolean; requestLimit?: number | null; staffCanRequestSelf?: boolean; selfRequestLimit?: number | null };
+type Rule = { id: string; label: string; amount?: number; coreValues?: { id: string; name: string }[]; active?: boolean; description?: string | null; staffCanRequest?: boolean; requestLimit?: number | null; staffCanRequestSelf?: boolean; selfRequestLimit?: number | null; receiveLimit?: number | null };
 type Reward = { id: string; label: string; rmValue: string | null; active?: boolean; cost?: number; stock?: 'in' | 'limited' | 'out' };
 const USED = { last12Months: 0, total: 0, lastOn: null };
 const rule = (r: Rule) => ({ icon: 'star', description: null, amount: 50, coreValues: [], active: true, usage: USED, createdAt: DAY, updatedAt: DAY, ...r });
@@ -143,7 +143,7 @@ describe('Settings — Earning rules and Rewards are two pages', () => {
     for (const [path, name] of [[RULES, 'First aid course'], [REWARDS, 'Coffee voucher']]) {
       const page = open(path);
       await rowOf(name);
-      expect(document.body.textContent, path).not.toMatch(/to deliver|staff points|preview|grant points/i);
+      expect(document.body.textContent, path).not.toMatch(/to deliver|staff (happiness )?points|preview|grant (happiness )?points/i);
       // Every link on the page stays within it.
       expect(screen.getAllByRole('link').map(l => l.getAttribute('href')).filter(h => !h!.startsWith(path)), path).toEqual([]);
       page.unmount();
@@ -221,6 +221,21 @@ describe('Settings — the Earning rules list', () => {
     openRules({ id: 'r-1', label: 'Love children', staffCanRequest: true, coreValues: [{ id: 'cv-2', name: 'Kindness' }] }, { id: 'r-2', label: 'On time' });
     expect(await under('Love children')).toBe('50 pts · Never given Core values: KindnessNominate a colleague (once a month)');
     expect(await under('On time')).not.toContain('Nominate');
+  });
+
+  it('puts a rule’s limit per person first on its line — “Up to 3 a month per person”, “Once a month per person” — before its nominations, and nothing for no limit (ADR 0071; BR-PTS-286)', async () => {
+    openRules(
+      { id: 'r-1', label: 'Helped a colleague', receiveLimit: 3, staffCanRequest: true, requestLimit: 3, staffCanRequestSelf: true, selfRequestLimit: 1 },
+      { id: 'r-2', label: 'Star of the month', receiveLimit: 1 },
+      { id: 'r-3', label: 'Kind words', receiveLimit: null, staffCanRequest: true, requestLimit: null },
+      { id: 'r-4', label: 'Training', receiveLimit: 2, staffCanRequestSelf: true, selfRequestLimit: 2 },
+      { id: 'r-5', label: 'On time', receiveLimit: null },
+    );
+    expect(cells(await rowOf('Helped a colleague'))[0]).toBe('Helped a colleagueUp to 3 a month per person · Nominate a colleague (3 a month) · Themselves (once a month)');
+    expect(cells(await rowOf('Star of the month'))[0]).toBe('Star of the monthOnce a month per person');
+    expect(cells(await rowOf('Kind words'))[0]).toBe('Kind wordsNominate a colleague (no limit)');
+    expect(cells(await rowOf('Training'))[0]).toBe('TrainingUp to 2 a month per person · Nominate themselves (2 a month)');
+    expect(cells(await rowOf('On time'))[0]).toBe('On time');
   });
 });
 
@@ -342,7 +357,7 @@ describe('Settings — opening and deleting a rule or a reward from its list', (
 
   it('asks before deleting a rule or a reward, says what is kept, deletes only that one and stays on its page (BR-PTS-143)', async () => {
     for (const [path, thing, kept, remove, done] of [
-      [RULES, 'earning rule', 'Nobody has been given points for this.', api.deleteRule, 'Rule deleted'],
+      [RULES, 'earning rule', 'Nobody has been given happiness points for this.', api.deleteRule, 'Rule deleted'],
       [REWARDS, 'reward', 'Nobody has redeemed this.', api.deleteReward, 'Reward deleted'],
     ] as const) {
       api.toast.mockClear();

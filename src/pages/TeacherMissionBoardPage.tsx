@@ -211,7 +211,7 @@ export default function TeacherMissionBoardPage() {
     paddingRight: SP.md,
     paddingBottom: SP.xxl,
     paddingLeft: SP.md,
-    fontFamily: '"Segoe UI", Roboto, Arial, sans-serif',
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     background: teacherWash('hero'),
     minHeight: '100vh', color: C.text,
   } : {
@@ -219,7 +219,7 @@ export default function TeacherMissionBoardPage() {
     paddingRight: 32,
     paddingBottom: 28,
     paddingLeft: 32,
-    fontFamily: '"Segoe UI", Roboto, Arial, sans-serif',
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     background: C.bg, minHeight: '100vh', color: C.text,
   };
   // Filter row: only categories that have missions, sorted alphabetically
@@ -1428,9 +1428,9 @@ function EmptyState({ icon, title, hint }: { icon: any; title: string; hint: Rea
 const s: Record<string, React.CSSProperties> = {
   page: {
     padding: '28px 32px',
-    // Clean, modern cross-platform sans-serif — Segoe UI leads
-    // (Windows' own system font), Roboto/Arial cover Android/other.
-    fontFamily: '"Segoe UI", Roboto, Arial, sans-serif',
+    // The platform's own system font (SF on Apple, Segoe UI on Windows,
+    // Roboto on Android) — the staff app's font.
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     background: C.bg, minHeight: '100vh', color: C.text,
   },
   inner: { maxWidth: 1440, margin: '0 auto' },

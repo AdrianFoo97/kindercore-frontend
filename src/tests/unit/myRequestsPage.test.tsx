@@ -83,8 +83,8 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('My nominations — where each one stands', () => {
   it('says what became of each: the points given and the day, a decline’s reason, a colleague who left — and nothing more for the rest (BR-PTS-172)', () => {
-    expect(outcomeLine(request({ status: 'APPROVED', amount: 1500, endedAt: '2025-11-03T17:00:00Z' }))).toBe('Nurul Aisyah got 1,500 points on 4 Nov 2025.');
-    expect(outcomeLine(request({ status: 'APPROVED', amount: 20 }))).toBe('Nurul Aisyah got 20 points.');
+    expect(outcomeLine(request({ status: 'APPROVED', amount: 1500, endedAt: '2025-11-03T17:00:00Z' }))).toBe('Nurul Aisyah got 1,500 happiness points on 4 Nov 2025.');
+    expect(outcomeLine(request({ status: 'APPROVED', amount: 20 }))).toBe('Nurul Aisyah got 20 happiness points.');
     expect(outcomeLine(request({ status: 'DECLINED', reason: 'Please add what you saw.' }))).toBe('Why: Please add what you saw.');
     expect(outcomeLine(request({ status: 'DECLINED', reason: null }))).toBeNull();
     expect(outcomeLine(request({ status: 'CLOSED' }))).toBe('Nurul Aisyah has left.');
@@ -95,7 +95,7 @@ describe('My nominations — where each one stands', () => {
   it('names a nomination of yourself “Myself”, and says “You got …” once approved (ADR 0055)', () => {
     expect(rowName(request({ self: true, colleagueName: 'Mei' }))).toBe('Myself');
     expect(rowName(request())).toBe('Nurul Aisyah');
-    expect(outcomeLine(request({ self: true, status: 'APPROVED', amount: 5 }))).toBe('You got 5 points.');
+    expect(outcomeLine(request({ self: true, status: 'APPROVED', amount: 5 }))).toBe('You got 5 happiness points.');
   });
 
   it('shows a row’s files only while the nomination holds them — waiting, declined or closed — the same for yourself and a colleague (ADR 0054 E; BR-PTS-258)', () => {
@@ -127,7 +127,7 @@ describe('My nominations — where each one stands', () => {
     open();
     expect((await rows()).map(text)).toEqual([
       'Nurul Aisyah WaitingLove children · 2 Nov 2025Stayed with a crying child.Withdraw',
-      'Ravi ApprovedLove children · 2 Nov 2025Covered a class.Ravi got 20 points on 5 Nov 2025.',
+      'Ravi ApprovedLove children · 2 Nov 2025Covered a class.Ravi got 20 happiness points on 5 Nov 2025.',
       'Siti DeclinedLove children · 2 Nov 2025Helped.Why: Not enough detail.',
       'Ben WithdrawnLove children · 2 Nov 2025Tidy room.',
       'Lee ClosedLove children · 2 Nov 2025Kind words.Lee has left.',

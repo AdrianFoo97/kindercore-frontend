@@ -123,9 +123,11 @@ export default function ConfirmDialog({
           {message}
         </div>
         {/* Cancel leading, the action trailing. */}
+        {/* type="button": a dialog drawn inside a <form> must not submit it (Cancel would re-run the form's save). */}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           {!hideCancel && (
             <button
+              type="button"
               ref={cancelRef}
               onClick={onCancel}
               disabled={loading}
@@ -135,6 +137,7 @@ export default function ConfirmDialog({
             </button>
           )}
           <button
+            type="button"
             ref={confirmRef}
             onClick={onConfirm}
             disabled={confirmDisabled}

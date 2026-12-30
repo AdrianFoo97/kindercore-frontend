@@ -98,6 +98,21 @@ describe('Settings → Company → Branches', () => {
     }
   });
 
+  it('never draws a stored map link — a javascript: or http: one is replaced by the Google Maps search for the branch’s address, so “Open in Google Maps” is always https', async () => {
+    show([
+      { ...SKUDAI, mapsUrl: 'javascript:alert(1)' },
+      { ...INDAH, mapsUrl: 'http://maps.example/indah' },
+    ]);
+    await screen.findByText('1 Jalan Skudai');
+    const links = screen.getAllByRole('link', { name: /Open in Google Maps/ });
+    expect(links.map(a => a.getAttribute('href'))).toEqual([
+      'https://www.google.com/maps/search/?api=1&query=1%20Jalan%20Skudai',
+      'https://www.google.com/maps/search/?api=1&query=12%20Jalan%20Indah%201',
+    ]);
+    for (const a of links) expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(document.body.innerHTML).not.toContain('javascript:');
+  });
+
   it('shows someone who isn’t an admin every branch’s name, address and hours — with no Add branch, pencil or remove', async () => {
     asRole('STAFF');
     show([SKUDAI, INDAH]);

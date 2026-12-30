@@ -2,7 +2,9 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCartShopping, faUser } from '@fortawesome/free-solid-svg-icons';
 import type { PurchaseBuyer } from '../../api/purchaseRequests.js';
-import type { PurchaseDraft } from './purchaseDisplay.js';
+import { shopLinkProblem, type PurchaseDraft } from './purchaseDisplay.js';
+
+const LINK_ERROR = '#b91c1c';
 
 // The "request an item" fields — used by the teacher app's request page and
 // the Shopping List's "Add item" pop-up, each with its own colours.
@@ -32,6 +34,8 @@ interface Props {
 
 export default function PurchaseRequestFields({ value, onChange, theme: t, disabled }: Props) {
   const set = <K extends keyof PurchaseDraft>(key: K, v: PurchaseDraft[K]) => onChange({ ...value, [key]: v });
+  // A wrong shop link is a mistake, said under the field as it's typed (an older request's http link too).
+  const linkWrong = shopLinkProblem(value.link);
   const label: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 700, color: t.text, marginBottom: 6 };
   const optional = <span style={{ fontWeight: 500, color: t.muted }}>(optional)</span>;
   const input: React.CSSProperties = {
@@ -84,8 +88,10 @@ export default function PurchaseRequestFields({ value, onChange, theme: t, disab
       </div>
       <div>
         <label style={label} htmlFor="pr-link">Shop link {optional}</label>
-        <input id="pr-link" style={input} value={value.link} disabled={disabled} maxLength={500} inputMode="url"
+        <input id="pr-link" style={linkWrong ? { ...input, border: `1px solid ${LINK_ERROR}` } : input} value={value.link} disabled={disabled}
+          maxLength={500} inputMode="url" aria-invalid={!!linkWrong} aria-describedby={linkWrong ? 'pr-link-error' : undefined}
           placeholder="https://… so the right one gets bought" onChange={e => set('link', e.target.value)} />
+        {linkWrong && <p id="pr-link-error" role="alert" style={{ margin: '6px 0 0', fontSize: 12.5, fontWeight: 600, color: LINK_ERROR }}>{linkWrong}</p>}
       </div>
       <div>
         <label style={label} htmlFor="pr-note">Notes {optional}</label>

@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import FormModal from '../../components/common/FormModal.js';
-import { updateClassroom, updateSubject, updateTeacher } from '../../api/planner.js';
+import { fetchStaffToPlan, updateClassroom, updateSubject, updateTeacher } from '../../api/planner.js';
+import { saveStaffShadowing } from '../../api/staffTimetable.js';
+import ShadowingField, { invalidateShadowing, useStaffShadowing } from '../timetable/ShadowingField.js';
+import { halfSavedText, samePeople, shadowersOf, shadowingOptions, shadowsOf } from '../timetable/shadowing.js';
+import { STAFF_TO_PLAN_QUERY } from './StaffToPlanModal.js';
 import type { Classroom, PlannerSubject, Teacher } from '../../types/index.js';
 import { choiceOn, subjectChoices, toggleChoice } from './teacherPlanning.js';
 import { inBranch, useBranch } from '../branches/useBranch.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { hoursLabel, lunchOf } from '../../utils/lunchBreak.js';
-import { ApiError } from '../../api/client.js';
+import { ApiError, wasRefused } from '../../api/client.js';
 import { C, lengthChoicesWith, lengthLabel, selectStyle } from './plannerStyle.js';
 import SubjectPeriodFields, { OutsideNotice, useOutsideCount } from './SubjectPeriodFields.js';
 import { classesTaking, saveAnyway, type SubjectPeriod } from './subjectPeriod.js';
@@ -47,6 +51,11 @@ const STRAY = 'stray:';
 const NOUN: Record<DetailsKind, string> = { teacher: 'teacher', subject: 'subject', class: 'class' };
 const TITLE: Record<DetailsKind, string> = { teacher: 'Teacher details', subject: 'Subject details', class: 'Class details' };
 const KEY: Record<DetailsKind, string> = { teacher: 'planner-teachers', subject: 'planner-subjects', class: 'planner-classrooms' };
+
+/** The record went through and shadowing didn't (ADR 0079): `recordSaved` says whether the record part was sent first. */
+class ShadowingNotSaved extends Error {
+  constructor(readonly reason: unknown, readonly recordSaved: boolean) { super('Shadowing wasn’t saved'); }
+}
 
 export default function PlanningDetailsModal({ kind, teachers, subjects, classes, allSubjects, allClasses, lunchDefault, onClose, lastDays = {}, lunchTaskMarked, onOpenTasks }: {
   kind: DetailsKind;
@@ -85,7 +94,9 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   const td = tdDraft ?? (teacher ? teacherDetails(teacher) : null);
   const sd = sdDraft ?? (subject ? subjectDetails(subject) : null);
   const cd = cdDraft ?? (cls ? classDetails(cls) : null);
-  const dropDrafts = () => { setTdDraft(null); setSdDraft(null); setCdDraft(null); };
+  // Whom this teacher shadows (ADR 0079; BR-PLAN-132): its own list and request, sent after the record, only if changed.
+  const [shadowDraft, setShadowDraft] = useState<string[] | null>(null);
+  const dropDrafts = () => { setTdDraft(null); setSdDraft(null); setCdDraft(null); setShadowDraft(null); };
   // The save's refusal (e.g. HR changed the lunch length while this was open, or the save failed) — said above the
   // footer, cleared by the next edit or pick.
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
@@ -122,26 +133,50 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
   const issue = kind === 'teacher' && td ? teacherIssue({ ...td, subjectIds: td.subjectIds.filter(x => allSubjects.some(s => s.id === x)), classIds: td.classIds.filter(x => allClasses.some(c => c.id === x)) }) : kind === 'subject' && sd ? subjectIssue(sd, classes) : kind === 'class' && cd ? classIssue(cd) : null;
   // Switching Any ↔ Only these counts as a change even before anything is ticked (so its problem shows, and the picker waits).
   const scopeChanged = !!(teacher && td) && (td!.anySubject !== teacherDetails(teacher!).anySubject || td!.anyClass !== teacherDetails(teacher!).anyClass);
-  const dirty = Object.keys(patch).length > 0 || scopeChanged;
+  const shadowingQ = useStaffShadowing(kind === 'teacher');
+  // Everyone who can be picked, whole school (BR-PLAN-134) — Staff to plan's list: current staff with their position.
+  const staffQ = useQuery({ queryKey: STAFF_TO_PLAN_QUERY, queryFn: fetchStaffToPlan, enabled: kind === 'teacher' });
+  const savedShadows = teacher ? shadowsOf(shadowingQ.data, teacher.id) : [];
+  const shadows = shadowDraft ?? savedShadows;
+  const shadowChanged = shadowDraft !== null && !samePeople(shadowDraft, savedShadows);
+  const staffName = new Map((staffQ.data?.people ?? []).map(x => [x.id, x.name]));
+  const dirty = Object.keys(patch).length > 0 || scopeChanged || shadowChanged;
   /** The problem, shown under its field once something has been changed. */
   const errorFor = (field: string) => (dirty && issue?.field === field ? <div role="alert" style={{ marginTop: 6, fontSize: 12, color: '#b91c1c' }}>{issue.message}</div> : null);
 
   // The item shown now — a save's answer drops only the draft of the item it saved.
   const shownId = useRef(id);
   useEffect(() => { shownId.current = id; }, [id]);
+  const recordChanged = Object.keys(patch).length > 0;
+  const saveTeacher = async (savedId: string) => {
+    if (recordChanged) await updateTeacher(savedId, patch);
+    if (!shadowChanged) return;
+    try { await saveStaffShadowing(savedId, shadows); } catch (e) { throw new ShadowingNotSaved(e, recordChanged); }
+    invalidateShadowing(qc);
+  };
   const save = useMutation({
-    mutationFn: (savedId: string) => (kind === 'teacher' ? updateTeacher(savedId, patch) : kind === 'subject' ? updateSubject(savedId, patch) : updateClassroom(savedId, patch)) as Promise<unknown>,
+    mutationFn: (savedId: string) => (kind === 'teacher' ? saveTeacher(savedId) : kind === 'subject' ? updateSubject(savedId, patch) : updateClassroom(savedId, patch)) as Promise<unknown>,
     // Stays open (BR-PLAN-125): once the list has the server's copy, the form shows it and says "Saved". If the list
     // didn't come in time, the draft (what was saved) stays until it does.
     onSuccess: async (_answer, savedId) => {
-      const caughtUp = await untilScreenHasSaved(qc.invalidateQueries({ queryKey: [KEY[kind]] }));
+      const caughtUp = await untilScreenHasSaved(Promise.all([qc.invalidateQueries({ queryKey: [KEY[kind]] }), ...(kind === 'teacher' ? [qc.invalidateQueries({ queryKey: ['staff-shadowing'] })] : [])]));
       if (savedId !== shownId.current) return;
       if (caughtUp) dropDrafts();
       setSaveProblem(null);
       keep.done();
     },
-    onError: (e, savedId) => {
+    onError: async (e, savedId) => {
       keep.failed();
+      // The record saved, shadowing refused: the form takes the saved record, shadowing keeps what was picked, and Save
+      // now sends only shadowing (ADR 0079).
+      if (e instanceof ShadowingNotSaved) {
+        const why = wasRefused(e.reason) ? e.reason.message : null;
+        const name = list.find(o => o.id === savedId)?.name ?? 'This teacher';
+        setSaveProblem(e.recordSaved ? halfSavedText(name, why ?? 'no answer from the server. Try again.') : why ?? `Couldn’t save ${name}. Try again.`);
+        void qc.invalidateQueries({ queryKey: ['staff-shadowing'] });
+        if (e.recordSaved && (await untilScreenHasSaved(qc.invalidateQueries({ queryKey: [KEY.teacher] }))) && savedId === shownId.current) setTdDraft(null);
+        return;
+      }
       // A refused split: the server's words above the footer, and the options redraw from the fresh length.
       if (e instanceof ApiError && e.status === 400 && 'lunchParts' in patch) { setSaveProblem(e.message); void qc.invalidateQueries({ queryKey: [KEY.teacher] }); return; }
       // A refusal the server explains (4xx): its own words, and a gone or changed item refreshes the list.
@@ -220,6 +255,15 @@ export default function PlanningDetailsModal({ kind, teachers, subjects, classes
                     )}
                   </div>
                 )}
+                {/* Whom they shadow (ADR 0079): 24 under Plan lunch as; never on a placeholder (they have their own pop-up). */}
+                <div>
+                  <label htmlFor="pd-shadowing" style={label}>Shadowing</label>
+                  <ShadowingField id="pd-shadowing" values={shadows} compact={!isMobile}
+                    options={shadowingOptions((staffQ.data?.people ?? []).map(x => ({ id: x.id, name: x.name, position: x.positionName })), id, todayInMalaysia())}
+                    onChange={v => { setSaveProblem(null); setShadowDraft(v); }} disabled={shadowingQ.isPending || staffQ.isPending}
+                    failed={(shadowingQ.isError && !shadowingQ.data) || (staffQ.isError && !staffQ.data)} retrying={shadowingQ.isFetching || staffQ.isFetching} onRetry={() => { void shadowingQ.refetch(); void staffQ.refetch(); }}
+                    shadowedBy={shadowersOf(shadowingQ.data, id).map(x => staffName.get(x) ?? '').filter(Boolean).sort((a, b) => a.localeCompare(b))} />
+                </div>
               </>
             } right={
               <div style={isMobile ? { display: 'flex', flexDirection: 'column', gap: 24 } : { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', columnGap: COLUMN_GAP, alignItems: 'start' }}>

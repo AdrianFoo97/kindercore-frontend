@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { faCircleCheck, faCircleXmark, faClock, faRotateLeft, faUserSlash } from '@fortawesome/free-solid-svg-icons';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { fetchMyPointsRequests, fetchTeacherPoints, withdrawPointsRequest, type MyPointsRequest, type PointsRequestStatus } from '../../api/points.js';
@@ -35,7 +36,7 @@ const PILL: Record<PointsRequestStatus, { label: string; icon: IconDefinition; c
 export function outcomeLine(r: MyPointsRequest): string | null {
   if (r.status === 'APPROVED') {
     const day = r.endedAt ? ` on ${fmtDay(malaysiaDay(new Date(r.endedAt)))}` : '';
-    return `${r.self ? 'You' : r.colleagueName} got ${fmtPts(r.amount ?? 0)} points${day}.`;
+    return `${r.self ? 'You' : r.colleagueName} got ${fmtPts(r.amount ?? 0)} happiness points${day}.`;
   }
   if (r.status === 'DECLINED') return r.reason ? `Why: ${r.reason}` : null;
   if (r.status === 'CLOSED') return `${r.colleagueName} has left.`;
@@ -65,6 +66,7 @@ export default function MyRequestsPage() {
   const { isOwner } = useRewardsViewer(id);
   const owner = useQuery({ queryKey: ['points-teacher', id], queryFn: () => fetchTeacherPoints(id), enabled: !!id && !isOwner });
   const q = useQuery({ queryKey: ['points-requests', id], queryFn: () => fetchMyPointsRequests(id), enabled: !!id && isOwner, ...ON_RETURN });
+  const load = useFailedLoad(q);
   const askOff = useAskOff(isOwner, owner.data?.name);
   const [count, setCount] = useState(PAGE);
   const [withdrawing, setWithdrawing] = useState<MyPointsRequest | null>(null);
@@ -75,7 +77,7 @@ export default function MyRequestsPage() {
 
   const body = () => {
     if (!isOwner) return <EmptyCard>{onlyOwnerCanUse(owner.data?.name, 'see')}</EmptyCard>;
-    if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="your nominations" />;
+    if (!q.data) return <LoadState loading={q.isLoading} error={load.failed} busy={load.retrying} onRetry={load.retry} what="your nominations" />;
     if (q.data.length === 0) {
       return (
         <EmptyCard line={<>
@@ -143,7 +145,7 @@ function RequestRow({ r, first, onWithdraw }: { r: MyPointsRequest; first: boole
   return (
     <li style={{ padding: '16px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
       <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'baseline', gap: isMobile ? 4 : 12 }}>
-        <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: RC.text, overflowWrap: 'anywhere' }}>{rowName(r)}</span>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: RC.heading, overflowWrap: 'anywhere' }}>{rowName(r)}</span>
         <StatusPill label={pill.label} icon={pill.icon} color={pill.color} bg={pill.bg} />
       </div>
       <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: RC.muted, overflowWrap: 'anywhere' }}>

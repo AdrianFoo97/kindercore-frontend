@@ -39,7 +39,7 @@ describe('Teacher app — which bottom tab is highlighted', () => {
 
   it('keeps My pay and every page opened from it under Home, as My pay is a Home tile, not a tab', () => {
     for (const tail of ['my-compensation', 'my-compensation/', 'my-compensation/appraisal', 'my-compensation/pools', 'my-compensation/annual-bonus',
-      'my-compensation/breakdown', 'my-compensation/benefits', 'my-compensation/earn-more']) {
+      'my-compensation/benefits', 'my-compensation/earn-more']) {
       expect(teacherNavMatch(`/teachers/t/${tail}`)).toEqual({ teacherId: 't', activeSeg: 'home' });
     }
   });
@@ -136,10 +136,10 @@ describe('Teacher app — the back arrow', () => {
       // The three lists opened from the balance card are screens of their own (BR-PTS-132); the old Redeem rewards
       // address is the Rewards catalogue now, never “Redeem Rewards” or “All Rewards” (BR-PTS-151).
       ['rewards', 'Rewards'], ['rewards/', 'Rewards'], ['rewards/catalog', 'Rewards Catalogue'], ['rewards/past', 'Past Rewards'],
-      ['rewards/history', 'Point History'], ['rewards/catalog/r-1', 'Reward'],
-      ['rewards/earn', 'How to Earn Points'], ['rewards/my/m-1', 'My Reward'],
+      ['rewards/history', 'Happiness Point History'], ['rewards/catalog/r-1', 'Reward'],
+      ['rewards/earn', 'How to Earn Happiness Points'], ['rewards/my/m-1', 'My Reward'],
       // Nominating for points, opened from How to earn (ADR 0045, 0055).
-      ['rewards/requests', 'My Nominations'], ['rewards/requests/new', 'Nominate for Points'],
+      ['rewards/requests', 'My Nominations'], ['rewards/requests/new', 'Nominate'],
     ];
     for (const [tail, title] of cases) {
       expect(teacherTopBar(`/teachers/t/${tail}`), tail).toEqual({ title, showBack: true, backTo: GO_BACK });

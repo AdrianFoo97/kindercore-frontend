@@ -194,3 +194,15 @@ export function sopIdsFor(names: string[], sops: { id: string; title: string; de
   const live = sops.filter(s => !s.deletedAt);
   return names.map(n => live.find(s => s.title === n)?.id).filter((id): id is string => !!id);
 }
+
+/**
+ * sopIdsFor, keeping the form's saved SOPs the editor can't see (their position doesn't open them, ADR 0076): one for each
+ * check that matches no SOP in their list, so a save never drops one silently. `hidden`: how many were kept that way.
+ */
+export function sopIdsKeepingHidden(names: string[], sops: { id: string; title: string; deletedAt?: string | null }[], savedIds: string[]): { ids: string[]; hidden: number } {
+  const ids = sopIdsFor(names, sops);
+  const listed = new Set(sops.map(s => s.id));
+  const unmatched = names.filter(n => !sops.some(s => !s.deletedAt && s.title === n)).length;
+  const kept = savedIds.filter(id => !listed.has(id) && !ids.includes(id)).slice(0, unmatched);
+  return { ids: [...ids, ...kept], hidden: kept.length };
+}

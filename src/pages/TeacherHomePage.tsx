@@ -7,6 +7,7 @@ import {
   faChevronRight, faArrowTrendUp,
   faHandHoldingDollar, faTrophy,
 } from '@fortawesome/free-solid-svg-icons';
+import { useFailedLoad } from '../hooks/useFailedLoad.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { fetchTeachers } from '../api/planner.js';
 import { fetchTeacherCareer } from '../api/career-missions.js';
@@ -16,13 +17,13 @@ import { useAnnualBonusSummary } from '../hooks/useAnnualBonusSummary.js';
 import { useTeamPoolSummary } from '../hooks/useTeamPoolSummary.js';
 import { MyAppraisalTasksCard } from './teacherHome/MyAppraisalTasksCard.js';
 import { SchoolNewsCard } from './teacherHome/SchoolNewsCard.js';
-import { NextUpCard } from './teacherHome/NextUpCard.js';
-import { ComingUpCard } from './teacherHome/ComingUpCard.js';
 import { QuickActions } from './teacherHome/QuickActions.js';
 import { SHOW_TEACHER_POOLS } from '../config/releaseFlags.js';
 import CurrentFocus, { nextStep } from './teacherHome/CurrentFocus.js';
-import { HOME_HEADING } from './teacherHome/SectionHeader.js';
+import { STAFF, STAFF_H2 } from '../components/common/staffTheme.js';
+import { greetingAt } from './teacherHome/greeting.js';
 import IdentityHero from './teacherHome/IdentityHero.js';
+import HeroLoading from './teacherHome/HeroLoading.js';
 import StrengthsRow from './teacherHome/StrengthsRow.js';
 import { fetchStrengths, strengthsKey } from '../api/strengths.js';
 import { fetchTeacherAppraisals } from '../api/teacher-appraisals.js';
@@ -32,6 +33,8 @@ import { useSignedInUser } from '../utils/signedInUser.js';
 import { teacherPageBg } from '../components/common/teacherPageBg.js';
 import { staffAvatarColor } from '../utils/avatarColor.js';
 import { viewedStaffId } from '../utils/staffAppWindow.js';
+import { useMyIcon } from '../components/common/MyAvatar.js';
+import { favouriteIconOf } from '../constants/favouriteIcons.js';
 import { poolTrackLabel } from './profitSharing/publishState.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -43,14 +46,14 @@ import { poolTrackLabel } from './profitSharing/publishState.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FONT =
-  '"Segoe UI", Roboto, Arial, sans-serif';
+  'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 const C = {
   bg: '#f8fafc',
   card: '#ffffff',
   cardBorder: '#eceef2',
-  text: '#475569',
-  textStrong: '#334155',
+  text: STAFF.dusk,
+  textStrong: STAFF.plum,
   muted: '#64748b',
   mutedSoft: '#64748b',
   slateSoft: '#f1f5f9',
@@ -119,30 +122,42 @@ export default function TeacherHomePage() {
   const { id } = useParams<{ id: string }>();
   const { isMobile } = useIsMobile();
 
-  const { data: teachers = [] } = useQuery({
+  const teachersQuery = useQuery({
     queryKey: ['planner-teachers'],
     queryFn: fetchTeachers,
   });
+  const teachers = teachersQuery.data ?? [];
   const teacher = (teachers as { id: string; name: string; color?: string }[]).find(t => t.id === id);
 
-  const { data: career } = useQuery({
+  const careerQuery = useQuery({
     queryKey: ['teacher-career', id],
     queryFn: () => fetchTeacherCareer(id!),
     enabled: !!id,
   });
+  const career = careerQuery.data;
   // My strengths' row under the identity card shows only once they have a top value; none yet, loading or a failure → no row.
   const { data: strengths } = useQuery({ queryKey: strengthsKey(id!), queryFn: () => fetchStrengths(id!), enabled: !!id });
   const topStrength = strengths?.top ?? null;
 
   const firstName = (teacher?.name ?? career?.teacher?.name ?? '').trim().split(/\s+/)[0];
+  // On their own Home, the name they chose on My Profile (if any).
+  const signedIn = useSignedInUser();
+  const heroName = isOwnHome(id) && signedIn?.displayName ? signedIn.displayName : firstName;
+  // The identity card's own states (no page spinner): a placeholder while who they are isn't known yet and something is
+  // still on its way; a Retry line, kept while it tries again, when their career failed with nothing to show.
+  const careerLoad = useFailedLoad(careerQuery);
+  const heroLoading = !heroName && !careerLoad.failed && (teachersQuery.isPending || careerQuery.isPending);
   const currentRole = career?.currentPosition?.name ?? null;
   const badgeUrl = career?.currentPosition?.badgeUrl ?? null;
   // Their latest appraisal — a High Performer score (the Pay page's rule) turns the Home ring gold.
   const { data: appraisalHistory } = useQuery({ queryKey: ['teacher-appraisals', id], queryFn: () => fetchTeacherAppraisals(id!), enabled: !!id });
   const latestAppraisal = latestScore(appraisalHistory?.items ?? []);
   const isHighPerformer = useIsHighPerformer();
-  // On their own Home, the name they chose on My Profile (if any).
-  const signedIn = useSignedInUser();
+  // Their photo and favourite icon show only on their own Home, or in View Staff App on the viewed person's; any other
+  // Home keeps the seedling (ADR 0078). Nothing while it loads; the seedling if it can't be read.
+  const showsOwn = isOwnHome(id) || viewedStaffId() === id;
+  const myIcon = useMyIcon(showsOwn);
+  const heroIcon = !showsOwn || myIcon.isError ? favouriteIconOf(null).icon : myIcon.data ? favouriteIconOf(myIcon.data).icon : null;
   const nextRole = career?.nextPosition?.name ?? null;
   const isFinalStage = career?.readiness?.isFinalStage ?? false;
   const mDone = career?.readiness?.missions?.completed ?? 0;
@@ -153,7 +168,8 @@ export default function TeacherHomePage() {
   // the position's maxLevel. Reaching all-filled is the cue to promote.
   const stars = levelStars(career?.teacher?.level, career?.currentPosition?.maxLevel);
 
-  const pct = mTotal > 0 ? Math.round((mDone / mTotal) * 100) : 0;
+  // The top role is the goal reached: a full ring and track.
+  const pct = isFinalStage ? 100 : mTotal > 0 ? Math.round((mDone / mTotal) * 100) : 0;
 
   // This quarter's team pool and this year's annual bonus — worked out on the
   // server (only hit / missed / upcoming per month and the team pool — no
@@ -213,37 +229,34 @@ export default function TeacherHomePage() {
             as every card below it), not in the shared floating bar.
             TeacherTopBar suppresses its own at-rest title for this
             route to match; it still shows a small centered version
-            once scrolled (see TeacherTopBar.tsx's titleMovedToPage). */}
-        {isMobile && (
-          <h1 style={{
-            margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800,
-            color: C.textStrong, letterSpacing: '-0.02em',
-          }}>
-            Home
-          </h1>
-        )}
+            once scrolled (see TeacherTopBar.tsx's titleMovedToPage).
+            At every width, as on My Appraisal and My training: 30 on a
+            phone, 24 at desktop width (UI-CONVENTIONS §1's staff page title). */}
+        <h1 style={{
+          margin: '0 0 16px', paddingLeft: 4, fontSize: isMobile ? 30 : 24, fontWeight: 800,
+          color: C.textStrong, letterSpacing: '-0.02em', lineHeight: 1.1,
+        }}>
+          Home
+        </h1>
 
         {/* One long Home (user's mock-up, 2026-12-24): who they are → what's next today → to-dos → shortcuts → their next
             step → events → news. Every card hides when it has nothing. */}
 
         {/* ── Identity: photo in a progress ring, rank badge, strengths and progress to the next role ── */}
-        <IdentityHero
-          name={isOwnHome(id) && signedIn?.displayName ? signedIn.displayName : firstName} ownPhoto={isOwnHome(id) || viewedStaffId() === id} avatarColor={myAvatarColor} role={currentRole} stars={stars.filled} badgeUrl={badgeUrl}
+        {heroLoading ? <HeroLoading /> : <IdentityHero greeting={greetingAt(new Date())} onRetry={careerLoad.failed ? careerLoad.retry : undefined} retrying={careerLoad.retrying}
+          name={heroName} ownPhoto={showsOwn} avatarColor={myAvatarColor} role={currentRole} stars={stars.filled} badgeUrl={badgeUrl}
           progress={mTotal > 0 || isFinalStage ? {
             pct,
-            label: isFinalStage ? 'Top role reached' : mDone >= mTotal ? 'Ready for what’s next' : `${pct}% to ${nextRole ?? 'your next role'}`,
+            label: isFinalStage ? 'Top role reached' : mDone >= mTotal ? 'Ready for what’s next' : `${pct}% of the way to ${nextRole ?? 'your next role'}`,
           } : null}
           topPerformer={latestAppraisal != null && isHighPerformer(latestAppraisal)}
-          footer={id && topStrength ? <StrengthsRow teacherId={id} top={topStrength} /> : undefined} />
+          footer={id && topStrength ? <StrengthsRow teacherId={id} top={topStrength} /> : undefined} icon={heroIcon} />}
 
         {/* A new child joining — a slim banner for 3 days, dismissable */}
         {id && <SchoolNewsCard teacherId={id} noticesHref={`/teachers/${id}/notices`} />}
 
-        {/* What's on now / next, from the published timetable — the card used every hour of a school day */}
-        {id && <NextUpCard teacherId={id} />}
-
         {/* To-dos: appraisals waiting for them (score, sign off, read), then onboarding (new joiners only) */}
-        {id && <MyAppraisalTasksCard teacherId={id} sectionLabelStyle={HOME_HEADING} />}
+        {id && <MyAppraisalTasksCard teacherId={id} />}
 
         {/* Shortcuts: the school's daily work, then their own pay and growth */}
         {id && <QuickActions teacherId={id} group="operations" />}
@@ -251,10 +264,6 @@ export default function TeacherHomePage() {
 
         {/* The next step toward their next role */}
         <CurrentFocus step={step} careerHref={careerHref} />
-
-        {/* School events coming up, with a countdown in days */}
-        {id && <ComingUpCard teacherId={id} />}
-
 
         {/* ── Team this month (team pool preview) ──────────────── */}
         {/* Collective lane — sits next to the personal "This month"
@@ -267,7 +276,7 @@ export default function TeacherHomePage() {
           const remaining = 3 - teamStats.elapsed;
           return (
             <>
-              <h2 style={HOME_HEADING}>Profit sharing pool</h2>
+              <h2 style={STAFF_H2}>Profit sharing pool</h2>
               <Link
                 to={`/teachers/${id}/my-compensation/pools`}
                 style={{
@@ -333,7 +342,7 @@ export default function TeacherHomePage() {
           const remaining = 12 - annualBonus.elapsedCount;
           return (
             <>
-              <h2 style={HOME_HEADING}>Annual bonus pool</h2>
+              <h2 style={STAFF_H2}>Annual bonus pool</h2>
               <Link
                 to={`/teachers/${id}/my-compensation/annual-bonus`}
                 style={{

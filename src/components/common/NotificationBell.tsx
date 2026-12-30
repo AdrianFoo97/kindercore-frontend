@@ -13,6 +13,7 @@ import NotificationList from './NotificationList.js';
 import { useToast } from './Toast.js';
 import type { NotificationGroup } from './notificationGroups.js';
 import { appTeacherId, viewedStaffId } from '../../utils/staffAppWindow.js';
+import { GLASS_CIRCLE } from './glassCircle.js';
 
 // The bell in the top bar: important things that need someone to act (a new
 // lead, a job application, staff waiting for approval, an incident). Clicking
@@ -38,7 +39,7 @@ export function OffBell() {
     <button type="button" aria-disabled="true" aria-label="Notifications (the signed-in person’s only)"
       onClick={() => showToast('Notifications are the signed-in person’s', 'info')}
       style={{ ...s.hitTeacher, cursor: 'default' }}>
-      <span style={{ ...s.bellBtnTeacher, opacity: 0.45 }}><FontAwesomeIcon icon={faBell} /></span>
+      <span className="kc-glass-circle" style={{ ...s.bellBtnTeacher, opacity: 0.45 }}><FontAwesomeIcon icon={faBell} /></span>
     </button>
   );
 }
@@ -155,7 +156,7 @@ export default function NotificationBell({ variant = 'navbar' }: { variant?: 'na
       <button type="button" onClick={() => (open ? dismiss() : setOpen(true))} aria-expanded={open} aria-haspopup="dialog"
         aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} title="Notifications" style={teacherLook ? s.hitTeacher : s.bellBtn}>
         {teacherLook ? (
-          <span style={s.bellBtnTeacher}>
+          <span className="kc-glass-circle" style={s.bellBtnTeacher}>
             <FontAwesomeIcon icon={faBell} />
             {badge && <span style={{ ...s.badge, borderColor: '#fff' }} aria-hidden>{badge}</span>}
           </span>
@@ -257,9 +258,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   bellBtnTeacher: {
     position: 'relative', width: 32, height: 32, borderRadius: '50%', flexShrink: 0, boxSizing: 'border-box',
-    border: '1px solid rgba(255,255,255,0.32)', background: 'rgba(255,255,255,0.22)',
-    backdropFilter: 'blur(22px) saturate(180%)', WebkitBackdropFilter: 'blur(22px) saturate(180%)',
-    boxShadow: '0 2px 10px rgba(15,23,42,0.12)', color: '#334155', fontSize: 15,
+    ...GLASS_CIRCLE, fontSize: 15,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   },
   badge: {

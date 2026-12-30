@@ -70,12 +70,12 @@ export default function TestToolsPage({ tool }: { tool: Tool }) {
       },
     },
     'seed-points': {
-      title: 'Seed dummy points',
-      description: 'Gives everyone who hasn’t left points for last month and this month, a few deductions and up to 4 reward redemptions. Earlier dummy points are replaced; real points stay as they are.',
-      confirmLabel: 'Yes, seed dummy points',
+      title: 'Seed dummy happiness points',
+      description: 'Gives everyone who hasn’t left happiness points for last month and this month, a few deductions and up to 4 reward redemptions. Earlier dummy happiness points are replaced; real happiness points stay as they are.',
+      confirmLabel: 'Yes, seed dummy happiness points',
       busyLabel: 'Seeding…',
       tone: 'safe',
-      confirmText: 'Replace the dummy points? Real points stay as they are.',
+      confirmText: 'Replace the dummy happiness points? Real happiness points stay as they are.',
       againLabel: 'Seed again',
       action: async () => {
         const res = await apiFetch<{ message: string; people: number; grants: number; deductions: number; redemptions: number; note?: string }>('/api/points/seed-dummy', { method: 'POST' });

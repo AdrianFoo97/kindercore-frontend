@@ -1,5 +1,5 @@
 import { Component, ReactNode, useEffect, useRef } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
 import Navbar from './components/common/Navbar.js';
 import TeacherMobileNav, { teacherNavMatch, TEACHER_NAV_SPACE } from './components/common/TeacherMobileNav.js';
 import ViewOnlyPill, { StaffAppSignedOut } from './components/common/ViewOnlyPill.js';
@@ -119,7 +119,6 @@ import TeacherMissionBoardPage from './pages/TeacherMissionBoardPage.js';
 import TeacherAppraisalPage from './pages/TeacherAppraisalPage.js';
 import TeacherCompensationPage from './pages/TeacherCompensationPage.js';
 import TeacherPayPage from './pages/TeacherPayPage.js';
-import TeacherPayBreakdownPage from './pages/TeacherPayBreakdownPage.js';
 import TeacherMyCompensationEarnMorePage from './pages/TeacherMyCompensationEarnMorePage.js';
 import TeacherMyCompensationBenefitsPage from './pages/TeacherMyCompensationBenefitsPage.js';
 import TeacherMyAppraisalPage from './pages/TeacherMyAppraisalPage.js';
@@ -129,6 +128,8 @@ import RewardsPastPage from './pages/rewards/RewardsPastPage.js';
 import RewardsPendingPage from './pages/rewards/RewardsPendingPage.js';
 import PointHistoryPage from './pages/rewards/PointHistoryPage.js';
 import RequestPointsPage from './pages/rewards/RequestPointsPage.js';
+import NominationDetailsPage from './pages/rewards/NominationDetailsPage.js';
+import OurCulturePage from './pages/culture/OurCulturePage.js';
 import MyRequestsPage from './pages/rewards/MyRequestsPage.js';
 import TeacherEarnPointsPage from './pages/TeacherEarnPointsPage.js';
 import TeacherRedeemedRewardPage from './pages/TeacherRedeemedRewardPage.js';
@@ -178,10 +179,8 @@ import TitledSettingsPage from './pages/settings/TitledSettingsPage.js';
 import ScoreBandsPage from './pages/settings/ScoreBandsPage.js';
 import TalentMatrixPage from './pages/settings/TalentMatrixPage.js';
 import TalentMatrixFormPage from './pages/settings/TalentMatrixFormPage.js';
-import SchoolNewsSettingsPage from './pages/settings/SchoolNewsSettingsPage.js';
 import WorkingDaySettingsPage from './pages/settings/WorkingDaySettingsPage.js';
 import StaffNoticesSettingsPage from './pages/settings/StaffNoticesSettingsPage.js';
-import NoticeCategoriesPage from './pages/settings/NoticeCategoriesPage.js';
 import TeacherNoticesPage from './pages/staffNotices/TeacherNoticesPage.js';
 import NoticeDetailPage from './pages/staffNotices/NoticeDetailPage.js';
 import NoticeFormPage from './pages/staffNotices/NoticeFormPage.js';
@@ -214,6 +213,7 @@ import RecruitmentSettingsPage from './pages/settings/RecruitmentSettingsPage.js
 import { APP_VERSION, LAST_UPDATED } from './version.js';
 import MissionImportPage from './pages/settings/missionImport/MissionImportPage.js';
 import { TEACHER_PALE, teacherWash } from './components/common/teacherPageBg.js';
+import { isTeacherSurface, useStaffFocusColour } from './teacherSurface.js';
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null };
@@ -233,49 +233,21 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
-// Any teacher-facing gamified surface (Home, My Career, My Pay,
-// Rewards, Leaderboard, Mission Board — hubs AND their spokes). On
-// these the admin chrome (top Navbar, footer) is suppressed in favour
-// of the teacher app's own floating TeacherTopBar/TeacherMobileNav, so
-// they read as a focused phone-first app, not a back-office screen.
-// Single source of truth so navbar + footer suppression never drift
-// apart from what TeacherMobileNav itself treats as a teacher route.
-// `my-onboarding` is only a redirect now: kept so its one frame keeps the staff chrome.
-const TEACHER_SURFACE = /\/teachers\/[^/]+\/(home|my-career|my-strengths|my-onboarding|my-compensation|my-training|rewards|leaderboard|career\/missions|settings|incidents|facilities|purchases|timetable|notices)/;
-// Mission Board is shared: the gamified teacher app links here with the
-// phone chrome, but the HR Career Path page (TeacherCareerPage.tsx) also
-// links into this exact same route to let a supervisor browse a teacher's
-// missions — and must keep the admin chrome (Navbar + footer, no floating
-// teacher bars) there. That admin entry point tags its links with
-// `?view=hr` so this one route can stay context-aware on the query string.
-const HR_MISSIONS = /\/teachers\/[^/]+\/career\/missions/;
-// Guides (How-To Guide library, src/pages/operations/SopLibraryPage.tsx
-// and its detail/propose spokes) is the inverse case: a shared admin/HR
-// page outside /teachers/:id that the teacher app's bottom nav also
-// links into. The plain admin entry point (Navbar's Operation menu) has
-// no query tag and keeps the normal admin chrome; only the teacher
-// app's own link — tagged ?app=teacher — switches this page over to the
-// floating TeacherTopBar/TeacherMobileNav.
-const TEACHER_SOP = /^\/operations\/sops(?:\/|$)/;
-
 // Settings → HR & Payroll → Staff Onboarding: HR's list, then the joiner's own.
 const STAFF_ONBOARDING_SECTIONS: ChecklistSection[] = [
   { settingKey: 'staff_onboarding_tasks', label: 'HR’s checklist' },
   { settingKey: 'staff_self_onboarding_tasks', label: 'New staff\'s own checklist' },
 ];
-// One appraisal (scoring / signing off / confirming): opened from the admin
-// site as is, and from the teacher app tagged ?app=teacher — same idea as Guides.
-// One appraisal, and one of its criteria (opened from the marks).
-const TEACHER_APPRAISAL = /^\/appraisals\/[^/]+(\/criteria\/[^/]+)?$/;
-function isTeacherSurface(pathname: string, search: string): boolean {
-  if (TEACHER_SOP.test(pathname) || TEACHER_APPRAISAL.test(pathname)) return new URLSearchParams(search).get('app') === 'teacher';
-  if (!TEACHER_SURFACE.test(pathname)) return false;
-  if (HR_MISSIONS.test(pathname) && new URLSearchParams(search).get('view') === 'hr') return false;
-  return true;
-}
 
 /** Pages that fill the whole window in their own tab (no nav bar). */
 const FULL_SCREEN = /^\/tools\/operations-planner(\/edit)?\/?$/;
+
+/** One guide's page, started afresh for each guide: opening a linked guide resets the section, folds, edit mode and
+ *  step panel (and a crash on one guide doesn't stay on the next). */
+function GuidePageRoute() {
+  const { templateId } = useParams<{ templateId: string }>();
+  return <ErrorBoundary key={templateId}><SopTemplateStepsPage /></ErrorBoundary>;
+}
 
 function ProtectedLayout() {
   const signedIn = isSignedIn();
@@ -291,6 +263,7 @@ function ProtectedLayout() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0, left: 0 });
   }, [pathname]);
+  useStaffFocusColour();
   // The Planner's ← returns to the page they came from (plannerBack.ts).
   useEffect(() => {
     if (!signedIn) forgetBeforePlanner();
@@ -414,7 +387,7 @@ export default function App() {
             <Route path="/settings/packages" element={<ErrorBoundary><SettingsPackagesPage /></ErrorBoundary>} />
             <Route path="/settings/packages" element={<Navigate to="/packages" replace />} />
             <Route path="/settings/onboarding" element={<ErrorBoundary><OnboardingSettingsPage /></ErrorBoundary>} />
-            <Route path="/settings/school-news" element={<ErrorBoundary><SchoolNewsSettingsPage /></ErrorBoundary>} />
+            <Route path="/settings/school-news" element={<Navigate to="/settings/staff-notices" replace />} />
             {/* The default lunch break is HR's now (FB-126) — the old Operations address goes there. */}
             <Route path="/settings/lunch-break" element={<ErrorBoundary><WorkingDaySettingsPage /></ErrorBoundary>} />
             <Route path="/settings/medical-claims" element={<ErrorBoundary><MedicalClaimsSettingsPage /></ErrorBoundary>} />
@@ -424,7 +397,7 @@ export default function App() {
             {/* Staff to plan moved into the Planner (ADR 0041) — the old address opens it there. */}
             <Route path="/settings/staff-to-plan" element={<Navigate to="/tools/operations-planner/edit?open=staff-to-plan" replace />} />
             <Route path="/settings/staff-notices" element={<ErrorBoundary><StaffNoticesSettingsPage /></ErrorBoundary>} />
-            <Route path="/settings/notice-categories" element={<ErrorBoundary><NoticeCategoriesPage /></ErrorBoundary>} />
+            <Route path="/settings/notice-categories" element={<Navigate to="/settings/staff-notices" replace />} />
             <Route path="/settings/staff-onboarding" element={<ErrorBoundary><OnboardingSettingsPage title="Staff onboarding" sections={STAFF_ONBOARDING_SECTIONS} /></ErrorBoundary>} />
             <Route path="/settings/calendar" element={<ErrorBoundary><GoogleCalendarSettingsPage /></ErrorBoundary>} />
             <Route path="/settings/attendance-reader" element={<ErrorBoundary><AttendanceReaderSettingsPage /></ErrorBoundary>} />
@@ -604,7 +577,8 @@ export default function App() {
           <Route path="/teachers/:id/my-career/skill-badges" element={<ErrorBoundary><TeacherSkillBadgesPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/career/missions" element={<ErrorBoundary><TeacherMissionBoardPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-compensation" element={<ErrorBoundary><TeacherPayPage /></ErrorBoundary>} />
-          <Route path="/teachers/:id/my-compensation/breakdown" element={<ErrorBoundary><TeacherPayBreakdownPage /></ErrorBoundary>} />
+          {/* The breakdown now shows on My Pay itself; old links land there. */}
+          <Route path="/teachers/:id/my-compensation/breakdown" element={<Navigate to=".." relative="path" replace state={FIRST_ENTRY_STATE} />} />
           <Route path="/teachers/:id/my-compensation/earn-more" element={<ErrorBoundary><TeacherMyCompensationEarnMorePage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-compensation/benefits" element={<ErrorBoundary><TeacherMyCompensationBenefitsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-compensation/appraisal" element={<ErrorBoundary><TeacherMyAppraisalPage /></ErrorBoundary>} />
@@ -621,7 +595,9 @@ export default function App() {
           <Route path="/teachers/:id/rewards/earn" element={<ErrorBoundary><TeacherEarnPointsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/requests" element={<ErrorBoundary><MyRequestsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/requests/new" element={<ErrorBoundary><RequestPointsPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/rewards/requests/new/details" element={<ErrorBoundary><NominationDetailsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/rewards/my/:redemptionId" element={<ErrorBoundary><TeacherRedeemedRewardPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/culture" element={<ErrorBoundary><OurCulturePage /></ErrorBoundary>} />
           <Route path="/admin/test-catalog" element={<ErrorBoundary><TestCatalogPage /></ErrorBoundary>} />
           <Route path="/admin/database-design" element={<ErrorBoundary><DatabaseDesignPage /></ErrorBoundary>} />
           <Route path="/admin/architecture" element={<ErrorBoundary><BackendArchitecturePage /></ErrorBoundary>} />
@@ -657,7 +633,7 @@ export default function App() {
           <Route path="/operations/sops/my-suggestions" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><MySuggestionsPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/sops/my-suggestions/:id" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><MySuggestionPage /></ErrorBoundary></RequireModule>} />
           <Route path="/operations/sops/propose" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><SopProposePage /></ErrorBoundary></RequireModule>} />
-          <Route path="/operations/sops/:templateId" element={<RequireGuides><ErrorBoundary><SopTemplateStepsPage /></ErrorBoundary></RequireGuides>} />
+          <Route path="/operations/sops/:templateId" element={<RequireGuides><GuidePageRoute /></RequireGuides>} />
           <Route path="/guide/:templateId" element={<GuideShareRedirect />} />
           <Route path="/operations/sops/:templateId/poster" element={<RequireGuides><ErrorBoundary><GuidePosterPage /></ErrorBoundary></RequireGuides>} />
           <Route path="/operations/sops/:templateId/propose" element={<RequireModule module={MODULES.OPERATION}><ErrorBoundary><SopProposePage /></ErrorBoundary></RequireModule>} />

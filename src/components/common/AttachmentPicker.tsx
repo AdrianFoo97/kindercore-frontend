@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCamera, faFilePdf, faPaperclip, faPlay, faSpinner, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCamera, faFilePdf, faPaperclip, faPlay, faSpinner, faTrashCan, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { fileSizeLabel } from '../../pages/facilities/facilityDisplay.js';
 import { useBlobUrl } from '../../hooks/useBlobUrl.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
@@ -12,7 +12,8 @@ import type { PrivateFile } from './privateFiles.js';
 // picked file shows as a tile — tap it to see it, ⊗ to take it off. Each file is checked here
 // against the caller's rules, so nothing doomed gets uploaded: a pick keeps its good files and
 // says why each bad one wasn't added. Used by Facilities → Report, the purchase request form,
-// the staff notice form and the points request form (UI-CONVENTIONS §4).
+// the staff notice form and the points request form (UI-CONVENTIONS §4). `layout="rows"` (Nominate's Evidence): one row
+// per file in a card — thumbnail, name, bin — and a text button under them.
 
 const TILE = 84;
 const PDF_TYPE = 'application/pdf';
@@ -51,13 +52,15 @@ interface Props {
   numberFrom?: number;
   /** The picked files still in `prepare` (not yet in `files`) — an empty list once all are ready. */
   onBusyChange?: (preparing: readonly File[]) => void;
+  /** 'tiles' (default): 84 tiles and a dashed Add tile. 'rows': rows in a card, then "Add …" / "Add another" as text. */
+  layout?: 'tiles' | 'rows';
 }
 
 interface Preparing { key: number; file: File }
 type PrepareResult = Awaited<ReturnType<NonNullable<AttachmentRules['prepare']>>>;
 
 export default function AttachmentPicker({
-  files, onChange, rules, theme: t, disabled, addLabel, numberFrom = 1, onBusyChange,
+  files, onChange, rules, theme: t, disabled, addLabel, numberFrom = 1, onBusyChange, layout = 'tiles',
 }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -159,8 +162,36 @@ export default function AttachmentPicker({
   const notListed = problems.filter(p => !distinct.includes(p)).length;
   const room = files.length + preparing.length < rules.max;
 
+  const addText = addLabel ?? (takesDocuments ? 'Add photos, a video or a document' : 'Add photos or a video');
+  const tileAt = (tile: (typeof tiles)[number], i: number) => {
+    const at = viewable.indexOf(tile.file);
+    return {
+      key: tile.key === null ? `f-${idOf(tile.file)}` : `p-${tile.key}`, file: tile.file, name: names[i], preparing: tile.key !== null,
+      seconds: seconds.get(tile.file), disabled, removeRef: (el: HTMLButtonElement | null) => { removeRefs.current[i] = el; },
+      onRemove: () => removeAt(i), onOpen: tile.key === null && at >= 0 ? () => setViewing(at) : undefined,
+    };
+  };
+
   return (
     <div>
+      {layout === 'rows' ? (
+        <>
+          {tiles.length > 0 && (
+            <ul style={{ listStyle: 'none', margin: 0, padding: '0 12px', background: '#fff', border: '1px solid #eceef2', borderRadius: 16 }}>
+              {tiles.map((tile, i) => { const { key, ...p } = tileAt(tile, i); return <PickedRow key={key} {...p} first={i === 0} />; })}
+            </ul>
+          )}
+          {room && (
+            <button ref={addRef} type="button" disabled={disabled} onClick={() => input.current?.click()} style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 8px', margin: tiles.length ? '4px -8px 0' : '0 -8px',
+              border: 'none', background: 'none', color: disabled ? t.muted : t.accent, fontSize: 15, fontWeight: 700, fontFamily: 'inherit',
+              cursor: disabled ? 'default' : 'pointer',
+            }}>
+              <FontAwesomeIcon icon={takesDocuments ? faPaperclip : faCamera} /> {tiles.length ? 'Add another' : addText}
+            </button>
+          )}
+        </>
+      ) : (
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {tiles.map((tile, i) => {
           const at = viewable.indexOf(tile.file);
@@ -182,6 +213,7 @@ export default function AttachmentPicker({
           </button>
         )}
       </div>
+      )}
       <input ref={input} type="file" accept={rules.accept} multiple={rules.max > 1} hidden onChange={e => add(e.target.files)} />
       {distinct.length > 0 && (
         <div role="alert" style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, fontWeight: 600, color: '#b91c1c', lineHeight: 1.4 }}>
@@ -242,6 +274,62 @@ function PickedTile({ file, name, preparing, seconds, disabled, removeRef, onRem
       )}
       {!disabled && <RemoveTileButton buttonRef={removeRef} label={`Remove ${name}`} onClick={onRemove} />}
     </div>
+  );
+}
+
+/** "Art setup at the very long name.jpg" → "Art setup at th….jpg": the middle goes, the ending stays. */
+function middleEllipsis(name: string, max = 32): string {
+  if (name.length <= max) return name;
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 && name.length - dot <= 6 ? name.slice(dot) : '';
+  const keep = max - ext.length - 1;
+  const head = Math.ceil(keep * 0.7);
+  const stem = name.slice(0, name.length - ext.length);
+  return `${stem.slice(0, head)}…${stem.slice(stem.length - (keep - head))}${ext}`;
+}
+
+/** `layout="rows"`: a 56 thumbnail (tap to see it), the file's name, a bin. Getting ready: a spinner after 250 ms. */
+function PickedRow({ file, name, preparing, seconds, disabled, removeRef, onRemove, onOpen, first }: {
+  file: File; name: string; preparing: boolean; seconds?: number; disabled?: boolean;
+  removeRef: Ref<HTMLButtonElement>; onRemove: () => void; onOpen?: () => void; first: boolean;
+}) {
+  const url = useBlobUrl(preparing ? null : file);
+  const showSpinner = useDelayedFlag(preparing, SPINNER_DELAY_MS);
+  const [readLength, setReadLength] = useState<number | null>(null);
+  const kind = mediaKind(file.type);
+  const length = seconds ?? readLength;
+  const thumb = preparing ? (showSpinner && <FontAwesomeIcon icon={faSpinner} spin style={{ fontSize: 16, color: '#64748b' }} />)
+    : kind === 'pdf' ? <FontAwesomeIcon icon={faFilePdf} style={{ fontSize: 22, color: '#475569' }} />
+    : kind === 'video' ? url && <video src={url} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        onLoadedMetadata={e => { const d = e.currentTarget.duration; if (Number.isFinite(d)) setReadLength(d); }} />
+    : url && <img src={url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />;
+  const box = { position: 'relative' as const, width: 56, height: 56, borderRadius: 10, overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: preparing || kind === 'pdf' ? '#f1f5f9' : '#0f172a', padding: 0, border: 'none' };
+  return (
+    <li title={`${file.name} · ${fileSizeLabel(file.size)}`} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 72, borderTop: first ? 'none' : '1px solid #eef0f3' }}>
+      {onOpen ? (
+        <button type="button" aria-label={kind === 'pdf' ? `Open “${file.name}”` : `Open ${name}`} onClick={onOpen} style={{ ...box, cursor: 'pointer' }}>{thumb}
+          {kind === 'video' && <VideoChip text={length != null ? clockLength(length) : fileSizeLabel(file.size)} />}
+        </button>
+      ) : <span style={box}>{thumb}</span>}
+      <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden' }}>{middleEllipsis(file.name)}</span>
+      {!disabled && (
+        <button ref={removeRef} type="button" aria-label={`Remove ${name}`} onClick={onRemove} style={{
+          width: 44, height: 44, marginRight: -6, border: 'none', background: 'none', color: '#64748b', fontSize: 17, cursor: 'pointer',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+        }}>
+          <FontAwesomeIcon icon={faTrashCan} />
+        </button>
+      )}
+    </li>
+  );
+}
+
+function VideoChip({ text }: { text: string }) {
+  return (
+    <span aria-hidden style={{ position: 'absolute', left: 4, bottom: 4, display: 'inline-flex', alignItems: 'center', gap: 3, padding: '1px 5px', borderRadius: 6, background: 'rgba(15,23,42,0.7)', color: '#fff', fontSize: 10, fontWeight: 700, pointerEvents: 'none', fontVariantNumeric: 'tabular-nums' }}>
+      <FontAwesomeIcon icon={faPlay} style={{ fontSize: 7 }} /> {text}
+    </span>
   );
 }
 

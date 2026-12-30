@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
 import type { BoardItem, Notice } from '../../api/staffNotices.js';
-import type { NoticeCategory } from '../../api/staffNoticeCategories.js';
+import type { NoticeCategoryTag } from '../../api/staffNoticeCategories.js';
 
 // Staff noticeboard — the key flows on the screens (requirement staff-noticeboard.md). The pages run for real; only the
 // server calls (and the toast, screen width and permissions) are faked — there's no server in frontend tests:
@@ -13,7 +13,8 @@ import type { NoticeCategory } from '../../api/staffNoticeCategories.js';
 //    their version";
 //  - a withdrawn notice's ⋯ menu has no Edit or Pin (BR-NB-21);
 //  - "I've read this" sends the version on screen; opening a notice marks it seen;
-//  - the board marks the school news it shows as seen, after drawing it, and keeps its dots for this visit (BR-NB-39).
+//  - the board marks the school news it shows as seen, after drawing it, and keeps its dots for this visit (BR-NB-39);
+//  - every notice is an Announcement (no category on the form), and the board filters by the fixed kinds (ADR 0075).
 
 const fake = vi.hoisted(() => ({
   log: [] as string[],
@@ -30,7 +31,9 @@ const fake = vi.hoisted(() => ({
   fetchUnread: vi.fn(),
   markNewsSeen: vi.fn(),
   fetchReadList: vi.fn(),
-  fetchNoticeCategories: vi.fn<() => Promise<{ categories: NoticeCategory[] }>>(),
+  fetchNoticeCategories: vi.fn<() => Promise<{ categories: NoticeCategoryTag[] }>>(),
+  /** The school settings the form reads (show days, branches) fail to load. */
+  settingsFail: false,
 }));
 vi.mock('../../api/staffNotices.js', async orig => ({
   ...(await orig<typeof import('../../api/staffNotices.js')>()),
@@ -51,7 +54,7 @@ vi.mock('../../api/staffNoticeCategories.js', async orig => ({
   ...(await orig<typeof import('../../api/staffNoticeCategories.js')>()),
   fetchNoticeCategories: () => fake.fetchNoticeCategories(),
 }));
-vi.mock('../../api/settings.js', async orig => ({ ...(await orig<typeof import('../../api/settings.js')>()), fetchSettings: async () => ({}) }));
+vi.mock('../../api/settings.js', async orig => ({ ...(await orig<typeof import('../../api/settings.js')>()), fetchSettings: async () => { if (fake.settingsFail) throw new Error('offline'); return {}; } }));
 vi.mock('../../api/salary.js', async orig => ({ ...(await orig<typeof import('../../api/salary.js')>()), fetchDepartments: async () => [] }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: fake.showToast }) }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: false, isTablet: false, width: 1280 }) }));
@@ -70,35 +73,41 @@ const { STAFF_THEME } = await import('../../pages/staffNotices/NoticeParts.js');
 const { defaultShowUntil } = await import('../../pages/staffNotices/noticeDisplay.js');
 
 const EVERYONE = { everyone: true, branchIds: [], departmentIds: [] };
-const category = (id: string, name: string, icon: string, color: string, over: Partial<NoticeCategory> = {}): NoticeCategory =>
-  ({ id, name, icon, color, sortOrder: 0, builtIn: null, newNoticesAskConfirm: false, newNoticesNoEnd: false, ...over });
-/** The school's list as the server sends it: General (the default), two with starting values, Events, New students. */
-const CATS = [
-  category('cat-general', 'General', 'faBullhorn', '#14b8a6', { builtIn: 'DEFAULT' }),
-  category('cat-policy', 'Policy & procedure', 'faFileLines', '#3b82f6', { newNoticesAskConfirm: true, newNoticesNoEnd: true }),
-  category('cat-health', 'Health & safety', 'faShieldHalved', '#ef4444', { newNoticesAskConfirm: true }),
-  category('cat-events', 'Events', 'faStar', '#ec4899'),
-  category('cat-news', 'New students', 'faChildren', '#84cc16', { builtIn: 'SCHOOL_NEWS', newNoticesAskConfirm: null, newNoticesNoEnd: null }),
+/** The fixed kinds as the server sends them with every switch on, in the filter's order (ADR 0075). */
+const CATS: NoticeCategoryTag[] = [
+  { id: 'ANNOUNCEMENT', name: 'Announcement', icon: 'faBullhorn', color: '#14b8a6' },
+  { id: 'EVENTS', name: 'Events', icon: 'faStar', color: '#ec4899' },
+  { id: 'SCHOOL_VISITS', name: 'School visits', icon: 'faDoorOpen', color: '#3b82f6' },
+  { id: 'NEW_STUDENTS', name: 'New students', icon: 'faChildren', color: '#84cc16' },
+  { id: 'TEAM_POOL', name: 'Team pool', icon: 'faSackDollar', color: '#f59e0b' },
 ];
-const tagOf = (id: string) => { const c = CATS.find(x => x.id === id)!; return { id: c.id, name: c.name, icon: c.icon, color: c.color }; };
+const tagOf = (id: string) => CATS.find(x => x.id === id)!;
 const notice = (over: Partial<Notice> = {}): Notice => ({
   id: 'n1', status: 'POSTED', title: 'Concert rehearsal', body: 'In the hall at 3 PM.', attachments: [], postedByName: 'Pat Principal',
-  postedAt: '2026-12-01T02:00:00Z', editedAt: null, showUntil: null, current: true, pinned: false, asksConfirm: false, seenAt: null,
+  postedAt: '2026-12-01T02:00:00Z', editedAt: null, showUntil: null, effectiveFrom: null, current: true, endedOn: null, pinned: false, asksConfirm: false, seenAt: null,
   confirmedAt: null, version: 2, canConfirm: false, counts: { total: 12, seen: 0, confirmed: 0 }, pinnedFlag: false, audience: EVERYONE,
-  updatedAt: '2026-12-01T02:00:00Z', updatedByName: 'Pat Principal', withdrawnAt: null, lastRemindedAt: null, canRemind: false, category: tagOf('cat-general'), ...over,
+  updatedAt: '2026-12-01T02:00:00Z', updatedByName: 'Pat Principal', withdrawnAt: null, lastRemindedAt: null, canRemind: false, category: tagOf('ANNOUNCEMENT'), ...over,
 });
 
+/** Any other page: where the app went. */
+function Where() {
+  const { pathname, search } = useLocation();
+  return <p data-testid="where">{pathname + search}</p>;
+}
+
 function show(address: string, page: React.ReactNode, path: string) {
-  return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return { client, ...render(
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[address]}>
         <Routes>
           <Route path={path} element={page} />
           <Route path="/teachers/:id/notices" element={<div>BOARD</div>} />
+          <Route path="*" element={<Where />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
-  );
+  ) };
 }
 const openForm = () => show('/teachers/t-me/notices/n1/edit', <NoticeFormPage />, '/teachers/:id/notices/:noticeId/edit');
 
@@ -108,6 +117,7 @@ beforeEach(() => {
   localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'me@kindertech.test', name: 'Mei', role: 'USER', teacherId: 't-me' }));
   fake.poster = false;
   fake.modules = [];
+  fake.settingsFail = false;
   scrolledTo.length = 0;
   for (const f of [fake.showToast, fake.fetchNotice, fake.editNotice, fake.postDraft, fake.createNotice, fake.confirmNotice, fake.markNoticeSeen, fake.fetchBoard, fake.fetchUnread, fake.markNewsSeen, fake.fetchReadList, fake.fetchNoticeCategories]) f.mockReset();
   fake.fetchNoticeCategories.mockResolvedValue({ categories: CATS });
@@ -266,6 +276,61 @@ describe('Staff notices — the read list', () => {
   });
 });
 
+describe('Staff notices — Retry after a failed load (useFailedLoad)', () => {
+  it('keeps “Couldn’t load the read list.” on Retry, its button saying “Trying again…” and off — no spinner — until the list comes', async () => {
+    let release: (list: unknown) => void = () => {};
+    fake.fetchReadList.mockRejectedValueOnce(new Error('offline'));
+    fake.fetchReadList.mockImplementationOnce(() => new Promise(res => { release = res; }));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><NoticeReadList noticeId="n1" title="Safety policy" t={STAFF_THEME} /></QueryClientProvider>);
+    expect(await screen.findByText('Couldn’t load the read list.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const busy = await screen.findByRole('button', { name: 'Trying again…' }, { timeout: 5000 });
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    await act(() => new Promise(res => setTimeout(res, 300))); // past the spinner's delay
+    expect(screen.getByText('Couldn’t load the read list.')).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+
+    await act(async () => release({ asksConfirm: true, lastRemindedAt: null, canRemind: false, total: 4, seen: 2, confirmed: 1, people: [] }));
+    expect(await screen.findByText('1 of 4 confirmed', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByText('Couldn’t load the read list.')).toBeNull();
+  }, 15_000);
+});
+
+describe('Staff notices — a refresh that fails keeps what is on screen (UI-CONVENTIONS §5; staff-noticeboard.md §15)', () => {
+  const person = (id: string, state: 'NOT_YET' | 'SEEN' | 'CONFIRMED') => ({ id, name: id, positionName: null, branchIds: [], state, seenAt: null, confirmedAt: null });
+  const LIST = { asksConfirm: true, lastRemindedAt: null, canRemind: false, total: 2, seen: 1, confirmed: 1, people: [person('Anna', 'NOT_YET'), person('Bo', 'CONFIRMED')] };
+
+  it('keeps the read list when reading it again fails, with “Couldn’t refresh …” and Retry under it — never the failed card', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    fake.fetchReadList.mockResolvedValueOnce(LIST);
+    render(<QueryClientProvider client={client}><NoticeReadList noticeId="n1" title="Safety policy" t={STAFF_THEME} /></QueryClientProvider>);
+    expect(await screen.findByText('1 of 2 confirmed')).toBeTruthy();
+
+    fake.fetchReadList.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { await client.refetchQueries(); });
+    const line = await screen.findByText(/^Couldn’t refresh/, {}, { timeout: 5000 });
+    expect(screen.getByText('1 of 2 confirmed')).toBeTruthy(); // the list is still there
+    expect(screen.queryByText('Couldn’t load the read list.')).toBeNull();
+
+    fake.fetchReadList.mockResolvedValueOnce({ ...LIST, confirmed: 2, people: [person('Anna', 'CONFIRMED'), person('Bo', 'CONFIRMED')] });
+    const retry = within(line.closest('[role="status"]') ?? line.parentElement!).getByRole('button', { name: 'Retry' });
+    fireEvent.click(retry);
+    expect(await screen.findByText('2 of 2 confirmed', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByText(/^Couldn’t refresh/)).toBeNull();
+  }, 15_000);
+
+  it('keeps what I typed in the notice form when its settings fail to load again behind it — the form stays', async () => {
+    fake.fetchNotice.mockResolvedValue(notice());
+    const { client } = openForm();
+    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'My new title' } });
+    fake.settingsFail = true;
+    await act(async () => { await client.refetchQueries({ queryKey: ['settings'] }); });
+    await act(() => new Promise(res => setTimeout(res, 300))); // past any spinner's delay
+    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('My new title');
+    expect(screen.queryByText('Couldn’t load the form.')).toBeNull();
+  }, 15_000);
+});
+
 describe('Staff notices — reading one', () => {
   const openNotice = () => show('/teachers/t-me/notices/n1', <NoticeDetailPage />, '/teachers/:id/notices/:noticeId');
 
@@ -316,10 +381,10 @@ describe('Staff notices — reading one', () => {
 
 describe('Staff notices — school news on the board', () => {
   const board: BoardItem[] = [
-    { type: 'NOTICE', id: 'n1', title: 'Staff meeting', preview: 'Friday 4 PM', at: '2026-12-01T02:00:00Z', postedByName: 'Pat Principal', editedAt: null, showUntil: null,
-      pinned: false, asksConfirm: false, seen: false, confirmed: false, waiting: false, attachmentCount: 0, counts: null, category: tagOf('cat-general') },
-    { type: 'SCHOOL_NEWS', id: 'news-1', title: 'Great news — a new student is joining Full Day (4Y)!', body: 'Starting Tue 5 Jan 2027. Let’s give them a warm welcome.', at: '2026-12-01T01:00:00Z', pinned: false, waiting: false, seen: false, category: tagOf('cat-news') },
-    { type: 'SCHOOL_NEWS', id: 'news-2', title: 'Great news — a new student has joined Half Day (5Y)!', body: 'Started Tue 1 Dec 2026. Say hello and give them a warm welcome.', at: '2026-11-30T01:00:00Z', pinned: false, waiting: false, seen: true, category: tagOf('cat-news') },
+    { type: 'NOTICE', id: 'n1', title: 'Staff meeting', preview: 'Friday 4 PM', at: '2026-12-01T02:00:00Z', postedByName: 'Pat Principal', editedAt: null, showUntil: null, effectiveFrom: null,
+      pinned: false, asksConfirm: false, seen: false, confirmed: false, waiting: false, attachmentCount: 0, counts: null, category: tagOf('ANNOUNCEMENT') },
+    { type: 'SCHOOL_NEWS', id: 'news-1', title: 'Great news — a new student is joining Full Day (4Y)!', body: 'Starting Tue 5 Jan 2027. Let’s give them a warm welcome.', at: '2026-12-01T01:00:00Z', pinned: false, waiting: false, seen: false, category: tagOf('NEW_STUDENTS') },
+    { type: 'SCHOOL_NEWS', id: 'news-2', title: 'Great news — a new student has joined Half Day (5Y)!', body: 'Started Tue 1 Dec 2026. Say hello and give them a warm welcome.', at: '2026-11-30T01:00:00Z', pinned: false, waiting: false, seen: true, category: tagOf('NEW_STUDENTS') },
   ];
 
   it('marks the unread school news it shows as seen after drawing it — once — and keeps its dot for this visit (AC-NB-37)', async () => {
@@ -397,216 +462,137 @@ describe('Staff notices — school news on the board', () => {
   });
 });
 
-describe('Staff notices — the category on the posting form', () => {
-  const openNew = () => show('/teachers/t-me/notices/new', <NoticeFormPage />, '/teachers/:id/notices/new');
-  const categoryBox = () => screen.getByLabelText('Category') as HTMLSelectElement;
-  const confirmSwitch = () => screen.getByRole('switch', { name: /Ask staff to confirm/ }) as HTMLInputElement;
-  const until = () => (document.getElementById('notice-until') as HTMLInputElement | null)?.value ?? null;
-  const thirtyDays = () => defaultShowUntil(new Date(), 30);
-
-  it('starts a new notice on General even when it isn’t first in the list, with its starting values — New students isn’t offered (AC-NB-43, 44)', async () => {
-    fake.fetchNoticeCategories.mockResolvedValue({ categories: [CATS[1], CATS[3], CATS[0], CATS[2], CATS[4]] });
+describe('Staff notices — a half-typed Effective from (BR-NB-144)', () => {
+  // Chrome keeps a part-typed date (12/__/____) as the value '' and fires no change event: only the field's own
+  // validity.badInput says it isn't finished. jsdom has no date typing, so that flag is set by hand.
+  const halfTyped = (input: HTMLElement) => Object.defineProperty(input, 'validity', { configurable: true, value: { badInput: true, valid: false } });
+  const fillNew = async () => {
     fake.createNotice.mockResolvedValue({ id: 'n9' });
-    openNew();
+    show('/teachers/t-me/notices/new', <NoticeFormPage />, '/teachers/:id/notices/new');
     await screen.findByRole('button', { name: 'Post' });
-    expect(categoryBox().value).toBe('cat-general');
-    expect([...categoryBox().options].map(o => o.textContent)).toEqual(['Policy & procedure', 'Events', 'General', 'Health & safety']);
-    expect(confirmSwitch().checked).toBe(false);
-    expect(until()).toBe(thirtyDays());
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New pick-up procedure' } });
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Parents collect at gate B.' } });
+    return screen.getByLabelText('Effective from (optional)');
+  };
+
+  it('says so on leaving the field, and keeps Post and Save draft off with the reason until it’s finished or cleared', async () => {
+    const field = await fillNew();
+    halfTyped(field);
+    fireEvent.blur(field);
+    expect(await screen.findAllByText('Choose a valid Effective from date.')).not.toHaveLength(0);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect((screen.getByRole('button', { name: 'Post' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Save draft' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Effective from' }));
+    expect(screen.queryByText('Choose a valid Effective from date.')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Post' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('never saves it as “no date” when Post is pressed while it’s still half-typed — it stops on the field with the reason', async () => {
+    const field = await fillNew();
+    halfTyped(field);
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    expect(await screen.findAllByText('Choose a valid Effective from date.')).not.toHaveLength(0);
+    expect(document.activeElement).toBe(field);
+    expect(fake.createNotice).not.toHaveBeenCalled();
+  });
+});
+
+describe('Staff notices — every notice an Announcement (ADR 0075)', () => {
+  it('has no category field and sends no category — and starts Show until 7 days on when nothing was saved (AC-NB-108, 129)', async () => {
+    fake.createNotice.mockResolvedValue({ id: 'n9' });
+    show('/teachers/t-me/notices/new', <NoticeFormPage />, '/teachers/:id/notices/new');
+    await screen.findByRole('button', { name: 'Post' });
+    expect(screen.queryByLabelText('Category')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Manage categories/ })).toBeNull();
+    expect((document.getElementById('notice-until') as HTMLInputElement).value).toBe(defaultShowUntil(new Date(), 7));
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Staff meeting' } });
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Friday 4 PM in the hall.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
     await waitFor(() => expect(fake.createNotice).toHaveBeenCalledTimes(1));
-    expect(fake.createNotice.mock.calls[0][0]).toMatchObject({ categoryId: 'cat-general', asksConfirm: false, showUntil: thirtyDays() });
+    expect(fake.createNotice.mock.calls[0][0]).not.toHaveProperty('categoryId');
+    expect(fake.createNotice.mock.calls[0][0]).toMatchObject({ title: 'Staff meeting', showUntil: defaultShowUntil(new Date(), 7) });
   });
 
-  it('picking Policy & procedure turns “Ask staff to confirm” on and clears Show until, and says so; picking General puts them back (AC-NB-50)', async () => {
-    openNew();
-    await screen.findByRole('button', { name: 'Post' });
-    fireEvent.change(categoryBox(), { target: { value: 'cat-policy' } });
-    expect(confirmSwitch().checked).toBe(true);
-    expect(until()).toBeNull();
-    expect(screen.getByText('No end date — it stays until withdrawn.')).toBeTruthy();
-    expect(screen.getByText('New Policy & procedure notices ask staff to confirm and have no end date.')).toBeTruthy();
-    fireEvent.change(categoryBox(), { target: { value: 'cat-general' } });
-    expect(confirmSwitch().checked).toBe(false);
-    expect(until()).toBe(thirtyDays());
-    expect(screen.queryByText(/New .* notices ask staff to confirm/)).toBeNull();
-  });
-
-  it('keeps what the poster set by hand when another category is picked afterwards (AC-NB-50)', async () => {
-    openNew();
-    await screen.findByRole('button', { name: 'Post' });
-    fireEvent.click(confirmSwitch()); // on, by hand
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' })); // no end, by hand
-    fireEvent.change(categoryBox(), { target: { value: 'cat-events' } }); // Events starts with neither
-    expect(confirmSwitch().checked).toBe(true);
-    expect(until()).toBeNull();
-    fireEvent.click(confirmSwitch()); // off, by hand
-    fireEvent.change(categoryBox(), { target: { value: 'cat-health' } }); // Health & safety would ask
-    expect(confirmSwitch().checked).toBe(false);
-  });
-
-  it('never applies a category’s starting values on an edit — the notice keeps its own (AC-NB-50)', async () => {
-    fake.fetchNotice.mockResolvedValue(notice({ showUntil: '2027-01-31', asksConfirm: false }));
-    openForm();
-    await screen.findByRole('button', { name: 'Save' });
-    fireEvent.change(categoryBox(), { target: { value: 'cat-policy' } });
-    expect(confirmSwitch().checked).toBe(false);
-    expect(until()).toBe('2027-01-31');
-    expect(screen.queryByText(/New Policy & procedure notices/)).toBeNull();
-  });
-
-  it('a change of category alone offers no “ask everyone again” choice and saves keeping the confirmations — even if that choice was picked first (AC-NB-51)', async () => {
-    fake.fetchNotice.mockResolvedValue(notice({ asksConfirm: true, counts: { total: 12, seen: 5, confirmed: 5 } }));
+  it('saves an edit with no category either, whatever kind the notice came with', async () => {
+    fake.fetchNotice.mockResolvedValue(notice({ category: { id: 'cat-old', name: 'Policy & procedure', icon: 'faFileLines', color: '#3b82f6' } }));
     fake.editNotice.mockResolvedValue(undefined);
     openForm();
-    await screen.findByText('When you save');
-    fireEvent.click(screen.getByRole('radio', { name: /Ask everyone to confirm again/ }));
-    expect(screen.getByRole('button', { name: 'Save and ask again' })).toBeTruthy();
-    fireEvent.change(categoryBox(), { target: { value: 'cat-policy' } });
-    expect(screen.queryByText('When you save')).toBeNull();
-    // Any other change too, and the choice is back.
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Concert rehearsal (hall)' } });
-    expect(screen.getByText('When you save')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Concert rehearsal' } });
+    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Concert rehearsal (hall)' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.editNotice).toHaveBeenCalledTimes(1));
-    expect(fake.editNotice.mock.calls[0][1]).toMatchObject({ categoryId: 'cat-policy', title: 'Concert rehearsal', asksConfirm: true });
-    expect(fake.editNotice.mock.calls[0][2]).toMatchObject({ reconfirm: false });
-  });
-
-  it('a category deleted while the form is open: says so in red and keeps Save off until another is picked', async () => {
-    fake.fetchNotice.mockResolvedValue(notice({ category: { id: 'cat-gone', name: 'Old', icon: 'faStar', color: '#000000' } }));
-    openForm();
-    await screen.findByRole('button', { name: 'Save' });
-    const gone = () => document.getElementById('notice-category-gone');
-    expect(gone()?.textContent?.trim()).toBe('That category was deleted. Choose another.');
-    expect(categoryBox().getAttribute('aria-invalid')).toBe('true');
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Concert rehearsal (hall)' } });
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(categoryBox(), { target: { value: 'cat-events' } });
-    expect(gone()).toBeNull();
-    expect(screen.queryByText('That category was deleted. Choose another.')).toBeNull();
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(fake.editNotice.mock.calls[0][1]).not.toHaveProperty('categoryId');
+    expect(document.body.textContent).not.toContain('That category was deleted');
   });
 });
 
-describe('Staff notices — the category list behind the posting form', () => {
-  const openNew = () => show('/teachers/t-me/notices/new', <NoticeFormPage />, '/teachers/:id/notices/new');
-
-  it('offers “Manage categories” (in a new tab) only to someone who may open Settings → Notice categories', async () => {
-    fake.poster = true;
-    fake.modules = ['HR'];
-    const first = openNew();
-    const link = await screen.findByRole('link', { name: /Manage categories/ });
-    expect(link.getAttribute('href')).toBe('/settings/notice-categories');
-    expect(link.getAttribute('target')).toBe('_blank');
-    first.unmount();
-
-    fake.modules = []; // "Post staff notices" without the HR module can't open that Settings page
-    openNew();
-    await screen.findByRole('button', { name: 'Post' });
-    expect(screen.queryByRole('link', { name: /Manage categories/ })).toBeNull();
+describe('Staff notices — the board’s filter by kind', () => {
+  const item = (id: string, title: string, over: Partial<Extract<BoardItem, { type: 'NOTICE' }>> = {}): BoardItem => ({
+    type: 'NOTICE', id, title, preview: '', at: '2026-12-01T02:00:00Z', postedByName: null, editedAt: null, showUntil: null, effectiveFrom: null, pinned: false,
+    asksConfirm: false, seen: true, confirmed: false, waiting: false, attachmentCount: 0, counts: null, category: tagOf('ANNOUNCEMENT'), ...over,
   });
-
-  it('a save refused because the category was deleted meanwhile reloads the list — and the form then says so', async () => {
-    fake.fetchNotice.mockResolvedValue(notice({ category: tagOf('cat-events') }));
-    fake.editNotice.mockRejectedValueOnce(new ApiError('Pick a category.', 400));
-    openForm();
-    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Concert rehearsal (hall)' } });
-    const before = fake.fetchNoticeCategories.mock.calls.length;
-    fake.fetchNoticeCategories.mockResolvedValue({ categories: CATS.filter(c => c.id !== 'cat-events') });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(fake.fetchNoticeCategories.mock.calls.length).toBeGreaterThan(before));
-    await waitFor(() => expect(document.getElementById('notice-category-gone')?.textContent?.trim()).toBe('That category was deleted. Choose another.'));
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it('any other refusal on save leaves the category list alone', async () => {
-    fake.fetchNotice.mockResolvedValue(notice());
-    fake.editNotice.mockRejectedValueOnce(new ApiError('Server error', 500));
-    openForm();
-    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Concert rehearsal (hall)' } });
-    const before = fake.fetchNoticeCategories.mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Server error')).toBeTruthy();
-    await new Promise(r => setTimeout(r, 50));
-    expect(fake.fetchNoticeCategories.mock.calls.length).toBe(before);
-  });
-});
-
-describe('Staff notices — the board’s category filter', () => {
-  const item = (id: string, title: string, categoryId: string, over: Partial<Extract<BoardItem, { type: 'NOTICE' }>> = {}): BoardItem => ({
-    type: 'NOTICE', id, title, preview: '', at: '2026-12-01T02:00:00Z', postedByName: null, editedAt: null, showUntil: null, pinned: false,
-    asksConfirm: false, seen: true, confirmed: false, waiting: false, attachmentCount: 0, counts: null, category: tagOf(categoryId), ...over,
-  });
-  const NEWS: BoardItem = { type: 'SCHOOL_NEWS', id: 'news-1', title: 'Great news — a new student is joining Full Day (4Y)!', body: 'Starting next week.', at: '2026-11-30T02:00:00Z', pinned: false, waiting: false, seen: false, category: tagOf('cat-news') };
-  const BOARD = [
-    item('n-policy', 'Medication policy', 'cat-policy', { asksConfirm: true, waiting: true }),
-    item('n-events', 'Concert rehearsal', 'cat-events'),
-    item('n-general', 'Staff meeting', 'cat-general'),
-    NEWS,
-  ];
+  const NEWS: BoardItem = { type: 'SCHOOL_NEWS', id: 'news-1', title: 'Great news — a new student is joining Full Day (4Y)!', body: 'Starting next week.', at: '2026-11-30T02:00:00Z', pinned: true, waiting: false, seen: false, category: tagOf('NEW_STUDENTS') };
+  const POOL: BoardItem = {
+    type: 'TEAM_POOL', id: 'pub-11', title: 'November’s team pool is published', body: 'See My Pay.', at: '2026-12-02T02:00:00Z', year: 2026, month: 10, quarter: '2026-Q4',
+    category: tagOf('TEAM_POOL'), pinned: false, waiting: false, seen: true,
+  };
+  const BOARD = [item('n-policy', 'Medication policy', { asksConfirm: true, waiting: true }), NEWS, item('n-general', 'Staff meeting'), POOL];
+  const ALL_TITLES = ['Medication policy', 'Great news — a new student is joining Full Day (4Y)!', 'Staff meeting', 'November’s team pool is published'];
   const openBoard = (query = '') => show(`/teachers/t-me/notices${query}`, <TeacherNoticesPage />, '/teachers/:id/notices');
-  const titlesShown = () => ['Medication policy', 'Concert rehearsal', 'Staff meeting', 'Great news — a new student is joining Full Day (4Y)!'].filter(t => screen.queryByText(t));
+  const titlesShown = () => ALL_TITLES.filter(t => screen.queryByText(t));
+  const filter = () => screen.getByRole('combobox', { name: 'Show' }) as HTMLSelectElement;
 
   beforeEach(() => { fake.fetchBoard.mockResolvedValue(BOARD); fake.markNewsSeen.mockResolvedValue(undefined); });
 
-  it('shows only the chosen category and says 1 notice is waiting in another — Show all brings the whole board back (AC-NB-54, 55)', async () => {
-    openBoard('?category=cat-events');
-    expect(await screen.findByText('Concert rehearsal')).toBeTruthy();
-    expect(titlesShown()).toEqual(['Concert rehearsal']);
-    // The banner is one of the page's status regions (the "New notices" one is always there, empty).
-    expect(screen.getAllByRole('status').map(r => r.textContent).join(' | ')).toContain('1 notice is waiting for your confirmation in another category.');
-    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
-    await waitFor(() => expect(titlesShown()).toHaveLength(4));
-    expect(screen.getAllByRole('status').map(r => r.textContent).join(' | ')).not.toContain('waiting for your confirmation');
-  });
-
-  it('offers All categories and every category in the filter, New students included, and filters when one is picked (AC-NB-54, 56)', async () => {
+  it('offers All notices and the kinds the server sends, in its order, and filters when one is picked (AC-NB-54, 111)', async () => {
     openBoard();
     await screen.findByText('Staff meeting');
-    const filter = screen.getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
-    expect([...filter.options].map(o => o.textContent)).toEqual(['All categories', 'General', 'Policy & procedure', 'Health & safety', 'Events', 'New students']);
-    fireEvent.change(filter, { target: { value: 'cat-news' } });
-    await waitFor(() => expect(titlesShown()).toEqual(['Great news — a new student is joining Full Day (4Y)!']));
+    expect([...filter().options].map(o => o.textContent)).toEqual(['All notices', 'Announcement', 'Events', 'School visits', 'New students', 'Team pool']);
+    fireEvent.change(filter(), { target: { value: 'TEAM_POOL' } });
+    await waitFor(() => expect(titlesShown()).toEqual(['November’s team pool is published']));
+    expect(screen.getAllByRole('status').map(r => r.textContent).join(' | ')).toContain('1 notice is waiting for your confirmation.');
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    await waitFor(() => expect(titlesShown()).toEqual(ALL_TITLES));
   });
 
-  it('says a chosen category is empty, with a way to show all — New students in its own words (AC-NB-58)', async () => {
-    fake.fetchBoard.mockResolvedValue(BOARD.filter(i => i.waiting === false));
-    openBoard('?category=cat-health');
-    expect(await screen.findByText('No notices in Health & safety.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Show all categories' }));
+  it('offers only the kinds switched on — a kind switched off isn’t in the filter (AC-NB-111)', async () => {
+    fake.fetchNoticeCategories.mockResolvedValue({ categories: CATS.filter(c => c.id === 'ANNOUNCEMENT' || c.id === 'EVENTS') });
+    openBoard();
+    await screen.findByText('Staff meeting');
+    expect([...filter().options].map(o => o.textContent)).toEqual(['All notices', 'Announcement', 'Events']);
+  });
+
+  it('shows the Team pool row with “See My Pay.”, never as unread, and opens My Pay’s pools on its quarter (AC-NB-118, 122)', async () => {
+    openBoard();
+    const row = (await screen.findByText('November’s team pool is published')).closest('button')!;
+    expect(row.textContent).toContain('See My Pay.');
+    expect(row.textContent).not.toMatch(/Unread|RM/);
+    fireEvent.click(row);
+    expect((await screen.findByTestId('where')).textContent).toBe('/teachers/t-me/my-compensation/pools?quarter=2026-Q4&from=notices');
+  });
+
+  it('says a chosen kind is empty in its own words, with a way to show all notices (BR-NB-61)', async () => {
+    fake.fetchBoard.mockResolvedValue(BOARD.filter(i => !i.waiting));
+    openBoard('?category=SCHOOL_VISITS');
+    expect(await screen.findByText('No school visits booked.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all notices' }));
     await waitFor(() => expect(titlesShown()).toHaveLength(3));
-
-    fake.fetchBoard.mockResolvedValue(BOARD.filter(i => i.type === 'NOTICE' && !i.waiting));
-    openBoard('?category=cat-news');
-    // The summary doesn't say the period here, so the board falls back to the 4-day default.
-    expect(await screen.findByText('No new students in the last 4 days.')).toBeTruthy();
-  });
-
-  it('says how far back New students looked, from the period the server sends (AC-NB-84)', async () => {
-    fake.fetchBoard.mockResolvedValue(BOARD.filter(i => i.type === 'NOTICE' && !i.waiting));
-    fake.fetchUnread.mockResolvedValue({ unread: 0, waiting: 0, newsShowDays: 1 });
-    openBoard('?category=cat-news');
-    expect(await screen.findByText('No new students in the last day.')).toBeTruthy();
   });
 
   it('doesn’t mark school news seen while the filter hides it; shown under New students, it’s marked once drawn (AC-NB-56)', async () => {
-    openBoard('?category=cat-events');
-    await screen.findByText('Concert rehearsal');
+    openBoard('?category=ANNOUNCEMENT');
+    await screen.findByText('Staff meeting');
     await new Promise(r => setTimeout(r, 50));
     expect(fake.markNewsSeen).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'cat-news' } });
+    fireEvent.change(filter(), { target: { value: 'NEW_STUDENTS' } });
     await waitFor(() => expect(fake.markNewsSeen).toHaveBeenCalledWith(['news-1']));
     expect(fake.markNewsSeen).toHaveBeenCalledTimes(1);
   });
 
-  it('marks nothing while a filtered board waits for the category list (its rows aren’t drawn yet), then what the filter shows (AC-NB-56)', async () => {
-    let listReady!: (v: { categories: NoticeCategory[] }) => void;
+  it('marks nothing while a filtered board waits for the kinds (its rows aren’t drawn yet), then what the filter shows (AC-NB-56)', async () => {
+    let listReady!: (v: { categories: NoticeCategoryTag[] }) => void;
     fake.fetchNoticeCategories.mockReturnValue(new Promise(r => { listReady = r; }));
-    openBoard('?category=cat-news'); // New students: the school news IS in the filter — only the wait holds it back
+    openBoard('?category=NEW_STUDENTS');
     await waitFor(() => expect(fake.fetchBoard).toHaveBeenCalled());
     await new Promise(r => setTimeout(r, 50));
     expect(fake.markNewsSeen).not.toHaveBeenCalled();
@@ -617,16 +603,22 @@ describe('Staff notices — the board’s category filter', () => {
     expect(fake.markNewsSeen).toHaveBeenCalledTimes(1);
   });
 
-  it('drops the filter when the category list can’t load or the category is gone — the whole board shows, openly (AC-NB-57)', async () => {
+  it('drops the filter when the kinds can’t load, the kind was switched off meanwhile, or an old link names a category id — the whole board shows (AC-NB-57)', async () => {
     fake.fetchNoticeCategories.mockRejectedValue(new Error('Failed to fetch'));
-    const first = openBoard('?category=cat-events');
+    const first = openBoard('?category=TEAM_POOL');
     await waitFor(() => expect(titlesShown()).toHaveLength(4));
     await waitFor(() => expect(fake.markNewsSeen).toHaveBeenCalledWith(['news-1']));
     first.unmount();
 
-    fake.fetchNoticeCategories.mockResolvedValue({ categories: CATS });
-    openBoard('?category=cat-deleted');
+    fake.fetchNoticeCategories.mockResolvedValue({ categories: CATS.filter(c => c.id !== 'TEAM_POOL') });
+    const second = openBoard('?category=TEAM_POOL');
     await waitFor(() => expect(titlesShown()).toHaveLength(4));
-    expect((screen.getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value).toBe('');
+    expect(filter().value).toBe('');
+    second.unmount();
+
+    fake.fetchNoticeCategories.mockResolvedValue({ categories: CATS });
+    openBoard('?category=cat-events');
+    await waitFor(() => expect(titlesShown()).toHaveLength(4));
+    expect(filter().value).toBe('');
   });
 });

@@ -5,17 +5,20 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog.js';
 import { useToast } from '../../../components/common/Toast.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { ApiError } from '../../../api/client.js';
-import { POINTS_LIMITS, declineRewardUse, type HrRedemption } from '../../../api/points.js';
-import { EXPIRED_REWARD, HR_USE_STATUS, resolveRewardIcon } from '../../../constants/pointsMeta.js';
+import { POINTS_LIMITS, declineRewardUse, switchesOf, type HrRedemption } from '../../../api/points.js';
+import { fetchReceiptFile, receiptFileKey, senText } from '../../../api/rewardReceipts.js';
+import { EXPIRED_REWARD, HR_RECEIPT_STATUS, HR_USE_STATUS, resolveRewardIcon } from '../../../constants/pointsMeta.js';
+import PrivateAttachments from '../../../components/common/PrivateAttachments.js';
 import { malaysiaDay } from '../../../utils/malaysiaDate.js';
 import { daysAgoText } from '../../../utils/lastDay.js';
-import { fmtDay, usedDay } from '../../rewards/rewardsUi.js';
+import { deliveredDay, fmtDay, usedDay } from '../../rewards/rewardsUi.js';
 import { HR, fieldStyle } from '../points/pointsHrUi.js';
-import { OWN_USE, personWord } from './rewardsHrUi.js';
+import { OWN_USE, personWord, toPaySen } from './rewardsHrUi.js';
 
 // Rewards to deliver → Asked to use (points-rewards.md): staff asked to use a reward they received (half-day leave, a
-// voucher…); whole-school HR approves it (used, final) or declines it with a reason (it's theirs to use again). Oldest
-// ask first, all of it. Nobody answers their own.
+// voucher…); whole-school HR approves it (used, final) or declines it with a reason (it's theirs to use again). A receipt
+// reward's ask carries the receipt and what approving pays (ADR 0073); approved, it moves to To pay. Oldest ask first,
+// all of it. Nobody answers their own.
 
 const REASON_MAX = POINTS_LIMITS.reasonMax;
 /** The counter shows this close to the limit, as on Cancel. */
@@ -46,8 +49,26 @@ function Tile({ icon }: { icon: string }) {
   );
 }
 
-/** The day they want it, or "Any day". */
-const forDay = (r: HrRedemption) => (r.useOn ? fmtDay(r.useOn) : 'Any day');
+/** The day they want it, or "Any day" — a receipt reward's ask, the receipt's date. */
+const forDay = (r: HrRedemption) => (r.receipt ? `Receipt ${fmtDay(r.receipt.receiptDate)}` : r.useOn ? fmtDay(r.useOn) : 'Any day');
+
+/** A receipt ask: its files and "Spent RM 12.50 · Pay RM 12.00". */
+function ReceiptFacts({ r, size }: { r: HrRedemption; size: number }) {
+  const rc = r.receipt;
+  if (!rc) return null;
+  const pay = toPaySen(r);
+  return (
+    <>
+      <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: HR.text, fontVariantNumeric: 'tabular-nums' }}>
+        Spent {senText(rc.spentSen)}{pay !== null && <> · Pay <strong style={{ color: HR.strong }}>{senText(pay)}</strong></>}
+      </span>
+      {rc.files.length > 0 && (
+        <PrivateAttachments files={rc.files} size={size} marginTop={6} allowDownload={false} cacheKey={receiptFileKey(rc.id)}
+          load={fileId => fetchReceiptFile(r.teacherId, r.id, rc.id, fileId)} />
+      )}
+    </>
+  );
+}
 
 function Buttons({ r, approving, onApprove, onDecline, mobile = false }: Pick<Props, 'approving' | 'onApprove' | 'onDecline'> & { r: HrRedemption; mobile?: boolean }) {
   const busy = approving === r.id;
@@ -97,6 +118,7 @@ function Table({ rows, today, highlight, highlightRef, approving, onApprove, onD
                     <Tile icon={r.icon} />
                     <span style={{ minWidth: 0 }}>
                       <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: HR.strong }}>{r.label}</span>
+                      <ReceiptFacts r={r} size={40} />
                       {r.useNote && <span style={{ ...sub, color: HR.text, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{quoted(r.useNote)}</span>}
                       <span style={{ ...sub, fontVariantNumeric: 'tabular-nums' }}>{r.redemptionCode}</span>
                     </span>
@@ -132,7 +154,8 @@ function Cards({ rows, today, highlight, highlightRef, approving, onApprove, onD
               <Tile icon={r.icon} />
               <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, color: HR.strong }}>{r.label}</span>
             </div>
-            <div style={{ marginTop: 4, fontSize: 13, color: HR.text }}>{staffName(r)} · For {forDay(r)}</div>
+            <div style={{ marginTop: 4, fontSize: 13, color: HR.text }}>{staffName(r)} · {r.receipt ? forDay(r) : `For ${forDay(r)}`}</div>
+            <ReceiptFacts r={r} size={44} />
             <div style={{ marginTop: 2, fontSize: 13, color: HR.muted }}>Asked {fmtDay(askedDay(r))} · {daysAgoText(askedDay(r), today)}</div>
             {r.useNote && <p style={{ margin: '6px 0 0', fontSize: 13, color: HR.text, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{quoted(r.useNote)}</p>}
             {r.isOwn && <p style={{ margin: '6px 0 0', fontSize: 13, color: HR.muted }}>{OWN_USE}</p>}
@@ -144,12 +167,20 @@ function Cards({ rows, today, highlight, highlightRef, approving, onApprove, onD
   );
 }
 
-/** On HR's Delivered list: where a delivered reward's use stands — asked, used, expired, or its last day. Nothing otherwise. */
+/**
+ * On HR's Delivered list: where a delivered reward's use stands — asked, used, expired, or its last day; a receipt
+ * reward's receipt sent, to pay or paid. One that needs no OK to use was simply received: no ask words. Nothing otherwise.
+ */
 export function UseLine({ r }: { r: HrRedemption }) {
-  const chip = r.status === 'use_requested' || r.status === 'used' ? HR_USE_STATUS[r.status] : r.expired ? EXPIRED_REWARD : null;
-  const text = r.status === 'used' ? `Used ${fmtDay(usedDay(r))}${r.usedByName ? ` · by ${r.usedByName}` : ''}`
+  const pay = toPaySen(r);
+  const receiptChip = r.receiptState === 'sent' || r.receiptState === 'approved' || r.receiptState === 'paid' ? HR_RECEIPT_STATUS[r.receiptState] : null;
+  const chip = receiptChip ?? (r.status === 'use_requested' || r.status === 'used' ? HR_USE_STATUS[r.status] : r.expired ? EXPIRED_REWARD : null);
+  const text = r.receiptState === 'paid' ? `Paid ${r.receipt?.paidOn ? fmtDay(r.receipt.paidOn) : ''}${pay !== null ? ` · ${senText(pay)}` : ''}`
+    : r.receiptState === 'approved' ? `Approved ${fmtDay(usedDay(r))}${pay !== null ? ` · Pay ${senText(pay)}` : ''}`
+    : r.status === 'used' ? `Used ${fmtDay(usedDay(r))}${r.usedByName ? ` · by ${r.usedByName}` : ''}`
+    : r.status === 'delivered' && !switchesOf(r).needsUseApproval ? `Received ${fmtDay(deliveredDay(r))}`
     : r.expired && r.expiresOn ? `Expired ${fmtDay(r.expiresOn)}`
-    : r.status === 'use_requested' ? `For ${forDay(r)}`
+    : r.status === 'use_requested' ? (r.receipt ? forDay(r) : `For ${forDay(r)}`)
     : r.expiresOn ? `Use by ${fmtDay(r.expiresOn)}` : null;
   if (!chip && !text) return null;
   return (
@@ -180,7 +211,7 @@ export function DeclineUseDialog({ row, onDone, onClose }: { row: HrRedemption; 
     setBusy(true); setFailure(null);
     try {
       await declineRewardUse(row.id, reason.trim());
-      showToast('Use declined');
+      showToast(row.receipt ? 'Receipt declined' : 'Use declined');
     } catch (e) {
       if (e instanceof ApiError && (e.status === 409 || e.status === 404)) {
         showToast(e.message, 'info');
@@ -195,12 +226,12 @@ export function DeclineUseDialog({ row, onDone, onClose }: { row: HrRedemption; 
     onClose();
   };
   return (
-    <ConfirmDialog size="md" title={`Decline ${row.teacherName ? whose : 'this'} ${row.label}?`}
+    <ConfirmDialog size="md" title={row.receipt ? `Decline ${row.teacherName ? whose : 'this'} receipt?` : `Decline ${row.teacherName ? whose : 'this'} ${row.label}?`}
       confirmLabel="Decline" loadingLabel="Declining…" loading={busy} cancelLabel="Back" disabled={!reason.trim() || tooLong}
       onConfirm={() => void decline()} onCancel={onClose}
       message={
         <div style={{ textAlign: 'left' }}>
-          <p style={{ margin: '0 0 12px' }}>It stays {who === 'the staff member' ? 'theirs' : `${who}’s`} to use, and {who} is told your reason.</p>
+          <p style={{ margin: '0 0 12px' }}>{row.receipt ? row.label : 'It'} stays {who === 'the staff member' ? 'theirs' : `${who}’s`} to use, and {who} is told your reason.</p>
           <label style={{ display: 'block' }}>
             <span style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 600, color: HR.text }}>Reason</span>
             <textarea ref={box} rows={4} value={reason} onChange={e => setReason(e.target.value)} aria-invalid={tooLong}

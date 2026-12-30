@@ -37,7 +37,7 @@ export default function PrivacyPolicyPage() {
           <li><strong>Account information</strong> — name, email address, phone number, role (administrator, teacher, parent), and password (stored as a one-way hash).</li>
           <li><strong>Employee records</strong> — for school administrators only: teacher profiles including position, salary, allowances, working schedule, performance appraisals, and career history.</li>
           <li><strong>Student records</strong> — for school administrators only: student names, dates of birth, parent contact details, enrolment dates, attendance, and any onboarding information you choose to record.</li>
-          <li><strong>Operational data</strong> — class assignments, timetables, points earned and redemptions, lead enquiries, and finance records you enter.</li>
+          <li><strong>Operational data</strong> — class assignments, timetables, happiness points earned and redemptions, lead enquiries, and finance records you enter.</li>
         </ul>
 
         <h3 style={h3Style}>1.2 Information collected automatically</h3>
@@ -59,7 +59,7 @@ export default function PrivacyPolicyPage() {
         <ul>
           <li>Provide, operate, and maintain the Service;</li>
           <li>Authenticate you and protect your account;</li>
-          <li>Calculate payroll, allowances, profit-sharing pools, points, and other administrative outputs;</li>
+          <li>Calculate payroll, allowances, profit-sharing pools, happiness points, and other administrative outputs;</li>
           <li>Communicate with you about service updates, security notices, and support requests;</li>
           <li>Diagnose technical issues and prevent fraud or abuse;</li>
           <li>Comply with applicable laws.</li>

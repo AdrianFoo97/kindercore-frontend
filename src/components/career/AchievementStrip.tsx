@@ -1,18 +1,19 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faLock, faXmark, faCheck, faCircle } from '@fortawesome/free-solid-svg-icons';
 import { MissionWithProgress, MissionCategory } from '../../api/career-missions.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useCategoryMeta } from '../../utils/missionCategoryIcons.js';
+import { PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_POPUP_MAX_HEIGHT, PHONE_POPUP_PADDING } from '../common/phonePopup.js';
 
 // Skill Badges — capability identities the teacher earns by completing
 // real missions, not decorative points. Shared between the HR career
 // view and the teacher-facing My Career hub so both surfaces agree on
 // "unlocked / in progress / locked" framing.
 //
-// Mobile: horizontal scroll row of compact tappable cards + bottom
-// sheet detail. Desktop: wrapped grid with the same card design + a
-// centered modal on tap.
+// Mobile: horizontal scroll row of compact tappable cards + a centred
+// pop-up detail (never a bottom sheet). Desktop: wrapped grid with the
+// same card design + a centered modal on tap.
 
 const C = {
   text:      '#0f172a',
@@ -228,7 +229,7 @@ function BadgeCard({ badge, onTap, isMobile, compact = false }: {
   const statusLabel = isUnlocked
     ? 'Unlocked'
     : isInProgress
-      ? 'In Progress'
+      ? 'In progress'
       : 'Locked';
   const statusColor = isUnlocked
     ? meta.color
@@ -366,8 +367,9 @@ function BadgeCard({ badge, onTap, isMobile, compact = false }: {
 }
 
 // ── Detail sheet ─────────────────────────────────────────────────────────────
-// Mobile = bottom sheet anchored to bottom edge with rounded top.
-// Desktop = centered modal. Same content: name, status, progress,
+// Mobile = a centred pop-up, 16 px from the edges (UI-CONVENTIONS §5
+// "Phone pop-ups" — never a bottom sheet). Desktop = centered modal.
+// The backdrop, Close and Escape dismiss it. Same content: name, status, progress,
 // requirement, why-it-matters, and the list of related missions with
 // completion ticks.
 
@@ -382,9 +384,15 @@ export function BadgeDetailSheet({ badge, relatedMissions, onClose, isMobile }: 
   const isLocked = state === 'locked';
   const isInProgress = state === 'in_progress';
   const remaining = total - completed;
-  const statusLabel = isUnlocked ? 'Unlocked' : isInProgress ? 'In Progress' : 'Locked';
+  const statusLabel = isUnlocked ? 'Unlocked' : isInProgress ? 'In progress' : 'Locked';
   const statusColor = isLocked ? C.muted : meta.color;
   const statusBg = isLocked ? C.slateSoft : `color-mix(in srgb, ${meta.color} 12%, #fff)`;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onClose(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   return (
     <div
@@ -394,9 +402,10 @@ export function BadgeDetailSheet({ badge, relatedMissions, onClose, isMobile }: 
         background: 'rgba(15,23,42,0.45)',
         backdropFilter: 'blur(2px)',
         display: 'flex',
-        alignItems: isMobile ? 'flex-end' : 'center',
+        alignItems: 'center',
         justifyContent: 'center',
-        padding: isMobile ? 0 : 16,
+        boxSizing: 'border-box',
+        padding: isMobile ? PHONE_POPUP_PADDING : 16,
         animation: 'kc-sheet-fade 180ms ease',
       }}
     >
@@ -410,28 +419,25 @@ export function BadgeDetailSheet({ badge, relatedMissions, onClose, isMobile }: 
           to   { transform: translateY(0);    opacity: 1; }
         }
       `}</style>
+      {isMobile && <style>{PHONE_POPUP_CSS}</style>}
       <div
+        role="dialog" aria-modal="true" aria-label={meta.achievementName}
+        className={isMobile ? PHONE_POPUP_CLASS : undefined}
         onClick={e => e.stopPropagation()}
         style={{
           background: C.card,
           width: '100%',
-          maxWidth: isMobile ? '100%' : 460,
-          maxHeight: isMobile ? '85vh' : '90vh',
+          maxWidth: isMobile ? 420 : 460,
+          maxHeight: isMobile ? PHONE_POPUP_MAX_HEIGHT : '90vh',
           overflowY: 'auto' as const,
-          borderRadius: isMobile ? '20px 20px 0 0' : 18,
-          padding: isMobile ? '16px 18px 24px' : '22px 24px',
-          boxShadow: '0 -8px 32px rgba(15,23,42,0.16)',
-          animation: 'kc-sheet-slide 220ms cubic-bezier(0.4, 0, 0.2, 1)',
+          overscrollBehavior: 'contain',
+          boxSizing: 'border-box',
+          borderRadius: isMobile ? 20 : 18,
+          padding: isMobile ? '18px 18px 20px' : '22px 24px',
+          boxShadow: isMobile ? '0 24px 60px rgba(15,23,42,0.25)' : '0 -8px 32px rgba(15,23,42,0.16)',
+          animation: isMobile ? undefined : 'kc-sheet-slide 220ms cubic-bezier(0.4, 0, 0.2, 1)',
         }}
       >
-        {/* Mobile pull handle */}
-        {isMobile && (
-          <div style={{
-            width: 40, height: 4, borderRadius: 999,
-            background: C.cardBorder,
-            margin: '0 auto 14px',
-          }} />
-        )}
 
         {/* Header — icon + name + close */}
         <div style={{
@@ -485,20 +491,27 @@ export function BadgeDetailSheet({ badge, relatedMissions, onClose, isMobile }: 
               )}
             </span>
           </div>
+          {/* On a phone the target is 44 px round the same 32 px box (the margin keeps the header's layout). */}
           <button
             type="button"
             onClick={onClose}
             style={{
-              width: 32, height: 32, borderRadius: 8,
+              width: isMobile ? 44 : 32, height: isMobile ? 44 : 32, margin: isMobile ? -6 : 0, padding: 0,
               display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              background: C.slateSoft, color: C.muted,
-              border: `1px solid ${C.cardBorder}`,
+              background: 'none', border: 'none',
               cursor: 'pointer',
               flexShrink: 0,
             }}
             aria-label="Close" title="Close"
           >
-            <FontAwesomeIcon icon={faXmark} style={{ fontSize: 12 }} />
+            <span aria-hidden style={{
+              width: 32, height: 32, borderRadius: 8, boxSizing: 'border-box',
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              background: C.slateSoft, color: C.muted,
+              border: `1px solid ${C.cardBorder}`,
+            }}>
+              <FontAwesomeIcon icon={faXmark} style={{ fontSize: 12 }} />
+            </span>
           </button>
         </div>
 

@@ -22,11 +22,11 @@ const pts = (n: number) => Math.abs(n).toLocaleString('en-MY');
 export function earlierGrantLine(who: string, earlier: Earlier): string {
   if ('removed' in earlier) return `What you sent ${who} earlier went through and was later removed, so nothing was given now. To grant this, choose ${who} again.`;
   // Grant and Deduct keep separate ids, so a grant's id only ever names an earlier grant.
-  return `Your earlier grant to ${who} went through — ${pts(earlier.amount)} points for “${earlier.label}” — so nothing more was given. To grant this too, choose ${who} again.`;
+  return `Your earlier grant to ${who} went through — ${pts(earlier.amount)} happiness points for “${earlier.label}” — so nothing more was given. To grant this too, choose ${who} again.`;
 }
 
 /** What Deduct points says about `who`'s earlier send. */
 export function earlierDeductLine(who: string, earlier: Earlier): string {
   if ('removed' in earlier) return `What you sent ${who} earlier went through and was later removed, so nothing was taken now. To deduct this, press Deduct again.`;
-  return `Your earlier deduction from ${who} went through — ${pts(earlier.amount)} points for “${earlier.label}” — so nothing more was taken. To take this too, press Deduct again.`;
+  return `Your earlier deduction from ${who} went through — ${pts(earlier.amount)} happiness points for “${earlier.label}” — so nothing more was taken. To take this too, press Deduct again.`;
 }

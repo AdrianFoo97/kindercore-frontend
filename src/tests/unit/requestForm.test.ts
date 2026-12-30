@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { RequestColleague, RequestOptions, RequestableRule } from '../../api/points.js';
 import {
-  FILES_TOO_BIG_TO_SEND, allowsWho, clearDraft, colleagueOptions, limitLeftText, limitName, limitReachedText, loadDraft, missing,
-  monthNames, pickedFileKind, refusedFilesText, requestFileProblemOf, ruleLimit, ruleOptions, saveDraft, startingWho, tooBigText,
-  videoLengthProblem, whoReasons, wrongWhoText,
+  FILES_TOO_BIG_TO_SEND, OTHER_ACTIVITIES, allowsWho, clearDraft, clearJustSent, colleagueLabel, colleagueOptions, colleagueSlots, draftIsReady, isJustSent,
+  isPickable, markJustSent, twinHint, valueFilters, limitLeftText, limitName, limitReachedText, loadDraft, missing, recentColleagueIds,
+  pickedFileKind, receiveFullText, receiveIsFull, refusedFilesText, requestFileProblemOf, ruleLimit, ruleOptions, saveDraft, startingWho,
+  evidenceMissing, evidenceText, tooBigText, videoLengthProblem, whoReasons, wrongWhoText,
 } from '../../pages/rewards/requestForm.js';
+import { monthNames } from '../../utils/malaysiaDate.js';
 import { onlyOwnerCanUse } from '../../pages/rewards/rewardsUi.js';
 
 // The Nominate form's rules on their own (ADR 0045 piece 5, ADR 0049, 0054, 0055; points-rewards.md BR-PTS-165 to 169,
@@ -69,7 +71,7 @@ describe('Nominate — who it is for: Myself or A colleague (ADR 0055)', () => {
       .toEqual({ self: 'No earning rule allows nominating yourself yet.', colleague: null });
     expect(whoReasons({ ...WHO, rules: [WHO.rules[1]] }))
       .toEqual({ self: null, colleague: 'No earning rule allows nominating a colleague yet.' });
-    expect(whoReasons({ ...WHO, self: { blocked: 'noDecider' } }).self).toBe('Nobody can decide points for you at the moment.');
+    expect(whoReasons({ ...WHO, self: { blocked: 'noDecider' } }).self).toBe('Nobody can decide happiness points for you at the moment.');
     // No rule for yourself says so first, even when nobody could decide either.
     expect(whoReasons({ rules: [WHO.rules[0]], self: { blocked: 'noDecider' } }).self).toBe('No earning rule allows nominating yourself yet.');
   });
@@ -120,14 +122,14 @@ describe('Nominate — the colleague list', () => {
     ]);
     expect(list).toEqual([
       { value: 't-ai', label: 'Aisyah' }, { value: 't-siti', label: 'Siti' },
-      { value: 't-nora', label: 'Nora', why: 'No one can approve points for them yet', disabled: true },
-      { value: 't-ben', label: 'Ben', why: 'No one can approve points for them yet', disabled: true },
+      { value: 't-nora', label: 'Nora', why: 'No one can approve happiness points for them yet', disabled: true },
+      { value: 't-ben', label: 'Ben', why: 'No one can approve happiness points for them yet', disabled: true },
     ]);
   });
 
   it('lets someone a manager may grant points to be picked, saying she can grant them herself (AC-PTS-190)', () => {
     expect(colleagueOptions([person('t-siti', 'Siti', { blocked: 'canGrant' })])).toEqual([
-      { value: 't-siti', label: 'Siti', why: 'You can grant them points yourself' },
+      { value: 't-siti', label: 'Siti', why: 'You can grant them happiness points yourself' },
     ]);
   });
 
@@ -138,6 +140,96 @@ describe('Nominate — the colleague list', () => {
     ]).map(o => [o.label, o.hint])).toEqual([
       ['Nurul Aisyah', 'Bangsar'], ['Nurul Aisyah', 'Bangsar · Teacher'], ['Tan Li', 'Cook'], ['Mei', undefined],
     ]);
+  });
+});
+
+// Recent colleagues first (user, 2026-12-30: "show the most recent, then only sort by name"): up to 3 colleagues they
+// nominated most recently, newest first, under "Recent" — never themselves, never one nobody can approve for — then everyone
+// else under "Everyone" in the server's A–Z order, those nobody can approve for last. No groups when there is no recent one.
+describe('Nominate — recent colleagues first', () => {
+  const at = (teacherId: string, createdAt: string, self = false) => ({ teacherId, createdAt, self });
+
+  it('takes the colleagues they nominated newest first, each once, leaving out nominating themselves', () => {
+    expect(recentColleagueIds([
+      at('t-ali', '2026-12-01T02:00:00Z'), at('t-siti', '2026-12-20T02:00:00Z'), at('t-me', '2026-12-25T02:00:00Z', true),
+      at('t-ali', '2026-12-22T02:00:00Z'), at('t-ben', '2026-12-10T02:00:00Z'),
+    ])).toEqual(['t-ali', 't-siti', 't-ben']);
+    expect(recentColleagueIds([])).toEqual([]);
+    expect(recentColleagueIds([at('t-me', '2026-12-25T02:00:00Z', true)])).toEqual([]);
+  });
+
+  it('puts up to 3 recent colleagues under “Recent”, newest first, then everyone else A–Z under “Everyone”, those nobody can approve for last', () => {
+    const everyone = [
+      person('t-ai', 'Aisyah'), person('t-ben', 'Ben'), person('t-mei', 'Mei'), person('t-nora', 'Nora', { blocked: 'noDecider' }),
+      person('t-siti', 'Siti'), person('t-zara', 'Zara'),
+    ];
+    const list = colleagueOptions(everyone, ['t-zara', 't-mei', 't-ai', 't-ben']);
+    expect(list.map(o => [o.group, o.label])).toEqual([
+      ['Recent', 'Zara'], ['Recent', 'Mei'], ['Recent', 'Aisyah'],
+      ['Everyone', 'Ben'], ['Everyone', 'Siti'], ['Everyone', 'Nora'],
+    ]);
+    expect(list.find(o => o.value === 't-nora')).toMatchObject({ disabled: true, why: 'No one can approve happiness points for them yet' });
+  });
+
+  it('never lists one nobody can approve for, or one no longer offered, under “Recent”', () => {
+    const list = colleagueOptions([person('t-ai', 'Aisyah'), person('t-nora', 'Nora', { blocked: 'noDecider' })], ['t-nora', 't-gone', 't-ai']);
+    expect(list.map(o => [o.group, o.label])).toEqual([['Recent', 'Aisyah'], ['Everyone', 'Nora']]);
+  });
+
+  it('shows no groups when they have nominated nobody yet who can still be picked', () => {
+    const list = colleagueOptions([person('t-ai', 'Aisyah'), person('t-nora', 'Nora', { blocked: 'noDecider' })], ['t-nora']);
+    expect(list.map(o => o.group)).toEqual([undefined, undefined]);
+    expect(colleagueOptions([person('t-ai', 'Aisyah')])).toEqual([{ value: 't-ai', label: 'Aisyah' }]);
+  });
+});
+
+// Step 1 of Nominate (UI-CONVENTIONS §5 "The form in two steps"): who — Myself and up to 3 colleague slots, then Find — and the
+// Core values tiles over the activities.
+describe('Nominate — step 1: who, and the core value tiles', () => {
+  it('counts a colleague as pickable unless nobody can approve for them — one she may grant herself still is', () => {
+    expect([person('a', 'A'), person('b', 'B', { blocked: 'canGrant' }), person('c', 'C', { blocked: 'noDecider' })].map(isPickable)).toEqual([true, true, false]);
+  });
+
+  it('fills the colleague slots with the one picked from Find first, then the recent ones newest first — at most 3, never one nobody can approve for or who is gone', () => {
+    const all = [person('t-ai', 'Aisyah'), person('t-ben', 'Ben'), person('t-mei', 'Mei'), person('t-nora', 'Nora', { blocked: 'noDecider' }), person('t-zara', 'Zara')];
+    expect(colleagueSlots(all, ['t-zara', 't-nora', 't-mei', 't-ai'], null).map(c => c.name)).toEqual(['Zara', 'Mei', 'Aisyah']);
+    expect(colleagueSlots(all, ['t-zara', 't-mei', 't-ai'], 't-ben').map(c => c.name)).toEqual(['Ben', 'Zara', 'Mei']);
+    // Picked from Find while already recent: it leads, and isn't there twice.
+    expect(colleagueSlots(all, ['t-zara', 't-mei', 't-ai'], 't-mei').map(c => c.name)).toEqual(['Mei', 'Zara', 'Aisyah']);
+    // Fewer than 3 picked or recent: the rest A–Z (next test).
+    expect(colleagueSlots(all, ['t-gone', 't-ben'], 't-nora').map(c => c.name)).toEqual(['Ben', 'Aisyah', 'Mei']);
+  });
+
+  it('fills the empty colleague slots with other colleagues A–Z, up to 3 — never one nobody can approve for, nor one who can award points themselves (user, 2026-12-30)', () => {
+    const all = [person('t-zara', 'Zara'), person('t-ali', 'Ali', { blocked: 'canGrant' }), person('t-ben', 'Ben'), person('t-ana', 'Ana', { blocked: 'noDecider' }), person('t-mei', 'Mei')];
+    expect(colleagueSlots(all, [], null).map(c => c.name)).toEqual(['Ben', 'Mei', 'Zara']);
+    expect(colleagueSlots(all, ['t-zara'], null).map(c => c.name)).toEqual(['Zara', 'Ben', 'Mei']);
+    expect(colleagueSlots([person('t-ali', 'Ali', { blocked: 'canGrant' }), person('t-mei', 'Mei')], [], null).map(c => c.name)).toEqual(['Mei']);
+    expect(colleagueSlots([], [], null)).toEqual([]);
+  });
+
+  it('announces a colleague by name — with the branch, or branch and position, only for one sharing a name', () => {
+    expect(colleagueLabel(person('t-1', 'Nur Aisyah', { branch: 'Bangsar', position: 'Teacher' }))).toBe('Nur Aisyah, Bangsar · Teacher');
+    expect(colleagueLabel(person('t-2', 'Nur Aisyah', { branch: 'Bangsar' }))).toBe('Nur Aisyah, Bangsar');
+    expect(colleagueLabel(person('t-3', 'Mei'))).toBe('Mei');
+    expect([twinHint(person('t-1', 'X', { branch: 'Bangsar', position: 'Teacher' })), twinHint(person('t-3', 'Mei'))]).toEqual(['Bangsar · Teacher', '']);
+  });
+
+  it('makes one tile per core value that has an activity, in the company’s order — a value no longer in it after — then “Other activities” for those with none', () => {
+    const v = (name: string, icon: string | null = null) => ({ id: name, name, icon });
+    const rules = [
+      aRule('r-1', 'Help', { coreValues: [v('Kindness', 'heart'), v('Teamwork')] }), aRule('r-2', 'Tidy', { coreValues: [] }),
+      aRule('r-3', 'Read', { coreValues: [v('Love')] }), aRule('r-4', 'Old', { coreValues: [v('Retired value')] }), aRule('r-5', 'Care', { coreValues: [v('Kindness', 'heart')] }),
+    ];
+    expect(valueFilters(rules, ['Love', 'Integrity', 'Kindness', 'Teamwork'])).toEqual([
+      { name: 'Love', icon: null, place: 0, ruleIds: ['r-3'] },
+      { name: 'Kindness', icon: 'heart', place: 2, ruleIds: ['r-1', 'r-5'] },
+      { name: 'Teamwork', icon: null, place: 3, ruleIds: ['r-1'] },
+      { name: 'Retired value', icon: null, place: 4, ruleIds: ['r-4'] },
+      { name: OTHER_ACTIVITIES, icon: null, place: null, ruleIds: ['r-2'] },
+    ]);
+    expect(OTHER_ACTIVITIES).toBe('Other activities');
+    expect(valueFilters([], ['Love'])).toEqual([]);
   });
 });
 
@@ -211,6 +303,52 @@ describe('Nominate — a rule’s limit for the colleague picked (ADR 0049)', ()
   });
 });
 
+// A rule's own limit per person received (ADR 0071; points-rewards.md BR-PTS-286, 290; AC-PTS-327): the options say only who
+// can't be given a rule again this month — never how many times — and the form says so in a colleague's words.
+describe('Nominate — someone who can’t receive a rule again this month (ADR 0071; BR-PTS-286, 290; AC-PTS-327)', () => {
+  /** Ali (t-ali) can't be given "Some" or "Free" again in December; Mei (t-mei), asking for herself, can't be given "Both". */
+  const FULL: RequestOptions = { ...LIMITS, receiveFull: { 'r-some': ['t-ali'], 'r-free': ['t-ali'], 'r-once': ['t-ali'] } };
+
+  it('knows a person can’t receive a rule only when the server lists them under that rule — not another person, another rule, no one picked, or an older server', () => {
+    expect(receiveIsFull(FULL, 't-ali', 'r-some')).toBe(true);
+    expect(receiveIsFull(FULL, 't-siti', 'r-some')).toBe(false);
+    expect(receiveIsFull(FULL, 't-ali', 'r-full')).toBe(false);
+    expect(receiveIsFull(FULL, '', 'r-some')).toBe(false);
+    expect(receiveIsFull(LIMITS, 't-ali', 'r-some')).toBe(false);
+  });
+
+  it('says who can’t receive it and in which month, never how often: “Ali can’t receive “Help a colleague” again in December.”, “You …” for Myself', () => {
+    expect(receiveFullText('colleague', 'Ali', 'Help a colleague', '2026-12')).toBe('Ali can’t receive “Help a colleague” again in December.');
+    expect(receiveFullText('self', 'Mei', 'Tidy up', '2027-01')).toBe('You can’t receive “Tidy up” again in January.');
+    expect(receiveFullText('colleague', 'Ali', 'Help a colleague', '2026-12')).not.toMatch(/\d+ time/);
+  });
+
+  it('keeps a rule the colleague can’t receive in the For list, off, saying “Ali can’t receive it this month” — and their own nomination limit wins when both are reached', () => {
+    expect(ruleOptions(FULL, 't-ali', false, fmt, { personName: 'Ali' })).toEqual([
+      // Mei's own nominations of Ali under "Once" are used up too: that's the one said.
+      { value: 'r-once', label: 'Once (10) · nominated this month', disabled: true },
+      { value: 'r-full', label: 'Full (10) · nominated 10 of 10 this month', disabled: true },
+      { value: 'r-lowered', label: 'Lowered (10) · nominated 5, limit 3', disabled: true },
+      { value: 'r-free', label: 'Free (10) · Ali can’t receive it this month', disabled: true },
+      { value: 'r-some', label: 'Some (10) · Ali can’t receive it this month', disabled: true },
+    ]);
+    // Someone else, or no one picked yet: every rule they may be nominated under stays open.
+    expect(ruleOptions(FULL, 't-siti', false, fmt, { personName: 'Siti' }).every(o => !o.disabled)).toBe(true);
+    expect(ruleOptions(FULL, '', false, fmt).every(o => !o.disabled)).toBe(true);
+  });
+
+  it('says “they” with no name, “you” for Myself, and in the search box puts the reason beside the rule and lists it last', () => {
+    const one: RequestOptions = { ...LIMITS, askedThisMonth: [], receiveFull: { 'r-some': ['t-ali'] } };
+    expect(ruleOptions(one, 't-ali', false, fmt).find(o => o.value === 'r-some'))
+      .toEqual({ value: 'r-some', label: 'Some (10) · they can’t receive it this month', disabled: true });
+    const search = ruleOptions(one, 't-ali', true, fmt, { personName: 'Ali' });
+    expect(search[search.length - 1]).toEqual({ value: 'r-some', label: 'Some (10)', why: 'Ali can’t receive it this month', disabled: true });
+    const self: RequestOptions = { ...WHO, receiveFull: { 'r-both': ['t-mei'] } };
+    expect(ruleOptions(self, 't-mei', false, fmt, { who: 'self', personName: 'Mei' }).find(o => o.value === 'r-both'))
+      .toEqual({ value: 'r-both', label: 'Both (10) · you can’t receive it this month', disabled: true });
+  });
+});
+
 describe('Nominate — the photos, video and document that may go with it (ADR 0054; BR-PTS-229 to 231)', () => {
   const file = (name: string, type: string, size = MB) => ({ name, type, size });
 
@@ -264,18 +402,32 @@ describe('Nominate — the photos, video and document that may go with it (ADR 0
 });
 
 describe('Nominate — what keeps Send off', () => {
-  it('asks for the colleague first, then the rule, then what they saw — and nothing once all three are there (AC-PTS-183)', () => {
-    expect(missing({ colleague: '', ruleId: '', note: '' })).toBe('Choose a colleague.');
-    expect(missing({ colleague: '', ruleId: 'rule-love', note: 'Saw it' })).toBe('Choose a colleague.');
-    expect(missing({ colleague: 't-ai', ruleId: '', note: 'Saw it' })).toBe('Choose an earning rule.');
-    expect(missing({ colleague: 't-ai', ruleId: 'rule-love', note: ' \n ' })).toBe('Write what you saw.');
-    expect(missing({ colleague: 't-ai', ruleId: 'rule-love', note: 'Saw it' })).toBeNull();
+  it('on Nomination details asks only for the words, naming the colleague — “Write what Nikki did.” — and nothing once there are some (AC-PTS-183)', () => {
+    expect(missing({ note: '' }, 'Nikki')).toBe('Write what Nikki did.');
+    expect(missing({ who: 'colleague', note: ' \n ' }, 'Nikki')).toBe('Write what Nikki did.');
+    expect(missing({ who: 'colleague', note: 'Saw it' }, 'Nikki')).toBeNull();
   });
 
-  it('for Myself, never asks for a colleague — even one kept from before — then asks for the rule and what you did', () => {
-    expect(missing({ who: 'self', colleague: '', ruleId: '', note: '' })).toBe('Choose an earning rule.');
-    expect(missing({ who: 'self', colleague: '', ruleId: 'r-self', note: '  ' })).toBe('Write what you did.');
-    expect(missing({ who: 'self', colleague: '', ruleId: 'r-self', note: 'Tidied up' })).toBeNull();
+  it('for Myself asks “Write what you did.”, never naming anyone', () => {
+    expect(missing({ who: 'self', note: '  ' }, 'Mei')).toBe('Write what you did.');
+    expect(missing({ who: 'self', note: 'Tidied up' }, 'Mei')).toBeNull();
+  });
+
+  it('opens Nomination details only on a draft naming who and the activity — a colleague or Myself, and a rule', () => {
+    expect(draftIsReady({ who: 'colleague', colleague: 't-ai', ruleId: 'rule-love' })).toBe(true);
+    expect(draftIsReady({ who: 'self', colleague: '', ruleId: 'r-self' })).toBe(true);
+    expect(draftIsReady({ who: 'colleague', colleague: '', ruleId: 'rule-love' })).toBe(false);
+    expect(draftIsReady({ who: 'colleague', colleague: 't-ai', ruleId: '' })).toBe(false);
+    expect(draftIsReady({ who: 'self', colleague: '', ruleId: '' })).toBe(false);
+  });
+
+  it('remembers “just sent” per person until it is cleared — never for anyone else', () => {
+    clearJustSent('t-mei'); clearJustSent('t-ali');
+    expect(isJustSent('t-mei')).toBe(false);
+    markJustSent('t-mei');
+    expect([isJustSent('t-mei'), isJustSent('t-ali')]).toEqual([true, false]);
+    clearJustSent('t-mei');
+    expect(isJustSent('t-mei')).toBe(false);
   });
 
   it('names the owner when someone else opens the form or the list, or “they” before the name has loaded', () => {
@@ -321,5 +473,19 @@ describe('Nominate — the draft kept while the app is open', () => {
     saveDraft('t-mei', { who: 'self', colleague: 't-ali', ruleId: 'r-self', note: 'Tidied up' });
     expect(loadDraft('t-mei', WHO)).toEqual({ who: 'self', colleague: 't-ali', ruleId: 'r-self', note: 'Tidied up', files: [] });
     expect(loadDraft('t-mei', { ...WHO, self: { blocked: 'noDecider' } }).who).toBe('colleague');
+  });
+});
+
+describe('Evidence an activity requires (ADR 0081; BR-PTS-364)', () => {
+  it('asks for a file under a Required activity until one is ready, and never under an Optional one', () => {
+    expect(evidenceMissing({ evidenceRequired: true }, 0)).toBe(true);
+    expect(evidenceMissing({ evidenceRequired: true }, 1)).toBe(false);
+    expect(evidenceMissing({ evidenceRequired: false }, 0)).toBe(false);
+    expect(evidenceMissing({}, 0)).toBe(false);
+  });
+
+  it('says what to add under the picker — a photo, video or document — with their full name or “you”', () => {
+    expect(evidenceText('colleague', 'Alicia Tan')).toBe('Add a photo, video or document of what Alicia Tan did.');
+    expect(evidenceText('self', 'Alicia Tan')).toBe('Add a photo, video or document of what you did.');
   });
 });

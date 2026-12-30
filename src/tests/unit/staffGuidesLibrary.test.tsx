@@ -15,6 +15,8 @@ const api = vi.hoisted(() => ({
   mobile: true,
   favourites: ['g3'] as string[],
   templates: null as unknown[] | null, // null = still loading
+  /** Set by a test that answers the guides request itself (a failure, then a retry it holds). */
+  answerTemplates: null as null | (() => Promise<unknown[]>),
   setFavorite: vi.fn(async () => undefined),
 }));
 vi.mock('../../hooks/useIsMobile.js', () => ({
@@ -22,7 +24,7 @@ vi.mock('../../hooks/useIsMobile.js', () => ({
 }));
 vi.mock('../../hooks/usePermissions.js', () => ({ usePermissions: () => ({ hasView: () => false }) }));
 vi.mock('../../api/sop-templates.js', () => ({
-  fetchTemplates: () => (api.templates ? Promise.resolve(api.templates) : new Promise(() => {})),
+  fetchTemplates: () => (api.answerTemplates ? api.answerTemplates() : api.templates ? Promise.resolve(api.templates) : new Promise(() => {})),
 }));
 vi.mock('../../api/sop-steps.js', () => ({ fetchSteps: async () => [{ section: 'A' }, { section: 'A' }, { section: 'B' }] }));
 vi.mock('../../api/sop-categories.js', () => ({ fetchCategories: async () => LABELS }));
@@ -31,6 +33,7 @@ vi.mock('../../api/sop-favorites.js', () => ({
   setFavorite: api.setFavorite,
 }));
 const { default: SopLibraryPage } = await import('../../pages/operations/SopLibraryPage.js');
+const { categoryToneStyle } = await import('../../components/common/categoryTone.js');
 
 const label = (id: string, name: string, color: string) => ({ id, name, color });
 const HEALTH = label('c-health', 'Health', '#0d9488');
@@ -79,6 +82,7 @@ beforeEach(() => {
   api.mobile = true;
   api.favourites = ['g3'];
   api.templates = GUIDES;
+  api.answerTemplates = null;
   api.setFavorite.mockClear();
   localStorage.setItem('user', JSON.stringify({ id: 'u-1', role: 'USER', teacherId: 't-1' }));
 });
@@ -123,7 +127,7 @@ describe('Staff Guides on a phone — the search, the filter and the count line'
     await screen.findByText('3 guides');
     const filter = screen.getByRole('button', { name: 'Filter by category' });
     expect(filter.textContent).toBe(''); // icon only
-    expect([filter.style.width, filter.style.height]).toEqual(['44px', '44px']);
+    expect([filter.style.width, filter.style.height]).toEqual(['48px', '48px']); // the v4 look (Guides SPEC)
     fireEvent.click(filter);
     fireEvent.click(within(screen.getByRole('listbox', { name: 'Filter by category' })).getByRole('option', { name: 'Safety' }));
     expect(await screen.findByText('1 guide in Safety')).toBeTruthy();
@@ -140,7 +144,7 @@ describe('Staff Guides on a phone — the search, the filter and the count line'
 
     api.templates = GUIDES;
     cleanupAndOpen('?app=teacher&view=labels');
-    expect(await screen.findByText('5 categories')).toBeTruthy();
+    expect(await screen.findByText('5 categories, plus guides with no category')).toBeTruthy();
     expect(countLines()).toHaveLength(0);
 
     api.favourites = [];
@@ -157,7 +161,12 @@ describe('Staff Guides on a phone — the cards', () => {
     await screen.findByText('Arrival routine');
     const tile = cardOf('Arrival routine').firstElementChild as HTMLElement;
     expect([tile.style.width, tile.style.height]).toEqual(['44px', '44px']); // quieter since 2026-12-28 (user: the title took too much focus)
-    expect(tile.style.color).toBe('rgb(13, 148, 136)'); // Health, the first category
+    // Health, the first category: its shared tone (categoryTone — the colour deepened so it reads on its wash), as the
+    // browser writes it.
+    const health = document.createElement('i');
+    Object.assign(health.style, categoryToneStyle(HEALTH.color));
+    expect([tile.style.color, tile.style.background]).toEqual([health.style.color, health.style.background]);
+    expect(tile.style.color).toContain('rgb(13, 148, 136)');
     const plain = cardOf('Nap time').firstElementChild as HTMLElement;
     expect(plain.style.color).toBe('var(--sop-accent)');
     expect(plain.style.background).toBe('var(--sop-accent-soft)');
@@ -214,28 +223,133 @@ describe('Staff Guides on a phone — the cards', () => {
     expect(where()).toBe('/operations/sops/g1?app=teacher');
   });
 
-  it('the Categories list uses the same cards, under an “N categories” line', async () => {
+  it('opens a guide from its card with Enter or Space — but Enter on its star doesn’t open it', async () => {
+    open('?app=teacher&view=all');
+    await screen.findByText('Arrival routine');
+    const card = () => screen.getByRole('link', { name: 'Arrival routine' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Add Arrival routine to favourites' }), { key: 'Enter' });
+    expect(where()).toBe('/operations/sops?app=teacher&view=all');
+    fireEvent.keyDown(card(), { key: 'Enter' });
+    expect(await screen.findByText('The guide')).toBeTruthy();
+    expect(where()).toBe('/operations/sops/g1?app=teacher');
+    cleanup();
+
+    open('?app=teacher&view=all');
+    await screen.findByText('Arrival routine');
+    fireEvent.keyDown(card(), { key: ' ' });
+    expect(await screen.findByText('The guide')).toBeTruthy();
+  });
+
+  it('lists the categories under an “N categories” line, each card with how many guides it holds', async () => {
     open('?app=teacher&view=labels');
-    expect(await screen.findByText('5 categories')).toBeTruthy();
+    expect(await screen.findByText('5 categories, plus guides with no category')).toBeTruthy();
     const health = screen.getByText('Health').closest('[role="listitem"]') as HTMLElement;
-    expect(health.style.borderRadius).toBe('14px');
-    const tile = health.firstElementChild as HTMLElement;
-    expect([tile.style.width, tile.style.height]).toEqual(['44px', '44px']); // quieter since 2026-12-28 (user: the title took too much focus)
     expect(within(health).getByText('2 guides')).toBeTruthy();
   });
 
-  it('the “Show all guides” button on No favourites yet is solid light violet, not dashed', async () => {
+  it('offers “Show all guides” on No favourites yet, and it opens all the guides', async () => {
+    api.favourites = [];
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Show all guides' }));
+    expect(await screen.findByText('3 guides')).toBeTruthy();
+  });
+
+  // The look, kept to the few choices that change how the page reads (Guides SPEC, the v4 look) — the pixel values are
+  // the SPEC's, not repeated here: category cards are soft rounded cards with no border, and “Show all guides” is a
+  // solid lilac button, never a dashed outline.
+  it('draws the staff look: borderless rounded category cards, and a solid lilac “Show all guides” — not dashed', async () => {
+    open('?app=teacher&view=labels');
+    await screen.findByText('5 categories, plus guides with no category');
+    const health = screen.getByText('Health').closest('[role="listitem"]') as HTMLElement;
+    expect([health.style.border, health.style.borderRadius]).toEqual(['', '20px']);
+    cleanup();
+
     api.favourites = [];
     open();
     const show = await screen.findByRole('button', { name: 'Show all guides' });
     expect(show.style.border).not.toContain('dashed');
-    expect(show.style.background).toBe('var(--sop-accent-soft)');
-    fireEvent.click(show);
-    expect(await screen.findByText('3 guides')).toBeTruthy();
+    expect(show.style.background).toBe('rgb(237, 233, 254)'); // STAFF.lilac
+  });
+});
+
+describe('Staff Guides on a phone — when the list didn’t come, or a search or filter finds nothing', () => {
+  it('says “Couldn’t load guides.” when they fail, and on Retry keeps that card saying “Trying again…”, unavailable, until they come', async () => {
+    let answer: (list: unknown[]) => void = () => {};
+    api.answerTemplates = () => Promise.reject(new Error('offline'));
+    open('?app=teacher&view=all');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Couldn’t load guides.');
+
+    api.answerTemplates = () => new Promise(res => { answer = res; });
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    const busy = await screen.findByRole('button', { name: 'Trying again…' });
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('alert').textContent).toContain('Couldn’t load guides.');
+
+    answer(GUIDES);
+    expect(await screen.findByText('Arrival routine')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  const typeSearch = (text: string) => fireEvent.change(search(), { target: { value: text } });
+  const pickCategory = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: /^Filter by category/ }));
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Filter by category' })).getByRole('option', { name }));
+  };
+
+  it('says what found nothing, and its one button clears just that — the search, the category, or both', async () => {
+    api.templates = GUIDES.filter(g => g.id !== 'g1'); // nothing in Safety
+    open('?app=teacher&view=all');
+    await screen.findByText('2 guides');
+
+    typeSearch('zebra');
+    expect(await screen.findByText('No guides match “zebra”.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(await screen.findByText('2 guides')).toBeTruthy();
+    expect(search().value).toBe('');
+
+    pickCategory('Safety');
+    expect(await screen.findByText('No guides in Safety.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all guides' }));
+    expect(await screen.findByText('2 guides')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filter by category' })).toBeTruthy();
+
+    pickCategory('Safety');
+    typeSearch('Snack');
+    expect(await screen.findByText('No guides match “Snack” in Safety.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search and filter' }));
+    expect(await screen.findByText('2 guides')).toBeTruthy();
+    expect(search().value).toBe('');
+    expect(screen.getByRole('button', { name: 'Filter by category' })).toBeTruthy();
   });
 });
 
 describe('The admin How-To Guides — unchanged', () => {
+  it('tells an admin with no guides “No How-To Guides yet” and why to add one — everyone else, and the staff app, just “No guides yet.”', async () => {
+    api.templates = [];
+    api.mobile = false;
+    localStorage.setItem('user', JSON.stringify({ id: 'u-admin', role: 'ADMIN', teacherId: null }));
+    open('');
+    expect(await screen.findByText('No How-To Guides yet')).toBeTruthy();
+    expect(screen.getByText(/Capture the first one/)).toBeTruthy();
+    cleanup();
+
+    localStorage.setItem('user', JSON.stringify({ id: 'u-1', role: 'USER', teacherId: 't-1' }));
+    open('');
+    expect(await screen.findByText('No guides yet.')).toBeTruthy();
+    expect(screen.queryByText('No How-To Guides yet')).toBeNull();
+    expect(screen.queryByText(/Capture the first one/)).toBeNull();
+    cleanup();
+
+    // An admin in the staff app is staff there: the same plain line, with Suggest a guide.
+    localStorage.setItem('user', JSON.stringify({ id: 'u-admin', role: 'ADMIN', teacherId: null }));
+    api.mobile = true;
+    open('?app=teacher&view=all');
+    expect(await screen.findByText('No guides yet.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Suggest a guide' })).toBeTruthy();
+    expect(screen.queryByText('No How-To Guides yet')).toBeNull();
+  });
+
   /** The admin library as it was, at this address and screen size. */
   async function expectAdminLook(mobile: boolean, address: string) {
     api.mobile = mobile;

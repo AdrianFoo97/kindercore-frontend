@@ -33,6 +33,15 @@ describe('Notification bell — grouped like Facebook', () => {
     expect(section.groups[0].link).toBeNull();
   });
 
+  it('expands a group of “you can now see ⟨B⟩’s lessons” — each opens the Timetable with its own colleague, never the bare Timetable (Mine)', () => {
+    const [section] = notificationSections([
+      n('SHADOW_ADDED', 'You can now see Alicia’s lessons on your Timetable.', '/teachers/t1/timetable?view=shadow&who=t-ali'),
+      n('SHADOW_ADDED', 'You can now see Ben’s lessons on your Timetable.', '/teachers/t1/timetable?view=shadow&who=t-ben'),
+    ]);
+    expect(section.groups[0].link).toBeNull();
+    expect(section.groups[0].items.map(i => i.link)).toEqual(['/teachers/t1/timetable?view=shadow&who=t-ali', '/teachers/t1/timetable?view=shadow&who=t-ben']);
+  });
+
   it('sums a group up in words — “5 new job applications · A, B and 3 others”', () => {
     const names = ['Shakthek', 'Tamilarasi', 'Karishini', 'Mei Ling', 'Siti'];
     const [section] = notificationSections(names.map(x => n('NEW_APPLICATION', `New job application: ${x}`, '/hr/candidates')));
@@ -44,11 +53,11 @@ describe('Notification bell — grouped like Facebook', () => {
     // No names in the titles ("You received 5 points") → the newest title instead.
     // "Points updates", not "grants": the group also holds deductions and corrections (BR-PTS-36).
     const [points] = notificationSections([n('MY_POINTS', 'You received 5 points', '/r'), n('MY_POINTS', 'You received 2 points', '/r')]);
-    expect(groupSummary(points.groups[0])).toEqual({ title: '2 points updates', detail: 'You received 5 points' });
+    expect(groupSummary(points.groups[0])).toEqual({ title: '2 happiness points updates', detail: 'You received 5 points' });
     const [mixed] = notificationSections([
       n('MY_POINTS', 'A grant was corrected from 30 points to 20 points', '/r'), n('MY_POINTS', 'You received 30 points', '/r'),
     ]);
-    expect(groupSummary(mixed.groups[0])).toEqual({ title: '2 points updates', detail: 'A grant was corrected from 30 points to 20 points' });
+    expect(groupSummary(mixed.groups[0])).toEqual({ title: '2 happiness points updates', detail: 'A grant was corrected from 30 points to 20 points' });
     expect(subjectOf('New lead: Cayden: Jr')).toBe('Cayden: Jr');
   });
 
@@ -98,10 +107,10 @@ describe('Notification bell — a colleague’s points requests (ADR 0045)', () 
       n('POINTS_REQUESTED', 'Points request: Nurul Aisyah', '/hr/points/requests?r=rq-2'),
       n('POINTS_REQUESTED', 'Points request: Lee Chong', '/hr/points/requests?r=rq-1'),
     ]);
-    expect(groupSummary(two.groups[0])).toEqual({ title: '2 points requests to decide', detail: 'Nurul Aisyah and Lee Chong' });
+    expect(groupSummary(two.groups[0])).toEqual({ title: '2 happiness points requests to decide', detail: 'Nurul Aisyah and Lee Chong' });
     expect(two.groups[0].link).toBe('/hr/points/requests');
     const [one] = notificationSections([n('POINTS_REQUESTED', 'Points request: Nurul Aisyah', '/hr/points/requests?r=rq-2')]);
-    expect(groupSummary(one.groups[0]).title).toBe('1 points request to decide');
+    expect(groupSummary(one.groups[0]).title).toBe('1 happiness points request to decide');
   });
 
   it('calls the asker’s group “updates on your points requests” — not “your requests”, which purchase requests use', () => {
@@ -109,7 +118,7 @@ describe('Notification bell — a colleague’s points requests (ADR 0045)', () 
       n('MY_POINTS_REQUEST', 'Request approved: Nurul Aisyah', '/teachers/t1/rewards/requests'),
       n('MY_POINTS_REQUEST', 'Request declined: Lee Chong', '/teachers/t1/rewards/requests'),
     ]);
-    expect(groupSummary(two.groups[0])).toEqual({ title: '2 updates on your points requests', detail: 'Nurul Aisyah and Lee Chong' });
+    expect(groupSummary(two.groups[0])).toEqual({ title: '2 updates on your happiness points requests', detail: 'Nurul Aisyah and Lee Chong' });
     expect(two.groups[0].link).toBe('/teachers/t1/rewards/requests');
   });
 });

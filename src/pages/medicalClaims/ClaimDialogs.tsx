@@ -10,7 +10,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
-import { todayInMalaysia } from '../../utils/malaysiaDate.js';
+import { isRealDay, todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { ApiError } from '../../api/client.js';
 import {
   MEDICAL_CLAIM_LIMITS, editClaim, newCreateKey, fetchClaimHistory, fetchClaimRoom, invalidateMedical, markClaimNotPaid, markClaimPaid,
@@ -18,7 +18,7 @@ import {
 } from '../../api/medicalClaims.js';
 import { firstNameOf } from '../hr/points/pointsHrUi.js';
 import {
-  amountProblem, amountUnfinished, claimFormProblem, dayText, historyText, isDay, senInput, senOf, senText, visitDateProblem, willApproveText,
+  amountProblem, amountUnfinished, claimFormProblem, dayText, historyText, senInput, senOf, senText, visitDateProblem, willApproveText,
   type ClaimDraft, type PersonDates,
 } from './claimWords.js';
 import { receiptRules } from './receiptFiles.js';
@@ -81,7 +81,7 @@ export function ClaimFormModal({ claim, person, staff, ownTeacherId, onClose }: 
   const amountSen = senOf(draft.amount);
 
   // What's left in the visit date's period, once person and date are good (the server's figures, this claim left out).
-  const dateOk = !!who && isDay(draft.visitDate) && !visitDateProblem(draft.visitDate, who, today);
+  const dateOk = !!who && isRealDay(draft.visitDate) && !visitDateProblem(draft.visitDate, who, today);
   const room = useQuery({
     queryKey: medicalRoomKey(draft.teacherId, draft.visitDate, claim?.id ?? null),
     queryFn: () => fetchClaimRoom(draft.teacherId, draft.visitDate, claim?.id ?? null),
@@ -130,7 +130,7 @@ export function ClaimFormModal({ claim, person, staff, ownTeacherId, onClose }: 
   const field: React.CSSProperties = { ...fieldStyle(isMobile), width: '100%' };
   const shownProblem = failure ?? (problem?.text || undefined);
   const tone = failure || problem?.tone === 'wrong' ? 'error' : 'info';
-  const dateWrong = !!draft.visitDate && (!isDay(draft.visitDate) || !!visitDateProblem(draft.visitDate, who, today));
+  const dateWrong = !!draft.visitDate && (!isRealDay(draft.visitDate) || !!visitDateProblem(draft.visitDate, who, today));
   const amountWrong = !amountUnfinished(draft.amount) && !!amountProblem(draft.amount, 1, '');
   return (
     <FormModal title={claim ? 'Edit claim' : 'Record claim'} subtitle={person ? person.name : undefined} onClose={onClose} width={560}
@@ -210,7 +210,7 @@ export function MarkPaidModal({ claim, onClose }: { claim: HrClaim; onClose: () 
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const problem = !isDay(paidOn) ? 'Add the date paid.'
+  const problem = !isRealDay(paidOn) ? 'Add the date paid.'
     : paidOn > today ? 'The date paid can’t be in the future.'
     : paidOn < claim.visitDate ? 'The date paid can’t be before the visit date.'
     : reference.trim().length > MEDICAL_CLAIM_LIMITS.referenceMax ? `Use ${MEDICAL_CLAIM_LIMITS.referenceMax} characters or fewer for the reference.`

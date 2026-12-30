@@ -149,7 +149,8 @@ export function benefitTiers({ score, yearsOfService, rules, medical }: {
       description: 'A reward for staying with the school. It grows each year, up to the cap.',
       extraGate: `After ${LOYALTY_MIN_YEARS} year of service`,
       requirements: [yearGate(`At least ${LOYALTY_MIN_YEARS} full year of service`)],
-      note: `Your service: ${formatService(yearsOfService)}`,
+      // Each full year of service earns it once more, so say how many so far (user, 2026-12-30).
+      note: `Your service: ${formatService(yearsOfService)}${loyal ? ` · Earned ${timesWord(Math.floor(yearsOfService))} so far` : ''}`,
       status: itemStatus(standardOn, loyal),
     },
     {
@@ -238,4 +239,9 @@ export function standingLine(score: number, rules: BenefitRules): string {
   }
   const gap = rules.minimumAppraisalForEligibility - score;
   return `${gap} more point${gap === 1 ? '' : 's'} unlocks standard benefits.`;
+}
+
+/** "once", "twice", "3 times". */
+function timesWord(n: number): string {
+  return n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
 }

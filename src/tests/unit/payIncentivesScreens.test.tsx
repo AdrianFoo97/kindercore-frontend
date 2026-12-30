@@ -424,7 +424,7 @@ describe('Earn more — the Required training and Qualification cards', () => {
   it('shows In progress while a mandatory course or the optional minimum is still to do', async () => {
     showEarnMore();
     const card = await cardOf('Complete all required training');
-    await waitFor(() => expect(within(card).getByText('In Progress')).toBeInTheDocument());
+    await waitFor(() => expect(within(card).getByText('In progress')).toBeInTheDocument());
     expect(within(card).queryByText('Eligible')).toBeNull();
     expect(card).toHaveTextContent('1 / 2 met');
   });
@@ -434,14 +434,14 @@ describe('Earn more — the Required training and Qualification cards', () => {
     const first = showEarnMore();
     const empty = await cardOf('Complete all required training');
     await waitFor(() => expect(empty).toHaveTextContent('No required training set up'));
-    for (const badge of ['Eligible', 'In Progress', 'Locked', 'Achieved']) expect(within(empty).queryByText(badge), badge).toBeNull();
+    for (const badge of ['Eligible', 'In progress', 'Locked', 'Achieved']) expect(within(empty).queryByText(badge), badge).toBeNull();
     first.unmount();
     api.person.mockResolvedValueOnce(record({ allowanceSen: 0, completedCourseIds: ['c-aid', 'c-phonics'] }));
     showEarnMore();
     const noAllowance = await cardOf('Complete all required training');
     await waitFor(() => expect(noAllowance).toHaveTextContent('No allowance set'));
     expect(within(noAllowance).getByText('First aid')).toBeInTheDocument();
-    for (const badge of ['Eligible', 'In Progress', 'Locked', 'Achieved']) expect(within(noAllowance).queryByText(badge), badge).toBeNull();
+    for (const badge of ['Eligible', 'In progress', 'Locked', 'Achieved']) expect(within(noAllowance).queryByText(badge), badge).toBeNull();
   });
 
   it('shows the school’s tiers, lowest to highest a month, with “Your tier” on theirs and Achieved — or Locked with none', async () => {
@@ -513,6 +513,18 @@ describe('Earn more — the cards from Settings → Grow my pay (grow-my-pay.md)
     await act(async () => { await new Promise(r => setTimeout(r, 30)); });
     expect(hide.container.textContent?.trim()).toBe('');
     expect(screen.queryByText('Ways your earnings can grow')).toBeNull();
+  });
+
+  // The Grow My Pay page has its own h1 above the cards: they come without their own heading there (no second title).
+  it('shows the cards under their own “Ways your earnings can grow” heading on the pay page, and without it on the Grow My Pay page — no second title under its own', async () => {
+    const titled = showEarnMore();
+    expect(await cardOf('Enrol new student with full payment')).toBeInTheDocument();
+    expect(screen.getByText('Ways your earnings can grow')).toBeInTheDocument();
+    titled.unmount();
+    wrap(<MoneyQuests eligibility="eligible" whenEmpty="say" titled={false} />, '/teachers/t-ann/earn');
+    expect(await cardOf('Enrol new student with full payment')).toBeInTheDocument();
+    expect(screen.queryByText('Ways your earnings can grow')).toBeNull();
+    expect(screen.queryByText('Earn More')).toBeNull();
   });
 
   it('shows HR’s words where saved, else the defaults — and no note line for a blank note (AC-GMP-3, 4)', async () => {

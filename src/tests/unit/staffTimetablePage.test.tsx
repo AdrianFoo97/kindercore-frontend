@@ -5,8 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MyTimetable, MyTimetableBlock } from '../../api/staffTimetable.js';
 
 // Staff app → Timetable → Mine: the day grid (task-categories.md BR-TCAT-18, AC-TCAT-17; item-colours.md AC-COLOUR-13).
-// A task block is striped with its icon and a lesson of the same colour is plain, so colour is never the only
-// difference; "Task" is said to screen readers, not written on the block. Time outside working hours is a plain grey
+// A task block is the soft lilac-grey task fill (#F1EEF8) with its icon, its category's colour on its 4 px left bar and,
+// deeper, on the icon (BR-TCAT-17), its name in ink; a lesson of the same colour has its own wash, so colour is never the only difference; "Task" is said to screen readers, not written on the block. Time outside working hours is a plain grey
 // band with no words, said to screen readers (operations-planner.md AC-PLAN-18), and the day is in the address (`?day=`)
 // so tapping the Timetable tab opens today. The timetable request is faked (no server
 // in frontend tests); the page and its grid run for real.
@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../../api/staffTimetable.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../api/staffTimetable.js')>()),
   fetchStaffTimetable: (id: string) => api.fetchStaffTimetable(id),
+  fetchMyShadowing: async () => ({ people: [], shadowedBy: [] }),
   fetchTimetableTeam: async () => [],
   fetchTimetableClasses: async () => [],
 }));
@@ -26,6 +27,7 @@ vi.mock('../../api/personalTasks.js', async importOriginal => ({
   fetchPersonalTasks: async () => ({ managersCanSee: false, tasks: [] }),
 }));
 const { default: TeacherTimetablePage } = await import('../../pages/timetable/TeacherTimetablePage.js');
+const { categoryTone } = await import('../../components/common/categoryTone.js');
 // The first page drawn in a file takes ~3 s alone; with the other timetable files running, 5 s ran out (2026-12-27).
 vi.setConfig({ testTimeout: 15_000 });
 // jsdom has no scrollIntoView (every browser does); today's grid opens at now with it (checked in staffTimetableFocus).
@@ -55,12 +57,26 @@ const show = (address = '/teachers/t-tina/timetable') => render(
 const srOnly = (el: Element) => (el as HTMLElement).style.position === 'absolute' && (el as HTMLElement).style.width === '1px' && (el as HTMLElement).style.overflow === 'hidden';
 /** What's on screen: the text without the parts only screen readers hear. */
 const visibleText = (el: Element) => { const c = el.cloneNode(true) as HTMLElement; c.querySelectorAll('span').forEach(s => { if (srOnly(s)) s.remove(); }); return c.textContent ?? ''; };
+/** A colour as the browser stores it in a style (jsdom keeps `color-mix(…)` as written, a hex as rgb()). */
+const asCss = (colour: string) => { const probe = document.createElement('span'); probe.style.color = colour; return probe.style.color; };
+/** How a school task's block looks: the element with its 4 px left bar (fill + bar), its icon's colour, its name's colour. */
+const taskLook = (li: HTMLElement, name: string) => {
+  const box = [li, ...li.querySelectorAll<HTMLElement>('div, span')].find(e => e.style.borderLeft.startsWith('4px solid'))!;
+  const icon = li.querySelector('svg') as unknown as HTMLElement;
+  const named = [li, ...li.querySelectorAll<HTMLElement>('*')].filter(e => e.style?.color && e.textContent?.includes(name)).pop()!;
+  return { fill: box.style.background, bar: box.style.borderLeft, icon: icon.style.color, name: named.style.color };
+};
+/** What BR-TCAT-17 asks of a school task on the staff Timetable, in the colour of its category. */
+const schoolTaskIn = (colour: string) => {
+  expect(asCss(categoryTone(colour).fg), 'jsdom keeps the deeper tone').not.toBe('');
+  return { fill: 'rgb(241, 238, 248)', bar: `4px solid ${asCss(colour)}`, icon: asCss(categoryTone(colour).fg), name: 'rgb(59, 51, 85)' };
+};
 const blockNamed = (title: string) => screen.getAllByRole('listitem').find(li => li.textContent?.includes(title))!;
 
 afterEach(() => { vi.useRealTimers(); api.fetchStaffTimetable.mockReset(); });
 
 describe('Staff Timetable — a task never looks like a lesson', () => {
-  it('stripes a green lunch break with its icon and leaves a green Malay lesson plain on the day grid (AC-TCAT-17)', async () => {
+  it('draws a green lunch break on the day grid in the soft lilac-grey task fill with a green left bar, a deeper-green icon and its name in ink — never stripes or Malay’s green wash (AC-TCAT-17)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-30T08:00:00')); // a Monday
     api.fetchStaffTimetable.mockResolvedValue(timetable([
@@ -76,17 +92,35 @@ describe('Staff Timetable — a task never looks like a lesson', () => {
     const gate = blockNamed('Gate duty');
     expect(malay.style.background).not.toContain('repeating-linear-gradient');
     expect(malay.style.background).not.toBe('');
+    expect(malay.style.background).not.toBe('rgb(241, 238, 248)'); // a lesson is never the task fill
     for (const task of [lunch, gate]) {
-      expect(task.style.background).toContain('repeating-linear-gradient');
+      expect(task.style.background).toBe('rgb(241, 238, 248)'); // the task fill #F1EEF8, whatever the task’s colour — flat, never striped
       const said = [...task.querySelectorAll('span')].filter(s => s.textContent === 'Task, ');
       expect(said).toHaveLength(1);
       expect(srOnly(said[0])).toBe(true);
       expect(said[0].previousElementSibling?.tagName.toLowerCase()).toBe('svg'); // its icon, just before — decoration; the words say it
       expect(visibleText(task)).not.toContain('Task'); // not written on the block
     }
+    expect(taskLook(lunch, 'Lunch Break')).toEqual(schoolTaskIn('#22c55e'));
+    expect(taskLook(gate, 'Gate duty')).toEqual(schoolTaskIn('#f97316'));
     expect(malay.querySelector('svg')).toBeNull();
     expect(malay.textContent).not.toContain('Task');
     expect(visibleText(malay)).toContain('N1');
+  });
+});
+
+describe('Staff Timetable — a school task in its category’s colour (BR-TCAT-17)', () => {
+  it('shows Lunch Break with a teal left bar and a deeper-teal icon on the day grid once Break is teal, still in the soft lilac-grey fill (AC-TCAT-15)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-30T08:00:00')); // a Monday
+    // The server sends each task in its category's colour; Break changed to teal.
+    api.fetchStaffTimetable.mockResolvedValue(timetable([
+      block({}),
+      block({ startMinute: 720, durationMinutes: 30, kind: 'task', title: 'Lunch Break', classId: null, className: null, icon: 'utensils', color: '#14b8a6' }),
+    ]));
+    show();
+    expect(await screen.findByText('Malay')).toBeTruthy();
+    expect(taskLook(blockNamed('Lunch Break'), 'Lunch Break')).toEqual(schoolTaskIn('#14b8a6'));
   });
 });
 
@@ -111,7 +145,7 @@ describe('Staff Timetable — time outside working hours (AC-PLAN-18)', () => {
     for (const { said, band } of bands) {
       expect(srOnly(said)).toBe(true);
       expect(visibleText(band)).toBe('');
-      expect(band.style.background).toMatch(/#f1f5f9|rgb\(241, 245, 249\)/);
+      expect(band.style.background).toMatch(/#f4f5f8|rgb\(244, 245, 248\)/); // OFF_HOURS
     }
     expect(visibleText(container)).not.toContain('Not working');
     expect(screen.queryByRole('note')).toBeNull(); // a working day: nothing said above the grid

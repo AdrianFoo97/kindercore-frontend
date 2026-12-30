@@ -40,11 +40,11 @@ const { default: StaffPointsPage } = await import('../../pages/hr/points/StaffPo
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-18T04:00:00Z')); });
 afterAll(() => { vi.useRealTimers(); });
 
-const NOT_IN_TEAM = 'Aisyah isn’t in your team. Only Aisyah’s managers or an admin can change Aisyah’s points.';
-const NO_MANAGER = 'Nobody is set above Aisyah, so only an admin can change Aisyah’s points.';
-const NO_GRANT = 'Granting points isn’t part of your access.';
-const OWN = 'These are your points. Nobody grants, deducts or corrects their own.';
-const SPENT = 'Points spent on a reward can’t be changed. To give them back, cancel the reward in Rewards to deliver, if it hasn’t been delivered yet.';
+const NOT_IN_TEAM = 'Aisyah isn’t in your team. Only Aisyah’s managers or an admin can change Aisyah’s happiness points.';
+const NO_MANAGER = 'Nobody is set above Aisyah, so only an admin can change Aisyah’s happiness points.';
+const NO_GRANT = 'Granting happiness points isn’t part of your access.';
+const OWN = 'These are your happiness points. Nobody grants, deducts or corrects their own.';
+const SPENT = 'Happiness points spent on a reward can’t be changed. To give them back, cancel the reward in Rewards to deliver, if it hasn’t been delivered yet.';
 
 const tx = (id: string, kind: PointTransaction['kind'], label: string, delta: number, balanceAfter: number): PointTransaction => ({
   id, teacherId: 't-ai', kind, label, delta, balanceAfter, date: '2026-12-10', ruleId: null, redemptionId: null, note: null,
@@ -102,7 +102,7 @@ describe('A person’s points page — a reader who may change them (an admin, o
   it('has Grant points and Deduct points on, no “why it’s off” line, and Correct… and Remove… on for a grant — the server sending “nothing stops you” is never read as view only', async () => {
     open();
     await screen.findByText('Aisyah binti Rahman');
-    for (const name of ['Grant points', 'Deduct points']) {
+    for (const name of ['Grant happiness points', 'Deduct happiness points']) {
       expect(button(name), name).not.toHaveAttribute('aria-disabled');
       expect(button(name), name).not.toHaveAttribute('title');
     }
@@ -115,13 +115,13 @@ describe('A person’s points page — a reader who may change them (an admin, o
 
   it('opens the Grant points pop-up for Aisyah, and Deduct points says to correct or remove a mistaken grant instead', async () => {
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Grant points' }));
-    const grant = await screen.findByRole('dialog', { name: 'Grant points' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Grant happiness points' }));
+    const grant = await screen.findByRole('dialog', { name: 'Grant happiness points' });
     expect((within(grant).getByLabelText('Staff') as HTMLInputElement).value).toBe('Aisyah binti Rahman');
     fireEvent.click(within(grant).getByRole('button', { name: 'Cancel' }));
 
-    fireEvent.click(button('Deduct points'));
-    const deduct = await screen.findByRole('dialog', { name: 'Deduct points' });
+    fireEvent.click(button('Deduct happiness points'));
+    const deduct = await screen.findByRole('dialog', { name: 'Deduct happiness points' });
     expect(within(deduct).getByText('Granted by mistake? Correct or remove that grant instead, so the Leaderboard stays right.')).toBeInTheDocument();
     expect(deduct.textContent).not.toContain('Ask HR');
   });
@@ -137,9 +137,9 @@ describe('A person’s points page — a reader who may change them (an admin, o
     server.points = aisyah({ changeRefusal: null }, { balance: { current: 0, earnedThisMonth: 0, lifetimeEarned: 30 } });
     open();
     await screen.findByText('Aisyah binti Rahman');
-    expect(button('Grant points')).not.toHaveAttribute('aria-disabled');
-    expect(button('Deduct points')).toHaveAttribute('aria-disabled', 'true');
-    expect(button('Deduct points')).toHaveAttribute('title', 'Aisyah has no points to deduct.');
+    expect(button('Grant happiness points')).not.toHaveAttribute('aria-disabled');
+    expect(button('Deduct happiness points')).toHaveAttribute('aria-disabled', 'true');
+    expect(button('Deduct happiness points')).toHaveAttribute('title', 'Aisyah has no happiness points to deduct.');
     expect(offLine()).toBeNull();
   });
 });
@@ -152,7 +152,7 @@ describe('A person’s points page — why changing them is off (BR-PTS-121; AC-
     open();
     await screen.findByText('Aisyah binti Rahman');
     expect(offLine()!.textContent).toBe(NOT_IN_TEAM);
-    for (const name of ['Grant points', 'Deduct points']) {
+    for (const name of ['Grant happiness points', 'Deduct happiness points']) {
       expect(button(name), name).toHaveAttribute('aria-disabled', 'true');
       expect(button(name), name).toHaveAttribute('title', NOT_IN_TEAM);
       expect(button(name), name).toHaveAttribute('aria-describedby', 'points-off');
@@ -162,7 +162,7 @@ describe('A person’s points page — why changing them is off (BR-PTS-121; AC-
     expect(await rowItems('Redeemed: Coffee voucher')).toEqual([['Correct…', 'true', SPENT], ['Remove…', 'true', SPENT]]);
     expect(await screen.findByRole('button', { name: 'Changes · 1 ›' })).toBeInTheDocument();
     // Nothing happens on a click.
-    fireEvent.click(button('Grant points'));
+    fireEvent.click(button('Grant happiness points'));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -182,7 +182,7 @@ describe('A person’s points page — why changing them is off (BR-PTS-121; AC-
     await screen.findByText('Aisyah binti Rahman');
     expect(offLine()!.textContent).toBe(`${NO_MANAGER} Set who Aisyah reports to ›`);
     expect(within(offLine()!).getByRole('link', { name: 'Set who Aisyah reports to ›' })).toHaveAttribute('href', '/teachers/t-ai?focus=reports-to');
-    expect(button('Grant points')).toHaveAttribute('title', NO_MANAGER);
+    expect(button('Grant happiness points')).toHaveAttribute('title', NO_MANAGER);
     expect(await rowItems('Helped at sports day')).toEqual([['Correct…', 'true', NO_MANAGER], ['Remove…', 'true', NO_MANAGER]]);
   });
 
@@ -200,8 +200,8 @@ describe('A person’s points page — why changing them is off (BR-PTS-121; AC-
     open();
     await screen.findByText('Aisyah binti Rahman');
     expect(offLine()!.textContent).toBe(`View only. ${NO_GRANT}`);
-    expect(button('Grant points')).toHaveAttribute('title', `View only. ${NO_GRANT}`);
-    expect(button('Deduct points')).toHaveAttribute('title', `View only. ${NO_GRANT}`);
+    expect(button('Grant happiness points')).toHaveAttribute('title', `View only. ${NO_GRANT}`);
+    expect(button('Deduct happiness points')).toHaveAttribute('title', `View only. ${NO_GRANT}`);
     expect(await rowItems('Helped at sports day')).toEqual([['Correct…', 'true', NO_GRANT], ['Remove…', 'true', NO_GRANT]]);
     expect(document.body.textContent).not.toContain('isn’t in your team');
   });
@@ -211,7 +211,7 @@ describe('A person’s points page — why changing them is off (BR-PTS-121; AC-
     open();
     await screen.findByText('Aisyah binti Rahman');
     expect(offLine()!.textContent).toBe(`View only. ${NO_GRANT}`);
-    expect(button('Grant points')).toHaveAttribute('aria-disabled', 'true');
+    expect(button('Grant happiness points')).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('on your own page says “These are your points…” everywhere — even on a spent row, the person’s reason comes first (AC-PTS-139)', async () => {
@@ -219,7 +219,7 @@ describe('A person’s points page — why changing them is off (BR-PTS-121; AC-
     open();
     await screen.findByText('Aisyah binti Rahman');
     expect(offLine()!.textContent).toBe(OWN);
-    expect(button('Grant points')).toHaveAttribute('title', OWN);
+    expect(button('Grant happiness points')).toHaveAttribute('title', OWN);
     expect(await rowItems('Redeemed: Coffee voucher')).toEqual([['Correct…', 'true', OWN], ['Remove…', 'true', OWN]]);
   });
 
@@ -228,7 +228,7 @@ describe('A person’s points page — why changing them is off (BR-PTS-121; AC-
     server.points = aisyah({ changeRefusal: 'left' }, { lastWorkingDay: '2026-11-27', hasLeft: true });
     open();
     await screen.findByText('Aisyah binti Rahman');
-    const left = 'Aisyah left on 27 Nov, so Aisyah’s points can’t change.';
+    const left = 'Aisyah left on 27 Nov, so Aisyah’s happiness points can’t change.';
     expect(offLine()!.textContent).toBe(left);
     expect(screen.queryByRole('link', { name: /Set who/ })).toBeNull();
     expect(await rowItems('Helped at sports day')).toEqual([['Correct…', 'true', left], ['Remove…', 'true', left]]);

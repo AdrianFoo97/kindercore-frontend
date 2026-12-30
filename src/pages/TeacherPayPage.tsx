@@ -1,19 +1,17 @@
-import { useParams, Link } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronRight, faSackDollar } from '@fortawesome/free-solid-svg-icons';
+import { faSackDollar } from '@fortawesome/free-solid-svg-icons';
 import { uploadUrl } from '../api/upload.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { TEACHER_TOPBAR_SPACE } from '../components/common/TeacherTopBar.js';
 import {
   compensationData,
   computeMonthlyTotal, formatService,
-  benefitRules,
+  MonthlySalaryBreakdown,
   useCompensationData,
 } from './TeacherCompensationPage.js';
-import PerformanceCard from './teacherPay/tier/PerformanceCard.js';
+import { GrowMyPayLink } from './teacherPay/GrowMyPayLink.js';
 import PoolPreviews from './teacherPay/PoolPreviews.js';
-import { CARD_LINK } from './teacherPay/CardCue.js';
-import { SR_ONLY } from '../utils/srOnly.js';
 import { teacherPageBg } from '../components/common/teacherPageBg.js';
 import { SHOW_TEACHER_POOLS_ON_PAY } from '../config/releaseFlags.js';
 
@@ -42,7 +40,7 @@ import { SHOW_TEACHER_POOLS_ON_PAY } from '../config/releaseFlags.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FONT =
-  '"Segoe UI", Roboto, Arial, sans-serif';
+  'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 // Shared soft palette — same dialect as the career hub so the two
 // teacher surfaces read as one app. Money accents (gold = the bright
@@ -76,10 +74,8 @@ export default function TeacherPayPage() {
   const { isMobile } = useIsMobile();
   const { teacher, teacherSalary } = useCompensationData(id);
 
-  // The appraisal score the tier card draws against the two configurable thresholds (Compensation Settings).
-  const score = compensationData.appraisalScore;
   const monthly = computeMonthlyTotal();
-  // No Pay Breakdown / Benefits & Perks rows: the Your pay and tier cards are those links (user, 2026-12-24).
+  // The breakdown shows on this page; Benefits & Perks opens from Home's My benefits tile (user, 2026-12-30).
   // No Medical Claims row: claims are for HR only (user, 2026-12-24).
   // No "My Appraisal" row (user, 2026-12-01): it opens from Home's "My appraisal" tile — one way in, not two.
 
@@ -117,14 +113,14 @@ export default function TeacherPayPage() {
         )}
 
         {/* ── Monthly pay (layout from the user's mock-up, 2026-12-24): the amount is the single clear focus, their role
-            and service under it, their position badge on the right. The whole card is one link to Pay Breakdown. ── */}
-        <Link to={`/teachers/${id}/my-compensation/breakdown`} className={CARD_LINK} style={{
-          display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: 'inherit',
+            and service under it, their position badge on the right. The breakdown follows straight under it (user,
+            2026-12-30: no Performance score card here; Benefits & Perks opens from Home's My benefits tile). ── */}
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 12,
           background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 20, padding: '18px 16px 18px 20px',
           boxShadow: '0 1px 2px rgba(15,23,42,0.05), 0 6px 16px rgba(15,23,42,0.06)', marginBottom: 16,
         }}>
-          <span style={SR_ONLY}>{`Monthly pay RM ${monthly.toLocaleString('en-MY')}. `}See breakdown</span>
-          <div aria-hidden style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: C.muted }}>Monthly pay</div>
             <div style={{ marginTop: 6, display: 'flex', alignItems: 'baseline', gap: 8, fontVariantNumeric: 'tabular-nums' }}>
               <span style={{ fontSize: 20, fontWeight: 800, color: C.textStrong }}>RM</span>
@@ -147,11 +143,11 @@ export default function TeacherPayPage() {
               <FontAwesomeIcon icon={faSackDollar} />
             </span>
           )}
-          <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 13, color: C.muted, flexShrink: 0 }} />
-        </Link>
+        </div>
 
-        {/* ── Performance score: their appraisal against the tiers; one link to Benefits & Perks. */}
-        <PerformanceCard score={score} scored={compensationData.appraisalScored} month={compensationData.appraisalMonth} rules={benefitRules} to={`/teachers/${id}/my-compensation/benefits`} />
+        <MonthlySalaryBreakdown embedded />
+        {id && <GrowMyPayLink teacherId={id} />}
+        <div style={{ height: 32 }} />
 
         {/* ── The team pools at the foot: guaranteed pay first, a variable pool never above it. */}
         {SHOW_TEACHER_POOLS_ON_PAY && id && (

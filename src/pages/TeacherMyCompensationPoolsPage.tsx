@@ -18,7 +18,7 @@ import { LoadState } from './rewards/rewardsUi.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FONT =
-  '"Segoe UI", Roboto, Arial, sans-serif';
+  'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 const C = {
   bg: '#f8fafc',
@@ -51,7 +51,8 @@ export default function TeacherMyCompensationPoolsPage() {
     key: quarterKey(q),
     label: oneYear ? `Q${q.quarterIdx + 1}` : `Q${q.quarterIdx + 1} ’${String(q.year).slice(2)}`,
   }));
-  const pickQuarter = (key: string) => setParams({ quarter: key }, { replace: true });
+  // Keeps `from` (opened from the board: the Notices tab stays lit).
+  const pickQuarter = (key: string) => setParams(p => { const next = new URLSearchParams(p); next.set('quarter', key); return next; }, { replace: true });
 
   const pageStyle: React.CSSProperties = {
     paddingTop: TEACHER_CONTENT_TOP,

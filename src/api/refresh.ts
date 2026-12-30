@@ -24,8 +24,10 @@ export const ON_RETURN = { refetchOnMount: 'always', refetchOnWindowFocus: 'alwa
 export const NOTIFICATION_REFRESHES: Record<string, QueryKey[]> = {
   SCHOOL_NEWS: [['school-news'], ['staff-notices', 'unread'], ['staff-notices', 'manage']],
   STAFF_NOTICE: [['staff-notices', 'unread'], ['staff-notices', 'manage']],
-  SCHOOL_EVENT: [['school-events', 'coming-up'], ['school-events', 'staff'], ['school-events', 'manage'], ['staff-notices', 'unread']],
+  SCHOOL_EVENT: [['school-events', 'staff'], ['school-events', 'manage'], ['staff-notices', 'unread']],
   TIMETABLE_PUBLISHED: [['staff-timetable'], ['class-timetable']],
+  // You were set to shadow a colleague (ADR 0079): your Timetable's shadowing read sits under ['staff-timetable'].
+  SHADOW_ADDED: [['staff-timetable']],
   INCIDENT_REPORTED: [['incidents']],
   FACILITY_REPORTED: [['facility-issues']],
   ITEM_REQUESTED: [['shopping-list']],

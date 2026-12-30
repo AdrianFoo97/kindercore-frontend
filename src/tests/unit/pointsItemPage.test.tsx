@@ -125,14 +125,14 @@ describe('Settings — old Points & rewards addresses', () => {
     const first = open('/settings/points-rewards/edit/rule/r-2');
     expect(await heading('Edit earning rule')).toBeInTheDocument();
     expect(where()).toBe('/settings/earning-rules/r-2/edit');
-    expect([box('Activity').value, box('Description').value, box('Points granted').value, picked('Core values (optional)')])
+    expect([box('Activity').value, box('Description').value, box('Happiness points granted').value, picked('Core values (optional)')])
       .toEqual(['Open day helper', 'Given when it is approved', '200', 'Kindness']);
     first.unmount();
 
     open('/settings/points-rewards/edit/reward/w-2');
     expect(await heading('Edit reward')).toBeInTheDocument();
     expect(where()).toBe('/settings/rewards/w-2/edit');
-    expect([box('Reward name').value, box('Description').value, box('Cost (points)').value, box('RM value').value, picked('Stock')])
+    expect([box('Reward name').value, box('Description').value, box('Cost (happiness points)').value, box('RM value').value, picked('Stock')])
       .toEqual(['Movie ticket', 'Any drink', '300', '15.00', 'limited']);
   });
 
@@ -175,7 +175,7 @@ describe('Settings — leaving a rule’s or a reward’s form', () => {
     const first = open('/settings/rewards');
     fireEvent.click(await screen.findByRole('link', { name: 'Add reward' }));
     type(box('Reward name'), 'Book voucher');
-    type(box('Cost (points)'), '150');
+    type(box('Cost (happiness points)'), '150');
     type(box('RM value'), '20');
     press('Add reward');
     // A save then a list load: allow for a busy machine (1 s timed out in the batch run).
@@ -187,7 +187,7 @@ describe('Settings — leaving a rule’s or a reward’s form', () => {
     open('/settings/earning-rules');
     fireEvent.click(await screen.findByRole('link', { name: 'Add rule' }));
     type(box('Activity'), 'Bring a friend');
-    type(box('Points granted'), '50');
+    type(box('Happiness points granted'), '50');
     press('Add rule');
     // A save then a list load: allow for a busy machine (1 s timed out in the batch run).
     expect(await screen.findByRole('link', { name: 'Bring a friend' }, { timeout: 5000 })).toBeInTheDocument();
@@ -232,7 +232,7 @@ describe('Settings — leaving a rule’s or a reward’s form', () => {
       api.toast.mockClear();
       const page = open('/home', '/settings/rewards', '/settings/rewards/new');
       type(box('Reward name'), 'Book voucher');
-      type(box('Cost (points)'), '150');
+      type(box('Cost (happiness points)'), '150');
       type(box('RM value'), '20');
       press('Add reward');
       expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled();
@@ -251,10 +251,10 @@ describe('Settings — leaving a rule’s or a reward’s form', () => {
     open('/settings/earning-rules/new');
     type(box('Activity'), 'Bring a friend');
     type(box('Description'), 'For a new colleague');
-    type(box('Points granted'), '999');
+    type(box('Happiness points granted'), '999');
     press('Jump to Add reward');
     expect(await heading('Add reward')).toBeInTheDocument();
-    expect([box('Reward name').value, box('Description').value, box('Cost (points)').value, box('RM value').value]).toEqual(['', '', '', '']);
+    expect([box('Reward name').value, box('Description').value, box('Cost (happiness points)').value, box('RM value').value]).toEqual(['', '', '', '']);
   });
 
   it('carries nothing typed for one rule over to another rule’s form', async () => {
@@ -270,7 +270,7 @@ describe('Settings — the form always has the item as it is now', () => {
   it('shows the new values when a rule is opened again right after saving it, however slow the list is to refresh', async () => {
     open('/settings/earning-rules');
     fireEvent.click(await screen.findByRole('link', { name: 'First aid course' }));
-    const points = await screen.findByRole('textbox', { name: 'Points granted' });
+    const points = await screen.findByRole('textbox', { name: 'Happiness points granted' });
     await waitFor(() => expect(client.isFetching()).toBe(0));
     type(points, '75');
     const refresh = held<Item[]>();
@@ -284,7 +284,7 @@ describe('Settings — the form always has the item as it is now', () => {
     await refresh.finish(api.rules);
     await waitFor(() => expect(where()).toBe('/settings/earning-rules'));
     fireEvent.click(await screen.findByRole('link', { name: 'First aid course' }));
-    expect((await screen.findByRole('textbox', { name: 'Points granted' }) as HTMLInputElement).value).toBe('75');
+    expect((await screen.findByRole('textbox', { name: 'Happiness points granted' }) as HTMLInputElement).value).toBe('75');
   });
 
   it('keeps what’s being typed when the list refreshes behind the form — even if the item is gone from it', async () => {

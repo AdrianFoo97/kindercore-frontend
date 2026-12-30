@@ -27,6 +27,7 @@ export default function ProfilePhotoButton({ name, accent }: { name: string; acc
     try {
       await work();
       void qc.invalidateQueries({ queryKey: ['points-standings'] }); // the Leaderboard shows it too
+      void qc.invalidateQueries({ queryKey: ['points-request-options'] }); // and Nominate's avatars
       await qc.invalidateQueries({ queryKey: MY_PHOTO_KEY });
       showToast(done);
     } catch (e) {

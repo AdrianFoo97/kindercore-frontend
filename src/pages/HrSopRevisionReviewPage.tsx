@@ -230,6 +230,7 @@ export default function HrSopRevisionReviewPage() {
     qc.invalidateQueries({ queryKey: ['sop-revisions'] });
     qc.invalidateQueries({ queryKey: ['sop-revision', id] });
     qc.invalidateQueries({ queryKey: ['sop-templates'] });
+    qc.invalidateQueries({ queryKey: ['sop-template'] });
     qc.invalidateQueries({ queryKey: ['sop-steps'] });
   };
 

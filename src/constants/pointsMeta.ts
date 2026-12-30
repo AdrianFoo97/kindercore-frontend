@@ -6,12 +6,12 @@
 // api/points.ts consumers and the admin add/edit forms.
 
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import type { PointTransaction, RedemptionStatus } from '../api/points.js';
+import type { PointTransaction, RedemptionStatus, RewardRedemption } from '../api/points.js';
 import {
   faRoad, faCalendarCheck, faStar, faGraduationCap, faUserPlus,
   faMugSaucer, faUtensils, faGift, faBriefcaseMedical, faLeaf,
   faBusinessTime, faTrophy, faMedal, faHandshake, faBookOpen,
-  faClock, faHourglassHalf, faCircleCheck, faBan, faCheckDouble, faCalendarXmark,
+  faClock, faHourglassHalf, faCircleCheck, faBan, faCheckDouble, faCalendarXmark, faReceipt,
 } from '@fortawesome/free-solid-svg-icons';
 
 export const STOCK_LABEL: Record<'in' | 'limited' | 'out', string> = { in: 'In stock', limited: 'Limited', out: 'Out of stock' };
@@ -68,6 +68,18 @@ export const STAFF_REWARD_STATUS: Record<RedemptionStatus, { label: string; colo
 /** A received reward past its last day, never asked to use (worked out from the date, not a status). */
 export const EXPIRED_REWARD = { label: 'Expired', color: '#475569', bg: '#f1f5f9', icon: faCalendarXmark };
 
+/** A receipt reward approved and not yet paid (stays with the active rewards), and one paid (ADR 0073 §3; UI-CONVENTIONS §5). */
+export const BEING_PAID_REWARD = { label: 'Being paid', color: '#b45309', bg: '#fffbeb', icon: faHourglassHalf };
+export const PAID_REWARD = { label: 'Paid', color: '#475569', bg: '#f1f5f9', icon: faCheckDouble };
+
+/** The pill staff see for a redeemed reward: its status, or expired, being paid or paid. */
+export function staffRewardStatus(r: Pick<RewardRedemption, 'status' | 'expired' | 'receiptState'>) {
+  if (r.expired) return EXPIRED_REWARD;
+  if (r.receiptState === 'approved') return BEING_PAID_REWARD;
+  if (r.receiptState === 'paid') return PAID_REWARD;
+  return STAFF_REWARD_STATUS[r.status];
+}
+
 /** HR's words for a reward still to deliver (FB-102 F2): both amber (waiting), told apart by word and icon. */
 export const HR_REWARD_STATUS: Record<'redeemed' | 'pending', { label: string; color: string; bg: string; icon: IconDefinition }> = {
   redeemed: { label: 'New',     color: '#b45309', bg: '#fffbeb', icon: faClock },
@@ -80,10 +92,17 @@ export const HR_USE_STATUS: Record<'use_requested' | 'used', { label: string; co
   used:          { label: 'Used',         color: '#475569', bg: '#f1f5f9', icon: faCheckDouble },
 };
 
+/** HR's words for a receipt reward's money: sent (waiting for an answer), approved and still to pay, or paid. */
+export const HR_RECEIPT_STATUS: Record<'sent' | 'approved' | 'paid', { label: string; color: string; bg: string; icon: IconDefinition }> = {
+  sent:     { label: 'Receipt sent', color: '#b45309', bg: '#fffbeb', icon: faReceipt },
+  approved: { label: 'To pay',       color: '#b45309', bg: '#fffbeb', icon: faHourglassHalf },
+  paid:     { label: 'Paid',         color: '#475569', bg: '#f1f5f9', icon: faCheckDouble },
+};
+
 /** The word a history row leads with when it isn't a grant (a grant just shows its reason). */
 export const LEDGER_KIND_WORD: Partial<Record<PointTransaction['kind'], string>> = {
   deducted: 'Deduction',
   redeemed: 'Redeemed',
   refunded: 'Redemption cancelled',
-  lapsed: 'Points lapsed',
+  lapsed: 'Happiness points lapsed',
 };

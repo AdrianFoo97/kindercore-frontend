@@ -116,7 +116,7 @@ export function EmploymentGroup({ form, change, isMobile, today, confirmProblem,
   );
 }
 
-export function ScheduleGroup({ form, change, isMobile, showHoursMissing, schoolLunch, lunchIssue, termsLocked, branchOptions, canPlan }: GroupProps & {
+export function ScheduleGroup({ form, change, isMobile, showHoursMissing, schoolLunch, lunchIssue, termsLocked, branchOptions, canPlan, shadowingSlot }: GroupProps & {
   /** Say "Working hours are required" — only once the person has changed something. */
   showHoursMissing: boolean;
   schoolLunch: number;
@@ -126,6 +126,8 @@ export function ScheduleGroup({ form, change, isMobile, showHoursMissing, school
   branchOptions: SearchOption[];
   /** Plans the timetable — pointed to the Planner for subjects, classes and the lunch split. */
   canPlan: boolean;
+  /** Shadowing (ADR 0079), after Branches — only for whoever may set it; others see no trace. */
+  shadowingSlot?: ReactNode;
 }) {
   const st = editStyles(isMobile);
   const start = form.workStartMinute;
@@ -168,6 +170,7 @@ export function ScheduleGroup({ form, change, isMobile, showHoursMissing, school
         <MultiSearchSelect id="et-branches" options={branchOptions} values={form.branchIds ?? []} onChange={v => change('branchIds', v)}
           placeholder="Choose branches" compact={!isMobile} disabled={termsLocked} />
       </Field>
+      {shadowingSlot}
       {canPlan && (
         <p style={{ margin: 0, fontSize: 12, color: EC.muted, lineHeight: 1.5 }}>
           Subjects, classes and how lunch is split are set in the Planner.{' '}

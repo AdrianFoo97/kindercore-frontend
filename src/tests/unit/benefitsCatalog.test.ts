@@ -16,6 +16,15 @@ const medicalRow = (medical: MedicalBenefit, score = 70): BenefitItem =>
   benefitTiers({ score, yearsOfService: 2, rules, medical })[0].items.find(i => i.key === 'medical')!;
 
 describe('Benefits & Perks', () => {
+  it('says how many times the Loyalty incentive has been earned so far — once, twice, 4 times — one per full year, and nothing before the first (user, 2026-12-30)', () => {
+    const loyaltyNote = (years: number) => benefitTiers({ score: 70, yearsOfService: years, rules, medical: QUARTERLY_200 })
+      .flatMap(t => t.items).find(i => i.key === 'loyalty')!.note;
+    expect(loyaltyNote(0.5)).toBe('Your service: 6 mo');
+    expect(loyaltyNote(1)).toBe('Your service: 1 yr · Earned once so far');
+    expect(loyaltyNote(2.5)).toBe('Your service: 2 yr 6 mo · Earned twice so far');
+    expect(loyaltyNote(4)).toBe('Your service: 4 yr · Earned 4 times so far');
+  });
+
   it('keeps every benefit but Medical locked below the standard threshold', () => {
     const tiers = benefitTiers({ score: 52, yearsOfService: 4, rules, medical: QUARTERLY_200 });
     expect(tiers.map(t => t.unlocked)).toEqual([false, false]);
