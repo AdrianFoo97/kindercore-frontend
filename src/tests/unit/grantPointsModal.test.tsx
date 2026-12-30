@@ -24,12 +24,18 @@ vi.mock('../../api/points.js', async orig => ({
   ...(await orig<typeof import('../../api/points.js')>()),
   fetchEarningRules: async () => server.rules,
   fetchStaffPoints: async () => ({ staff: server.leavers, leftCount: server.leavers.length, viewer: VIEWER }),
+  // Picking a rule asks how often each person has had it this month: nobody yet, and no limit.
+  fetchReceivedOfRule: async () => ({ limit: null, counts: [] }),
   grantPoints: async (teacherId: string, body: Record<string, unknown>) => {
     server.granted.push({ teacherId, body });
     if (server.fails[teacherId]) throw server.fails[teacherId];
     return server.repeats.includes(teacherId) ? { repeated: true } : {};
   },
 }));
+// No request leaves this file. One that did (the count above, unfaked) reached the real test server, whose 401 signs the
+// user out in client.ts — and a kept request id is filed under the signed-in user, so a 401 landing between two presses
+// made a new id (the full run, 2026-12-31). Anything still unfaked gets a plain 404.
+vi.stubGlobal('fetch', async () => new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: false, isTablet: false, width: 1280 }) }));
 const { default: GrantPointsModal } = await import('../../pages/hr/points/GrantPointsModal.js');
 const { ToastProvider } = await import('../../components/common/Toast.js');

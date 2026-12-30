@@ -5335,13 +5335,12 @@ export const TEST_SUITES: TestSuite[] = [
     kind: 'Integration',
     category: 'HR',
     file: 'src/tests/integration/startup.noticeCategories.test.ts',
-    area: 'Start-up — the notice category list',
-    summary: 'Runs the real server start-up (src/server.ts) against a scratch database shaped like the release before — notices with no category and no category list — then starts it again, as restarts after release would. If this went wrong, notices would have no category, or deleted categories would come back on every restart.',
+    area: 'Start-up — the old notice category list, left unused (ADR 0075)',
+    summary: "Runs the real server start-up (src/server.ts) against a scratch database shaped like the release before (1.268: a category list in use, every notice in a category, the category required), then starts it again. Notice kinds are fixed in code now, so start-up must only make a notice’s category optional and otherwise leave the old list alone for one release — so rolling back costs nothing. If this went wrong, start-up would re-make or repair a list nothing reads, or a fresh database wouldn’t match the release before.",
     cases: [
-      { name: 'on the first start, makes General (the default) to New students (built in) in order with their icons, colours and starting values, and puts every notice in General (AC-NB-42)', explains: 'The starting eight are made once, in order, and every existing notice (draft, posted, withdrawn) goes into General (BR-NB-53).' },
-      { name: 'afterwards every notice must have a category', explains: 'The database itself now insists every notice has a category.' },
-      { name: 'on a later start makes nothing again — a deleted Meetings & training doesn’t come back — and gives a notice in New students or in a category that’s gone the default, even renamed and moved, leaving one in Events where it is (AC-NB-42)', explains: 'A restart makes nothing again; a notice wrongly in New students or in a deleted category is put in the default, found by its marker though renamed “Announcements” and moved last; a notice in Events (built in, but it holds notices) keeps its category.' },
-      { name: 'puts New students back, at the end of the list, when it’s missing from the list', explains: 'The built-in New students can’t go missing: a start puts it back, last, with its children icon.' },
+      { name: "on the first start, lets a notice have no category — and leaves the old list and every notice’s category exactly as they were", explains: "Proves the first start of this release makes StaffNotice.categoryId optional and touches nothing else: the old list, its rows and every notice’s category are as before, and none of the old “categories created / given the default / put back” lines are logged." },
+      { name: "on a later start makes and repairs nothing — the list stays empty once emptied, and a notice with no category keeps none", explains: "Proves a later start no longer seeds the list, gives a notice the default or puts a built-in back: an emptied list stays empty and a notice with no (or a gone) category is left as it is." },
+      { name: "on a database without the old list, makes the table again, empty — so a fresh database still matches the release before", explains: "Proves start-up still makes the (empty) table when it’s missing, so the release before finds what it expects on a rollback (ADR 0075)." },
     ],
   },
   {
