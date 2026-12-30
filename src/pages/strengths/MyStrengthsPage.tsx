@@ -4,9 +4,11 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { MOMENTS_PREVIEW, fetchStrengthMoments, fetchStrengths, momentsKey, strengthLine, strengthsKey, timesLabel, type Strength } from '../../api/strengths.js';
 import { iconFor } from '../../constants/coreValueIcons.js';
 import { CoreValueZh } from '../../components/common/CoreValuesLine.js';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { EmptyCard, LoadState, RC, RewardsFrame, SectionLabel, ViewOnlyBand, card, sectionGap, useRewardsViewer } from '../rewards/rewardsUi.js';
 import MomentTimeline from './MomentRow.js';
+import { STAFF_RADIUS } from '../../components/common/staffTheme.js';
 
 // My strengths (FB-116; ADR 0052; BR-PTS-183 to 199; UI-CONVENTIONS §5 "My strengths"): what others recognise the person
 // for, counted from the points given to them. A flat heart tile, a level word, a count and plain words — never a bar, ring, medal,
@@ -18,12 +20,13 @@ export default function MyStrengthsPage() {
   const { id = '' } = useParams<{ id: string }>();
   const { isOwner, preview, link } = useRewardsViewer(id);
   const q = useQuery({ queryKey: strengthsKey(id), queryFn: () => fetchStrengths(id), enabled: !!id });
+  const load = useFailedLoad(q);
   // The strengths reply names them — someone above them without HR can't read their points to get the name.
   const name = q.data?.name ?? null;
   const whose = isOwner ? 'your values in action' : name ? `${name}’s values in action` : 'their values in action';
 
   const body = () => {
-    if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what={whose} />;
+    if (!q.data) return <LoadState loading={q.isLoading && !load.failed} error={load.failed} busy={load.retrying} onRetry={load.retry} what={whose} />;
     const { top, values, coreValuesSetUp, levels } = q.data;
     if (values.length === 0) {
       return (
@@ -67,7 +70,7 @@ function KnownFor({ s }: { s: Strength }) {
       <div style={{ ...card, padding: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <span aria-hidden style={{
-            width: 44, height: 44, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            width: 44, height: 44, borderRadius: STAFF_RADIUS.pill, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: VIOLET.soft, color: RC.accent, fontSize: 18,
           }}>
             <FontAwesomeIcon icon={iconFor(s.icon)} />
@@ -109,6 +112,7 @@ function ValueRow({ s, first }: { s: Strength; first: boolean }) {
 /** The latest moments, newest first; "See all 23" opens the Moments page once there are more than shown. One grant = one row. */
 function Moments({ teacherId, isOwner, seeAll }: { teacherId: string; isOwner: boolean; seeAll: string }) {
   const m = useQuery({ queryKey: momentsKey(teacherId), queryFn: () => fetchStrengthMoments(teacherId) });
+  const mLoad = useFailedLoad(m);
   const { isMobile } = useIsMobile();
   if (m.data?.length === 0) return null;
   const total = m.data?.length ?? 0;
@@ -125,7 +129,7 @@ function Moments({ teacherId, isOwner, seeAll }: { teacherId: string; isOwner: b
           }}>See all {total}</Link>
         )}
       </div>
-      {!m.data ? <LoadState loading={m.isLoading} error={m.isError} onRetry={() => m.refetch()} what="moments" /> : (
+      {!m.data ? <LoadState loading={m.isLoading && !mLoad.failed} error={mLoad.failed} busy={mLoad.retrying} onRetry={mLoad.retry} what="moments" /> : (
         <MomentTimeline teacherId={teacherId} moments={m.data.slice(0, MOMENTS_PREVIEW)} isOwner={isOwner} withYear />
       )}
     </section>

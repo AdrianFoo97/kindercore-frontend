@@ -2520,10 +2520,15 @@ with a class, never your own override:
     | `kc-press-row` | `:active` → `filter: brightness(0.97)`, instant; back in 100 ms | full-width rows and cards, calendar blocks |
     | `kc-press-text` | `:active` → `opacity: .6`, instant; back in 100 ms | text buttons (Retry, Add task, Clear filters), segments |
     | `kc-press-circle` + `kc-press-circle-dot` | on press, the `-dot` child (a circle behind the glyph, inside its 44 box) turns `rgba(15,23,42,0.06)`, instant; back in 100 ms | a glyph-only button — Home's news × |
-    | `kc-hover-tint` | `@media (hover: hover)` `:hover:not(:disabled)` → `background: #f8fafc !important` | tiles and rows on white |
+    | `kc-hover-tint` | `@media (hover: hover)` `:hover:not(:disabled)` → `background: #f8fafc !important` (admin); **on staff pages `STAFF.lilacSoft` `#F5F3FF`** — *decided 2026-12-31: one rule `body.kc-staff .kc-hover-tint:hover…` in `main.tsx` beside :152, being built* | tiles and rows on white |
     | `kc-focus-in` | `:focus-visible` `outline-offset: -2px !important` | anything inside a card that clips |
     | `kc-fade-in` | as built (opacity, 200 ms, no slide) | content that arrives after the page |
     | `kc-select-pill` | `:focus-within:has(:focus-visible)` → `outline: 2px solid #7c3aed; outline-offset: 2px` (the pill shows the invisible select's keyboard focus) | a pill with a native select laid over it (Timetable's whose pill — replaces `PTASK_CSS`'s `.kc-whose` rule — and Notices' filter) |
+
+    **Hover on a staff row or tile is a lilac tint, never slate** (decided 2026-12-31): `STAFF.lilacSoft` `#F5F3FF`, inside
+    `@media (hover: hover)`, through `kc-hover-tint` (which turns lilac under `body.kc-staff`), not a hand-written
+    `:hover`. The slate `#f8fafc` is for admin rows only — on a white staff card it hardly shows and brings in a second
+    hue. Tint only: no lift, no shadow.
 
     A **full-width button** (e.g. "I’ve read this") counts as a row: `kc-press-row`, never a 0.97 shrink of the whole
     width.

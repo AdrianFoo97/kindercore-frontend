@@ -56,9 +56,9 @@ export default function StaffMoreMenu({ teacherId, viewSwitch, font }: {
 
   const profile = teacherId ? `/teachers/${teacherId}/settings` : null;
   const links = profile ? [
-    { to: profile, icon: faCircleUser, label: 'My Profile' },
-    { to: `${profile}/report-bug`, icon: faBug, label: 'Report a Bug' },
-    { to: `${profile}/request-feature`, icon: faLightbulb, label: 'Request a Feature' },
+    { to: profile, icon: faCircleUser, label: 'My profile' },
+    { to: `${profile}/report-bug`, icon: faBug, label: 'Report a bug' },
+    { to: `${profile}/request-feature`, icon: faLightbulb, label: 'Request a feature' },
   ] : [];
 
   return (

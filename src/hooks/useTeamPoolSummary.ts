@@ -1,5 +1,5 @@
 import type { PoolAppraisal, PoolEligibility, PoolMonthStatus, PoolQuarter } from '../api/finance.js';
-import { useTeacherPayPools } from './useTeacherPayPools.js';
+import { usePayPoolsShown } from './useTeacherPayPools.js';
 
 export const TEAM_POOL_QUARTERS: { label: string; months: number[] }[] = [
   { label: 'Q1 · Jan – Mar', months: [0, 1, 2] },
@@ -26,9 +26,17 @@ export interface TeamPoolSummary {
   quarters: PoolQuarter[];
   /** The server's answer; null until it has answered. */
   eligibility: PoolEligibility | null;
+  /** No answer yet and no failed read: nothing is shown as fact. */
   isLoading: boolean;
-  isError: boolean;
-  refetch: () => void;
+  /** The read failed with nothing to show; Retry is on its way while `retrying` (useFailedLoad). */
+  failed: boolean;
+  retrying: boolean;
+  retry: () => void;
+  /** A read failed while the last good answer stays shown — e.g. another quarter that couldn't load (usePayPoolsShown). */
+  refreshFailed: boolean;
+  refreshing: boolean;
+  /** Reads again, data or not (`retry` reads only what has nothing to show). */
+  refresh: () => void;
 }
 
 /**
@@ -38,7 +46,8 @@ export interface TeamPoolSummary {
  * the server, so the phone never downloads the school's finance figures.
  */
 export function useTeamPoolSummary(teacherId: string | undefined, pick?: PoolQuarter): TeamPoolSummary {
-  const { data, isError, refetch } = useTeacherPayPools(teacherId, pick);
+  // A quarter that couldn't load leaves the last good one shown (usePayPoolsShown): the picker follows `data`.
+  const { data, ...load } = usePayPoolsShown(teacherId, pick);
   const now = new Date();
   const p = data?.teamPool;
   const quarterIdx = data?.quarterIdx ?? Math.floor(now.getMonth() / 3);
@@ -53,10 +62,6 @@ export function useTeamPoolSummary(teacherId: string | undefined, pick?: PoolQua
     quarters: data?.quarters ?? [],
     appraisal: p?.appraisal ?? null,
     eligibility: p?.eligibility ?? null,
-    // No answer yet — including a first fetch paused offline, which is neither
-    // loading nor an error — counts as loading, so nothing is shown as fact.
-    isLoading: !data && !isError,
-    isError: isError && !data,
-    refetch: () => { void refetch(); },
+    ...load,
   };
 }

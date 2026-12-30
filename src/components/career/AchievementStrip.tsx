@@ -1,10 +1,11 @@
 import { useEffect, useState, useMemo } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faLock, faXmark, faCheck, faCircle } from '@fortawesome/free-solid-svg-icons';
+import { faLock, faXmark, faCheck, faCircle, faStar } from '@fortawesome/free-solid-svg-icons';
 import { MissionWithProgress, MissionCategory } from '../../api/career-missions.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useCategoryMeta } from '../../utils/missionCategoryIcons.js';
 import { PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_POPUP_MAX_HEIGHT, PHONE_POPUP_PADDING } from '../common/phonePopup.js';
+import { STAFF } from '../common/staffTheme.js';
 
 // Skill Badges — capability identities the teacher earns by completing
 // real missions, not decorative points. Shared between the HR career
@@ -25,6 +26,11 @@ const C = {
   divider:   '#eef0f3',
   slateSoft: '#f1f5f9',
 };
+/**
+ * A badge's name in the staff app's strip (compact: My career's hero) — plum, a locked one dusk; never faded (a faded
+ * name falls below contrast). The HR career view (full mode) keeps its own colours and fade.
+ */
+const STAFF_NAME = { on: STAFF.plum, locked: STAFF.dusk };
 const SP = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 };
 const TRANSITION = 'all 160ms cubic-bezier(0.4, 0, 0.2, 1)';
 
@@ -268,7 +274,7 @@ function BadgeCard({ badge, onTap, isMobile, compact = false }: {
         cursor: 'pointer',
         fontFamily: 'inherit',
         textAlign: 'center' as const,
-        opacity: isLocked ? 0.78 : 1,
+        opacity: isLocked && !compact ? 0.78 : 1,
         transition: TRANSITION,
       }}
     >
@@ -302,7 +308,7 @@ function BadgeCard({ badge, onTap, isMobile, compact = false }: {
             fontSize: 10, fontWeight: 700,
             border: '2px solid #fff',
             boxShadow: '0 2px 4px rgba(245,158,11,0.35)',
-          }}>★</span>
+          }}><FontAwesomeIcon icon={faStar} aria-hidden /></span>
         )}
         {isLocked && (
           <span style={{
@@ -326,11 +332,11 @@ function BadgeCard({ badge, onTap, isMobile, compact = false }: {
           ("Parent Communication Ready") don't break the row's
           visual rhythm. */}
       <div style={{
-        fontSize: compact ? 11 : 12, fontWeight: 700,
-        color: isLocked ? C.muted : C.text,
+        fontSize: compact ? 13 : 12, fontWeight: 700,
+        color: compact ? (isLocked ? STAFF_NAME.locked : STAFF_NAME.on) : (isLocked ? C.muted : C.text),
         lineHeight: 1.3,
         letterSpacing: '-0.005em',
-        minHeight: compact ? 30 : 32,
+        minHeight: compact ? 34 : 32,
         textAlign: 'center' as const,
         display: '-webkit-box' as any,
         WebkitLineClamp: 2 as any,
@@ -543,7 +549,7 @@ export function BadgeDetailSheet({ badge, relatedMissions, onClose, isMobile }: 
                 <span>{remaining} to unlock</span>
               )}
               {isUnlocked && (
-                <span style={{ color: meta.color, fontWeight: 800 }}>Mastered ★</span>
+                <span style={{ color: meta.color, fontWeight: 800 }}>Mastered <FontAwesomeIcon icon={faStar} aria-hidden /></span>
               )}
             </div>
           </div>

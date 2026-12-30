@@ -72,20 +72,20 @@ export default function TeacherIncidentsPage() {
           margin: '0 0 16px', paddingLeft: 4, fontSize: isMobile ? 30 : 24, fontWeight: 800,
           color: C.textStrong, letterSpacing: '-0.02em',
         }}>
-          Incident Log
+          Incident log
         </h1>
         {/* Phone: the floating "+" above the nav. Wider screens: a full-width button here. Neither in someone else's app. */}
         {others ? (
           <OthersAppBand what="incident reports" action="report an incident" />
         ) : isMobile ? (
-          <TeacherFab label="Report an Incident" onClick={() => navigate(`/teachers/${id}/incidents/new`)} />
+          <TeacherFab label="Report an incident" onClick={() => navigate(`/teachers/${id}/incidents/new`)} />
         ) : (
           <button type="button" onClick={() => navigate(`/teachers/${id}/incidents/new`)} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', padding: 14,
             border: 'none', borderRadius: 12, background: C.pAccent, color: '#fff', fontSize: 15, fontWeight: 700,
             fontFamily: 'inherit', cursor: 'pointer', marginBottom: 22,
           }}>
-            <FontAwesomeIcon icon={faPlus} style={{ fontSize: 13 }} /> Report an Incident
+            <FontAwesomeIcon icon={faPlus} style={{ fontSize: 13 }} /> Report an incident
           </button>
         )}
 

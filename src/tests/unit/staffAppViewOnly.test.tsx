@@ -126,21 +126,21 @@ describe('Someone else’s staff app — no note on each page in the window, a n
 
   it('opens a form that files something as the signed-in person (report an incident, request an item) only in their own app — elsewhere its title and who may use it', async () => {
     signInAs(ME);
-    wrap(<OwnAppOnly title="Report an Incident" action="report an incident"><p>THE FORM</p></OwnAppOnly>, '/teachers/t-me/home');
+    wrap(<OwnAppOnly title="Report an incident" action="report an incident"><p>THE FORM</p></OwnAppOnly>, '/teachers/t-me/home');
     expect(screen.getByText('THE FORM')).toBeTruthy();
     cleanup();
-    wrap(<OwnAppOnly title="Report an Incident" action="report an incident"><p>THE FORM</p></OwnAppOnly>);
+    wrap(<OwnAppOnly title="Report an incident" action="report an incident"><p>THE FORM</p></OwnAppOnly>);
     expect(screen.queryByText('THE FORM')).toBeNull();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Report an Incident');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Report an incident');
     await waitFor(() => expect(screen.getByRole('note').textContent).toContain('Only Amirah can report an incident.'));
   });
 
   it('in a View Staff App window shows the form page’s title with no form and no note (the pill says it)', () => {
     signInAs(ADMIN);
     inWindowFor('t-amy');
-    wrap(<OwnAppOnly title="Request an Item" action="request or change items"><p>THE FORM</p></OwnAppOnly>);
+    wrap(<OwnAppOnly title="Request an item" action="request or change items"><p>THE FORM</p></OwnAppOnly>);
     expect(screen.queryByText('THE FORM')).toBeNull();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Request an Item');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Request an item');
     expect(screen.queryByRole('note')).toBeNull();
   });
 

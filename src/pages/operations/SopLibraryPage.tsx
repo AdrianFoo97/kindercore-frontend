@@ -296,7 +296,7 @@ export default function SopLibraryPage() {
         // Clears just the back/"⋯" row (TEACHER_TOPBAR_SPACE), not the
         // full TEACHER_CONTENT_TOP reservation — the page's own <h1>
         // below is the title now for the teacher-app case (see
-        // titleMovedToPage in TeacherTopBar.tsx), so there's no
+        // TeacherTopBar.tsx's collapsed-only title), so there's no
         // separate title row to also clear.
         paddingTop: fromTeacherApp ? TEACHER_TOPBAR_SPACE : 18,
         paddingRight: 14,
@@ -340,7 +340,7 @@ export default function SopLibraryPage() {
           // every card below it), not in the shared floating bar.
           // TeacherTopBar suppresses its own at-rest title for this
           // route to match; it still shows a small centered version
-          // once scrolled (see TeacherTopBar.tsx's titleMovedToPage).
+          // once scrolled (TeacherTopBar.tsx draws its title only once collapsed).
           <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4 }}>
             {/* An open label takes the title (the top bar's back button returns to all labels). */}
             {openLabel ? openLabelInfo?.name ?? 'Category' : 'Guides'}

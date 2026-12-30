@@ -198,7 +198,7 @@ export default function TeacherHomePage() {
     // — the real admin Navbar is already in-flow). On mobile, clears
     // just the back/"⋯" row (TEACHER_TOPBAR_SPACE) rather than the
     // full TEACHER_CONTENT_TOP reservation — the page's own <h1> below
-    // is the title now (see titleMovedToPage in TeacherTopBar.tsx), so
+    // is the title now (TeacherTopBar.tsx draws its title only once collapsed), so
     // there's no separate title row to also clear; the old extra 10px
     // breathing room just left a gap between the bar and this title.
     paddingTop: isMobile ? TEACHER_TOPBAR_SPACE : 28,
@@ -229,7 +229,7 @@ export default function TeacherHomePage() {
             as every card below it), not in the shared floating bar.
             TeacherTopBar suppresses its own at-rest title for this
             route to match; it still shows a small centered version
-            once scrolled (see TeacherTopBar.tsx's titleMovedToPage).
+            once scrolled (TeacherTopBar.tsx draws its title only once collapsed).
             At every width, as on My Appraisal and My training: 30 on a
             phone, 24 at desktop width (UI-CONVENTIONS §1's staff page title). */}
         <h1 style={{

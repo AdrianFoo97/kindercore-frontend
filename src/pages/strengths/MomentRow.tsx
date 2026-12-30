@@ -59,7 +59,7 @@ function MomentRow({ m, isOwner, withYear, firstOfDay, gapAfter, onOpen }: {
   const who = momentWho(m, isOwner);
   const text = (
     <span style={{ display: 'block', flex: 1, minWidth: 0 }}>
-      <span style={{ display: 'block', fontSize: 15, fontWeight: 600, lineHeight: `${LINE}px`, color: RC.heading, overflowWrap: 'anywhere' }}>
+      <span style={{ display: 'block', fontSize: 15, fontWeight: 700, lineHeight: `${LINE}px`, color: RC.heading, overflowWrap: 'anywhere' }}>
         {m.rule}
         {m.fileCount > 0 && <>
           <FontAwesomeIcon icon={faPaperclip} aria-hidden style={{ marginLeft: 6, fontSize: 13, color: CLIP }} />

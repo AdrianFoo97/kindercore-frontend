@@ -9,8 +9,9 @@ import { STAFF } from './staffTheme.js';
 export const categoryTone = (color: string) => ({
   bg: `color-mix(in srgb, ${color} 14%, white)`,
   fg: `color-mix(in srgb, ${color} 50%, ${STAFF.plum})`,
-  /** School news only: the tile's deeper wash, and the tint behind the post. */
+  /** School news only: the tile's deeper wash. */
   strongBg: `color-mix(in srgb, ${color} 24%, white)`,
+  /** A block tinted in the category's colour, with `tintBorder`: behind a school-news post, a quest's "Why this matters". */
   tint: `color-mix(in srgb, ${color} 8%, white)`,
   tintBorder: `color-mix(in srgb, ${color} 30%, white)`,
 });

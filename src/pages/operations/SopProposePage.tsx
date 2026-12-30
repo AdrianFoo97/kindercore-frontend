@@ -729,14 +729,14 @@ export default function SopProposePage() {
           {/* Teacher mode used to drop this whole block — the floating
               TeacherTopBar's own small title ("Basic info"/"Steps") was
               judged enough on its own. It isn't: that title only shows
-              once scrolled (titleMovedToPage suppresses it at rest, same
+              once scrolled (TeacherTopBar.tsx hides it at rest, same
               as every other teacher page), so at rest — exactly when you
               land here — there was no title at all. Same content as
               admin now, just the app's own left-aligned magazine-style
               H1 instead of the desktop heading. */}
           <h1 style={themeIsTeacher ? sTeacher.heading : s.heading}>
             {themeIsTeacher
-              ? (isEditingExisting ? (canSelfPublish ? 'Edit This Guide' : 'Suggest an Edit') : (canSelfPublish ? 'Add a Guide' : 'Suggest a Guide'))
+              ? (isEditingExisting ? (canSelfPublish ? 'Edit this guide' : 'Suggest an edit') : (canSelfPublish ? 'Add a guide' : 'Suggest a guide'))
               : (isEditingExisting ? (canSelfPublish ? 'Edit How-To Guide' : 'Suggest an Improvement') : (canSelfPublish ? 'Add a New How-To Guide' : 'Suggest a New How-To Guide'))}
           </h1>
           {/* Dropped entirely for the teacher new-guide wizard (both

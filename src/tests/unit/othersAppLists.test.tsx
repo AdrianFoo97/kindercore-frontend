@@ -42,23 +42,23 @@ const buttonNames = () => screen.queryAllByRole('button').map(b => b.getAttribut
 afterEach(() => { cleanup(); localStorage.clear(); window.name = ''; });
 
 describe('Someone else’s staff app — their lists, read-only', () => {
-  it('shows Amirah’s item requests on her page without Request an Item, Edit, Withdraw or Mark as bought — and says who may change them', async () => {
+  it('shows Amirah’s item requests on her page without Request an item, Edit, Withdraw or Mark as bought — and says who may change them', async () => {
     signInAs('t-me');
     openAt('/teachers/t-amy/purchases', '/teachers/:id/purchases', <TeacherPurchasesPage />);
     expect(await screen.findByText('Item r1')).toBeTruthy();
     expect(await screen.findByText('Viewing Amirah’s requests. Only Amirah can request or change items.')).toBeTruthy();
-    for (const name of buttonNames()) expect(name ?? '').not.toMatch(/Request an Item|Edit|Withdraw|bought/i);
+    for (const name of buttonNames()) expect(name ?? '').not.toMatch(/Request an item|Edit|Withdraw|bought/i);
     // An approved one she buys herself: no Mark as bought either.
     fireEvent.click(screen.getByRole('tab', { name: /Approved/ }));
     expect(await screen.findByText('Item r2')).toBeTruthy();
     for (const name of buttonNames()) expect(name ?? '').not.toMatch(/bought/i);
   });
 
-  it('still gives the person themselves Request an Item, Edit and Withdraw on their own requests', async () => {
+  it('still gives the person themselves Request an item, Edit and Withdraw on their own requests', async () => {
     signInAs('t-amy');
     openAt('/teachers/t-amy/purchases', '/teachers/:id/purchases', <TeacherPurchasesPage />);
     expect(await screen.findByText('Item r1')).toBeTruthy();
-    await waitFor(() => expect(buttonNames().join(' | ')).toMatch(/Request an Item/));
+    await waitFor(() => expect(buttonNames().join(' | ')).toMatch(/Request an item/));
     expect(buttonNames().join(' | ')).toMatch(/Edit/);
     expect(buttonNames().join(' | ')).toMatch(/Withdraw/);
     expect(screen.queryByText(/Only Amirah can/)).toBeNull();
@@ -71,11 +71,11 @@ describe('Someone else’s staff app — their lists, read-only', () => {
     signInAs('t-me');
     openAt('/teachers/t-amy/incidents', '/teachers/:id/incidents', <TeacherIncidentsPage />);
     expect(await screen.findByText('Viewing Amirah’s incident reports. Only Amirah can report an incident.')).toBeTruthy();
-    expect(buttonNames().join(' | ')).not.toMatch(/Report an Incident/);
+    expect(buttonNames().join(' | ')).not.toMatch(/Report an incident/i);
     cleanup();
     openAt('/teachers/t-amy/facilities', '/teachers/:id/facilities', <TeacherFacilitiesPage />);
     expect(await screen.findByText('Viewing Amirah’s facility reports. Only Amirah can report a facility issue.')).toBeTruthy();
-    expect(buttonNames().join(' | ')).not.toMatch(/Report a Facility Issue/);
+    expect(buttonNames().join(' | ')).not.toMatch(/Report a facility issue/i);
   });
 
   it('in an admin’s View Staff App window shows the lists with no report buttons and no note on the page (the floating pill says it)', async () => {
@@ -83,7 +83,7 @@ describe('Someone else’s staff app — their lists, read-only', () => {
     window.name = 'kc-staff-app-t-amy';
     openAt('/teachers/t-amy/incidents', '/teachers/:id/incidents', <TeacherIncidentsPage />);
     await new Promise(r => setTimeout(r, 50));
-    expect(buttonNames().join(' | ')).not.toMatch(/Report an Incident/);
+    expect(buttonNames().join(' | ')).not.toMatch(/Report an incident/i);
     expect(screen.queryByText(/Only Amirah can/)).toBeNull();
   });
 });

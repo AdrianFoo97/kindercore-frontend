@@ -23,7 +23,7 @@ const C = {
 
 /** Only in the person's own app — anyone else's (View Staff App) shows a view-only note instead: nothing is filed as the viewer. */
 export default function TeacherReportIncidentPage() {
-  return <OwnAppOnly title="Report an Incident" action="report an incident"><TeacherReportIncidentPageOwn /></OwnAppOnly>;
+  return <OwnAppOnly title="Report an incident" action="report an incident"><TeacherReportIncidentPageOwn /></OwnAppOnly>;
 }
 
 function TeacherReportIncidentPageOwn() {
@@ -74,7 +74,7 @@ function TeacherReportIncidentPageOwn() {
           }}>
             <FontAwesomeIcon icon={faTriangleExclamation} />
           </div>
-          <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: '-0.01em' }}>Report an Incident</h1>
+          <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: '-0.01em' }}>Report an incident</h1>
         </div>
         <p style={{ margin: '0 0 20px', fontSize: 13.5, color: C.muted, lineHeight: 1.55 }}>
           Your name is added automatically.

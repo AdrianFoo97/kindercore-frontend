@@ -10,6 +10,10 @@ import { useToast } from '../components/common/Toast.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import { useDelayedFlag } from '../hooks/useDelayedFlag.js';
+import { useFailedLoad } from '../hooks/useFailedLoad.js';
+import { useIsMobile } from '../hooks/useIsMobile.js';
+import { STAFF, STAFF_CARD, STAFF_H1, STAFF_RADIUS } from '../components/common/staffTheme.js';
+import { RefreshFailedLine, StaffStateCard, StaffStatePill } from '../components/common/StaffStateCard.js';
 import { myOnboardingQuery } from './staffOnboarding/MyOnboardingPanel.js';
 import { useOthersStaffApp } from '../hooks/useOthersStaffApp.js';
 import { ViewOnlyBand } from './rewards/rewardsUi.js';
@@ -19,16 +23,24 @@ import {
 } from './teacherHome/myTraining.js';
 
 const C = {
-  bg: '#f8fafc', card: '#ffffff', border: '#e2e8f0', text: '#0f172a', sub: '#334155', muted: '#64748b',
-  accent: '#7c3aed', accentSoft: '#f5f3ff', green: '#047857', greenSoft: '#ecfdf5', amber: '#b45309', amberSoft: '#fffbeb',
+  card: STAFF.card, text: STAFF.plum, sub: STAFF.ink, muted: STAFF.dusk, accent: STAFF.violet,
+  accentText: STAFF.violetText, accentSoft: STAFF.lilac, green: '#047857', greenSoft: '#DCFCE7',
+  amber: STAFF.amberText, amberSoft: STAFF.amberBg, hairline: STAFF.hairline,
 };
+/** A finished onboarding's track fill. */
+const DONE_FILL = '#16A34A';
+/** The training read, as the list uses it. */
+type TrainingQuery = ReturnType<typeof useQuery<Awaited<ReturnType<typeof fetchMyTraining>>>>;
 /** The content column on a wide screen (the staff app is a phone app first). */
 const CONTENT_MAX = 640;
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const retryButton: React.CSSProperties = {
-  minHeight: 44, padding: '0 8px', border: 'none', background: 'none', fontFamily: 'inherit', fontSize: 14, fontWeight: 700,
-  color: C.accent, cursor: 'pointer',
+  minHeight: 44, padding: '0 8px', border: 'none', background: 'none', fontFamily: 'inherit', fontSize: 14, fontWeight: 800,
+  color: C.accentText, cursor: 'pointer',
 };
+
+/** Training rows: the hairline inset 16 from the left after the first, and a lilac tint on hover, only where there is hover. */
+const ROW_CSS = `.kc-train-rule{position:relative}.kc-train-rule::before{content:'';position:absolute;top:0;left:16px;right:0;height:1px;background:${C.hairline}}@media (hover: hover){.kc-train-row:hover{background:${STAFF.lilacSoft}!important}}`;
 
 /**
  * Teacher app → My training: a new joiner's onboarding (while they're onboarding, with tasks of their own), the SOP
@@ -41,6 +53,8 @@ export default function TeacherMyTrainingPage() {
   const training = useQuery({ queryKey: trainingKey(id), queryFn: () => fetchMyTraining(id) });
   // Shares the onboarding panel's copy (same key and options).
   const onboarding = useQuery(myOnboardingQuery(id));
+  const onboardingLoad = useFailedLoad(onboarding);
+  const { isMobile } = useIsMobile();
   /** The training a trainer is recording as given (the sheet is open for it). */
   const [recording, setRecording] = useState<TrainingItem | null>(null);
   // Someone else's app (View Staff App): their training, read-only — "Record training given" would record it as the
@@ -64,68 +78,77 @@ export default function TeacherMyTrainingPage() {
   const choose = (key: TrainingTab) => setParams(p => { p.set('tab', key); return p; }, { replace: true, state });
 
   return (
-    <div style={{ padding: `${TEACHER_CONTENT_TOP} 16px 32px`, background: C.bg, minHeight: '100%', fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
+    <div style={{ padding: `${TEACHER_CONTENT_TOP} 16px 32px`, minHeight: '100%', color: C.sub }}>
       <div style={{ maxWidth: CONTENT_MAX, margin: '0 auto' }}>
-        <h1 style={{ margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800, color: C.text, letterSpacing: '-0.02em' }}>My training</h1>
+        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4, fontSize: isMobile ? 30 : 24 }}>My training</h1>
         <div style={{ marginBottom: 16 }}>
-          <SegmentedControl segments={segments} value={tab} onChange={choose} ariaLabel="My training" accent={C.accent} />
+          <SegmentedControl tone="staff" segments={segments} value={tab} onChange={choose} ariaLabel="My training" />
         </div>
         {others && <ViewOnlyBand name={name} preview={false} text={`Viewing ${name ? `${name}’s` : 'their'} training. Only ${name ?? 'they'} can record training given.`} />}
         {/* Failed with nothing to show: SOP training works as ever; onboarding waits for a Retry. */}
-        {tab === 'trainee' && onboarding.isError && !onboarding.data && (
-          <p role="alert" style={{ margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 14, color: C.sub }}>
-            <FontAwesomeIcon icon={faCircleExclamation} style={{ fontSize: 13, color: C.amber }} />
+        {tab === 'trainee' && onboardingLoad.failed && (
+          <p role="alert" style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 14, color: C.sub }}>
+            <FontAwesomeIcon icon={faCircleExclamation} aria-hidden style={{ fontSize: 13, color: C.amber }} />
             Couldn’t check your onboarding.
-            <button type="button" onClick={() => void onboarding.refetch()} style={retryButton}>Retry</button>
+            <button type="button" aria-disabled={onboardingLoad.retrying || undefined} onClick={onboardingLoad.retrying ? undefined : onboardingLoad.retry}
+              className="kc-press-text" style={onboardingLoad.retrying ? { ...retryButton, color: C.muted, cursor: 'default' } : retryButton}>
+              {onboardingLoad.retrying ? 'Trying again…' : 'Retry'}
+            </button>
           </p>
         )}
         {/* A new joiner's onboarding is one more card in the list, above their SOP training (user, 2026-12-28). */}
         {withOnboarding && onboarding.data && (
-          <ul style={{ listStyle: 'none', margin: '0 0 10px', padding: 0 }}>
+          <ul style={{ listStyle: 'none', margin: '0 0 16px', padding: 0 }}>
             <OnboardingRow teacherId={id} groups={onboarding.data.groups} />
           </ul>
         )}
         <TrainingList asTrainer={tab === 'trainer'} q={training} onRecord={others ? null : setRecording} />
       </div>
       {recording && !others && <RecordTrainingSheet teacherId={id} item={recording} onClose={() => setRecording(null)} />}
+      <style>{ROW_CSS}</style>
     </div>
   );
 }
 
-/** Trainee or Trainer: loading, the error with Retry, nothing yet, or the list. */
+/** Trainee or Trainer: loading, the error with Retry, nothing yet, or the list (one card, inset hairlines). */
 function TrainingList({ asTrainer, q, onRecord }: {
   /** Null in someone else's app: nothing to record there. */
   asTrainer: boolean; onRecord: ((i: TrainingItem) => void) | null;
-  q: { data?: { asTrainee: TrainingItem[]; asTrainer: TrainingItem[] }; isPending: boolean; isError: boolean; refetch: () => unknown };
+  q: TrainingQuery;
 }) {
   const slow = useDelayedFlag(q.isPending);
-  if (!q.data) {
-    if (q.isError) {
-      return (
-        <p role="alert" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 15, color: C.sub }}>
-          Couldn’t load your training.
-          <button type="button" onClick={() => void q.refetch()} style={retryButton}>Retry</button>
-        </p>
-      );
-    }
-    return slow ? <LoadingSpinner label="Loading your training" /> : null;
+  const load = useFailedLoad(q);
+  if (load.failed) {
+    return (
+      <StaffStateCard tone="error" role="alert" title="Couldn’t load your training." body="Check your connection and try again.">
+        <StaffStatePill busy={load.retrying} onClick={load.retry}>Retry</StaffStatePill>
+      </StaffStateCard>
+    );
   }
+  if (!q.data) return slow ? <LoadingSpinner label="Loading your training" /> : null;
   const items = sortTraining(asTrainer ? q.data.asTrainer : q.data.asTrainee);
+  // A failed refresh keeps the rows, with this line above them.
+  const refreshFailed = q.isError && (
+    <div style={{ marginBottom: 12 }}>
+      <RefreshFailedLine what="your training" onRetry={() => void q.refetch()} busy={q.isFetching} />
+    </div>
+  );
   if (items.length === 0) {
     return (
-      <div style={{ textAlign: 'center', padding: '40px 16px', background: C.card, border: `1px solid ${C.border}`, borderRadius: 16 }}>
-        <FontAwesomeIcon icon={faChalkboardUser} style={{ fontSize: 26, color: C.accent }} />
-        <p style={{ margin: '12px 0 0', fontSize: 15, fontWeight: 700, color: C.text }}>{asTrainer ? 'No one to train yet' : 'No training yet'}</p>
-        <p style={{ margin: '4px 0 0', fontSize: 13, color: C.muted, lineHeight: 1.5 }}>
-          {asTrainer ? 'When you’re made someone’s trainer for an SOP, it shows here.' : 'SOP training you’re given shows here.'}
-        </p>
-      </div>
+      <>
+        {refreshFailed}
+        <StaffStateCard icon={faChalkboardUser} title={asTrainer ? 'No one to train yet' : 'No training yet'}
+          body={asTrainer ? 'When you’re made someone’s trainer for an SOP, it shows here.' : 'SOP training you’re given shows here.'} />
+      </>
     );
   }
   return (
-    <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {items.map(i => <TrainingRow key={i.id} item={i} asTrainer={asTrainer} onRecord={onRecord && (() => onRecord(i))} />)}
-    </ul>
+    <>
+      {refreshFailed}
+      <ul style={{ ...STAFF_CARD, listStyle: 'none', margin: 0, padding: 0 }}>
+        {items.map((i, n) => <TrainingRow key={i.id} item={i} asTrainer={asTrainer} divider={n > 0} onRecord={onRecord && (() => onRecord(i))} />)}
+      </ul>
+    </>
   );
 }
 
@@ -141,63 +164,78 @@ function OnboardingRow({ teacherId, groups }: { teacherId: string; groups: { tas
   const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
   return (
     <li>
-      <Link to={`/teachers/${teacherId}/my-training/onboarding`} aria-label={`Onboarding, ${done} of ${tasks.length} done`} style={{
-        display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: 'inherit', WebkitTapHighlightColor: 'transparent',
-        background: C.accentSoft, border: `1px solid #ddd6fe`, borderRadius: 14, padding: '14px',
+      <Link to={`/teachers/${teacherId}/my-training/onboarding`} aria-label={`Onboarding, ${done} of ${tasks.length} done`} className="kc-press-row kc-focus-in" style={{
+        display: 'flex', alignItems: 'center', gap: 14, textDecoration: 'none', color: 'inherit', WebkitTapHighlightColor: 'transparent',
+        background: C.card, borderRadius: STAFF_RADIUS.banner, padding: 16,
       }}>
+        {/* The one filled tile on the page: onboarding set apart from the SOP training (user, 2026-12-28). */}
         <span aria-hidden style={{
-          width: 40, height: 40, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          background: C.accent, color: '#fff', fontSize: 17,
+          width: 44, height: 44, borderRadius: STAFF_RADIUS.pill, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: C.accent, color: '#fff', fontSize: 18,
         }}>
           <FontAwesomeIcon icon={faRocket} />
         </span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
             <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 800, color: C.text }}>Onboarding</span>
-            <span style={{ fontSize: 13, fontWeight: 700, color: finished ? C.green : C.accent, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: finished ? C.green : C.accentText, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
               {finished ? 'Done' : `${done} of ${tasks.length} done`}
             </span>
           </span>
-          <span aria-hidden style={{ display: 'block', height: 6, borderRadius: 999, background: '#ede9fe', marginTop: 8, overflow: 'hidden' }}>
-            <span style={{ display: 'block', height: '100%', width: `${pct}%`, borderRadius: 999, background: finished ? C.green : C.accent }} />
+          {/* The shared track: a nub for any progress, empty for none. The count says it, so it's hidden. */}
+          <span aria-hidden style={{ display: 'block', height: 8, borderRadius: STAFF_RADIUS.pill, background: STAFF.track, marginTop: 8, overflow: 'hidden' }}>
+            <span style={{ display: 'block', height: '100%', width: `${pct}%`, minWidth: done > 0 ? 8 : 0, borderRadius: STAFF_RADIUS.pill, background: finished ? DONE_FILL : C.accent }} />
           </span>
           <span style={{ display: 'block', fontSize: 13, color: C.muted, marginTop: 6 }}>
             {finished ? 'All tasks ticked' : `${left} ${left === 1 ? 'task' : 'tasks'} to do`}
           </span>
         </span>
-        <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 12, color: C.accent, flexShrink: 0 }} />
+        <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 12, color: STAFF.chevron, flexShrink: 0 }} />
       </Link>
     </li>
   );
 }
 
-function TrainingRow({ item: i, asTrainer, onRecord }: { item: TrainingItem; asTrainer: boolean; onRecord: (() => void) | null }) {
+/** One SOP training in the list: opens its guide; a trainer's waiting one has "Record training given" under it. */
+function TrainingRow({ item: i, asTrainer, divider, onRecord }: { item: TrainingItem; asTrainer: boolean; divider: boolean; onRecord: (() => void) | null }) {
+  const { isMobile } = useIsMobile();
   const toRecord = asTrainer && i.status === 'PENDING_TRAINER' && !!onRecord;
   const st = TRAINING_STATUS[i.status];
   const tone = st.done ? { fg: C.green, bg: C.greenSoft } : { fg: C.amber, bg: C.amberSoft };
   const who = asTrainer ? `Trainee: ${i.teacherName}` : i.trainerName ? `Trainer: ${i.trainerName}` : 'No trainer yet';
   return (
-    <li>
+    <li className={divider ? 'kc-train-rule' : undefined}>
       {/* Opens the SOP's guide (in the teacher app) — the steps being trained. */}
-      <Link to={`/operations/sops/${i.sopTemplateId}?app=teacher`} style={{ display: 'block', textDecoration: 'none', color: 'inherit', background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: '12px 14px', WebkitTapHighlightColor: 'transparent' }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-        <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 800, color: C.text }}>{i.sopTitle}</span>
-        <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 8px', borderRadius: 999, background: tone.bg, color: tone.fg, whiteSpace: 'nowrap' }}>
-          {asTrainer ? st.trainer : st.trainee}
-        </span>
-      </div>
-      <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>
-        {who} · {st.done && i.assessorAt ? `Certified ${fmtDate(i.assessorAt)}` : `Since ${fmtDate(i.createdAt)}`}
-      </div>
+      <Link to={`/operations/sops/${i.sopTemplateId}?app=teacher`} className="kc-train-row kc-press-row kc-focus-in" style={{
+        display: 'block', boxSizing: 'border-box', minHeight: isMobile ? 64 : 56, padding: '14px 16px', textDecoration: 'none', color: 'inherit',
+        WebkitTapHighlightColor: 'transparent',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+          <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, lineHeight: 1.3, color: C.text }}>{i.sopTitle}</span>
+          {/* The status in words and colour together. */}
+          <span style={{
+            flexShrink: 0, display: 'inline-flex', alignItems: 'center', height: 24, padding: '0 8px', borderRadius: STAFF_RADIUS.pill,
+            fontSize: 12, fontWeight: 700, background: tone.bg, color: tone.fg, whiteSpace: 'nowrap',
+          }}>
+            {asTrainer ? st.trainer : st.trainee}
+          </span>
+          {/* It opens the guide, so it says so, as the other tappable rows. */}
+          <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ flexShrink: 0, alignSelf: 'center', fontSize: 12, color: STAFF.chevron }} />
+        </div>
+        <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>
+          {who} · {st.done && i.assessorAt ? `Certified ${fmtDate(i.assessorAt)}` : `Since ${fmtDate(i.createdAt)}`}
+        </div>
       </Link>
-      {/* The trainer's part: say they've given it — then the assessor marks each step. */}
+      {/* The trainer's part: say they've given it — then the assessor marks each step. The row's own action, not the page's primary. */}
       {toRecord && (
-        <button type="button" onClick={onRecord!} style={{
-          marginTop: 6, width: '100%', minHeight: 44, border: 'none', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit',
-          fontSize: 14, fontWeight: 800, background: C.accentSoft, color: C.accent,
-        }}>
-          Record training given
-        </button>
+        <div style={{ padding: '0 16px 14px' }}>
+          <button type="button" onClick={onRecord!} className="kc-press" style={{
+            width: '100%', minHeight: 44, border: 'none', borderRadius: STAFF_RADIUS.pill, cursor: 'pointer', fontFamily: 'inherit',
+            fontSize: 15, fontWeight: 800, background: C.accentSoft, color: C.accentText,
+          }}>
+            Record training given
+          </button>
+        </div>
       )}
     </li>
   );
@@ -215,13 +253,13 @@ function RecordTrainingSheet({ teacherId, item, onClose }: { teacherId: string; 
     onSuccess: () => { qc.invalidateQueries({ queryKey: trainingKey(teacherId) }); showToast('Training recorded'); onClose(); },
   });
   return (
-    <FormModal title="Record training given" subtitle={`${item.sopTitle} · Trainee: ${item.teacherName}`} onClose={onClose} width={420}
+    <FormModal title="Record training given" subtitle={`${item.sopTitle} · Trainee: ${item.teacherName}`} onClose={onClose} width={420} accent={C.accentText}
       primary={{ label: 'Record', onClick: () => save.mutate(), busy: save.isPending, disabled: !!problem, hint: problem ?? undefined }}>
       <label htmlFor="trained-on" style={{ display: 'block', fontSize: 13, fontWeight: 700, color: C.sub, marginBottom: 4 }}>Day you gave the training</label>
       <input id="trained-on" type="date" value={day} max={today} onChange={e => setDay(e.target.value)}
-        style={{ width: '100%', boxSizing: 'border-box', minHeight: 44, padding: '8px 12px', border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 16, fontFamily: 'inherit', color: C.text }} />
+        style={{ width: '100%', boxSizing: 'border-box', minHeight: 44, padding: '8px 12px', border: `1px solid ${STAFF.outline}`, borderRadius: STAFF_RADIUS.tile, fontSize: 16, fontFamily: 'inherit', color: C.text }} />
       <p style={{ margin: '8px 0 0', fontSize: 13, color: C.muted, lineHeight: 1.5 }}>Next, an assessor watches {item.teacherName} and marks each step.</p>
-      {save.error && <p role="alert" style={{ margin: '8px 0 0', color: '#b91c1c', fontSize: 14 }}>{(save.error as Error).message}</p>}
+      {save.error && <p role="alert" style={{ margin: '8px 0 0', color: STAFF.errorText, fontSize: 14 }}>{(save.error as Error).message}</p>}
     </FormModal>
   );
 }

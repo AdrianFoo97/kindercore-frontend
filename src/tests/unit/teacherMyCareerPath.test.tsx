@@ -6,8 +6,9 @@ import type { MissionWithProgress, TeacherCareerData } from '../../api/career-mi
 import type { Position } from '../../types/index.js';
 
 // Staff app → My career: the path from their rank to the next one (user, 2026-12-28: it shows even before any promotion
-// missions are set for the next rank — a line and a chevron then, with no bar or percentage; with missions, the bar and
-// its percentage as before; at the top of the ladder, no path). The page runs for real; only the server's answers and
+// missions are set for the next rank — a line and a chevron then, with no bar and no count; with missions, a step per
+// mission and “{n} of {total} promotion missions done”; at the top of the ladder, no path). Since Pay & growth v5 the two
+// ranks are badges with their names under them — no “Current Rank” / “Next Rank” / “Promotion Progress” eyebrows, no %. The page runs for real; only the server's answers and
 // the achievements strip (its own tests) are faked.
 
 const server = vi.hoisted(() => ({ career: null as unknown }));
@@ -62,30 +63,42 @@ const open = () => render(
 beforeEach(() => { localStorage.setItem('user', JSON.stringify({ id: 'u-1', email: 'x@kindertech.test', name: 'X', role: 'USER', teacherId: 't-1' })); });
 
 describe('My career — the path to the next rank', () => {
-  it('shows the path from their rank to the next even when the next rank has no promotion missions yet — with no bar or percentage', async () => {
+  /** The bar of steps, named by its count (none when the next rank has no promotion missions). */
+  const bar = () => screen.queryByRole('img', { name: /promotion missions done$/ });
+  const OLD_WORDS = /Current Rank|Next Rank|Promotion Progress|\d+%/;
+
+  it('shows the path from their rank to the next even when the next rank has no promotion missions yet — with no bar and no count', async () => {
     server.career = careerOf({ next: SUPERVISOR, missions: [] });
-    open();
-    expect(await screen.findByText('Next Rank')).toBeTruthy();
-    expect(screen.getByText('Current Rank')).toBeTruthy();
-    expect(screen.getAllByText('Supervisor').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Promotion Progress')).toBeNull();
-    expect(screen.queryByText(/^\d+%$/)).toBeNull();
+    const { container } = open();
+    expect(await screen.findByText('Supervisor')).toBeTruthy();
+    expect(screen.getAllByText('Senior EI').length).toBeGreaterThan(0);
+    expect(bar()).toBeNull();
+    expect(screen.queryByText(/promotion missions done/)).toBeNull();
+    expect(container.textContent).not.toMatch(OLD_WORDS);
   });
 
-  it('shows the promotion bar and how far along it is when the next rank has missions', async () => {
+  it('shows a step for each promotion mission and says “1 of 2 promotion missions done” — no percentage and no eyebrows', async () => {
     server.career = careerOf({ next: SUPERVISOR, missions: [mission('m1', true), mission('m2', false)] });
+    const { container } = open();
+    expect(await screen.findByText('1 of 2 promotion missions done')).toBeTruthy();
+    expect(bar()?.getAttribute('aria-label')).toBe('1 of 2 promotion missions done');
+    expect(bar()!.children).toHaveLength(2);
+    expect(container.textContent).not.toMatch(OLD_WORDS);
+  });
+
+  it('says “All 2 promotion missions done” once every promotion mission is done', async () => {
+    server.career = careerOf({ next: SUPERVISOR, missions: [mission('m1', true), mission('m2', true)] });
     open();
-    expect(await screen.findByText('Promotion Progress')).toBeTruthy();
-    expect(screen.getByText('Next Rank')).toBeTruthy();
-    expect(screen.getByText('50%')).toBeTruthy();
+    expect(await screen.findByText('All 2 promotion missions done')).toBeTruthy();
   });
 
   it('shows no path at the top of the ladder', async () => {
     server.career = careerOf({ next: null, missions: [] });
-    open();
+    const { container } = open();
     expect(await screen.findAllByText('Senior EI')).toBeTruthy();
-    expect(screen.queryByText('Next Rank')).toBeNull();
-    expect(screen.queryByText('Current Rank')).toBeNull();
-    expect(screen.queryByText('Promotion Progress')).toBeNull();
+    expect(screen.queryByText('Supervisor')).toBeNull();
+    expect(bar()).toBeNull();
+    expect(screen.queryByText(/promotion missions done/)).toBeNull();
+    expect(container.textContent).not.toMatch(OLD_WORDS);
   });
 });

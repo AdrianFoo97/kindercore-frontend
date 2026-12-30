@@ -7,12 +7,14 @@ import { visionBannerIdOf } from '../../api/visionBanner.js';
 import Segmented from '../../components/common/Segmented.js';
 import { VisionBannerImg, useVisionBannerPhoto } from '../../components/common/VisionBannerPhoto.js';
 import { iconFor } from '../../constants/coreValueIcons.js';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { DEFAULT_MISSION_ICON, missionsOf, valueTile, visionOf, type Mission, type Vision } from '../../utils/companyProfile.js';
 import { readCoreValues } from '../../utils/coreValues.js';
 import type { CoreValue } from '../../types/index.js';
 import { EmptyCard, LoadState, RC, RewardsFrame, SectionLabel, card, sectionGap } from '../rewards/rewardsUi.js';
+import { STAFF, STAFF_RADIUS } from '../../components/common/staffTheme.js';
 
 // Staff app → Home → Around school → Our culture (UI-CONVENTIONS §5 "Our culture"; user, 2026-12-30): the school's vision,
 // missions and core values from Settings → Company (ADR 0070), read-only. English, or Chinese with the page's own EN | 中文
@@ -36,7 +38,8 @@ const LONG_VISION_ZH = 60;
 /** The page's one hero: deep violet to sky, white words (≥ 4.5 : 1 on every stop). */
 const BANNER_GRADIENT = 'linear-gradient(135deg, #6d28d9 0%, #7c3aed 50%, #0369a1 100%)';
 const INK = '#1e293b';
-const VIOLET = '#7c3aed';
+/** Where a mission row's hairline starts: past its 40 tile and the gap. */
+const MISSION_RULE_INSET = 68;
 /** Chinese type: system CJK fonts after the system font; 700 at most (they have no 800 — the browser would smear a fake one). */
 const ZH: React.CSSProperties = {
   fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", sans-serif',
@@ -54,14 +57,16 @@ const pick = (lang: Lang, en: string, zh: string | null | undefined): { text: st
   (lang === 'zh' && zh?.trim() ? { text: zh, zh: true } : { text: en, zh: false });
 
 export default function OurCulturePage() {
-  const { data, isPending, isError, refetch } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
+  const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
+  const load = useFailedLoad(settings);
+  const { data } = settings;
   const [stored, setStored] = useState<Lang>(readLang);
   const noZhId = useId();
   const { isMobile } = useIsMobile();
   if (!data) {
     return (
       <RewardsFrame title="Our culture">
-        <LoadState loading={isPending} error={isError} onRetry={() => void refetch()} what="the vision and values" />
+        <LoadState loading={settings.isPending && !load.failed} error={load.failed} busy={load.retrying} onRetry={load.retry} what="the vision and values" />
       </RewardsFrame>
     );
   }
@@ -155,7 +160,7 @@ function VisionCard({ vision, lang, imageId }: { vision: Vision; lang: Lang; ima
         margin: 0, color: '#ede9fe',
         ...(lang === 'zh'
           ? { ...ZH, fontSize: 13, fontWeight: 700, letterSpacing: '0.04em' }
-          : { fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em' }),
+          : { fontSize: 13, fontWeight: 800 }),
       }}>
         {WORDS[lang].vision}
       </h2>
@@ -193,9 +198,11 @@ function Missions({ missions, lang }: { missions: Mission[]; lang: Lang }) {
         {missions.map((m, i) => {
           const shown = pick(lang, m.text, m.zh);
           return (
-            <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: 16, borderTop: i ? `1px solid ${RC.hairline}` : 'none' }}>
+            <li key={i} style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', gap: 12, padding: 16 }}>
+              {/* The hairline starts after the tile (16 + 40 + 12), as on other staff lists. */}
+              {i > 0 && <span aria-hidden style={{ position: 'absolute', top: 0, left: MISSION_RULE_INSET, right: 0, height: 1, background: RC.hairline }} />}
               <span aria-hidden style={{
-                width: 40, height: 40, borderRadius: 12, background: '#f5f3ff', color: VIOLET, flexShrink: 0,
+                width: 40, height: 40, borderRadius: STAFF_RADIUS.pill, background: STAFF.lilacSoft, color: STAFF.violet, flexShrink: 0,
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               }}>
                 <FontAwesomeIcon icon={iconFor(m.icon ?? DEFAULT_MISSION_ICON)} style={{ fontSize: 16 }} />
@@ -228,13 +235,13 @@ function Values({ values, lang }: { values: CoreValue[]; lang: Lang }) {
           return (
             <li key={v.id} style={{ ...card, padding: 16, minHeight: 112, boxSizing: 'border-box' }}>
               <span aria-hidden style={{
-                width: 44, height: 44, borderRadius: 12, background: tile.background, color: tile.color,
+                width: 44, height: 44, borderRadius: STAFF_RADIUS.pill, background: tile.background, color: tile.color,
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               }}>
                 <FontAwesomeIcon icon={iconFor(v.icon)} style={{ fontSize: 20 }} />
               </span>
               <div lang={shown.zh ? 'zh' : 'en'} style={{
-                marginTop: 12, color: INK, overflowWrap: 'anywhere',
+                marginTop: 12, color: STAFF.plum, overflowWrap: 'anywhere',
                 ...(shown.zh ? { ...ZH, fontSize: 16, fontWeight: 700, lineHeight: 1.4 } : { fontSize: 15, fontWeight: 800, lineHeight: 1.3 }),
               }}>{shown.text}</div>
             </li>

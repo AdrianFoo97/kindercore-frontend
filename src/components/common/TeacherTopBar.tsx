@@ -96,32 +96,32 @@ const TEACHER_PATH = /^\/teachers\/([^/]+)\/(.+?)\/?$/;
 // closed set; a section fallback covers anything unmapped.
 const TITLES: Record<string, string> = {
   'home': 'Home',
-  'my-training': 'My Training',
-  'my-career': 'My Career',
-  'my-career/journey': 'Career Journey',
-  'my-career/skill-badges': 'Skill Badges',
-  'my-strengths': 'My Values in Action',
+  'my-training': 'My training',
+  'my-career': 'My career',
+  'my-career/journey': 'Career journey',
+  'my-career/skill-badges': 'Skill badges',
+  'my-strengths': 'My values in action',
   'my-strengths/moments': 'Moments',
-  'career/missions': 'Mission Board',
-  'my-compensation': 'My Pay',
-  'my-compensation/earn-more': 'Grow My Pay',
-  'my-compensation/benefits': 'Benefits & Perks',
-  'my-compensation/appraisal': 'My Appraisal',
-  'my-compensation/pools': 'Profit Sharing Pool',
-  'my-compensation/annual-bonus': 'Annual Bonus',
+  'career/missions': 'Mission board',
+  'my-compensation': 'My pay',
+  'my-compensation/earn-more': 'Grow my pay',
+  'my-compensation/benefits': 'Benefits & perks',
+  'my-compensation/appraisal': 'My appraisal',
+  'my-compensation/pools': 'Profit sharing pool',
+  'my-compensation/annual-bonus': 'Annual bonus',
   'rewards': 'Rewards',
-  'rewards/earn': 'How to Earn Happiness Points',
-  'rewards/catalog': 'Rewards Catalogue',
-  'rewards/pending': 'Pending Rewards',
-  'rewards/past': 'Past Rewards',
-  'rewards/history': 'Happiness Point History',
-  'rewards/requests': 'My Nominations',
+  'rewards/earn': 'How to earn happiness points',
+  'rewards/catalog': 'Rewards catalogue',
+  'rewards/pending': 'Pending rewards',
+  'rewards/past': 'Past rewards',
+  'rewards/history': 'Happiness point history',
+  'rewards/requests': 'My nominations',
   'rewards/requests/new': 'Nominate',
-  'rewards/requests/new/details': 'Nomination Details',
+  'rewards/requests/new/details': 'Nomination details',
   'leaderboard': 'Leaderboard',
-  'settings': 'My Profile',
-  'settings/report-bug': 'Report a Bug',
-  'settings/request-feature': 'Request a Feature',
+  'settings': 'My profile',
+  'settings/report-bug': 'Report a bug',
+  'settings/request-feature': 'Request a feature',
   'settings/notifications': 'Notifications',
 };
 
@@ -172,10 +172,10 @@ function teacherSopTopBar(pathname: string, search: string): TopBarState | null 
     // (My guide ideas today, possibly elsewhere) — real history.
     return {
       // Same "Name - Detail" dash format as the guide detail title
-      // ("Picking - Main Process") — "Suggest a Guide" up front so the
+      // ("Picking - Main Process") — "Suggest a guide" up front so the
       // collapsed bar still says what flow you're in, then the step
       // number so tapping Next and scrolling makes the advance obvious.
-      title: `Suggest a Guide - Step ${onSteps ? 2 : 1}`,
+      title: `Suggest a guide - Step ${onSteps ? 2 : 1}`,
       showBack: true,
       backTo: onSteps ? '/operations/sops/propose?app=teacher' : GO_BACK,
     };
@@ -189,7 +189,7 @@ function teacherSopTopBar(pathname: string, search: string): TopBarState | null 
     const step = new URLSearchParams(search).get('step');
     const here = `/operations/sops/${proposeMatch[1]}`;
     return {
-      title: step ? `Suggest an Edit - Step ${step}` : 'Suggest an Edit',
+      title: step ? `Suggest an edit - Step ${step}` : 'Suggest an edit',
       showBack: true,
       backTo: step === '2' ? `${here}/propose?app=teacher&step=1` : GO_BACK,
     };
@@ -239,7 +239,7 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
     // Career/Guides), not just Home — a fixed backTo would be wrong for
     // most of them. Real browser-history back instead, same as
     // every other "opened from wherever you were" surface.
-    return { title: 'My Profile', showBack: true, backTo: GO_BACK };
+    return { title: 'My profile', showBack: true, backTo: GO_BACK };
   }
   if (tail.startsWith('settings/')) {
     // A spoke off Settings (e.g. Report a Bug) is only ever reached by
@@ -252,7 +252,7 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
     // back) pop to this spoke again instead of wherever you'd actually
     // been before Settings.
     return {
-      title: TITLES[tail] ?? 'My Profile',
+      title: TITLES[tail] ?? 'My profile',
       showBack: true,
       backTo: GO_BACK,
     };
@@ -282,24 +282,24 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
   }
   if (tail === 'my-training') {
     // Opened from Home's quick actions — real history back.
-    return { title: 'My Training', showBack: true, backTo: GO_BACK };
+    return { title: 'My training', showBack: true, backTo: GO_BACK };
   }
   if (tail === 'incidents' || tail === 'incidents/new') {
     // Opened from Home (and the list opens the form) — real history back.
-    return { title: tail === 'incidents' ? 'Incident Log' : 'Report an Incident', showBack: true, backTo: GO_BACK };
+    return { title: tail === 'incidents' ? 'Incident log' : 'Report an incident', showBack: true, backTo: GO_BACK };
   }
   if (tail === 'facilities' || tail === 'facilities/new') {
     // Opened from Home's quick actions (and the list opens the form) — real history back.
-    return { title: tail === 'facilities' ? 'Facilities' : 'Report a Facility Issue', showBack: true, backTo: GO_BACK };
+    return { title: tail === 'facilities' ? 'Facilities' : 'Report a facility issue', showBack: true, backTo: GO_BACK };
   }
   if (tail === 'purchases' || tail === 'purchases/new' || /^purchases\/[^/]+\/edit$/.test(tail)) {
     // Opened from Home's quick actions (and the list opens the form) — real history back.
-    const title = tail === 'purchases' ? 'Requests' : tail === 'purchases/new' ? 'Request an Item' : 'Edit Request';
+    const title = tail === 'purchases' ? 'Requests' : tail === 'purchases/new' ? 'Request an item' : 'Edit request';
     return { title, showBack: true, backTo: GO_BACK };
   }
   if (tail === 'culture') {
     // Our culture, opened from Home's Around school — real history back.
-    return { title: 'Our Culture', showBack: true, backTo: GO_BACK };
+    return { title: 'Our culture', showBack: true, backTo: GO_BACK };
   }
   // Which section this tail belongs to (picks the default title; every spoke goes back through history).
   const section: 'my-career' | 'my-compensation' | 'rewards' | 'home' | 'leaderboard' | null =
@@ -316,10 +316,10 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
   const title =
     TITLES[tail] ??
     (tail.startsWith('rewards/catalog/') ? 'Reward'
-      : tail.startsWith('rewards/my/') ? 'My Reward'
-      : section === 'my-compensation' ? 'My Pay'
+      : tail.startsWith('rewards/my/') ? 'My reward'
+      : section === 'my-compensation' ? 'My pay'
       : section === 'rewards' ? 'Rewards'
-      : 'My Career');
+      : 'My career');
 
   if (tail === 'home') {
     // Home is the teacher's landing — no back chevron, ever. It's a bottom-nav tab destination.
@@ -353,20 +353,8 @@ export default function TeacherTopBar() {
   const { pathname, search, key: locationKey, state: locationState } = useLocation();
   const navigate = useNavigate();
   const bar = teacherTopBar(pathname, search);
-  // My Career's hero (badge + centered identity block) already reads as
-  // a centered masthead directly under the bar — a left-aligned title
-  // above it would fight that layout. Every other page gets the
-  // magazine-style left-aligned title at rest.
-  const isCareerHub = /^\/teachers\/[^/]+\/my-career\/?$/.test(pathname);
-  // Every page except Career hub suppresses this bar's at-rest title —
-  // Home/Pay hub/Guides render their own in-content <h1> instead (same
-  // left margin as their cards); every other spoke either already
-  // carries its own in-page heading (e.g. Career Journey's "Your
-  // Career Journey") or simply shows no title until scrolled, same as
-  // those three. The small centered collapsed-on-scroll title still
-  // applies everywhere, Career included — this only suppresses the
-  // big at-rest version.
-  const titleMovedToPage = !isCareerHub;
+  // Every page carries its own <h1> at rest (Home, My career, the spokes…); this bar shows only the small centred
+  // title once the page has scrolled under it (v5 README "Copy", 2026-12-31: My career's exception went).
   const showInfo = INFO_ROUTES.test(pathname);
   const info = showInfo ? POOL_INFO : null;
   const [infoOpen, setInfoOpen] = useState(false);
@@ -565,88 +553,46 @@ export default function TeacherTopBar() {
           <FontAwesomeIcon icon={faChevronLeft} />
         </button>
       )}
-      {(!titleMovedToPage || collapsed) && (
+      {collapsed && (
       <h1
         style={{
-          margin: 0,
-          color: STAFF.plum,
           letterSpacing: '-0.02em',
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
           boxSizing: 'border-box',
-          transition: 'font-size 180ms ease, font-weight 180ms ease, background 180ms ease, box-shadow 180ms ease',
-          // Collapsed: always a small centered label, plain text (no
-          // pill chrome — see the comment below), same for every page
-          // including Career. At rest: Career keeps its original
-          // centered title (its hero directly underneath is already a
-          // centered badge + identity block, so a left-aligned title
-          // above it would fight that layout) — every other page gets a
-          // magazine-style masthead instead: bigger, bold, left-aligned,
-          // like iOS's large-title pattern collapsing to a compact
-          // centered bar title on scroll.
-          ...(collapsed
-            ? {
-                // Fixed to the full bar (0 → TEACHER_TOPBAR_SPACE, its own
-                // layer above the scrolled-away page — independent of the
-                // translucent glass strip below, which is a separate
-                // background-only element), then flex-centered on both
-                // axes. A manual `top` offset assuming a fixed line-height
-                // (the previous approach) drifts off-center any time the
-                // real rendered line-height doesn't match the guess —
-                // flexbox centers correctly regardless.
-                position: 'fixed' as const,
-                top: 0,
-                left: 0,
-                right: 0,
-                height: TEACHER_TOPBAR_SPACE,
-                paddingTop: 'env(safe-area-inset-top)',
-                display: 'flex' as const,
-                alignItems: 'center' as const,
-                justifyContent: 'center' as const,
-                // The box spans the full bar width, but only its centered
-                // text is visible/interactive — pointer-events: none lets
-                // taps on the back chevron / "⋯" (same z-index, painted
-                // after this in DOM order) pass through instead of being
-                // captured by this element's empty flex space.
-                pointerEvents: 'none' as const,
-                textAlign: 'center' as const,
-                zIndex: 45,
-                maxWidth: 'calc(100vw - 140px)',
-                margin: '0 auto',
-                fontSize: 15,
-                fontWeight: 700,
-                color: STAFF.plum,
-                textShadow: '0 0 2px rgba(255,255,255,.95), 0 0 10px rgba(255,255,255,.9)',
-              }
-            : isCareerHub
-              ? {
-                  position: 'static' as const,
-                  textAlign: 'center' as const,
-                  padding: '0 52px',
-                  maxWidth: '100%',
-                  fontSize: 17,
-                  fontWeight: 800,
-                  textShadow: '0 1px 2px rgba(255,255,255,0.6)',
-                }
-              : {
-                  position: 'static' as const,
-                  textAlign: 'left' as const,
-                  width: '100%',
-                  // Clears the back chevron on spokes; matches the page's
-                  // own left inset on tab roots (Home/Timetable/Career/Guides
-                  // have no back button to clear).
-                  paddingLeft: bar?.showBack ? 52 : 18,
-                  paddingRight: 52,
-                  maxWidth: '100%',
-                  // iOS large-title sizing (e.g. Settings' masthead) — big
-                  // and bold enough to read as a real magazine-style
-                  // headline, not just a left-shifted version of the old
-                  // compact title.
-                  fontSize: 30,
-                  fontWeight: 800,
-                  textShadow: '0 1px 2px rgba(255,255,255,0.6)',
-                }),
+          // A small centred label, plain text, the same on every page.
+          // Fixed to the full bar (0 → TEACHER_TOPBAR_SPACE, its own
+          // layer above the scrolled-away page — independent of the
+          // translucent glass strip below, which is a separate
+          // background-only element), then flex-centered on both
+          // axes. A manual `top` offset assuming a fixed line-height
+          // (the previous approach) drifts off-center any time the
+          // real rendered line-height doesn't match the guess —
+          // flexbox centers correctly regardless.
+          position: 'fixed' as const,
+          top: 0,
+          left: 0,
+          right: 0,
+          height: TEACHER_TOPBAR_SPACE,
+          paddingTop: 'env(safe-area-inset-top)',
+          display: 'flex' as const,
+          alignItems: 'center' as const,
+          justifyContent: 'center' as const,
+          // The box spans the full bar width, but only its centered
+          // text is visible/interactive — pointer-events: none lets
+          // taps on the back chevron / "⋯" (same z-index, painted
+          // after this in DOM order) pass through instead of being
+          // captured by this element's empty flex space.
+          pointerEvents: 'none' as const,
+          textAlign: 'center' as const,
+          zIndex: 45,
+          maxWidth: 'calc(100vw - 140px)',
+          margin: '0 auto',
+          fontSize: 15,
+          fontWeight: 700,
+          color: STAFF.plum,
+          textShadow: '0 0 2px rgba(255,255,255,.95), 0 0 10px rgba(255,255,255,.9)',
         }}
       >
         {bar.title}

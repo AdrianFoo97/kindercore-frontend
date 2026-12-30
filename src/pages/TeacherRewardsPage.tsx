@@ -8,6 +8,8 @@ import { fetchTeacherPoints, fetchMyRewards, type RewardRedemption } from '../ap
 import { ON_RETURN } from '../api/refresh.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import RedemptionRow from './rewards/RedemptionRow.js';
+import { RefreshFailedLine } from '../components/common/StaffStateCard.js';
+import { STAFF, STAFF_RADIUS } from '../components/common/staffTheme.js';
 import { oldViewPath } from './rewards/rewardsViewer.js';
 import {
   RC, EmptyCard, RewardsFrame, LoadState, ViewOnlyBand, card, endedAt, primaryButton, sectionGap, fmtPts, isHeld, isWaiting, useRewardsViewer, whoDoes,
@@ -32,6 +34,9 @@ const SPOKES: { path: string; label: string; icon: IconDefinition }[] = [
 
 /** How many received rewards show before "See all" (BR-PTS-149). */
 const RECEIVED_SHOWN = 5;
+
+/** The "Ready to use" heading row's height (the 24 count chip); "See all" reaches past it by negative margins. */
+const HEADING_ROW_PX = 24;
 
 export default function TeacherRewardsPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -62,40 +67,48 @@ function Balance({ teacherId, points, link, pending }: { teacherId: string; poin
   return (
     <>
       <style>{`
-        .rw-browse { transition: filter 100ms; -webkit-tap-highlight-color: transparent; }
+        .rw-browse { -webkit-tap-highlight-color: transparent; }
         .rw-browse:active { filter: brightness(0.92); }
         @media (hover: hover) { .rw-browse:hover:not(:active) { filter: brightness(0.96); } }
         .rw-door { -webkit-tap-highlight-color: transparent; }
-        .rw-door .rw-door-icon { transition: background 100ms; }
-        .rw-door:active .rw-door-icon { background: #ddd6fe; }
-        @media (hover: hover) { .rw-door:hover:not(:active) .rw-door-icon { background: #ddd6fe; } }
+        .rw-door:active .rw-door-icon { background: ${STAFF.track}; }
+        @media (hover: hover) { .rw-door:hover:not(:active) .rw-door-icon { background: ${STAFF.track}; } }
+        /* Under Reduce Motion the change is instant. */
+        @media (prefers-reduced-motion: no-preference) {
+          .rw-browse { transition: filter 100ms; }
+          .rw-door .rw-door-icon { transition: background 100ms; }
+        }
       `}</style>
-      <section aria-label="Happiness points" style={{ ...card, marginBottom: 16, padding: 20, boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
+      <section aria-label="Happiness points" style={{ ...card, borderRadius: STAFF_RADIUS.hero, marginBottom: 16, padding: 20 }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
           {/* The same height in every state, so the button doesn't move when the balance lands. */}
           <div style={{ flex: 1, minWidth: 0, minHeight: 92 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: RC.muted }}>Available happiness points</div>
+            <div style={{ fontSize: 14, lineHeight: '18px', fontWeight: 700, color: RC.muted }}>Available happiness points</div>
             {b ? (
-              <>
-                <div style={{ marginTop: 4, fontSize: 40, lineHeight: '48px', fontWeight: 800, color: RC.heading, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>
-                  {fmtPts(b.current)} <span style={{ fontSize: 17, fontWeight: 700, color: RC.muted, letterSpacing: 0 }}>pts</span>
-                </div>
-                <p style={{ margin: '6px 0 0', fontSize: 13, lineHeight: '18px', color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
-                  {b.earnedThisMonth > 0
-                    ? <><strong style={{ color: RC.accent, fontWeight: 800 }}>+{fmtPts(b.earnedThisMonth)}</strong> this month</>
-                    : 'None this month'} · {fmtPts(b.lifetimeEarned)} earned in total
-                </p>
-              </>
+              <div style={{ marginTop: 4, fontSize: 40, lineHeight: '48px', fontWeight: 800, color: RC.heading, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>
+                {fmtPts(b.current)} <span style={{ fontSize: 17, fontWeight: 700, color: RC.muted, letterSpacing: 0 }}>pts</span>
+              </div>
             ) : <div style={{ marginTop: 8 }}><LoadState bare loading={points.isLoading} error={pointsLoad.failed} busy={pointsLoad.retrying} onRetry={pointsLoad.retry} what="the happiness points" /></div>}
           </div>
           <GiftArt />
         </div>
+        {/* Under the row at the card's full width, so it never wraps beside the gift. Its line is held while the points
+            load or fail, so the button stays put. */}
+        <p style={{ margin: 0, minHeight: 18, fontSize: 13, lineHeight: '18px', color: RC.muted, fontVariantNumeric: 'tabular-nums' }}>
+          {b && (
+            <>
+              {b.earnedThisMonth > 0
+                ? <><strong style={{ color: STAFF.violetText, fontWeight: 800 }}>+{fmtPts(b.earnedThisMonth)}</strong> this month</>
+                : 'None this month'} · {fmtPts(b.lifetimeEarned)} earned in total
+            </>
+          )}
+        </p>
         <Link to={link(`/teachers/${teacherId}/rewards/catalog`)} className="rw-browse" style={{ ...primaryButton, marginTop: 20, gap: 10 }}>
           Browse rewards <FontAwesomeIcon icon={faArrowRight} aria-hidden />
         </Link>
       </section>
       {/* On a white card like Home's tiles: on the lilac wash alone the soft tiles hardly showed (user, 2026-12-29). */}
-      <nav aria-label="Rewards pages" style={{ ...sectionGap, ...card, padding: '14px 6px', boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
+      <nav aria-label="Rewards pages" style={{ ...sectionGap, ...card, padding: '14px 6px' }}>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: `repeat(${SPOKES.length}, minmax(0, 1fr))`, gap: 4 }}>
           {SPOKES.map(s => (
             <li key={s.path}>
@@ -105,8 +118,8 @@ function Balance({ teacherId, points, link, pending }: { teacherId: string; poin
                 fontSize: 13, fontWeight: 700, lineHeight: 1.3, color: RC.body, textDecoration: 'none', textAlign: 'center',
               }}>
                 <span aria-hidden className="rw-door-icon" style={{
-                  position: 'relative', width: 48, height: 48, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  background: '#ede9fe', color: RC.accent, fontSize: 20,
+                  position: 'relative', width: 48, height: 48, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  background: STAFF.lilac, color: RC.accent, fontSize: 20,
                 }}>
                   <FontAwesomeIcon icon={s.icon} />
                   {s.path === 'pending' && pending > 0 && (
@@ -127,14 +140,13 @@ function Balance({ teacherId, points, link, pending }: { teacherId: string; poin
   );
 }
 
-/** The balance card's picture: a gift in a soft violet tile with two sparkles. Decoration only. */
+/** The balance card's picture: a gift in a flat lilac circle with two sparkles. Decoration only. */
 function GiftArt() {
   return (
     <span aria-hidden style={{ position: 'relative', flexShrink: 0, width: 84, height: 84 }}>
       <span style={{
-        position: 'absolute', inset: 8, borderRadius: 22, background: 'linear-gradient(145deg, #f5f3ff, #ede9fe)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', color: RC.accent, fontSize: 34,
-        boxShadow: '0 6px 14px rgba(124,58,237,0.14)',
+        position: 'absolute', inset: 8, borderRadius: '50%', background: STAFF.lilac,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', color: STAFF.violet, fontSize: 30,
       }}>
         <FontAwesomeIcon icon={faGift} />
       </span>
@@ -147,10 +159,10 @@ function GiftArt() {
 /** A section heading with an optional count chip: "Pending rewards  2". */
 function Heading({ id, count, children }: { id: string; count?: number; children: string }) {
   return (
-    <h2 id={id} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 20, fontWeight: 800, color: RC.heading, letterSpacing: '-0.01em' }}>
+    <h2 id={id} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 20, lineHeight: '24px', fontWeight: 800, color: RC.heading, letterSpacing: '-0.01em' }}>
       {children}
       {count != null && (
-        <span style={{ minWidth: 24, height: 24, padding: '0 8px', boxSizing: 'border-box', borderRadius: 999, background: '#ede9fe', color: RC.accent, fontSize: 13, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontVariantNumeric: 'tabular-nums' }}>
+        <span style={{ minWidth: 24, height: 24, padding: '0 8px', boxSizing: 'border-box', borderRadius: 999, background: STAFF.lilac, color: STAFF.violetText, fontSize: 13, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontVariantNumeric: 'tabular-nums' }}>
           {count}
         </span>
       )}
@@ -170,20 +182,26 @@ function MyRewards({ teacherId, q, isOwner, name, link, isMobile }: {
   const load = useFailedLoad(q);
   if (!q.data) return <LoadState loading={q.isLoading} error={load.failed} busy={load.retrying} onRetry={load.retry} what="your rewards" />;
   const received = q.data.filter(isHeld).sort((a, b) => endedAt(b).localeCompare(endedAt(a)));
+  // "See all" is 44 high on a phone (28 on a computer); it hangs past the heading row by this much above and below.
+  const seeAllPx = isMobile ? 44 : 28;
+  const seeAllPull = (HEADING_ROW_PX - seeAllPx) / 2;
   return (
     <section aria-labelledby="rw-received" style={sectionGap}>
-      {/* The minus margins take back the link's touch height. */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, margin: isMobile ? '-8px 2px 4px' : '0 2px 8px' }}>
+      {/* 12 under the heading with or without "See all": the link's touch height hangs past the row on minus margins. */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: HEADING_ROW_PX, margin: '0 2px 12px' }}>
         <Heading id="rw-received" count={received.length > 0 ? received.length : undefined}>Ready to use</Heading>
         {received.length > RECEIVED_SHOWN && (
           <Link to={link(`/teachers/${teacherId}/rewards/past`)} aria-label="See all past rewards" style={{
-            display: 'inline-flex', alignItems: 'center', minHeight: isMobile ? 44 : 28, padding: '0 8px', marginRight: -8, boxSizing: 'border-box',
-            fontSize: 13, fontWeight: 700, color: RC.accent, textDecoration: 'none',
+            display: 'inline-flex', alignItems: 'center', minHeight: seeAllPx, padding: '0 8px', boxSizing: 'border-box',
+            margin: `${seeAllPull}px -8px ${seeAllPull}px 0`,
+            fontSize: 14, fontWeight: 800, color: STAFF.violetText, textDecoration: 'none',
           }}>
             See all
           </Link>
         )}
       </div>
+      {/* A failed refresh keeps the rows shown, with this line above them; the error card is only for nothing loaded. */}
+      {q.isError && <div style={{ marginBottom: 8 }}><RefreshFailedLine what="your rewards" busy={q.isFetching} onRetry={() => void q.refetch()} /></div>}
       {received.length === 0 ? (
         <EmptyCard line={`Rewards ${whoDoes(isOwner, name, 'redeem')} show here once received.`}>
           {!isOwner && name ? `${name} has nothing ready to use.` : 'Nothing ready to use.'}

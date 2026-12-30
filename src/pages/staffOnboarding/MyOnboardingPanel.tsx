@@ -9,6 +9,7 @@ import PeriodCards from '../../components/onboarding/PeriodCards.js';
 import { LoadState, RC, ViewOnlyBand, useRewardsViewer } from '../rewards/rewardsUi.js';
 import { viewedStaffId } from '../../utils/staffAppWindow.js';
 import { showsOnboarding } from '../teacherHome/myTraining.js';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { fullDay } from './periods.js';
 
 // My training → Onboarding (FB-109; ADR 0043; UI-CONVENTIONS §5 "My onboarding"): the joiner's own tasks by period. Never
@@ -30,6 +31,7 @@ export default function MyOnboardingPanel({ teacherId }: { teacherId: string }) 
   const { isOwner, preview } = useRewardsViewer(teacherId);
   const qc = useQueryClient();
   const q = useQuery(myOnboardingQuery(teacherId));
+  const load = useFailedLoad(q);
   const [changed, setChanged] = useState(false);
   // Ticks this visit, so the line and bar follow them before the next load.
   const [ticked, setTicked] = useState<Map<string, boolean>>(new Map());
@@ -61,7 +63,7 @@ export default function MyOnboardingPanel({ teacherId }: { teacherId: string }) 
       text={`This is ${q.data?.name ? `${q.data.name}’s` : 'their'} onboarding. Ticks you make here are saved for them.`} />
   );
   if (!q.data) {
-    return <>{band}<LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what={isOwner ? 'your onboarding' : 'their onboarding'} /></>;
+    return <>{band}<LoadState loading={q.isLoading} error={load.failed} busy={load.retrying} onRetry={load.retry} what={isOwner ? 'your onboarding' : 'their onboarding'} /></>;
   }
   // Finished, left or no tasks of their own: My training drops the segment, so there's nothing to say here.
   if (!showsOnboarding(q.data)) return null;

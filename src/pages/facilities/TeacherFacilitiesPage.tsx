@@ -57,14 +57,14 @@ export default function TeacherFacilitiesPage() {
         {others ? (
           <OthersAppBand what="facility reports" action="report a facility issue" />
         ) : isMobile ? (
-          <TeacherFab label="Report a Facility Issue" onClick={() => navigate(`/teachers/${id}/facilities/new`)} />
+          <TeacherFab label="Report a facility issue" onClick={() => navigate(`/teachers/${id}/facilities/new`)} />
         ) : (
           <button type="button" onClick={() => navigate(`/teachers/${id}/facilities/new`)} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', padding: 14,
             border: 'none', borderRadius: 12, background: C.pAccent, color: '#fff', fontSize: 15, fontWeight: 700,
             fontFamily: 'inherit', cursor: 'pointer', marginBottom: 22,
           }}>
-            <FontAwesomeIcon icon={faPlus} style={{ fontSize: 13 }} /> Report a Facility Issue
+            <FontAwesomeIcon icon={faPlus} style={{ fontSize: 13 }} /> Report a facility issue
           </button>
         )}
 

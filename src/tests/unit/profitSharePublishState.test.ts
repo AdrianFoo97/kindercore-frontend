@@ -36,16 +36,17 @@ describe('Profit sharing — publish states', () => {
     expect(changedSincePublished(month({ published: chosen, livePool: 1500, liveBonus: 300 }))).toBe(true);
   });
 
-  it('shows staff a month’s result only once published — before that, “not published yet” if it has ended, else upcoming', () => {
+  it('shows staff a month’s result only once published — before that, “not published yet” once it has begun (this month too), else upcoming', () => {
     const today = new Date(2026, 4, 15); // 15 May 2026
     expect(staffMonthState({ monthIdx: 1, hit: true, published: true }, 2026, today)).toBe('hit');
     expect(staffMonthState({ monthIdx: 1, hit: false, published: true }, 2026, today)).toBe('missed');
     expect(staffMonthState({ monthIdx: 1, hit: false, published: false }, 2026, today)).toBe('not-published');
-    expect(staffMonthState({ monthIdx: 4, hit: false, published: false }, 2026, today)).toBe('upcoming');
+    expect(staffMonthState({ monthIdx: 4, hit: false, published: false }, 2026, today)).toBe('not-published'); // May: begun
+    expect(staffMonthState({ monthIdx: 5, hit: false, published: false }, 2026, today)).toBe('upcoming'); // June: not yet
     expect(staffMonthState({ monthIdx: 11, hit: false, published: false }, 2025, today)).toBe('not-published');
   });
 
-  it('labels a month with no result yet “Waiting” once it has ended and “Upcoming” before — never a miss', () => {
+  it('labels a month with no result yet “Waiting” once it has begun and “Upcoming” before — never a miss', () => {
     expect(STAFF_MONTH_CHIP_WORD).toEqual({ 'not-published': 'Waiting', upcoming: 'Upcoming' });
   });
 
@@ -56,7 +57,7 @@ describe('Profit sharing — publish states', () => {
       { monthIdx: 10, hit: false, published: false },
       { monthIdx: 11, hit: false, published: false },
     ];
-    expect(poolTrackLabel(q4, 2026, today)).toBe('October hit target, November upcoming, December upcoming');
+    expect(poolTrackLabel(q4, 2026, today)).toBe('October hit target, November not published, December upcoming'); // November has begun
     expect(poolTrackLabel(q4, 2026, new Date(2027, 0, 5))).toBe('October hit target, November not published, December not published');
     expect(poolTrackLabel([{ monthIdx: 0, hit: false, published: true }], 2026, today)).toBe('January missed target');
     expect(poolTrackLabel([], 2026, today)).toBe('');

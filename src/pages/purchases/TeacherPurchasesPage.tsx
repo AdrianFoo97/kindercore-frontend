@@ -102,14 +102,14 @@ export default function TeacherPurchasesPage() {
         {others ? (
           <OthersAppBand what="requests" action="request or change items" />
         ) : isMobile ? (
-          <TeacherFab label="Request an Item" onClick={() => navigate(`/teachers/${id}/purchases/new`)} />
+          <TeacherFab label="Request an item" onClick={() => navigate(`/teachers/${id}/purchases/new`)} />
         ) : (
           <button type="button" onClick={() => navigate(`/teachers/${id}/purchases/new`)} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', padding: 14,
             border: 'none', borderRadius: 12, background: C.pAccent, color: '#fff', fontSize: 15, fontWeight: 700,
             fontFamily: 'inherit', cursor: 'pointer', marginBottom: 22,
           }}>
-            <FontAwesomeIcon icon={faPlus} style={{ fontSize: 13 }} /> Request an Item
+            <FontAwesomeIcon icon={faPlus} style={{ fontSize: 13 }} /> Request an item
           </button>
         )}
 

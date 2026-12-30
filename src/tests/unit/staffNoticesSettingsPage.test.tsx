@@ -89,6 +89,15 @@ describe('Settings → Staff notices — what goes on the board', () => {
   });
 });
 
+describe('Settings → Staff notices — what it doesn’t restate', () => {
+  it('says nothing about first days more than 30 days past, even with New enrolments on — that rule is said by Announce to staff on the enrolment form (AC-NB-145)', async () => {
+    await open();
+    expect(toggle('New enrolments').getAttribute('aria-checked')).toBe('true');
+    expect(pinField()).not.toBeNull(); // the New enrolments part is open
+    expect(document.body.textContent).not.toMatch(/first day|days (ago|past)|isn’t announced|aren’t announced/i);
+  });
+});
+
 describe('Settings → Staff notices — the days', () => {
   it('keeps a wrong value as typed, says why and keeps Save off until it’s fixed — 1 to 365 for Latest, 1 to 30 to pin (AC-NB-79)', async () => {
     const latest = await open();

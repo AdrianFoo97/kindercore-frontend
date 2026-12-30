@@ -31,6 +31,8 @@ import { fetchGrowMyPay, growMyPayKey, type CommissionTier } from '../api/growMy
 import { commissionRangeText, commissionTierLabels, growCardText } from './teacherPay/growCards.js';
 import CoursesSheet from './payIncentives/CoursesSheet.js';
 import { formatService } from '../utils/serviceYears.js';
+import { StaffPayBreakdown } from './teacherPay/StaffPayBreakdown.js';
+import { rm, type RewardStatus } from './teacherPay/payLines.js';
 
 import { latestMonthLabel, latestScore } from './appraisals/scoreBands.js';
 // ─────────────────────────────────────────────────────────────────────────────
@@ -168,19 +170,6 @@ export function eligibilityFromAppraisal(score: number): 'not_eligible' | 'eligi
 // Status grammar — central palette so badges read identically across sections.
 // ─────────────────────────────────────────────────────────────────────────────
 
-type RewardStatus =
-  | 'guaranteed'         // Always paid — Basic Salary
-  | 'confirmed-when-met' // Fixed amount, paid IF condition is met — KPI, Attendance, Training, Commission
-  | 'variable'           // Variable amount, NOT guaranteed — Profit Sharing, Annual Bonus
-  | 'earned'
-  | 'in-progress'
-  | 'pending'
-  | 'unlocked'
-  | 'locked'
-  | 'eligible'
-  | 'not-eligible'
-  | 'achieved';
-
 const STATUS_META: Record<RewardStatus, { label: string; bg: string; color: string; border: string; icon: any }> = {
   guaranteed:         { label: 'Guaranteed',         bg: C.successSoft, color: C.success, border: C.successBorder, icon: faShieldHalved },
   // Middle tier — the contract: do X, get RM Y. Reads in primary blue
@@ -233,10 +222,6 @@ function MechanicChip({ label, color }: { label: string; color: string }) {
       {label}
     </span>
   );
-}
-
-export function rm(v: number): string {
-  return `RM ${v.toLocaleString('en-MY')}`;
 }
 
 // Format a fractional-year service length into human-readable form:
@@ -330,11 +315,12 @@ export function useCompensationData(id: string | undefined) {
 
   const { data: teachers = [] } = useQuery({ queryKey: ['planner-teachers'], queryFn: fetchTeachers });
   // Just this person's pay — the whole staff list is for HR / Finance / Analysis, so a teacher's own Pay tab can't use it.
-  const { data: teacherSalary } = useQuery({
+  const salary = useQuery({
     queryKey: ['teacher-salary', id],
     queryFn: () => fetchTeacherSalary(id!),
     enabled: !!id,
   });
+  const teacherSalary = salary.data;
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
   const { data: allowanceTypes = [] } = useQuery({ queryKey: ['allowance-types'], queryFn: fetchAllowanceTypes });
   const { data: appraisalData } = useQuery({
@@ -461,7 +447,8 @@ export function useCompensationData(id: string | undefined) {
 
   const eligibility = eligibilityFromAppraisal(compensationData.appraisalScore);
 
-  return { teacher, teacherSalary, eligibility };
+  // `salary`: the pay read itself, for a page that shows it to say loading or failed instead of RM 0.
+  return { teacher, teacherSalary, eligibility, salary };
 }
 
 export default function TeacherCompensationPage() {
@@ -802,8 +789,14 @@ function Hero({ teacher, teacherId, eligibility, badgeUrl }: { teacher: any; tea
 // Monthly Salary Breakdown — Basic + KPI + Attendance = Total
 // ─────────────────────────────────────────────────────────────────────────────
 
-// `embedded`: the rows only, for My Pay, whose Monthly pay card above already shows the total (user, 2026-12-30).
-export function MonthlySalaryBreakdown({ compact = false, embedded = false }: { compact?: boolean; embedded?: boolean }) {
+// `compact`: the admin pages' chips, under a "Monthly Pay" total. `embedded look="staff"`: the rows only, for the staff
+// app's My pay, whose Monthly pay card above already shows the total (user, 2026-12-30), in the staff look with
+// sentence-case labels.
+type MonthlySalaryBreakdownProps = { compact: true } | { embedded: true; look: 'staff' };
+
+export function MonthlySalaryBreakdown(props: MonthlySalaryBreakdownProps) {
+  const compact = 'compact' in props;
+  const staff = !compact;
   // Cards mirror the EditTeacherPage allowances 1:1. Basic always
   // shows; level incentive shows if the position has one; every
   // remaining allowance with amount > 0 gets its own card. Parent
@@ -814,7 +807,7 @@ export function MonthlySalaryBreakdown({ compact = false, embedded = false }: { 
 
   lines.push({
     icon: faShieldHalved,
-    label: 'Basic Salary',
+    label: staff ? 'Basic salary' : 'Basic Salary',
     amount: compensationData.basicSalary,
     status: 'guaranteed',
     accent: C.success,
@@ -829,7 +822,7 @@ export function MonthlySalaryBreakdown({ compact = false, embedded = false }: { 
     const isZero = levelAmount <= 0;
     lines.push({
       icon: faAward,
-      label: 'Level Allowance',
+      label: staff ? 'Level allowance' : 'Level Allowance',
       amount: levelAmount,
       status: 'guaranteed',
       accent: C.success,
@@ -889,7 +882,7 @@ export function MonthlySalaryBreakdown({ compact = false, embedded = false }: { 
     const guaranteed = a.isGuaranteed !== false;
     lines.push({
       icon: iconForAllowance(a.typeName, a.icon),
-      label: a.typeName,
+      label: (staff && STAFF_LEGACY_LABEL[a.typeId]) || a.typeName,
       amount: a.amount,
       status: guaranteed ? 'guaranteed' : 'confirmed-when-met',
       accent: guaranteed ? C.success : C.primary,
@@ -956,180 +949,11 @@ export function MonthlySalaryBreakdown({ compact = false, embedded = false }: { 
     );
   }
 
-  // Full (non-compact) mode — used only by the teacher-facing Pay
-  // Breakdown spoke. Total leads as a hero at the top (like a
-  // payslip's net-pay line) instead of being buried below every row —
-  // finding "what do I make" shouldn't require scrolling past a column
-  // of RM 0 allowances first. Those zero rows stay fully visible below
-  // though, not hidden: knowing what you *could* be earning is the
-  // point of a breakdown, not noise to collapse away. Same `lines`
-  // data as the compact chip grid above, just laid out as rows.
-  if (embedded) {
-    return (
-      <section aria-label="Pay breakdown" style={{ ...s.card, padding: '4px 16px 12px', marginBottom: 16 }}>
-        {guaranteedLines.length > 0 && <BreakdownGroup title="Guaranteed" items={guaranteedLines} />}
-        {confirmedLines.length > 0 && <BreakdownGroup title="Conditional earnings" items={confirmedLines} spaced={guaranteedLines.length > 0} />}
-      </section>
-    );
-  }
-  return (
-    <section style={s.section}>
-      {/* Plain title, no eyebrow — this page has no separate page-level
-          heading of its own (unlike Home/Pay hub/Guides), so this is
-          effectively the page's title. Sized to match those pages'
-          in-content magazine-style titles (30px), not the smaller
-          SectionHeader h2 size — this reads as the page title, not a
-          subsection label. Written directly rather than via
-          SectionHeader, whose eyebrow is a required prop used by
-          every other section on the admin page this component is
-          shared with. */}
-      <h2 style={{
-        margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800,
-        color: C.text, letterSpacing: '-0.02em', lineHeight: 1.15,
-      }}>
-        Pay Breakdown
-      </h2>
-      <div style={{ ...s.card, padding: '18px 16px 16px' }}>
-        <div style={{
-          paddingBottom: 16, marginBottom: 4,
-          borderBottom: `2px solid ${C.divider}`,
-        }}>
-          <div style={{
-            fontSize: 11, fontWeight: 700, color: C.muted,
-            textTransform: 'uppercase', letterSpacing: '0.07em',
-          }}>
-            Total Monthly Pay
-          </div>
-          {/* Smaller than the 30px page title above (not the original
-              32px) — at that size the two competed for attention;
-              this still reads clearly as the headline figure of the
-              card without outranking the actual page title. */}
-          <div style={{
-            marginTop: 4, fontSize: 24, fontWeight: 800, color: C.text,
-            letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums',
-          }}>
-            {rm(monthlyTotal)}
-          </div>
-        </div>
-        {guaranteedLines.length > 0 && (
-          <BreakdownGroup title="Guaranteed" items={guaranteedLines} />
-        )}
-        {confirmedLines.length > 0 && (
-          <BreakdownGroup title="Conditional earnings" items={confirmedLines} spaced={guaranteedLines.length > 0} />
-        )}
-      </div>
-    </section>
-  );
+  return <StaffPayBreakdown guaranteed={guaranteedLines} conditional={confirmedLines} />;
 }
 
-type BreakdownLine = {
-  icon: any; label: string; amount: number; status: RewardStatus; accent: string;
-  sub?: string; muted?: boolean; breakdownItems?: { name: string; amount: number }[];
-};
-
-// `spaced`: a group under another one gets a clear gap above its heading (user, 2026-12-30).
-function BreakdownGroup({ title, items, spaced }: { title: string; items: BreakdownLine[]; spaced?: boolean }) {
-  return (
-    <div style={spaced ? { marginTop: 16 } : undefined}>
-      <div style={{
-        fontSize: 10.5, fontWeight: 800, color: C.muted,
-        textTransform: 'uppercase', letterSpacing: '0.07em',
-        padding: '12px 4px 6px',
-      }}>
-        {title}
-      </div>
-      {items.map((l, i) => (
-        <BreakdownRow key={l.label} item={l} showDivider={i > 0} />
-      ))}
-    </div>
-  );
-}
-
-function BreakdownRow({ item, showDivider }: { item: BreakdownLine; showDivider: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  const hasBreakdown = !!item.breakdownItems && item.breakdownItems.length > 0;
-  const sortedItems = hasBreakdown
-    ? [...item.breakdownItems!].sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
-    : [];
-  const TOP_N = 2;
-  const visibleItems = expanded ? sortedItems : sortedItems.slice(0, TOP_N);
-  const hiddenCount = Math.max(0, sortedItems.length - TOP_N);
-  const hasMore = hiddenCount > 0;
-
-  return (
-    <div style={{
-      borderTop: showDivider ? `1px solid ${C.divider}` : 'none',
-      opacity: item.muted ? 0.55 : 1,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 4px' }}>
-        <div style={{
-          width: 26, height: 26, borderRadius: 8, flexShrink: 0,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          background: `${item.accent}14`, color: item.accent, fontSize: 11,
-        }}>
-          <FontAwesomeIcon icon={item.icon} />
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{
-            fontSize: 13.5, fontWeight: 700, color: C.text,
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}>
-            {item.label}
-          </div>
-          {item.sub && !hasBreakdown && (
-            <div style={{ fontSize: 11, color: C.muted, marginTop: 1 }}>{item.sub}</div>
-          )}
-        </div>
-        <div style={{
-          fontSize: 15, fontWeight: 800, color: C.text, flexShrink: 0,
-          fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em',
-        }}>
-          {rm(item.amount)}
-        </div>
-      </div>
-      {hasBreakdown && (
-        <div style={{
-          paddingLeft: 36, paddingRight: 4, paddingBottom: 10,
-          display: 'flex', flexDirection: 'column', gap: 5,
-        }}>
-          {visibleItems.map(child => (
-            <div key={child.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-              <span style={{
-                fontSize: 11.5, color: C.muted, minWidth: 0,
-                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              }}>
-                {child.name}
-              </span>
-              <span style={{
-                fontSize: 11.5, fontWeight: 700, color: C.textSub,
-                fontVariantNumeric: 'tabular-nums', flexShrink: 0,
-              }}>
-                {rm(child.amount)}
-              </span>
-            </div>
-          ))}
-          {hasMore && (
-            <button
-              type="button"
-              onClick={() => setExpanded(e => !e)}
-              style={{
-                marginTop: 2, alignSelf: 'flex-start',
-                display: 'inline-flex', alignItems: 'center', gap: 5,
-                padding: 0, background: 'none', border: 'none', cursor: 'pointer',
-                fontSize: 11, fontWeight: 600, color: C.primary, fontFamily: 'inherit',
-              }}
-              aria-expanded={expanded}
-              aria-label={expanded ? 'Show fewer items' : `Show ${hiddenCount} more items`}
-            >
-              {expanded ? 'Show less' : `+ ${hiddenCount} more`}
-              <FontAwesomeIcon icon={expanded ? faChevronUp : faChevronDown} style={{ fontSize: 9 }} />
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
+/** The two pay lines the page adds itself when no allowance type covers them, as the staff look writes them. */
+const STAFF_LEGACY_LABEL: Record<string, string> = { __legacy_kpi__: 'KPI allowance', __legacy_attendance__: 'Attendance allowance' };
 
 function RewardChip({ item, style }: { item: { icon: any; label: string; amount: number; status: RewardStatus; accent: string; sub?: string; muted?: boolean; breakdownItems?: { name: string; amount: number }[] }; style?: React.CSSProperties }) {
   // Breakdown rendering rules:

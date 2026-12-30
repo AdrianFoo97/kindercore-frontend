@@ -13,11 +13,11 @@ const { default: StaffMoreMenu } = await import('../../components/common/StaffMo
 beforeEach(() => { out.signOut.mockClear(); });
 
 describe('Staff ⋯ menu — Logout', () => {
-  it('ends with a red “Logout” under a line, after My Profile, Report a Bug and Request a Feature', () => {
+  it('ends with a red “Logout” under a line, after My profile, Report a bug and Request a feature', () => {
     render(<MemoryRouter><StaffMoreMenu teacherId="t-1" /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
     const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
-    expect(items.map(i => i.textContent)).toEqual(['My Profile', 'Report a Bug', 'Request a Feature', 'Logout']);
+    expect(items.map(i => i.textContent)).toEqual(['My profile', 'Report a bug', 'Request a feature', 'Logout']);
     const logout = items[items.length - 1];
     expect(logout.style.color).toBe('rgb(220, 38, 38)');
     const line = logout.previousElementSibling as HTMLElement;

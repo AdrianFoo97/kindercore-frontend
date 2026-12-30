@@ -23,7 +23,7 @@ const C = { bg: '#f8fafc', textStrong: '#334155', muted: '#64748b', pAccent: '#7
 
 /** Only in the person's own app — anyone else's (View Staff App) shows a view-only note instead: nothing is filed as the viewer. */
 export default function TeacherRequestItemPage() {
-  return <OwnAppOnly title="Request an Item" action="request or change items"><TeacherRequestItemPageOwn /></OwnAppOnly>;
+  return <OwnAppOnly title="Request an item" action="request or change items"><TeacherRequestItemPageOwn /></OwnAppOnly>;
 }
 
 function TeacherRequestItemPageOwn() {
@@ -96,7 +96,7 @@ function TeacherRequestItemPageOwn() {
           }}>
             <FontAwesomeIcon icon={faCartShopping} />
           </div>
-          <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: '-0.01em' }}>{editing ? 'Edit Request' : 'Request an Item'}</h1>
+          <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: '-0.01em' }}>{editing ? 'Edit request' : 'Request an item'}</h1>
         </div>
         <p style={{ margin: '0 0 20px', fontSize: 13.5, color: C.muted, lineHeight: 1.55 }}>
           {editing

@@ -65,13 +65,14 @@ export function reasonLengthProblem(reason: string): string | null {
 export const reasonProblem = (reason: string): string | null =>
   reason.trim() ? reasonLengthProblem(reason) : 'Give a reason for the change.';
 
-/** Staff's Pay → Pools: a month is shown only once published; until then it's waiting (if it has ended) or upcoming. */
+/** Staff's Pay → Pools: a month is shown only once published; until then it's not published (once it has begun — the
+ *  month we're in included) or upcoming. One rule for the bars and their screen-reader label. */
 export type StaffMonthState = 'hit' | 'missed' | 'not-published' | 'upcoming';
 
 export function staffMonthState(m: { monthIdx: number; hit: boolean; published?: boolean }, year: number, today: Date): StaffMonthState {
   if (m.published) return m.hit ? 'hit' : 'missed';
-  const ended = year < today.getFullYear() || (year === today.getFullYear() && m.monthIdx < today.getMonth());
-  return ended ? 'not-published' : 'upcoming';
+  const begun = year < today.getFullYear() || (year === today.getFullYear() && m.monthIdx <= today.getMonth());
+  return begun ? 'not-published' : 'upcoming';
 }
 
 /** A month chip's word on both pool pages while it shows no result — one copy, so the pages can't drift. */

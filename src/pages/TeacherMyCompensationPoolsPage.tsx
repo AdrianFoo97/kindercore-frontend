@@ -5,6 +5,8 @@ import { useTeamPoolSummary } from '../hooks/useTeamPoolSummary.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import { PoolDetail } from './profitSharing/PoolDetail.js';
 import { LoadState } from './rewards/rewardsUi.js';
+import { RefreshFailedLine } from '../components/common/StaffStateCard.js';
+import { STAFF, STAFF_H1 } from '../components/common/staffTheme.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Profit Sharing Pool — this quarter's TEAM pool as Finance published it: the
@@ -16,16 +18,6 @@ import { LoadState } from './rewards/rewardsUi.js';
 // distribution table — the admin ProfitSharingPage.tsx has those. The "!" in
 // the top bar (TeacherTopBar.tsx's POOL_INFO) explains the caveats once.
 // ─────────────────────────────────────────────────────────────────────────────
-
-const FONT =
-  'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-
-const C = {
-  bg: '#f8fafc',
-  text: '#475569',
-  textStrong: '#334155',
-  primary: '#5a67d8',
-};
 
 const quarterKey = (q: PoolQuarter) => `${q.year}-Q${q.quarterIdx + 1}`;
 
@@ -40,8 +32,11 @@ export default function TeacherMyCompensationPoolsPage() {
   const [params, setParams] = useSearchParams();
   const {
     year, quarterIdx, monthlyPools, poolAmount, hitsCount, elapsedCount,
-    quarters, eligibility, appraisal, isLoading, isError, refetch,
+    quarters, eligibility, appraisal, isLoading, failed, retrying, retry, refreshFailed, refreshing, refresh,
   } = useTeamPoolSummary(id, parseQuarter(params.get('quarter')));
+  // The picker marks the quarter on screen, not the one asked for: when a picked quarter can’t load, the last good one
+  // stays (usePayPoolsShown) and the picker snaps back to it. ?quarter= keeps what was asked, so Retry reads that quarter;
+  // tapping the shown one asks for it again and clears the error.
   const shown = quarterKey({ year, quarterIdx });
   const isCurrent = quarters.length > 0 && quarterKey(quarters[quarters.length - 1]) === shown;
   // Every segment reads the same way: "Q1 · Q2 · Q3 · Q4" in one year (the card below names it), or "Q2 ’26 … Q1 ’27"
@@ -54,15 +49,14 @@ export default function TeacherMyCompensationPoolsPage() {
   // Keeps `from` (opened from the board: the Notices tab stays lit).
   const pickQuarter = (key: string) => setParams(p => { const next = new URLSearchParams(p); next.set('quarter', key); return next; }, { replace: true });
 
+  // The layout paints the staff wash and sets the font.
   const pageStyle: React.CSSProperties = {
     paddingTop: TEACHER_CONTENT_TOP,
     paddingRight: 16,
     paddingBottom: 40,
     paddingLeft: 16,
     minHeight: '100vh',
-    fontFamily: FONT,
-    color: C.text,
-    background: C.bg,
+    color: STAFF.ink,
   };
 
   return (
@@ -71,23 +65,23 @@ export default function TeacherMyCompensationPoolsPage() {
         {/* Page title — lives here as plain content, not in the shared
             floating bar (which suppresses its own at-rest title for
             every teacher page now — see TeacherTopBar.tsx's
-            titleMovedToPage). Same treatment as Home/Pay hub/Guides. */}
-        <h1 style={{
-          margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800,
-          color: C.textStrong, letterSpacing: '-0.02em',
-        }}>
-          Profit Sharing Pool
-        </h1>
+            collapsed-only title). Same treatment as Home/Pay hub/Guides. */}
+        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4 }}>Profit sharing pool</h1>
 
         {segments.length > 0 && (
           <div style={{ marginBottom: 16 }}>
-            <SegmentedControl ariaLabel="Quarter" accent={C.primary} segments={segments} value={shown} onChange={pickQuarter} />
+            <SegmentedControl tone="staff" ariaLabel="Quarter" segments={segments} value={shown} onChange={pickQuarter} />
           </div>
         )}
 
-        <LoadState loading={isLoading} error={isError} onRetry={refetch} what="the profit sharing pool" />
+        <LoadState loading={isLoading} error={failed} busy={retrying} onRetry={retry} what="the profit sharing pool" />
 
-        {!isLoading && !isError && (
+        {/* A quarter that couldn’t load leaves the last one shown: say so, with Retry (it reads the quarter asked for). */}
+        {refreshFailed && (
+          <div style={{ marginBottom: 12 }}><RefreshFailedLine what="the profit sharing pool" onRetry={refresh} busy={refreshing} /></div>
+        )}
+
+        {!isLoading && !failed && (
           <PoolDetail
             pool="teamPool" periodLabel={`Q${quarterIdx + 1} ${year}`} periodWord={isCurrent ? 'this quarter' : `in Q${quarterIdx + 1} ${year}`}
             year={year} months={monthlyPools} poolAmount={poolAmount} hitsCount={hitsCount} publishedCount={elapsedCount}

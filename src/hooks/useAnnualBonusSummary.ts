@@ -1,5 +1,5 @@
 import type { PoolAppraisal, PoolEligibility, PoolMonthStatus } from '../api/finance.js';
-import { useTeacherPayPools } from './useTeacherPayPools.js';
+import { usePayPoolsShown } from './useTeacherPayPools.js';
 
 export type AnnualBonusMonth = PoolMonthStatus;
 
@@ -14,9 +14,17 @@ export interface AnnualBonusSummary {
   appraisal: PoolAppraisal | null;
   /** The server's answer; null until it has answered. */
   eligibility: PoolEligibility | null;
+  /** No answer yet and no failed read: nothing is shown as fact. */
   isLoading: boolean;
-  isError: boolean;
-  refetch: () => void;
+  /** The read failed with nothing to show; Retry is on its way while `retrying` (useFailedLoad). */
+  failed: boolean;
+  retrying: boolean;
+  retry: () => void;
+  /** A read failed while the last good answer stays shown — e.g. another quarter that couldn't load (usePayPoolsShown). */
+  refreshFailed: boolean;
+  refreshing: boolean;
+  /** Reads again, data or not (`retry` reads only what has nothing to show). */
+  refresh: () => void;
 }
 
 /**
@@ -26,7 +34,7 @@ export interface AnnualBonusSummary {
  * server, so the phone never downloads the school's finance figures.
  */
 export function useAnnualBonusSummary(teacherId: string | undefined): AnnualBonusSummary {
-  const { data, isError, refetch } = useTeacherPayPools(teacherId);
+  const { data, ...load } = usePayPoolsShown(teacherId);
   const p = data?.annualBonus;
   return {
     year: data?.year ?? new Date().getFullYear(),
@@ -36,10 +44,6 @@ export function useAnnualBonusSummary(teacherId: string | undefined): AnnualBonu
     elapsedCount: p?.elapsedCount ?? 0,
     appraisal: p?.appraisal ?? null,
     eligibility: p?.eligibility ?? null,
-    // No answer yet — including a first fetch paused offline, which is neither
-    // loading nor an error — counts as loading, so nothing is shown as fact.
-    isLoading: !data && !isError,
-    isError: isError && !data,
-    refetch: () => { void refetch(); },
+    ...load,
   };
 }

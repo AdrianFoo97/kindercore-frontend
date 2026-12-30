@@ -4,6 +4,7 @@ import { iconFor } from '../../constants/coreValueIcons.js';
 import type { ShownValue } from '../../api/points.js';
 import { joinNames } from '../../utils/coreValues.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
+import { STAFF } from './staffTheme.js';
 
 // The core values something was linked to, every name in full (one can be 191 characters). None: nothing, and no gap.
 // UI-CONVENTIONS §5 "The values line" and "Core value icons" (ADR 0056). The staff app shows English only until it has a
@@ -29,7 +30,7 @@ export function CoreValueZh({ value, size = 13, style }: { value: { nameZh?: str
   if (!zh) return null;
   return <span lang="zh" style={{ display: 'block', marginTop: 2, fontSize: size, fontWeight: 400, color: ZH_COLOR, lineHeight: 1.4, overflowWrap: 'anywhere', ...style }}>{zh}</span>;
 }
-const line = (size: LineSize): React.CSSProperties => ({ marginTop: 4, fontSize: size, fontWeight: 400, lineHeight: 1.4, color: '#475569' });
+const line = (size: LineSize): React.CSSProperties => ({ marginTop: 4, fontSize: size, fontWeight: 400, lineHeight: 1.4, color: STAFF.dusk });
 
 /**
  * Each value with its own icon, 12 apart and no " · " (the icons separate them). A value wraps as a unit; only a name longer
@@ -44,7 +45,7 @@ export default function CoreValuesLine({ values, size = 13 }: { values: ShownVal
         <Fragment key={`${i}-${v.name}`}>
           {i > 0 && <span style={SR_ONLY}>, </span>}
           <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4, minWidth: 0, maxWidth: '100%' }}>
-            <FontAwesomeIcon icon={iconFor(v.icon)} aria-hidden style={{ fontSize: 11, color: '#64748b', flexShrink: 0 }} />
+            <FontAwesomeIcon icon={iconFor(v.icon)} aria-hidden style={{ fontSize: 11, color: STAFF.dusk, flexShrink: 0 }} />
             <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               {v.name}
               {chineseName(v) && <> <span lang="zh" style={{ color: ZH_COLOR }}>{chineseName(v)}</span></>}

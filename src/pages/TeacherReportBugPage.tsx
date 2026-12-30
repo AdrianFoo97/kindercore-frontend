@@ -123,7 +123,7 @@ export default function TeacherReportBugPage() {
             <FontAwesomeIcon icon={faBug} />
           </div>
           <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: C.textStrong, letterSpacing: '-0.01em' }}>
-            Report a Bug
+            Report a bug
           </h1>
         </div>
         <p style={{ margin: '0 0 20px', fontSize: 13.5, color: C.muted, lineHeight: 1.55 }}>

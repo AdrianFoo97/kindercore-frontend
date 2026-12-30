@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { byMonth, fetchStrengthMoments, fetchStrengths, momentsKey, monthLabel, strengthsKey } from '../../api/strengths.js';
 import { malaysiaDay } from '../../utils/malaysiaDate.js';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
 import { EmptyCard, LoadState, PAGE, RewardsFrame, SectionLabel, ViewOnlyBand, sectionGap, useRewardsViewer } from '../rewards/rewardsUi.js';
 import MomentTimeline from './MomentRow.js';
@@ -16,13 +17,14 @@ export default function MomentsPage() {
   const { isOwner, preview } = useRewardsViewer(id);
   const who = useQuery({ queryKey: strengthsKey(id), queryFn: () => fetchStrengths(id), enabled: !!id });
   const q = useQuery({ queryKey: momentsKey(id), queryFn: () => fetchStrengthMoments(id), enabled: !!id });
+  const load = useFailedLoad(q);
   const [count, setCount] = useState(PAGE);
   const name = who.data?.name ?? null;
   const thisYear = Number(malaysiaDay(new Date()).slice(0, 4));
   const whose = isOwner ? 'your moments' : name ? `${name}’s moments` : 'their moments';
 
   const body = () => {
-    if (!q.data) return <LoadState loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what={whose} />;
+    if (!q.data) return <LoadState loading={q.isLoading && !load.failed} error={load.failed} busy={load.retrying} onRetry={load.retry} what={whose} />;
     if (q.data.length === 0) {
       return (
         <EmptyCard line={who.data && !who.data.coreValuesSetUp ? 'Your school hasn’t added its core values.'

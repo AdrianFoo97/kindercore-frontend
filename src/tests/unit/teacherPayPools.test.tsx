@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, act, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, within, act, cleanup, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import type { PoolProgress, TeacherPayPools } from '../../api/finance';
@@ -17,6 +17,17 @@ const api = vi.hoisted(() => ({
   fail: false,
   hang: false,
   calls: 0,
+  /** Benefits reads her appraisals for its own state (the score itself comes from compensationData): fails when set. */
+  appraisalsFail: false,
+  appraisalCalls: 0,
+}));
+vi.mock('../../api/teacher-appraisals.js', async orig => ({
+  ...(await orig<typeof import('../../api/teacher-appraisals.js')>()),
+  fetchTeacherAppraisals: async () => {
+    api.appraisalCalls += 1;
+    if (api.appraisalsFail) throw new Error('Server error');
+    return { items: [], summary: {} };
+  },
 }));
 vi.mock('../../api/finance.js', async orig => ({
   ...(await orig<typeof import('../../api/finance.js')>()),
@@ -30,9 +41,18 @@ vi.mock('../../api/finance.js', async orig => ({
 }));
 vi.mock('../../pages/TeacherCompensationPage.js', async orig => ({
   ...(await orig<typeof import('../../pages/TeacherCompensationPage.js')>()),
-  useCompensationData: () => ({ teacher: undefined, teacherSalary: undefined, eligibility: undefined }),
+  // The pay record has loaded (its figures come from compensationData, set per test); My Pay waits for it before drawing them.
+  useCompensationData: () => ({ teacher: undefined, teacherSalary: {}, salary: { data: {}, errorUpdatedAt: 0, isFetching: false, refetch: () => {} }, eligibility: undefined }),
 }));
+// No request leaves this file (TESTING.md): anything still unfaked gets a plain 404, never a real server's 401 sign-out.
+vi.stubGlobal('fetch', async () => new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
 // The top bar's bell and More menu load their own data; they play no part here.
+// Benefits' medical row reads the person's limit: none set.
+vi.mock('../../api/medicalClaims.js', async orig => ({
+  ...(await orig<typeof import('../../api/medicalClaims.js')>()),
+  fetchMyMedicalBenefit: async () => ({ benefit: null }),
+  fetchMedicalBenefit: async () => ({ limit: null }),
+}));
 vi.mock('../../components/common/NotificationBell.js', () => ({ default: () => null }));
 vi.mock('../../components/common/StaffMoreMenu.js', () => ({ default: () => null }));
 vi.mock('../../pages/manage/useManagerAreas.js', () => ({ useManagerAreas: () => ({ groups: [], loading: false }), MANAGER_HOME: '/manage' }));
@@ -72,8 +92,8 @@ const nothingYet = (): TeacherPayPools => ({
   annualBonus: pool({ months: YEAR.map(m => ({ ...m, hit: false, isForecast: true, published: false })) }),
 });
 
-const open = (path: string) => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+const open = (path: string, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => render(
+  <QueryClientProvider client={client}>
     <MemoryRouter initialEntries={[path]}>
       <TeacherTopBar />
       <Routes>
@@ -99,7 +119,7 @@ const poolText = () => screen.getByRole('region', { name: 'Team incentive pools'
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(TODAY);
-  Object.assign(api, { answer: published(), picks: [], fail: false, hang: false, calls: 0 });
+  Object.assign(api, { answer: published(), picks: [], fail: false, hang: false, calls: 0, appraisalsFail: false, appraisalCalls: 0 });
   localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'tina@kindertech.test', name: 'Tina', role: 'USER', teacherId: 't-me' }));
 });
 afterEach(() => { vi.useRealTimers(); onlineManager.setOnline(true); });
@@ -234,20 +254,82 @@ describe('Staff Pay → Profit Sharing Pool — picking one of the last four qua
     api.answer = (pick?: { year: number; quarterIdx: number }) => ({ ...published(), year: pick?.year ?? 2026, quarterIdx: pick?.quarterIdx ?? 3 });
     fireEvent.click(screen.getByRole('tab', { name: 'Q3' }));
     expect(screen.getByTestId('where').textContent).toBe(`REPLACE ${POOLS}?quarter=2026-Q3`);
-    expect(await screen.findByText('Team pool · Q3 2026')).toBeTruthy();
+    expect(await screen.findByText(/^Q3 2026 · /)).toBeTruthy(); // the quarter picked, on the card's line
     expect(api.picks).toEqual([undefined, { year: 2026, quarterIdx: 2 }]);
     expect(tabs()[2]).toEqual(['Q3', 'true']);
+  });
+
+  it('keeps Q2 on screen, with its quarter picker, when picking Q1 fails — “Couldn’t refresh the profit sharing pool.” and a Retry that opens Q1', async () => {
+    /** Each quarter's own answer; Q1's request fails until it's let through. */
+    let q1Fails = true;
+    api.answer = (pick?: { year: number; quarterIdx: number }) => {
+      if (pick?.quarterIdx === 0 && q1Fails) throw new Error('Server error');
+      return { ...published(), year: pick?.year ?? 2026, quarterIdx: pick?.quarterIdx ?? 3 };
+    };
+    openPools(`${POOLS}?quarter=2026-Q2`);
+    expect(await screen.findByText(/^Q2 2026 · /)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Q1' }));
+    // Picking another quarter is a refresh of what's shown: Q2 stays, with the quiet line — never the “Couldn’t load” card.
+    const line = (await screen.findByText(/^Couldn’t refresh the profit sharing pool\./)).closest('[role="status"]') as HTMLElement;
+    expect(screen.getByText(/^Q2 2026 · /)).toBeTruthy();
+    expect(screen.getByText('2,500.00')).toBeTruthy();
+    expect(screen.getByRole('tablist', { name: 'Quarter' })).toBeTruthy();
+    expect(screen.queryByText(/^Couldn’t load/)).toBeNull();
+    // Retry asks for Q1 again; once it answers, Q1 shows and the line goes.
+    q1Fails = false;
+    fireEvent.click(within(line).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText(/^Q1 2026 · /)).toBeTruthy();
+    expect(screen.queryByText(/^Couldn’t refresh/)).toBeNull();
+    expect(api.picks.filter(x => (x as { quarterIdx?: number } | undefined)?.quarterIdx === 0)).toHaveLength(2);
+  });
+
+  it('keeps “Couldn’t refresh the profit sharing pool.” on screen saying “Trying again…” while Retry waits for Q1 — still there when Q1 fails again, gone once it opens', async () => {
+    /** Q1's answers, held until the test lets each one go: fail(), or open() with Q1's figures. */
+    const held: { fail: () => void; open: () => void }[] = [];
+    api.answer = (pick?: { year: number; quarterIdx: number }) => {
+      const figures = { ...published(), year: pick?.year ?? 2026, quarterIdx: pick?.quarterIdx ?? 3 };
+      if (pick?.quarterIdx !== 0) return figures;
+      return new Promise((resolve, reject) => { held.push({ fail: () => reject(new Error('Server error')), open: () => resolve(figures) }); });
+    };
+    openPools(`${POOLS}?quarter=2026-Q2`);
+    expect(await screen.findByText(/^Q2 2026 · /)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Q1' }));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await act(async () => { held[0].fail(); });
+    const line = () => screen.getByText(/^Couldn’t refresh the profit sharing pool\./).closest('[role="status"]') as HTMLElement;
+    const button = () => within(line()).getByRole('button');
+    await waitFor(() => expect(button().textContent).toBe('Retry'));
+
+    // Retry while Q1 is still on its way: the line stays, busy — never gone and back.
+    fireEvent.click(button());
+    await waitFor(() => expect(held).toHaveLength(2));
+    expect(button().textContent).toBe('Trying again…');
+    expect(button().getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText(/^Q2 2026 · /)).toBeTruthy();
+
+    // It fails again: the line stays, with Retry.
+    await act(async () => { held[1].fail(); });
+    await waitFor(() => expect(button().textContent).toBe('Retry'));
+    expect(screen.getByText(/^Q2 2026 · /)).toBeTruthy();
+
+    // Retry once more, and Q1 answers: Q1 shows and the line goes.
+    fireEvent.click(button());
+    await waitFor(() => expect(held).toHaveLength(3));
+    expect(button().textContent).toBe('Trying again…');
+    await act(async () => { held[2].open(); });
+    expect(await screen.findByText(/^Q1 2026 · /)).toBeTruthy();
+    expect(screen.queryByText(/^Couldn’t refresh/)).toBeNull();
   });
 
   it('asks for the quarter in the address — ?quarter=2026-Q2 — and ignores one it can’t read', async () => {
     api.answer = (pick?: { year: number; quarterIdx: number }) => ({ ...published(), year: pick?.year ?? 2026, quarterIdx: pick?.quarterIdx ?? 3 });
     const a = openPools(`${POOLS}?quarter=2026-Q2`);
-    expect(await screen.findByText('Team pool · Q2 2026')).toBeTruthy();
+    expect(await screen.findByText(/^Q2 2026 · /)).toBeTruthy();
     expect(api.picks).toEqual([{ year: 2026, quarterIdx: 1 }]);
     a.unmount();
     api.picks = [];
     openPools(`${POOLS}?quarter=last-year`);
-    expect(await screen.findByText('Team pool · Q4 2026')).toBeTruthy();
+    expect(await screen.findByText('Q4 2026 · 1 month to go')).toBeTruthy();
     expect(api.picks).toEqual([undefined]);
   });
 
@@ -281,12 +363,14 @@ describe('Staff Pay → the pool pages — the team pool and her average apprais
   const NO_PAYOUT = /your (estimated )?share is RM|my share|estimated share|\d+ ?%|attendance|you will (be paid|get)/i;
 
   it('shows the quarter’s team pool, then her average appraisal this quarter on a 0–100 bar with “60 needed” and “Meets the 60 needed”', async () => {
-    await openOn(POOLS, 'Profit Sharing Pool');
-    expect(await screen.findByText('Team pool · Q4 2026')).toBeTruthy();
-    expect(screen.getByText('1 month to go')).toBeTruthy();
+    await openOn(POOLS, 'Profit sharing pool');
+    // The card's heading, then the quarter and how long is left on a line of its own (v5).
+    expect(await screen.findByText('Q4 2026 · 1 month to go')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Team pool' })).toBeTruthy();
     expect(screen.getByText('2,500.00')).toBeTruthy();
     expect(screen.getByText('1 of 2 published months hit target')).toBeTruthy();
-    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('October hit target, November missed target, December upcoming');
+    // December has begun but isn't published: “not published”, as the legend says — “upcoming” is only for a month not begun.
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('October hit target, November missed target, December not published');
     const card = await appraisalCard();
     expect(card.textContent).toBe('Average appraisalThis quarter7260 neededMeets the 60 needed');
     // Without the appraisal card the old one-liner would show; with it, no eligibility sentence.
@@ -296,24 +380,25 @@ describe('Staff Pay → the pool pages — the team pool and her average apprais
 
   it('names under the track only the bar kinds it shows — “Hit target”, “Missed”, “Not published”, and “Still to come” only while months lie ahead', async () => {
     const legend = () => ['Hit target', 'Missed', 'Not published', 'Still to come'].filter(w => screen.queryByText(w));
-    await openOn(POOLS, 'Profit Sharing Pool');
-    await screen.findByText('Team pool · Q4 2026');
+    await openOn(POOLS, 'Profit sharing pool');
+    await screen.findByText('Q4 2026 · 1 month to go');
     // 23 December: October hit, November missed, December not published yet — nothing still to come.
     expect(legend()).toEqual(['Hit target', 'Missed', 'Not published']);
     cleanup();
     // 5 November: October hit, November not published yet, December still to come — no miss to explain.
     vi.setSystemTime(new Date('2026-11-05T02:00:00Z'));
     api.answer = { ...published(), teamPool: pool({ months: [Q4[0], { ...Q4[1], hit: false, isForecast: true, published: false }, Q4[2]], poolAmount: 2_500, hitsCount: 1, elapsedCount: 1, appraisal: MEETS }) };
-    await openOn(POOLS, 'Profit Sharing Pool');
-    await screen.findByText('Team pool · Q4 2026');
+    await openOn(POOLS, 'Profit sharing pool');
+    await screen.findByText(/^Q4 2026 · \d+ months? to go$/);
     expect(legend()).toEqual(['Hit target', 'Not published', 'Still to come']);
     expect(screen.queryByText('Ahead')).toBeNull();
   });
 
   it('on the Annual Bonus page, shows the year’s team pool and her average this year — “Below the 60 needed” when under the minimum', async () => {
     api.answer = published('eligible', { min: 60, average: 55, met: false });
-    await openOn(ANNUAL, 'Annual Bonus');
-    expect(await screen.findByText('Team pool · 2026')).toBeTruthy();
+    await openOn(ANNUAL, 'Annual bonus');
+    expect(await screen.findByText('2026 · 1 month to go')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Team pool' })).toBeTruthy();
     expect(screen.getByText('4,800.00')).toBeTruthy();
     expect(screen.getByText('7 of 11 published months hit target')).toBeTruthy();
     expect((await appraisalCard()).textContent).toBe('Average appraisalThis year5560 neededBelow the 60 needed');
@@ -322,33 +407,33 @@ describe('Staff Pay → the pool pages — the team pool and her average apprais
 
   it('says “No appraisal yet this year” with a dash, never a 0, when she has no score in the period — and follows the school’s minimum, e.g. 75', async () => {
     api.answer = published('eligible', { min: 75, average: null, met: false });
-    await openOn(ANNUAL, 'Annual Bonus');
+    await openOn(ANNUAL, 'Annual bonus');
     expect((await appraisalCard()).textContent).toBe('Average appraisalThis year–75 neededNo appraisal yet this year');
   });
 
   it('tells someone left out by HR “Not part of profit sharing” and “Not part of the annual bonus” in place of the appraisal, and still shows them the pool', async () => {
     api.answer = published('excluded');
-    await openOn(POOLS, 'Profit Sharing Pool');
+    await openOn(POOLS, 'Profit sharing pool');
     expect((await screen.findByText(ELIGIBILITY)).textContent).toBe('Not part of profit sharing');
     expect(screen.getByText('2,500.00')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Average appraisal' })).toBeNull();
     cleanup();
-    await openOn(ANNUAL, 'Annual Bonus');
+    await openOn(ANNUAL, 'Annual bonus');
     expect((await screen.findByText(ELIGIBILITY)).textContent).toBe('Not part of the annual bonus');
     expect(screen.getByText('4,800.00')).toBeTruthy();
   });
 
   it('falls back to the one-line “Not eligible this quarter” / “… this year” — “… in Q3 2026” for a past quarter — while the server sends no appraisal, with the pool still shown', async () => {
     api.answer = published('notThisPeriod', null);
-    await openOn(POOLS, 'Profit Sharing Pool');
+    await openOn(POOLS, 'Profit sharing pool');
     expect((await screen.findByText(ELIGIBILITY)).textContent).toBe('Not eligible this quarter');
     expect(screen.getByText('2,500.00')).toBeTruthy();
     cleanup();
-    await openOn(ANNUAL, 'Annual Bonus');
+    await openOn(ANNUAL, 'Annual bonus');
     expect((await screen.findByText(ELIGIBILITY)).textContent).toBe('Not eligible this year');
     cleanup();
     api.answer = { ...published('notThisPeriod', null), quarterIdx: 2 };
-    await openOn(`${POOLS}?quarter=2026-Q3`, 'Profit Sharing Pool');
+    await openOn(`${POOLS}?quarter=2026-Q3`, 'Profit sharing pool');
     expect((await screen.findByText(ELIGIBILITY)).textContent).toBe('Not eligible in Q3 2026');
   });
 
@@ -358,7 +443,7 @@ describe('Staff Pay → the pool pages — the team pool and her average apprais
     expect(await screen.findByText('Nothing published yet')).toBeTruthy();
     expect(screen.queryByText(/hit target$/)).toBeNull();
     expect(screen.queryByText(/^\d[\d,]*\.\d\d$/)).toBeNull();
-    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^January not published, .*November not published, December upcoming$/);
+    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^January not published, .*November not published, December not published$/);
     expect(screen.getByRole('img').getAttribute('aria-label')).not.toMatch(/missed/);
   });
 
@@ -436,17 +521,18 @@ describe('Staff Pay — My Pay: the monthly pay, its breakdown under it, and wha
     expect(screen.queryByRole('link', { name: /See breakdown|See benefits/ })).toBeNull();
   });
 
-  it('lists the pay lines in one “Pay breakdown” card — Guaranteed first, then Conditional earnings — with no heading and no total of its own', async () => {
+  it('lists the pay lines under “Pay breakdown” — a “Guaranteed” heading first, then “Conditional earnings” — with no title and no total of its own', async () => {
     Object.assign(compensationData, JUNIOR_EI);
     open(MY_PAY);
     const breakdown = await screen.findByRole('region', { name: 'Pay breakdown' });
     const text = breakdown.textContent!;
     const at = (words: string) => { const i = text.indexOf(words); expect(i, words).toBeGreaterThanOrEqual(0); return i; };
     // Basic first, then the other guaranteed lines highest to lowest, then the criteria-based ones.
-    const order = ['Guaranteed', 'Basic Salary', 'RM 2,400', 'Qualification Allowance', 'RM 200', 'Level Allowance', 'RM 150', 'Conditional earnings', 'Training Completion Allowance', 'RM 100'].map(at);
+    const order = ['Guaranteed', 'Basic salary', 'RM 2,400', 'Qualification Allowance', 'RM 200', 'Level allowance', 'RM 150', 'Conditional earnings', 'Training Completion Allowance', 'RM 100'].map(at);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    // Monthly pay above is the total: the card repeats no title and no sum.
-    expect(within(breakdown).queryAllByRole('heading')).toHaveLength(0);
+    // Monthly pay above is the total: the breakdown repeats no title and no sum — its only headings are the two groups.
+    expect(within(breakdown).getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Guaranteed', 'Conditional earnings']);
+    expect(within(breakdown).getAllByRole('heading')).toHaveLength(2);
     expect(text).not.toMatch(/Total|Pay Breakdown|2,850/);
     expect(screen.getAllByRole('region', { name: 'Pay breakdown' })).toHaveLength(1);
   });
@@ -456,7 +542,7 @@ describe('Staff Pay — My Pay: the monthly pay, its breakdown under it, and wha
     open(MY_PAY);
     const breakdown = await screen.findByRole('region', { name: 'Pay breakdown' });
     const groupOf = (title: string) => within(breakdown).getByText(title).parentElement as HTMLElement;
-    expect(groupOf('Conditional earnings').style.marginTop).toBe('16px');
+    expect(groupOf('Conditional earnings').style.marginTop).toBe('24px');
     expect(groupOf('Guaranteed').style.marginTop).toBe('');
   });
 
@@ -471,16 +557,16 @@ describe('Staff Pay — My Pay: the monthly pay, its breakdown under it, and wha
     expect(after(screen.getByText('Monthly pay'), breakdown)).toBe(true);
     expect(after(breakdown, grow)).toBe(true);
     expect(after(grow, pools)).toBe(true);
-    // It used to pull up 40px on the old Pay Breakdown page; on My Pay it must not overlap the breakdown card.
-    expect(grow.style.marginTop).toBe('0px');
+    // It used to pull up 40px on the old Pay Breakdown page; on My Pay it must not overlap the breakdown card: no margin of its own.
+    expect(grow.style.marginTop).toBe('');
   });
 
   it('keeps the pool cards on My Pay only — Home’s cards and Benefits’ Shared Rewards stay held back (FB-133)', async () => {
     expect(flags.SHOW_TEACHER_POOLS_ON_PAY).toBe(true);
     expect(flags.SHOW_TEACHER_POOLS).toBe(false);
     open('/teachers/t-me/my-compensation/benefits');
-    await screen.findByRole('heading', { level: 1, name: 'Benefits & Perks' });
-    expect(screen.queryByText(/Shared Rewards|Profit Sharing Pool|Annual Bonus Pool/)).toBeNull();
+    await screen.findByRole('heading', { level: 1, name: 'Benefits & perks' });
+    expect(screen.queryByText(/Shared rewards|Profit sharing pool|Annual bonus pool/i)).toBeNull();
   });
 });
 
@@ -513,7 +599,56 @@ describe('Staff Pay → Benefits & Perks — the Current tier card says which ap
     Object.assign(compensationData, { appraisalScore: 0, appraisalScored: false, appraisalMonth: 'Nov 2026' });
     open(BENEFITS);
     const card = await screen.findByRole('region', { name: 'Current tier: no score yet' });
-    expect(card.textContent).toBe('Current TierNo score yetYour first appraisal sets your tier.');
+    expect(card.textContent).toBe('Current tierNo score yetYour first appraisal sets your tier.');
     expect(within(card).queryByRole('img')).toBeNull();
+  });
+});
+
+// A refresh that fails once the page shows its figures keeps them, with the shared “Couldn’t refresh …” line and a Retry
+// that really reads again (UI-CONVENTIONS §5; StaffStateCard's RefreshFailedLine). The code review caught a Retry that
+// did nothing; here Retry must reach the server and, once it answers, the line goes.
+describe('Staff Pay — a failed refresh keeps what’s shown, and Retry reads again', () => {
+  const savedPay = { ...compensationData };
+  afterEach(() => { Object.assign(compensationData, savedPay); });
+  /** Opens the page, waits for `shown`, fails the next read, refreshes: `shown` stays with the line; Retry reads again and clears it. */
+  async function keepsWhatsShown(path: string, shown: () => Promise<HTMLElement>, what: string, key: string, failNext: (on: boolean) => void, calls: () => number) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    open(path, client);
+    /** What's shown, without the “Couldn’t refresh …” line itself. */
+    const figures = async () => { const c = (await shown()).cloneNode(true) as HTMLElement; c.querySelectorAll('[role="status"]').forEach(x => x.remove()); return c.textContent; };
+    await waitFor(async () => expect(await figures()).toMatch(/RM ?[\d,]+|Current tier/)); // the figures have come
+    const before = await figures();
+    failNext(true);
+    await act(() => client.refetchQueries({ queryKey: [key] })); // the page's own read, as a refresh would
+    const line = (await screen.findByText(new RegExp(`^Couldn’t refresh ${what}\\.`))).closest('[role="status"]') as HTMLElement;
+    expect(await figures(), 'the figures stay').toBe(before);
+    expect(screen.queryByText(/^Couldn’t load/)).toBeNull();
+    const asked = calls();
+    failNext(false);
+    fireEvent.click(within(line).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(/^Couldn’t refresh/)).toBeNull());
+    expect(calls(), 'Retry asked the server again').toBeGreaterThan(asked);
+    expect(await figures()).toBe(before);
+  }
+  /** A pool page's content: everything under its title. */
+  const poolPage = (title: string) => async () => (await screen.findByRole('heading', { level: 1, name: title })).parentElement as HTMLElement;
+  const pools = { failNext: (on: boolean) => { api.fail = on; }, calls: () => api.calls };
+
+  it('keeps the Profit sharing pool shown when reading it again fails, with “Couldn’t refresh the profit sharing pool.” and a Retry that reads it again', async () => {
+    await keepsWhatsShown(POOLS, poolPage('Profit sharing pool'), 'the profit sharing pool', 'teacher-pay-pools', pools.failNext, pools.calls);
+  });
+
+  it('keeps the Annual bonus shown when reading it again fails, with “Couldn’t refresh the annual bonus.” and a Retry that reads it again', async () => {
+    await keepsWhatsShown(ANNUAL, poolPage('Annual bonus'), 'the annual bonus', 'teacher-pay-pools', pools.failNext, pools.calls);
+  });
+
+  it('keeps My Pay’s team pools shown when reading them again fails, with “Couldn’t refresh the pools.” and a Retry that reads them again', async () => {
+    await keepsWhatsShown(MY_PAY, () => screen.findByRole('region', { name: 'Team incentive pools' }), 'the pools', 'teacher-pay-pools', pools.failNext, pools.calls);
+  });
+
+  it('keeps Benefits & perks shown when reading her appraisals again fails, with “Couldn’t refresh your benefits.” and a Retry that reads them again', async () => {
+    Object.assign(compensationData, { appraisalScore: 82, appraisalScored: true, appraisalMonth: 'Nov 2026' });
+    await keepsWhatsShown('/teachers/t-me/my-compensation/benefits', () => screen.findByRole('region', { name: /^Current tier: / }), 'your benefits', 'teacher-appraisals',
+      on => { api.appraisalsFail = on; }, () => api.appraisalCalls);
   });
 });

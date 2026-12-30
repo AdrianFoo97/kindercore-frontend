@@ -1,15 +1,14 @@
-// Look of the teacher Benefits & Perks page (phone-first, teacher app violet; gold for the top tier).
+import { STAFF } from '../../../components/common/staffTheme.js';
+
+// Look of the teacher Benefits & perks page: the staff app's colours (staffTheme.ts, the v4 look); gold for the top tier.
 export const C = {
-  bg: '#f8fafc', card: '#ffffff', border: '#e8eaf0', divider: '#f1f5f9',
-  text: '#0f172a', body: '#334155', muted: '#64748b',
-  accent: '#7c3aed', accentSoft: '#f5f3ff',
-  gold: '#b45309', goldSoft: '#fffbeb',
-  good: '#047857', goodSoft: '#ecfdf5',
-  wait: '#b45309', waitSoft: '#fffbeb',
-  track: '#e2e8f0',
+  bg: '#f8fafc', card: STAFF.card, border: 'transparent', divider: STAFF.hairline,
+  text: STAFF.plum, body: STAFF.ink, muted: STAFF.dusk, accent: STAFF.violet, accentText: STAFF.violetText,
+  accentSoft: STAFF.lilac, gold: '#B45309', goldSoft: '#FFFBEB', good: '#047857', goodSoft: '#DCFCE7',
+  wait: '#B45309', waitSoft: STAFF.amberBg, track: STAFF.track,
 };
 
-/** The high-performer tier's premium gold — the Pay page's High Performer gold (#eab308). */
+/** The high-performer tier's premium gold — the Pay page's High Performer gold (#eab308). `deep` is its text (4.9:1). */
 export const GOLD = {
   ring: '#eab308', deep: '#a16207', text: '#854d0e',
   border: '#f5d565', divider: '#fdf0c2', glow: '0 4px 16px rgba(234,179,8,0.16)',

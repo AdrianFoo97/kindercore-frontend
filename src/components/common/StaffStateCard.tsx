@@ -76,3 +76,23 @@ export function StaffStatePill({ variant = 'secondary', busy = false, busyLabel 
     </button>
   );
 }
+
+/**
+ * Over (or under) rows already shown when a refresh fails (UI-CONVENTIONS §4, §6): the rows stay, with this quiet line and
+ * a Retry — "Couldn’t refresh your benefits. Retry". Show it when the read failed and there is data; with no data, the
+ * error StaffStateCard instead. `what` names it ("your benefits"). `busy`: a retry under way — "Trying again…", focusable,
+ * does nothing.
+ */
+export function RefreshFailedLine({ what, onRetry, busy = false }: { what: string; onRetry: () => void; busy?: boolean }) {
+  return (
+    <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', columnGap: 8, fontSize: 13, color: STAFF.dusk }}>
+      Couldn’t refresh {what}.
+      <button type="button" onClick={busy ? undefined : onRetry} aria-disabled={busy || undefined} className="kc-press-text" style={{
+        minHeight: 44, padding: '0 8px', margin: '0 -8px', border: 'none', background: 'none', fontFamily: 'inherit',
+        fontSize: 14, fontWeight: 800, color: busy ? STAFF.dusk : STAFF.violetText, cursor: busy ? 'default' : 'pointer',
+      }}>
+        {busy ? 'Trying again…' : 'Retry'}
+      </button>
+    </div>
+  );
+}

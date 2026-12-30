@@ -403,7 +403,7 @@ describe('My training → Trainee — the Onboarding card, and its page', () => 
 
   it('titles the page “Onboarding” in the top bar, with Back going where they came from', () => {
     expect(teacherTopBar('/teachers/t-tina/my-training/onboarding')).toEqual({ title: 'Onboarding', showBack: true, backTo: GO_BACK });
-    expect(teacherTopBar('/teachers/t-tina/my-training')?.title).toBe('My Training');
+    expect(teacherTopBar('/teachers/t-tina/my-training')?.title).toBe('My training');
   });
 });
 

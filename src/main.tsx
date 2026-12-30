@@ -150,6 +150,9 @@ globalStyle.textContent = `
   .kc-press-circle .kc-press-circle-dot { transition: background-color 100ms ease-out; }
   .kc-press-circle:active:not(:disabled):not([aria-disabled="true"]) .kc-press-circle-dot { background: rgba(15,23,42,0.06); transition: none !important; }
   @media (hover: hover) { .kc-hover-tint:hover:not(:disabled):not([aria-disabled="true"]) { background: #f8fafc !important; } }
+  /* On a staff page the hover tint is the staff lilac (STAFF.lilacSoft); slate stays the admin's (designer, 2026-12-31).
+     kc-staff is on <body> on a staff page (App.tsx useStaffFocusColour, by isTeacherSurface). */
+  @media (hover: hover) { body.kc-staff .kc-hover-tint:hover:not(:disabled):not([aria-disabled="true"]) { background: #F5F3FF !important; } }
   /* Inside a card that clips, the ring sits inside. ([tabindex] matches the global rule's weight for a div button.) */
   .kc-focus-in:focus-visible, .kc-focus-in[tabindex]:focus-visible { outline-offset: -2px !important; }
   /* A pill with an invisible native select laid over it shows the select's keyboard focus. */

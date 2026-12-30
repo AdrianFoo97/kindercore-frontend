@@ -113,7 +113,7 @@ export default function TeacherMySettingsPage() {
         {/* Page title — lives here as plain content, not in the shared
             floating bar (which suppresses its own at-rest title for
             every teacher page now — see TeacherTopBar.tsx's
-            titleMovedToPage). Same treatment as Home/Pay hub/Guides.
+            collapsed-only title). Same treatment as Home/Pay hub/Guides.
             Gated to mobile only — desktop shows the real admin Navbar
             instead of this floating chrome, same as Home's own gate. */}
         {isMobile && (
@@ -121,7 +121,7 @@ export default function TeacherMySettingsPage() {
             margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800,
             color: C.textStrong, letterSpacing: '-0.02em',
           }}>
-            My Profile
+            My profile
           </h1>
         )}
 

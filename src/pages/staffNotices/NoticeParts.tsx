@@ -5,7 +5,7 @@ import {
   faArrowRight, faArrowUpRightFromSquare, faCalendarCheck, faCircleCheck, faEyeSlash, faFilePdf, faPaperclip,
 } from '@fortawesome/free-solid-svg-icons';
 import { STAFF, STAFF_CARD, STAFF_H3, STAFF_RADIUS } from '../../components/common/staffTheme.js';
-import StaffStateCard, { type StaffStateCardProps } from '../../components/common/StaffStateCard.js';
+import StaffStateCard, { RefreshFailedLine as StaffRefreshFailedLine, type StaffStateCardProps } from '../../components/common/StaffStateCard.js';
 import CategoryTile from './CategoryTile.js';
 import { categoryTone } from '../../components/common/categoryTone.js';
 import { DotGutter, RowChevron, RowLine, accentText, isStaffLook, rowFrame, rowTileSize, tileSlot } from './boardRow.js';
@@ -96,9 +96,15 @@ export function TextLink({ t, label, onClick, isMobile }: { t: NoticeTheme; labe
 
 /**
  * Under rows already shown when a refresh fails (UI-CONVENTIONS §5; staff-noticeboard.md §15): the rows stay, with this
- * quiet line and a Retry. Show it when the read failed and there is data.
+ * quiet line and a Retry. Show it when the read failed and there is data. The staff look is the one staff-app copy
+ * (StaffStateCard.tsx); the admin look stays its own.
  */
 export function RefreshFailedLine({ t, what, onRetry }: { t: NoticeTheme; what: string; onRetry: () => void }) {
+  if (isStaffLook(t)) return <StaffRefreshFailedLine what={what} onRetry={onRetry} />;
+  return <AdminRefreshFailedLine t={t} what={what} onRetry={onRetry} />;
+}
+
+function AdminRefreshFailedLine({ t, what, onRetry }: { t: NoticeTheme; what: string; onRetry: () => void }) {
   const { isMobile } = useIsMobile();
   return (
     <div role="status" style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 8, fontSize: 13, color: t.muted }}>

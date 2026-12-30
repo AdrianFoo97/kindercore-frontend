@@ -112,9 +112,9 @@ describe('Teacher app — the back arrow', () => {
   });
 
   it('gives My Career a back arrow that returns to wherever it was opened from, as it is no longer a tab', () => {
-    expect(teacherTopBar('/teachers/t/my-career')).toEqual({ title: 'My Career', showBack: true, backTo: GO_BACK });
-    expect(teacherTopBar('/teachers/t/my-career/journey')).toEqual({ title: 'Career Journey', showBack: true, backTo: GO_BACK });
-    expect(teacherTopBar('/teachers/t/career/missions')).toEqual({ title: 'Mission Board', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/my-career')).toEqual({ title: 'My career', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/my-career/journey')).toEqual({ title: 'Career journey', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/career/missions')).toEqual({ title: 'Mission board', showBack: true, backTo: GO_BACK });
   });
 
   it('gives each page under Notices its own title and a back arrow to wherever it was opened from (a notice also opens from the bell)', () => {
@@ -126,20 +126,20 @@ describe('Teacher app — the back arrow', () => {
   });
 
   it('gives My pay a back arrow that returns to wherever it was opened from, as it is no longer a tab', () => {
-    expect(teacherTopBar('/teachers/t/my-compensation')).toEqual({ title: 'My Pay', showBack: true, backTo: GO_BACK });
-    expect(teacherTopBar('/teachers/t/my-compensation/')).toEqual({ title: 'My Pay', showBack: true, backTo: GO_BACK });
-    expect(teacherTopBar('/teachers/t/my-compensation/appraisal')).toEqual({ title: 'My Appraisal', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/my-compensation')).toEqual({ title: 'My pay', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/my-compensation/')).toEqual({ title: 'My pay', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/my-compensation/appraisal')).toEqual({ title: 'My appraisal', showBack: true, backTo: GO_BACK });
   });
 
   it('gives Rewards and each page opened from it their own title and a back arrow to wherever they were opened from (Home, or the bell) (AC-PTS-16)', () => {
     const cases: [string, string][] = [
       // The three lists opened from the balance card are screens of their own (BR-PTS-132); the old Redeem rewards
       // address is the Rewards catalogue now, never “Redeem Rewards” or “All Rewards” (BR-PTS-151).
-      ['rewards', 'Rewards'], ['rewards/', 'Rewards'], ['rewards/catalog', 'Rewards Catalogue'], ['rewards/past', 'Past Rewards'],
-      ['rewards/history', 'Happiness Point History'], ['rewards/catalog/r-1', 'Reward'],
-      ['rewards/earn', 'How to Earn Happiness Points'], ['rewards/my/m-1', 'My Reward'],
+      ['rewards', 'Rewards'], ['rewards/', 'Rewards'], ['rewards/catalog', 'Rewards catalogue'], ['rewards/past', 'Past rewards'],
+      ['rewards/history', 'Happiness point history'], ['rewards/catalog/r-1', 'Reward'],
+      ['rewards/earn', 'How to earn happiness points'], ['rewards/my/m-1', 'My reward'],
       // Nominating for points, opened from How to earn (ADR 0045, 0055).
-      ['rewards/requests', 'My Nominations'], ['rewards/requests/new', 'Nominate'],
+      ['rewards/requests', 'My nominations'], ['rewards/requests/new', 'Nominate'],
     ];
     for (const [tail, title] of cases) {
       expect(teacherTopBar(`/teachers/t/${tail}`), tail).toEqual({ title, showBack: true, backTo: GO_BACK });

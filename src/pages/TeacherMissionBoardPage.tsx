@@ -67,7 +67,7 @@ export default function TeacherMissionBoardPage() {
   // and so renders its own header below. Reached from the teacher's own
   // gamified My Career hub, this page renders its own left-aligned title
   // further down instead (see the `!isHrView` block near the top of the
-  // return) — titleMovedToPage in TeacherTopBar.tsx suppresses the
+  // return) — TeacherTopBar.tsx suppresses the
   // shared bar's own at-rest title on every teacher route, so relying on
   // the bar alone (as this used to) left the screen with no title at all
   // until scrolled.
