@@ -1,5 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import {
+  faCircleCheck, faCircleExclamation, faCircleXmark, faEye, faEyeSlash, faLock, faSpinner,
+} from '@fortawesome/free-solid-svg-icons';
 import { apiFetch, rememberUser } from '../api/client.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -13,50 +17,34 @@ const PW_RULES = [
   { key: 'number', label: 'One number', test: (v: string) => /\d/.test(v) },
 ] as const;
 
+// The server's limits (auth.validator.ts): the name counts JS characters
+// after trimming; the password counts UTF-8 bytes, so emoji cost more.
+const NAME_MAX = 191;
+const PASSWORD_MAX_BYTES = 72;
+const utf8Bytes = (v: string) => new TextEncoder().encode(v).length;
+const nameTooLong = (v: string) => v.trim().length > NAME_MAX;
+const passwordTooLong = (v: string) => utf8Bytes(v) > PASSWORD_MAX_BYTES;
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Icons
 // ─────────────────────────────────────────────────────────────────────────────
 
-const EyeIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
+const EyeIcon = () => <FontAwesomeIcon icon={faEye} style={{ fontSize: 18 }} />;
+
+const EyeOffIcon = () => <FontAwesomeIcon icon={faEyeSlash} style={{ fontSize: 18 }} />;
+
+const LockIcon = () => <FontAwesomeIcon icon={faLock} style={{ fontSize: 12 }} />;
+
+const AlertIcon = ({ size = 15 }: { size?: number }) => (
+  <FontAwesomeIcon icon={faCircleExclamation} style={{ fontSize: size, flexShrink: 0, marginTop: 1 }} />
 );
 
-const EyeOffIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19" />
-    <line x1="1" y1="1" x2="23" y2="23" />
-  </svg>
-);
-
-const LockIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="11" width="18" height="11" rx="2" />
-    <path d="M7 11V7a5 5 0 0110 0v4" />
-  </svg>
-);
-
-const AlertIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: 1 }}>
-    <circle cx="12" cy="12" r="10" />
-    <line x1="12" y1="8" x2="12" y2="12" />
-    <line x1="12" y1="16" x2="12.01" y2="16" />
-  </svg>
-);
-
-const CheckIcon = ({ color = 'currentColor' }: { color?: string }) => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
+const CheckIcon = ({ color = 'currentColor', size = 13 }: { color?: string; size?: number }) => (
+  <FontAwesomeIcon icon={faCircleCheck} style={{ fontSize: size, color }} />
 );
 
 const Spinner = ({ color = 'white' }: { color?: string }) => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ animation: 'kc-spin 0.75s linear infinite', flexShrink: 0 }}>
-    <circle cx="8" cy="8" r="6" stroke={color === 'white' ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.1)'} strokeWidth="2.5" />
-    <path d="M8 2a6 6 0 016 6" stroke={color === 'white' ? 'white' : '#374151'} strokeWidth="2.5" strokeLinecap="round" />
-  </svg>
+  <FontAwesomeIcon icon={faSpinner} spin style={{ fontSize: 16, flexShrink: 0, color: color === 'white' ? 'white' : '#374151' }} />
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -107,6 +95,7 @@ function Field({ id, label, type, value, onChange, onBlur, error, placeholder, a
 // ─────────────────────────────────────────────────────────────────────────────
 
 function PasswordRequirements({ password, visible }: { password: string; visible: boolean }) {
+  const tooLong = passwordTooLong(password);
   if (!visible) return null;
   return (
     <div style={{ marginTop: -12, marginBottom: 16, padding: '10px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid #f1f5f9' }}>
@@ -114,12 +103,18 @@ function PasswordRequirements({ password, visible }: { password: string; visible
         {PW_RULES.map(rule => {
           const pass = rule.test(password);
           return (
-            <div key={rule.key} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: pass ? '#16a34a' : '#94a3b8', fontWeight: 500, transition: 'color 0.2s' }}>
+            <div key={rule.key} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: pass ? '#16a34a' : '#64748b', fontWeight: 500, transition: 'color 0.2s' }}>
               <CheckIcon color={pass ? '#16a34a' : '#cbd5e1'} />
-              <span style={{ textDecoration: pass ? undefined : undefined }}>{rule.label}</span>
+              <span>{rule.label}</span>
             </div>
           );
         })}
+        {tooLong && (
+          <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#b91c1c', fontWeight: 500 }}>
+            <FontAwesomeIcon icon={faCircleXmark} style={{ fontSize: 12 }} />
+            <span>Too long</span>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -170,11 +165,14 @@ export default function SetupAccountPage() {
   }, [inviteToken]);
 
   // Validation
-  const nameError = touched.name && !name.trim() ? 'Please enter your full name.' : '';
+  const nameError = nameTooLong(name) ? `Your name is too long — use ${NAME_MAX} characters or fewer.`
+    : touched.name && !name.trim() ? 'Please enter your full name.' : '';
   const allPwRulesPass = PW_RULES.every(r => r.test(password));
-  const passwordError = touched.password && !allPwRulesPass ? 'Password does not meet requirements.' : '';
+  const passwordError = passwordTooLong(password) ? 'Password is too long — please use a shorter one.'
+    : touched.password && !allPwRulesPass ? 'Password does not meet requirements.' : '';
   const confirmError = touched.confirm && password !== confirmPassword ? 'Passwords do not match.' : '';
-  const isFormValid = !!name.trim() && allPwRulesPass && password === confirmPassword;
+  const isFormValid = !!name.trim() && !nameTooLong(name) && allPwRulesPass && !passwordTooLong(password)
+    && password === confirmPassword;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -220,8 +218,8 @@ export default function SetupAccountPage() {
       const m = messages[pageState];
       return (
         <div style={{ textAlign: 'center' }}>
-          <div style={{ width: 56, height: 56, borderRadius: '50%', background: pageState === 'used' ? '#dbeafe' : '#fef2f2', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
-            {pageState === 'used' ? <CheckIcon color="#1d4ed8" /> : <AlertIcon />}
+          <div style={{ width: 56, height: 56, borderRadius: '50%', background: pageState === 'used' ? '#dbeafe' : '#fef2f2', color: pageState === 'used' ? '#1d4ed8' : '#b91c1c', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
+            {pageState === 'used' ? <CheckIcon color="#1d4ed8" size={24} /> : <AlertIcon size={24} />}
           </div>
           <h2 style={S.formTitle}>{m.title}</h2>
           <p style={{ ...S.formSubtitle, marginBottom: 28 }}>{m.desc}</p>
@@ -236,7 +234,7 @@ export default function SetupAccountPage() {
       return (
         <div style={{ textAlign: 'center' }}>
           <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', transition: 'transform 0.3s ease', transform: 'scale(1)' }}>
-            <CheckIcon color="#16a34a" />
+            <CheckIcon color="#16a34a" size={24} />
           </div>
           <h2 style={S.formTitle}>Account created</h2>
           <p style={{ ...S.formSubtitle, marginBottom: 8 }}>Your account is ready. Redirecting to the dashboard...</p>
@@ -295,7 +293,7 @@ export default function SetupAccountPage() {
           />
 
           </div>
-          <PasswordRequirements password={password} visible={passwordFocused || (touched.password && !allPwRulesPass)} />
+          <PasswordRequirements password={password} visible={passwordFocused || (touched.password && !allPwRulesPass) || passwordTooLong(password)} />
 
           <Field
             id="setup-confirm" label="Confirm password" type={showConfirm ? 'text' : 'password'} value={confirmPassword}
@@ -357,9 +355,6 @@ export default function SetupAccountPage() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const globalStyles = `
-  @keyframes kc-spin {
-    to { transform: rotate(360deg); }
-  }
   .kc-submit-btn:not(:disabled):hover {
     opacity: 0.92 !important;
   }
@@ -378,6 +373,10 @@ const globalStyles = `
       padding: 15px 16px !important;
       border-radius: 12px !important;
       font-size: 16px !important;
+    }
+    /* Keep the typed dots clear of the show-password button. */
+    #setup-password, #setup-confirm {
+      padding-right: 46px !important;
     }
     .kc-submit-btn {
       padding: 16px !important;
@@ -477,7 +476,7 @@ const S: Record<string, React.CSSProperties> = {
     height: '100%',
     display: 'flex',
     alignItems: 'center',
-    paddingRight: 13,
+    paddingRight: 1,
   },
   fieldError: {
     marginTop: 6,
@@ -491,8 +490,11 @@ const S: Record<string, React.CSSProperties> = {
     border: 'none',
     cursor: 'pointer',
     padding: 0,
+    width: 44,
+    height: 44,
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'center',
     color: '#64748b',
     lineHeight: 1,
   },

@@ -2215,6 +2215,15 @@ with a class, never your own override:
   **Wherever a role's functions are summed up** (`AuthRolesPage` "Extra functions", `AccessSummary`; user's choice) an
   included function is listed once, right after its bringer: "Track upcoming school events · with Plan school events" (the
   suffix `#64748b`) — a role never reads as granting less than it does.
+- **One field only a higher role may change** (Settings → Positions → Access role, `settings/PositionEditPage.tsx`
+  `canSetRole = isAdminRole(storedRole())` — a display hint, the server decides; built 2026-12-31): the control stays,
+  showing the value, `disabled` with the read-only fill (`ROLE_LOCKED`: `#f1f5f9`, text `#475569`, border `#e2e8f0`,
+  `cursor: default`, `opacity: 1`), never hidden. Under it, `aria-describedby`: `faLock` 11 + "Only an admin can change
+  the access role." (12 `#64748b`). A consequence they can't fix themselves is amber `#92400e` with
+  `faTriangleExclamation`, not red ("Staff in this position can sign in but open nothing until an admin sets an access
+  role."); red is kept for the admin, who can fix it. Save leaves the field out of the request for them (no change), so a
+  refusal can't come from a value they never touched; a 403 still toasts the server's words. Links to a page they can't
+  open are not shown (`useCanOpenSettingsPath`).
 - **A pop-up of an item's settings plus what grows with the school** (Planner Details → Subjects and → Teachers,
   `planner/PlanningDetailsModal.tsx` `TwoColumn`; user's choice 2026-12-24, built 2026-12-24, not released, reviewed):
   `FormModal` **880** on desktop — a **240 px left column** (the item's own settings or read-only facts, 24 apart, labels

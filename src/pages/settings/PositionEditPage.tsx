@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faChevronLeft, faChevronRight, faUpload, faXmark, faSpinner, faStar,
+  faChevronLeft, faChevronRight, faUpload, faXmark, faSpinner, faStar, faLock, faTriangleExclamation,
 } from '@fortawesome/free-solid-svg-icons';
 import { fetchPositions, upsertPosition, fetchDepartments } from '../../api/salary.js';
 import { fetchAuthRoles } from '../../api/auth-roles.js';
@@ -18,6 +18,8 @@ import { MODULE_LABELS } from '../../constants/authModules.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useGoBack } from '../../hooks/useGoBack.js';
 import AccessRoleOptions from './AccessRoleOptions.js';
+import { isAdminRole, storedRole } from './settingsTheme.js';
+import { useCanOpenSettingsPath } from './useSettingsAccess.js';
 
 // Dedicated add/edit surface for a salary position. Replaces the old
 // inline-row editor on EmployeeSalaryPage so the form has room for a
@@ -71,6 +73,9 @@ export default function PositionEditPage() {
   const qc = useQueryClient();
   const { showToast } = useToast();
   const isEdit = !!id;
+  // A display hint (the server decides): only an admin may grant a position its access role.
+  const canSetRole = isAdminRole(storedRole());
+  const canOpenRoles = useCanOpenSettingsPath('/settings/auth-roles').allowed;
 
   const { data: positions = [], isLoading } = useQuery({
     queryKey: ['salary-positions'],
@@ -194,7 +199,8 @@ export default function PositionEditPage() {
         starColor: form.starColor.trim() || null,
         roleFocus: form.roleFocus.trim() || null,
         description: form.description.trim() || null,
-        authRoleId: form.authRoleId || null,
+        // Only an admin grants a role (the server answers 403 otherwise): anyone else leaves it out — "no change".
+        ...(canSetRole ? { authRoleId: form.authRoleId || null } : {}),
         reportsToPositionId: form.reportsToPositionId || null,
       });
       qc.invalidateQueries({ queryKey: ['salary-positions'] });
@@ -207,6 +213,10 @@ export default function PositionEditPage() {
     }
     setSaving(false);
   };
+
+  const chosenRole = authRoleList.find(r => r.id === form.authRoleId);
+  // A non-admin with no role set also hears the caveat with the lock line.
+  const roleLockedNote = !chosenRole ? 'pe-role-locked pe-role-caveat' : 'pe-role-locked';
 
   if (isLoading || !hydrated) {
     return (
@@ -300,22 +310,44 @@ export default function PositionEditPage() {
               </p>
               <label style={s.label}>
                 <span style={s.labelText}>Access role</span>
-                <select value={form.authRoleId} onChange={e => setForm(f => ({ ...f, authRoleId: e.target.value }))} style={s.input}>
+                <select value={form.authRoleId} onChange={e => setForm(f => ({ ...f, authRoleId: e.target.value }))}
+                  disabled={!canSetRole} aria-describedby={canSetRole ? undefined : roleLockedNote}
+                  style={canSetRole ? s.input : { ...s.input, ...ROLE_LOCKED }}>
                   <option value="">No access role</option>
                   <AccessRoleOptions roles={authRoleList} />
                 </select>
               </label>
+              {!canSetRole && (
+                <p id="pe-role-locked" style={{ ...s.help, marginTop: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <FontAwesomeIcon icon={faLock} aria-hidden style={{ fontSize: 11 }} />
+                  Only an admin can change the access role.
+                </p>
+              )}
               {(() => {
-                const role = authRoleList.find(r => r.id === form.authRoleId);
-                if (!role) {
+                const role = chosenRole;
+                if (!role && canSetRole) {
                   return <p style={{ ...s.help, marginTop: 8, color: C.danger }}>No access role: staff in this position can sign in but open nothing until one is set.</p>;
+                }
+                if (!role) {
+                  // Not an error they can fix: a must-know caveat, not red.
+                  return (
+                    <p id="pe-role-caveat" style={{ ...s.help, marginTop: 8, display: 'flex', alignItems: 'flex-start', gap: 6, color: '#92400e' }}>
+                      <FontAwesomeIcon icon={faTriangleExclamation} aria-hidden style={{ fontSize: 11, marginTop: 3 }} />
+                      Staff in this position can sign in but open nothing until an admin sets an access role.
+                    </p>
+                  );
                 }
                 return (
                   <div style={{ marginTop: 12, padding: '10px 12px', background: C.bg, borderRadius: 8, fontSize: 13, color: C.text, lineHeight: 1.6 }}>
                     {role.description && <div style={{ color: C.muted, marginBottom: 4 }}>{role.description}</div>}
                     <div><strong>Can open:</strong> {role.modules.length ? role.modules.map(m => MODULE_LABELS[m] ?? m).join(', ') : 'nothing yet'}</div>
                     <div><strong>Extra permissions:</strong> {role.views.length ? `${role.views.length}` : 'none'}</div>
-                    <Link to="/settings/auth-roles" style={{ ...s.link, display: 'inline-block', marginTop: 4 }}>See or change what “{role.name}” allows</Link>
+                    {/* Never a link to a page that refuses them: Access roles is admin-only today (SETTINGS_ACCESS). */}
+                    {canOpenRoles && (
+                      <Link to="/settings/auth-roles" style={{ ...s.link, display: 'inline-block', marginTop: 4 }}>
+                        {canSetRole ? 'See or change' : 'See'} what “{role.name}” allows
+                      </Link>
+                    )}
                   </div>
                 );
               })()}
@@ -469,6 +501,9 @@ function StarColorPicker({ value, onChange }: { value: string; onChange: (v: str
     </div>
   );
 }
+
+/** The access role, locked for a non-admin: the settings read-only fill (StaffEditParts EC.off); #475569 keeps 4.5:1 on it. */
+const ROLE_LOCKED: React.CSSProperties = { background: '#f1f5f9', color: '#475569', borderColor: '#e2e8f0', cursor: 'default', opacity: 1 };
 
 const s: Record<string, React.CSSProperties> = {
   page: {
