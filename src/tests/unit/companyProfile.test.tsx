@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import {
-  CORE_VALUE_NAME_MAX, DEFAULT_MISSION_ICON, MISSIONS_MAX, MISSION_TEXT_MAX, MISSION_TITLE_MAX, MISSION_ZH_MAX, VISION_MAX,
+  CORE_VALUE_NAME_MAX, MISSIONS_MAX, MISSION_TEXT_MAX, MISSION_TITLE_MAX, MISSION_ZH_MAX, VISION_MAX,
   lengthProblem, missionsOf, moved, takenNameProblem, valueTile, visionOf,
 } from '../../utils/companyProfile.js';
 import { readCoreValues } from '../../utils/coreValues.js';
@@ -35,11 +35,6 @@ describe('Company profile — reading what is stored', () => {
       .toEqual([{ ...KINDNESS, nameZh: '仁爱' }, { id: 'cv-3', name: 'Joy', nameZh: null }, { id: 'cv-4', name: 'Love', nameZh: null }]);
     expect(readCoreValues(['Kindness'])).toBeNull();
     expect(readCoreValues(undefined)).toEqual([]);
-  });
-
-  it('draws a mission with no icon of its own with the default mission icon — never the heart', () => {
-    expect(DEFAULT_MISSION_ICON).not.toBe('heart');
-    expect(DEFAULT_MISSION_ICON).toBe('target');
   });
 });
 

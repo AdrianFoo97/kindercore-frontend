@@ -3,6 +3,9 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBug, faCamera, faPlay, faSpinner, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../hooks/useIsMobile.js';
+import { useKeptDraft } from '../hooks/useKeptDraft.js';
+import { useWarnOnUnload } from '../hooks/useWarnOnUnload.js';
+import { keptValue, myDraftKey, readDraft } from '../utils/formDrafts.js';
 import { createBugReport } from '../api/bug-reports.js';
 import { uploadBugReportPhotos, uploadUrl } from '../api/upload.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
@@ -20,6 +23,9 @@ const MAX_TITLE_LENGTH = 120;
 // all competing for a small strip of screen; a plain page just reads
 // top to bottom like everything else in this app.
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** What a half-written report keeps until the page reloads (ADR 0091): photos are kept as the URLs they were uploaded to. */
+interface KeptBugReport { title: string; message: string; photoUrls: string[] }
 
 const FONT =
   'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -43,13 +49,18 @@ export default function TeacherReportBugPage() {
   const { isMobile } = useIsMobile();
   const { showToast } = useToast();
 
-  // A short title (what to scan for in the list) and a description (the details).
-  const [title, setTitle] = useState('');
-  const [message, setMessage] = useState('');
+  // A short title (what to scan for in the list) and a description (the details) — as left, until the page reloads.
+  const draftKey = myDraftKey(id!, 'bug', 'new');
+  const [restored] = useState(() => keptValue(readDraft<KeptBugReport>(draftKey, null)));
+  const [title, setTitle] = useState(restored?.title ?? '');
+  const [message, setMessage] = useState(restored?.message ?? '');
   const [submitting, setSubmitting] = useState(false);
-  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  const [photoUrls, setPhotoUrls] = useState<string[]>(restored?.photoUrls ?? []);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const photoFileRef = useRef<HTMLInputElement | null>(null);
+  const hasWork = !!title.trim() || !!message.trim() || photoUrls.length > 0;
+  useWarnOnUnload(hasWork);
+  const { settled } = useKeptDraft(draftKey, { title, message, photoUrls } satisfies KeptBugReport, hasWork);
 
   const handlePhotoSelect = async (files: FileList) => {
     const room = MAX_PHOTOS - photoUrls.length;
@@ -81,6 +92,7 @@ export default function TeacherReportBugPage() {
         appVersion: APP_VERSION,
         photoUrls: photoUrls.length ? photoUrls : undefined,
       });
+      settled();
       showToast("Thanks — we've got it.", 'success');
       // Back to wherever they opened it from (the ⋯ menu on any tab) — real history.
       // `key` is 'default' only on a cold deep link, where this falls back to My Profile.

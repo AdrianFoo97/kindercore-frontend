@@ -3,6 +3,9 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleCheck, faLightbulb } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useKeptDraft } from '../../hooks/useKeptDraft.js';
+import { useWarnOnUnload } from '../../hooks/useWarnOnUnload.js';
+import { keptValue, myDraftKey, readDraft } from '../../utils/formDrafts.js';
 import { createFeatureRequest } from '../../api/feature-requests.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { APP_VERSION } from '../../version.js';
@@ -45,11 +48,17 @@ export default function TeacherRequestFeaturePage() {
   const location = useLocation();
   const { isMobile } = useIsMobile();
 
-  const [title, setTitle] = useState('');
-  const [message, setMessage] = useState('');
+  // As left, until the page reloads (ADR 0091).
+  const draftKey = myDraftKey(id!, 'feature', 'new');
+  const [restored] = useState(() => keptValue(readDraft<{ title: string; message: string }>(draftKey, null)));
+  const [title, setTitle] = useState(restored?.title ?? '');
+  const [message, setMessage] = useState(restored?.message ?? '');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hasWork = !sent && (!!title.trim() || !!message.trim());
+  useWarnOnUnload(hasWork);
+  const { settled } = useKeptDraft(draftKey, { title, message }, hasWork);
   const ready = !!title.trim() && !!message.trim() && !sending;
 
   const send = async () => {
@@ -58,6 +67,7 @@ export default function TeacherRequestFeaturePage() {
     setError(null);
     try {
       await createFeatureRequest({ title: title.trim(), message: message.trim(), pageUrl: `${location.pathname}${location.search}`, appVersion: APP_VERSION });
+      settled();
       setSent(true);
     } catch {
       setError('Couldn’t send that. Check your connection and try again.');

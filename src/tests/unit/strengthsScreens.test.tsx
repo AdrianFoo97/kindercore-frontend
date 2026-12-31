@@ -21,14 +21,14 @@ vi.mock('../../api/strengths.js', async importOriginal => ({
 const { default: MyStrengthsPage } = await import('../../pages/strengths/MyStrengthsPage.js');
 const { StaffStrengthsSection } = await import('../../pages/strengths/StaffStrengthsSection.js');
 const { default: StrengthsRow } = await import('../../pages/teacherHome/StrengthsRow.js');
-const { strengthLine, timesLabel } = await import('../../api/strengths.js');
+const { timesLabel } = await import('../../api/strengths.js');
 
 const value = (id: string, name: string, count: number, over: Record<string, unknown> = {}) => ({
   id, name, icon: 'heart', count, level: 'Starter', next: { level: 'Role Model', more: 3 }, removed: false, ...over,
 });
-const LOVE = value('cv-love', 'Love', 12, { level: 'Role Model', next: { level: 'Champion', more: 8 }, icon: 'hand-heart' });
-const CARE = value('cv-care', 'Care', 4, { icon: 'child' });
-const OLD = value('cv-old', 'Grit', 6, { removed: true });
+const LOVE = value('cv-love', 'Love', 12, { level: 'Role Model', next: { level: 'Champion', more: 8 }, icon: 'hand-heart', place: 0 });
+const CARE = value('cv-care', 'Care', 4, { icon: 'child', place: 1 });
+const OLD = value('cv-old', 'Grit', 6, { removed: true, place: null });
 const LEVELS = [{ name: 'Starter', from: 3 }, { name: 'Role Model', from: 8 }, { name: 'Champion', from: 15 }];
 const STRENGTHS = { name: 'Amelia', coreValuesSetUp: true, top: LOVE, values: [LOVE, CARE, OLD], levels: LEVELS };
 const MOMENT = {
@@ -37,6 +37,14 @@ const MOMENT = {
   // From an approved nomination (ADR 0080): only then does the row say who nominated it.
   nominated: true, fileCount: 0, onlyPdf: false, canOpen: false,
 };
+/** What a screen reader reads in an element: its words without the parts hidden from it, spaces tidied. */
+const spoken = (el: Element) => {
+  const copy = el.cloneNode(true) as Element;
+  copy.querySelectorAll('[aria-hidden="true"]').forEach(h => h.remove());
+  return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+};
+/** The values list: the list holding this value's row (it has no name of its own). */
+const valuesList = (name: string) => screen.getByText(name).closest('ul')!;
 /** The icons drawn inside an element, by Font Awesome name. */
 const iconsIn = (el: Element) => [...el.querySelectorAll('svg[data-icon]')].map(s => s.getAttribute('data-icon'));
 
@@ -57,19 +65,13 @@ beforeEach(() => {
 describe('My strengths — the words', () => {
   // No "N more to ⟨level⟩" anywhere (user, 2026-12-23: "i don't think it's needed"; BR-PTS-192, AC-PTS-203), and no level
   // names at all (user, 2026-12-24: "remove the starter, role model champion").
-  it('says how many times, and only “No longer a core value” for a removed one — never a level such as Starter, Role Model or Champion', () => {
+  it('says how many times — “1 time”, “12 times”, “1,200 times”', () => {
     expect([timesLabel(1), timesLabel(12), timesLabel(1200)]).toEqual(['1 time', '12 times', '1,200 times']);
-    expect(strengthLine(CARE as never)).toBe('');
-    expect(strengthLine(LOVE as never)).toBe('');
-    expect(strengthLine(value('x', 'X', 30, { level: 'Champion', next: null }) as never)).toBe('');
-    expect(strengthLine(OLD as never)).toBe('No longer a core value');
-    expect(strengthLine(value('x', 'X', 1, { level: null, next: { level: 'Starter', more: 2 } }) as never)).toBe('');
-    expect(strengthLine(value('x', 'X', 1, { level: null, next: { level: 'Starter', more: 2 }, removed: true }) as never)).toBe('No longer a core value');
   });
 });
 
 describe('My strengths — the person’s own page', () => {
-  it('is titled “My values in action”, shows only the value shown most with “Recognised 12 times” — no level, no bar, no “more to”, no other values — then the moments — never points', async () => {
+  it('is titled “My values in action”, shows the value shown most with “Recognised 12 times” — no level, no bar, no “more to” — then the moments — never points', async () => {
     page('t-1');
     expect(await screen.findByRole('heading', { level: 1, name: 'My values in action' })).toBeTruthy();
     const top = await screen.findByRole('region', { name: 'Shown most' });
@@ -82,12 +84,6 @@ describe('My strengths — the person’s own page', () => {
     // Its own icon in place of the heart, hidden from screen readers (AC-PTS-302, 306).
     expect(iconsIn(top)).toEqual(['hand-holding-heart']);
     expect(top.querySelector('svg')!.closest('[aria-hidden="true"]')).not.toBeNull();
-    // Only the top value — the others (Care 4, Grit 6) aren't listed under it (user, 2026-12-27: "i don't think the second
-    // card is needed"), and there is no “Also shown” or “Shown” list.
-    for (const other of ['Care', 'Grit', 'Recognised 4 times', 'Recognised 6 times', 'No longer a core value']) expect(screen.queryByText(other), other).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Also shown' })).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Shown' })).toBeNull();
-    expect(screen.queryAllByRole('listitem').filter(li => !within(screen.getByRole('region', { name: 'Moments' })).queryAllByRole('listitem').includes(li))).toEqual([]);
     expect(document.body.textContent).not.toMatch(/more to/);
     // No levels, and no key to them.
     expect(document.body.textContent).not.toMatch(/Levels|Starter|Role Model|Champion/);
@@ -104,28 +100,64 @@ describe('My strengths — the person’s own page', () => {
     const alone = page('t-1');
     expect((await screen.findByRole('region', { name: 'Shown most' })).style.marginBottom).toBe('24px');
     alone.unmount();
-    // With other values too: the same gap, as nothing is listed under it now.
+    // With other values listed under it: the same gap.
     api.strengths = STRENGTHS;
     page('t-1');
     expect((await screen.findByRole('region', { name: 'Shown most' })).style.marginBottom).toBe('24px');
-    expect(screen.queryByText('Care')).toBeNull();
   });
 
-  it('with no top value yet lists every value they’ve been recognised for under “Shown”, each with its count and icon', async () => {
-    api.strengths = { ...STRENGTHS, top: null, values: [CARE, OLD] };
+  // Every school value with its count (§6.28a; BR-PTS-372 to 376): the server sends every current value, “Not yet” ones too,
+  // in the order to show them, with removed ones it has counted last; the page shows them as sent.
+  const INTEGRITY = value('cv-int', 'Integrity', 3, { icon: 'scales', place: 1 });
+  const JOY = value('cv-joy', 'Joy', 1, { level: null, next: { level: 'Starter', more: 2 }, icon: 'smile', place: 3 });
+  const TEAMWORK = value('cv-team', 'Teamwork', 0, { level: null, next: { level: 'Starter', more: 3 }, icon: 'people', place: 2 });
+
+  it('lists every other value under “Other values” — “3 times”, “1 time”, “Not yet” — as the server orders them, never repeating the Known for value, and reads “Recognised 3 times” or “Not yet recognised” to a screen reader (AC-PTS-426, 428)', async () => {
+    api.strengths = { ...STRENGTHS, top: LOVE, values: [LOVE, INTEGRITY, JOY, TEAMWORK, OLD] };
     page('t-1');
-    const list = await screen.findByRole('region', { name: 'Shown' });
-    // The page isn't empty before a value is shown often enough to be known for: every value, its count and its icon
-    // (the removed one the heart, AC-PTS-308).
-    expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual([
-      'CareRecognised 4 times', 'GritRecognised 6 times · No longer a core value',
+    const top = await screen.findByRole('region', { name: 'Shown most' });
+    expect(screen.getByRole('heading', { name: 'Other values' })).toBeTruthy();
+    const list = valuesList('Integrity');
+    const rows = within(list).getAllByRole('listitem');
+    // Love is the Known for card's, not listed again.
+    expect(within(list).queryByText('Love')).toBeNull();
+    expect(rows.map(spoken)).toEqual([
+      'IntegrityRecognised 3 times', 'JoyRecognised 1 time', 'TeamworkNot yet recognised', 'GritNo longer a core valueRecognised 6 times',
     ]);
-    expect(within(list).getAllByRole('listitem').map(iconsIn)).toEqual([['hands-holding-child'], ['heart']]);
-    // “Shown” names the list for screen readers only — no visible heading (user, 2026-12-27).
-    expect(within(list).queryByRole('heading')).toBeNull();
-    expect(screen.queryByText('Shown')).toBeNull();
+    // What shows on screen at the right: the count, or “Not yet” — never “0 times”.
+    expect(within(rows[0]).getByText('3 times')).toBeTruthy();
+    expect(within(rows[1]).getByText('1 time')).toBeTruthy();
+    expect(within(rows[2]).getByText('Not yet')).toBeTruthy();
+    expect(within(rows[3]).getByText('6 times')).toBeTruthy();
+    expect(list.textContent).not.toMatch(/0 times|Starter|Role Model|Champion|more to/);
+    // The Known for card comes first, then the list, then Moments; the rows don't open anything.
+    const moments = screen.getByRole('region', { name: 'Moments' });
+    expect(top.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(list.compareDocumentPosition(moments) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(list).queryAllByRole('button')).toEqual([]);
+    expect(within(list).queryAllByRole('link')).toEqual([]);
+  });
+
+  it('with no Known for value yet shows no top card and no heading — every value first, “Not yet” ones too, then the moments — and a new joiner sees every value “Not yet”, not “Nothing here yet.” (AC-PTS-427)', async () => {
+    const LOVE_2 = value('cv-love', 'Love', 2, { level: null, next: { level: 'Starter', more: 1 }, icon: 'hand-heart', place: 0 });
+    api.strengths = { ...STRENGTHS, top: null, values: [LOVE_2, JOY, TEAMWORK] };
+    const some = page('t-1');
+    const list = await waitFor(() => valuesList('Love'));
     expect(screen.queryByRole('region', { name: 'Shown most' })).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Also shown' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Other values' })).toBeNull();
+    expect(within(list).getAllByRole('listitem').map(spoken)).toEqual(['LoveRecognised 2 times', 'JoyRecognised 1 time', 'TeamworkNot yet recognised']);
+    expect(list.compareDocumentPosition(await screen.findByRole('region', { name: 'Moments' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('Nothing here yet.')).toBeNull();
+    some.unmount();
+    // A new joiner: nothing recognised yet, every value “Not yet”, in place of the old empty card.
+    const zero = (v: typeof LOVE) => ({ ...v, count: 0, level: null, next: { level: 'Starter', more: 3 } });
+    api.strengths = { ...STRENGTHS, top: null, values: [zero(LOVE), zero(CARE), TEAMWORK] };
+    api.moments = [];
+    page('t-1');
+    const all = await waitFor(() => valuesList('Love'));
+    expect(within(all).getAllByRole('listitem').map(spoken)).toEqual(['LoveNot yet recognised', 'CareNot yet recognised', 'TeamworkNot yet recognised']);
+    expect(screen.queryByText('Nothing here yet.')).toBeNull();
+    expect(screen.queryByText('When you’re recognised for a core value, it shows here.')).toBeNull();
   });
 
   it('draws the moments as a timeline: the day (no time), the rule, its values with their icons and who nominated — “Your nomination” for their own', async () => {
@@ -201,24 +233,7 @@ describe('My strengths — the person’s own page', () => {
     expect(moments.textContent).not.toMatch(/Your nomination/);
   });
 
-  it('shows a value not yet at Starter with its name and “Recognised 2 times” — nothing more, no “more to Starter”', async () => {
-    const JOY = value('cv-joy', 'Joy', 2, { level: null, next: { level: 'Starter', more: 1 } });
-    api.strengths = { ...STRENGTHS, top: null, values: [JOY] };
-    page('t-1');
-    const list = await screen.findByRole('region', { name: 'Shown' });
-    const [row] = within(list).getAllByRole('listitem');
-    expect(row.textContent).toBe('JoyRecognised 2 times');
-    // The count line carries no trailing “ · ” when the value has no line of its own.
-    expect(within(row).getByText('Recognised 2 times').textContent).toBe('Recognised 2 times');
-    expect(row.textContent).not.toMatch(/more to|Starter/);
-  });
-
-  it('says nothing is here yet — and why — before any recognition, or when the school has no core values', async () => {
-    api.strengths = { ...STRENGTHS, top: null, values: [] };
-    const first = page('t-1');
-    expect(await screen.findByText('Nothing here yet.')).toBeTruthy();
-    expect(screen.getByText('When you’re recognised for a core value, it shows here.')).toBeTruthy();
-    first.unmount();
+  it('says “Nothing here yet.” and “Your school hasn’t added its core values.” when the school has no core values (AC-PTS-427)', async () => {
     api.strengths = { ...STRENGTHS, top: null, values: [], coreValuesSetUp: false };
     page('t-1');
     expect(await screen.findByText('Your school hasn’t added its core values.')).toBeTruthy();
@@ -287,15 +302,20 @@ describe('My strengths — the staff record’s Strengths section (BR-PTS-195)',
       .toEqual(['Siti', 'Self-nominated', 'A colleague', '—']);
   });
 
-  it('says they’re not recognised yet, or that no core values are set up, and shows no Moments with none', async () => {
-    api.strengths = { ...STRENGTHS, top: null, values: [] }; api.moments = [];
-    const first = wrap(<StaffStrengthsSection teacherId="t-1" />);
-    expect(await screen.findByText('Not recognised for a core value yet.')).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Moments' })).toBeNull());
-    first.unmount();
-    api.strengths = { ...STRENGTHS, top: null, values: [], coreValuesSetUp: false };
+  it('says “Your school hasn’t added its core values.” when the school has none, as the person’s own page does — and shows no Moments with none', async () => {
+    api.strengths = { ...STRENGTHS, top: null, values: [], coreValuesSetUp: false }; api.moments = [];
     wrap(<StaffStrengthsSection teacherId="t-1" />);
-    expect(await screen.findByText('No core values set up yet.')).toBeTruthy();
+    expect(await screen.findByText('Your school hasn’t added its core values.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Moments' })).toBeNull());
+  });
+
+  it('shows a viewer what the person sees when the school has no core values but removed ones were recognised — “Your school hasn’t added its core values.”, not a table of removed values (BR-PTS-375, 377)', async () => {
+    api.strengths = { ...STRENGTHS, top: null, values: [OLD], coreValuesSetUp: false };
+    wrap(<StaffStrengthsSection teacherId="t-1" />);
+    expect(await screen.findByText('Your school hasn’t added its core values.')).toBeTruthy();
+    const section = screen.getByRole('region', { name: 'Strengths' });
+    expect(within(section).queryAllByRole('row'), 'no table of values').toHaveLength(0);
+    expect(section.textContent).not.toContain('Grit');
   });
 });
 
@@ -314,10 +334,8 @@ describe('My strengths — a value’s Chinese name is not shown: English only (
     cleanup();
     api.strengths = { ...STRENGTHS, top: null, values: [CARE_ZH, { ...OLD, nameZh: ' ' }] };
     page('t-1');
-    const list = await screen.findByRole('region', { name: 'Shown' });
-    expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual([
-      'CareRecognised 4 times', 'GritRecognised 6 times · No longer a core value',
-    ]);
+    const list = await waitFor(() => valuesList('Care'));
+    expect(within(list).getByText('Grit')).toBeTruthy();
     expect(zhIn(list)).toEqual([]);
     expect(document.body.textContent).not.toMatch(/爱心|关怀/);
   });

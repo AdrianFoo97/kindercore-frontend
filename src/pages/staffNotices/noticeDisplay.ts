@@ -194,6 +194,9 @@ export function filterBoard(items: BoardItem[], kind: string | null): { shown: B
 /** How many Latest rows the board shows at first, and how many more each time the bottom is reached (BR-NB-63/64). */
 export const BOARD_STEP = 15;
 
+/** Past notices has its own size: 10 at first, 10 more each time its end is reached (BR-NB-69, user 2026-12-31). */
+export const PAST_STEP = 10;
+
 /**
  * What the board draws (BR-NB-63): all of Action required, Pinned and School visits, and the first `latestCount` of Latest —
  * in board order. `latestTotal` is how many Latest rows there are, shown or not. Give it the board as shown (the limit

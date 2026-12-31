@@ -40,10 +40,12 @@ export function missionsOf(raw: unknown): Mission[] {
   return Array.isArray(raw) ? raw.map(missionOf).filter((m): m is Mission => m !== null) : [];
 }
 
-/** A mission with no icon of its own shows this one (never the heart; nothing is saved for it). */
-export const DEFAULT_MISSION_ICON = 'target';
 /** Every mission's tile: one colour for all of them. */
 export const MISSION_TILE = { background: '#eef2ff', color: '#5a67d8' } as const;
+/** A mission with no icon shows its place, 1 to 10 (BR-CO-22), in a darker indigo: MISSION_TILE's is too light for a digit. */
+export const MISSION_NUMBER_TILE = { background: MISSION_TILE.background, color: '#4c51bf' } as const;
+/** The number a mission with no icon shows: its place among all the missions, from 1 (BR-CO-22). */
+export const missionNumber = (index: number) => String(index + 1);
 
 /** A core value's tile colours by its place in the list, cycling: nothing stored, so moving a value changes its colour. */
 const VALUE_TILES = [
@@ -57,6 +59,13 @@ const VALUE_TILES = [
 
 export const valueTile = (index: number): { background: string; color: string } =>
   VALUE_TILES[((index % VALUE_TILES.length) + VALUE_TILES.length) % VALUE_TILES.length];
+
+/** The grey of a value with no place: a removed value, or Other activities (as How to earn). */
+const NO_PLACE_TILE = { background: '#f1f5f9', color: '#475569' } as const;
+
+/** A value's tile colours: by its place in the company's list (valueTile), grey when it has none. */
+export const valueColours = (v: { place?: number | null } | null): { background: string; color: string } =>
+  (v?.place == null ? NO_PLACE_TILE : valueTile(v.place));
 
 /** "Keep it to 191 characters. This has 204." — or null when it fits. Counted as the server counts: trimmed. */
 export function lengthProblem(text: string, max: number): string | null {

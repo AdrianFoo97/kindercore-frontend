@@ -59,6 +59,28 @@ describe('Our culture — what staff read', () => {
     expect(lang('English').getAttribute('aria-checked')).toBe('true');
   });
 
+  it('shows a mission with no icon as its place in the whole list — 1, 3 and 4 around mission 2’s heart — the same numerals in 中文, hidden from screen readers (the list already says “1 of 4”)', async () => {
+    show({
+      company_missions: [
+        { text: 'Safe days.', zh: '安全。', title: null, icon: null },
+        { text: 'Happy days.', zh: null, title: 'Joy', icon: 'heart' },
+        { text: 'Kind days.', zh: null, title: null, icon: null },
+        { text: 'Brave days.', zh: null, title: 'Courage', icon: null },
+      ],
+    });
+    await screen.findByText('Safe days.');
+    const missions = () => within(screen.getByRole('heading', { name: /^(Our mission|我们的使命)$/ }).closest('section')!).getAllByRole('listitem');
+    /** Each mission's tile (the aria-hidden span that holds a number or an icon — not the hairline). */
+    const tiles = () => missions().map(li => [...li.querySelectorAll<HTMLElement>('span[aria-hidden]')].find(s => s.textContent || s.querySelector('svg'))!);
+    expect(tiles().map(t => t.textContent)).toEqual(['1', '', '3', '4']);
+    expect(tiles().map(t => t.querySelector('svg')?.getAttribute('data-icon') ?? null)).toEqual([null, 'heart', null, null]);
+    expect(document.querySelector('svg[data-icon="bullseye"]')).toBeNull();
+    for (const t of tiles()) expect(t.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: '中文 Chinese' }));
+    expect(screen.getByText('安全。')).toBeTruthy();
+    expect(tiles().map(t => t.textContent)).toEqual(['1', '', '3', '4']);
+  });
+
   it('in 中文 shows each item’s Chinese, falling back to the English where there is none — mission titles stay English — and remembers the choice on the device', async () => {
     const { unmount } = show(FULL);
     fireEvent.click(await screen.findByRole('radio', { name: '中文 Chinese' }));

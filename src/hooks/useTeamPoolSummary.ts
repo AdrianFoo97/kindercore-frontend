@@ -30,6 +30,8 @@ export interface TeamPoolSummary {
   isLoading: boolean;
   /** The read failed with nothing to show; Retry is on its way while `retrying` (useFailedLoad). */
   failed: boolean;
+  /** The server refused the period asked for, and nothing is shown (usePayPoolsShown). */
+  refused: boolean;
   retrying: boolean;
   retry: () => void;
   /** A read failed while the last good answer stays shown — e.g. another quarter that couldn't load (usePayPoolsShown). */

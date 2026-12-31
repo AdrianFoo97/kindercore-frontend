@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { byMonth, fetchStrengthMoments, fetchStrengths, momentsKey, monthLabel, strengthsKey } from '../../api/strengths.js';
+import { NO_CORE_VALUES, byMonth, fetchStrengthMoments, fetchStrengths, momentsKey, monthLabel, strengthsKey } from '../../api/strengths.js';
 import { malaysiaDay } from '../../utils/malaysiaDate.js';
 import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
@@ -27,7 +27,7 @@ export default function MomentsPage() {
     if (!q.data) return <LoadState loading={q.isLoading && !load.failed} error={load.failed} busy={load.retrying} onRetry={load.retry} what={whose} />;
     if (q.data.length === 0) {
       return (
-        <EmptyCard line={who.data && !who.data.coreValuesSetUp ? 'Your school hasn’t added its core values.'
+        <EmptyCard line={who.data && !who.data.coreValuesSetUp ? NO_CORE_VALUES
           : isOwner ? 'When you’re recognised for a core value, it shows here.'
           : name ? `When ${name} is recognised for a core value, it shows here.` : 'When they’re recognised for a core value, it shows here.'}>
           No moments yet.

@@ -1,9 +1,9 @@
 import { useId } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleCheck } from '@fortawesome/free-solid-svg-icons';
-import type { PoolAppraisal, PoolEligibility, PoolMonthStatus } from '../../api/finance.js';
+import type { PoolAppraisal, PoolEligibility, PoolMonthStatus, PoolQuarter } from '../../api/finance.js';
 import { eligibilityLine } from './publishState.js';
-import { POOL_C, PoolMonthTrack, PoolTrackLegend, poolTiming } from '../teacherPay/PoolMonthTrack.js';
+import { POOL_C, PoolMonthTrack, PoolTrackLegend, poolTiming, serverToday } from '../teacherPay/PoolMonthTrack.js';
 import { STAFF_CARD, STAFF_H3, STAFF_RADIUS } from '../../components/common/staffTheme.js';
 
 // The body of a staff pool page (Profit sharing pool, Annual bonus), in the staff look (v5): the TEAM pool as
@@ -19,17 +19,21 @@ const NEEDED_HALF = 36;
 /** The line under a card's heading. */
 const subLine: React.CSSProperties = { marginTop: 4, fontSize: 14, fontWeight: 600, color: POOL_C.muted };
 
-export function PoolDetail({ pool, periodLabel, periodWord, year, months, poolAmount, hitsCount, publishedCount, eligibility, appraisal }: {
+export function PoolDetail({ pool, periodLabel, periodWord, past = false, thisQuarter, year, months, poolAmount, hitsCount, publishedCount, eligibility, appraisal }: {
   pool: 'teamPool' | 'annualBonus';
   /** "Q2 2026" or "2026". */
   periodLabel: string;
   /** "this quarter", "this year", "in Q3 2026"… */
   periodWord: string;
+  /** A period that isn't this one: "You were eligible in 2026" (ADR 0092). */
+  past?: boolean;
+  /** The server's current quarter (the reply's last `quarters` entry): "now" for the months, never the phone's clock. */
+  thisQuarter: PoolQuarter | null;
   year: number; months: PoolMonthStatus[];
   poolAmount: number; hitsCount: number; publishedCount: number;
   eligibility: PoolEligibility | null; appraisal: PoolAppraisal | null;
 }) {
-  const { left } = poolTiming(months, year);
+  const { left } = poolTiming(months, year, serverToday(thisQuarter));
   const unit = pool === 'teamPool' ? 'Quarter' : 'Year';
   const status = left > 0 ? `${left} ${left === 1 ? 'month' : 'months'} to go` : `${unit} ended`;
   return (
@@ -53,13 +57,13 @@ export function PoolDetail({ pool, periodLabel, periodWord, year, months, poolAm
           </>
         )}
         <div style={{ marginTop: 20 }}>
-          <PoolMonthTrack months={months} year={year} large />
+          <PoolMonthTrack months={months} year={year} thisQuarter={thisQuarter} large />
         </div>
-        <PoolTrackLegend months={months} year={year} />
+        <PoolTrackLegend months={months} year={year} thisQuarter={thisQuarter} />
       </section>
 
       {eligibility && (eligibility === 'excluded' || !appraisal
-        ? <p style={{ margin: '0 4px', fontSize: 14, fontWeight: 600, color: POOL_C.muted }}>{eligibilityLine(eligibility, pool, periodWord)}</p>
+        ? <p style={{ margin: '0 4px', fontSize: 14, fontWeight: 600, color: POOL_C.muted }}>{eligibilityLine(eligibility, pool, periodWord, past)}</p>
         : <AppraisalCard appraisal={appraisal} periodWord={periodWord} />)}
     </div>
   );

@@ -6,7 +6,6 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import type { RequestColleague } from '../../api/points.js';
 import StaffAvatar from '../../components/common/StaffAvatar.js';
 import { iconFor } from '../../constants/coreValueIcons.js';
-import { valueTile } from '../../utils/companyProfile.js';
 import type { ValueFilter } from './requestForm.js';
 import { RC } from './rewardsUi.js';
 
@@ -51,9 +50,8 @@ export function NomineeAvatar({ nominee, size, off = false, lazy = false }: { no
 /** The ✓ badge — one copy in components/common, re-exported for the Nominate pages. */
 export { PickedBadge } from '../../components/common/PickedBadge.js';
 
-/** A value's tile colours: by its place in the company's list; Other activities grey, as How to earn. */
-export const valueColours = (v: Pick<ValueFilter, 'place'> | null): { background: string; color: string } =>
-  v?.place == null ? { background: '#f1f5f9', color: '#475569' } : valueTile(v.place);
+/** A value's tile colours: by its place in the company's list; Other activities grey, as How to earn (one copy). */
+export { valueColours } from '../../utils/companyProfile.js';
 
 export const valueIcon = (v: Pick<ValueFilter, 'place' | 'icon'>): IconDefinition => (v.place == null ? faStar : iconFor(v.icon));
 

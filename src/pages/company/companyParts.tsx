@@ -1,6 +1,8 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCircleExclamation, faEye } from '@fortawesome/free-solid-svg-icons';
+import { iconOptionOf } from '../../constants/coreValueIcons.js';
+import { MISSION_NUMBER_TILE, MISSION_TILE, missionNumber } from '../../utils/companyProfile.js';
 
 // What Settings → Company's parts share (UI-CONVENTIONS §5 "Settings → Company"): the page and card styles, the
 // secondary button, the pop-ups' fields, the icon tile and the "View only" chip.
@@ -18,16 +20,23 @@ export function secondaryButton(phone: boolean, off = false): React.CSSPropertie
 }
 
 /** The 32 tile behind a mission's or a value's icon. */
-export function IconTile({ icon, background, color, size = 32 }: { icon: IconDefinition; background: string; color: string; size?: number }) {
+/** What a tile shows: an icon, or a short text — a mission's number (BR-CO-22). */
+export type TileLook = ({ icon: IconDefinition; text?: undefined } | { text: string; icon?: undefined }) & { background: string; color: string };
+
+export function IconTile({ icon, text, background, color, size = 32 }: TileLook & { size?: number }) {
   return (
     <span aria-hidden style={{
       width: size, height: size, borderRadius: 8, background, color, fontSize: 14, flexShrink: 0,
       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
     }}>
-      <FontAwesomeIcon icon={icon} />
+      {icon ? <FontAwesomeIcon icon={icon} /> : <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{text}</span>}
     </span>
   );
 }
+
+/** A mission's tile: its icon, or with none its place in the list (BR-CO-22). */
+export const missionTile = (icon: string | null, index: number): TileLook =>
+  (icon ? { icon: iconOptionOf(icon).icon, ...MISSION_TILE } : { text: missionNumber(index), ...MISSION_NUMBER_TILE });
 
 /** Beside the title for someone who can't change anything here (not an admin). */
 export function ViewOnlyChip() {

@@ -10,6 +10,8 @@ import { SEND_FAILED, StaffSendArea } from '../components/common/staffForm.js';
 import { useToast } from '../components/common/Toast.js';
 import { useIsWide } from '../hooks/useIsWide.js';
 import { useWarnOnUnload } from '../hooks/useWarnOnUnload.js';
+import { useKeptDraft } from '../hooks/useKeptDraft.js';
+import { keptValue, myDraftKey, readDraft } from '../utils/formDrafts.js';
 import { RewardsFrame } from './rewards/rewardsUi.js';
 import { OwnAppOnly } from './staffApp/OthersAppOnly.js';
 
@@ -33,11 +35,14 @@ function TeacherReportIncidentPageOwn() {
   const qc = useQueryClient();
   const wide = useIsWide();
   const { showToast } = useToast();
-  const [draft, setDraft] = useState<IncidentDraft>(emptyIncidentDraft);
+  // A half-written report comes back as it was left, until the page reloads (ADR 0091).
+  const draftKey = myDraftKey(id!, 'incident', 'new');
+  const [draft, setDraft] = useState<IncidentDraft>(() => keptValue(readDraft<IncidentDraft>(draftKey, null)) ?? emptyIncidentDraft());
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   // A half-written report must not vanish on a reload — nor one still sending (a sent one navigates away).
   useWarnOnUnload(hasWork(draft));
+  const { settled } = useKeptDraft(draftKey, draft, hasWork(draft));
   const problem = incidentDraftProblem(draft);
 
   const submit = async () => {
@@ -46,6 +51,7 @@ function TeacherReportIncidentPageOwn() {
     setFailed(null);
     try {
       await createIncident(incidentDraftToInput(draft));
+      settled();
       qc.invalidateQueries({ queryKey: ['my-incidents'] });
       qc.invalidateQueries({ queryKey: ['incidents'] });
       showToast('Report sent', 'success');

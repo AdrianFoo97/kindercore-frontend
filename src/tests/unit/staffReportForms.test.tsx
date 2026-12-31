@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
@@ -17,6 +17,8 @@ const fake = vi.hoisted(() => ({
   mine: [] as unknown[],
   /** How many reads of the person's requests fail before one comes back. */
   mineFails: 0,
+  /** The students the incident form can pick from. */
+  students: [] as { id: string; childName: string; age: number | null }[],
   createIncident: vi.fn(),
   reportFacilityIssue: vi.fn(),
   requestPurchase: vi.fn(),
@@ -26,7 +28,7 @@ vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: t
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: (m: string) => { fake.toasts.push(m); } }) }));
 vi.mock('../../api/incidents.js', async orig => ({
   ...(await orig<typeof import('../../api/incidents.js')>()),
-  fetchIncidentStudentOptions: async () => [],
+  fetchIncidentStudentOptions: async () => fake.students,
   createIncident: fake.createIncident,
 }));
 vi.mock('../../api/facilityIssues.js', async orig => ({
@@ -57,23 +59,46 @@ const { emptyPurchaseDraft, SHOP_LINK_PROBLEM } = await import('../../pages/purc
 
 const NO_CONNECTION = 'Couldn’t send it. Check your connection and try again.';
 
+/** The browser's (or the phone's) own Back, wherever the app is. */
+function BrowserBack() {
+  const navigate = useNavigate();
+  return <button type="button" onClick={() => navigate(-1)}>Browser back</button>;
+}
 /** The staff app at `history`'s last entry (the ones before it are where Back goes). */
-function open(history: string[]) {
+function open(history: string[], client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={history} initialIndex={history.length - 1}>
         <Routes>
           <Route path="/teachers/:id/incidents/new" element={<TeacherReportIncidentPage />} />
           <Route path="/teachers/:id/facilities/new" element={<TeacherReportFacilityPage />} />
           <Route path="/teachers/:id/purchases/new" element={<TeacherRequestItemPage />} />
           <Route path="/teachers/:id/purchases/:requestId/edit" element={<TeacherRequestItemPage />} />
-          <Route path="/teachers/:id/purchases" element={<div>REQUESTS LIST</div>} />
+          <Route path="/teachers/:id/purchases" element={<div>REQUESTS LIST <Link to="/teachers/t-mei/purchases/pr-1/edit">Edit Glue sticks</Link></div>} />
+          <Route path="/teachers/:id/home" element={<div>HOME <Link to="/teachers/t-mei/incidents/new">Report an incident</Link></div>} />
           <Route path="*" element={<div>ELSEWHERE</div>} />
         </Routes>
+        <BrowserBack />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
+/** The draft store (ADR 0091) lives in memory for the whole file, as it does for a visit to the app: each test starts with
+ *  none kept. Loaded by name, so the file still runs while the store isn't built. */
+async function forgetDrafts() {
+  const where = '../../utils/formDrafts.js';
+  const store = await import(/* @vite-ignore */ where).catch(() => null) as null | {
+    draftKey: (k: { userId: string; staffId: string; form: string; recordId: string }) => string; dropDraft: (key: string) => void;
+    /** Everything, as a reload does. */
+    forgetAllDrafts?: () => void;
+  };
+  if (!store) return;
+  if (store.forgetAllDrafts) { store.forgetAllDrafts(); return; }
+  for (const form of ['incident', 'facility', 'purchase']) {
+    for (const recordId of ['new', 'pr-1', 'pr-gone']) store.dropDraft(store.draftKey({ userId: 'u-mei', staffId: 't-mei', form, recordId }));
+  }
+}
+const DRAFT_CHANGED = 'This was changed since you left it, so your changes weren’t kept.';
 const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 /** What the button says is still stopping it (the line it points at), or null. */
@@ -126,7 +151,7 @@ function heldSend(fn: ReturnType<typeof vi.fn>) {
 const myRequest = (status: string) => ({
   id: 'pr-1', item: 'Glue sticks', quantity: '2 boxes', purpose: 'Sunflower class', note: null, link: null, status, buyer: 'SUPERVISOR',
   photos: [], declineReason: null, supervisorNote: null, supervisorNoteByName: null, history: [], requestedByUserId: 'u-mei',
-  requestedByName: 'Mei', handledByName: null,
+  requestedByName: 'Mei', handledByName: null, handledAt: null, createdAt: '2026-12-29T02:00:00.000Z', updatedAt: '2026-12-29T02:00:00.000Z',
 });
 
 beforeAll(() => {
@@ -134,8 +159,9 @@ beforeAll(() => {
   if (!URL.createObjectURL) URL.createObjectURL = () => 'blob:photo';
   if (!URL.revokeObjectURL) URL.revokeObjectURL = () => {};
 });
-beforeEach(() => {
-  fake.toasts = []; fake.mine = []; fake.mineFails = 0;
+beforeEach(async () => {
+  await forgetDrafts();
+  fake.toasts = []; fake.mine = []; fake.mineFails = 0; fake.students = [];
   for (const f of [fake.createIncident, fake.reportFacilityIssue, fake.requestPurchase, fake.updatePurchaseRequest]) f.mockReset();
   localStorage.setItem('user', JSON.stringify({ id: 'u-mei', email: 'mei@kindertech.test', name: 'Mei', role: 'USER', teacherId: 't-mei' }));
 });
@@ -311,6 +337,20 @@ describe('Staff report forms — Edit request when it can’t be edited (SPEC-fo
     await waitFor(() => expect((screen.getByLabelText(/What needs to be bought/) as HTMLInputElement).value).toBe('Glue sticks'));
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('never spins for ever when the request was already loaded earlier in the visit but reading it afresh fails — it opens it, or says so with Retry', async () => {
+    // The Requests list read the requests a minute ago; opening Edit reads them again, and that read fails.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['my-purchase-requests'], [myRequest('REQUESTED')], { updatedAt: Date.now() - 60_000 });
+    fake.mine = [myRequest('REQUESTED')];
+    fake.mineFails = 1;
+    open(['/teachers/t-mei/purchases', '/teachers/t-mei/purchases/pr-1/edit'], client);
+    const wayForward = () => screen.queryByRole('button', { name: 'Retry' }) ?? screen.queryByLabelText(/What needs to be bought/);
+    await waitFor(() => expect(wayForward(), 'a Retry or the form — not only a spinner').not.toBeNull(), { timeout: 3000 });
+    const retry = screen.queryByRole('button', { name: 'Retry' });
+    if (retry) fireEvent.click(retry);
+    await waitFor(() => expect((screen.getByLabelText(/What needs to be bought/) as HTMLInputElement).value).toBe('Glue sticks'));
+  });
 });
 
 describe('Staff report forms — closing the tab while it sends still asks first (SPEC-forms)', () => {
@@ -402,5 +442,78 @@ describe('The admin pop-ups keep their own look and words (SPEC-forms: “must l
     expect(screen.getAllByText('Optional').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByPlaceholderText('https://…')).toBeTruthy();
     expect(screen.getByPlaceholderText('e.g. Sunflower class, art on Friday')).toBeTruthy();
+  });
+});
+
+describe('Staff report forms — a half-written form is kept until the page reloads (ADR 0091; staff-form-drafts.md)', () => {
+  it('brings back what was typed and the child picked when they go Back and open Report an incident again — asking nothing — and opens it empty once it was sent (AC-DRAFT-1, 4)', async () => {
+    fake.students = [{ id: 's-1', childName: 'Aisyah', age: 4 }];
+    fake.createIncident.mockResolvedValue({ id: 'inc-1' });
+    open(['/teachers/t-mei/home', '/teachers/t-mei/incidents/new']);
+    fireEvent.focus(screen.getByLabelText('Search students'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Aisyah' }));
+    pickTime();
+    type('Location', 'Playground');
+    type('What happened', 'Fell off the slide');
+
+    fireEvent.click(button('Browser back'));
+    await screen.findByText(/HOME/);
+    expect(screen.queryByRole('alertdialog'), 'no “leave?” question').toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Report an incident' }));
+    await screen.findByLabelText('Location');
+    expect((screen.getByLabelText('Location') as HTMLInputElement).value).toBe('Playground');
+    expect((screen.getByLabelText('What happened') as HTMLTextAreaElement).value).toBe('Fell off the slide');
+    expect((screen.getByLabelText('Hour') as HTMLSelectElement).value).toBe('10');
+    expect(screen.getByRole('button', { name: 'Remove Aisyah' }), 'the child picked').toBeTruthy();
+
+    type('Immediate actions taken', 'Applied ice');
+    fireEvent.click(button('Send report'));
+    await screen.findByText(/HOME/);
+    fireEvent.click(screen.getByRole('link', { name: 'Report an incident' }));
+    await screen.findByLabelText('Location');
+    expect((screen.getByLabelText('Location') as HTMLInputElement).value, 'sent: nothing kept').toBe('');
+    expect(screen.queryByRole('button', { name: 'Remove Aisyah' })).toBeNull();
+  });
+
+  it('keeps an edit of a request as it was left when nothing changed it — and starts from the new version, saying so, when someone changed it meanwhile (AC-DRAFT-11)', async () => {
+    fake.mine = [myRequest('REQUESTED')];
+    // Each visit to the edit is a fresh render, as coming back through Requests reads the list again.
+    const visit = async () => {
+      const view = open(['/teachers/t-mei/purchases', '/teachers/t-mei/purchases/pr-1/edit']);
+      await waitFor(() => expect(screen.getByLabelText(/How many/)).toBeTruthy());
+      return view;
+    };
+    const first = await visit();
+    await waitFor(() => expect((screen.getByLabelText(/How many/) as HTMLInputElement).value).toBe('2 boxes'));
+    type(/How many/, '3 boxes');
+    first.unmount();
+
+    const same = await visit();
+    await waitFor(() => expect((screen.getByLabelText(/How many/) as HTMLInputElement).value, 'nothing changed it: the edit is back').toBe('3 boxes'));
+    expect(screen.queryByText(DRAFT_CHANGED)).toBeNull();
+    same.unmount();
+
+    fake.mine = [{ ...myRequest('REQUESTED'), quantity: '5 boxes', updatedAt: '2026-12-30T09:00:00.000Z' }];
+    await visit();
+    await waitFor(() => expect((screen.getByLabelText(/How many/) as HTMLInputElement).value, 'the new version, not the draft').toBe('5 boxes'));
+    const band = screen.getByText(DRAFT_CHANGED).closest('[role="status"]');
+    expect(band, 'said as a status').not.toBeNull();
+  });
+
+  it('opens an edit that was approved meanwhile as approved, its lock band saying the changes weren’t kept — and none of them showing (AC-DRAFT-12)', async () => {
+    fake.mine = [myRequest('REQUESTED')];
+    const first = open(['/teachers/t-mei/purchases', '/teachers/t-mei/purchases/pr-1/edit']);
+    await waitFor(() => expect((screen.getByLabelText(/How many/) as HTMLInputElement).value).toBe('2 boxes'));
+    type(/How many/, '3 boxes');
+    first.unmount();
+
+    fake.mine = [{ ...myRequest('APPROVED'), updatedAt: '2026-12-30T09:00:00.000Z' }];
+    open(['/teachers/t-mei/purchases', '/teachers/t-mei/purchases/pr-1/edit']);
+    const words = await screen.findByText(/This request has been approved/);
+    expect(words.closest('[role="status"]')!.textContent).toBe(
+      'This request has been approved, so it can’t be changed and your changes weren’t kept. Ask your supervisor if something needs to change.',
+    );
+    expect(screen.queryByDisplayValue('3 boxes')).toBeNull();
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
   });
 });

@@ -107,7 +107,31 @@ const openAdd = async () => {
   return screen.findByRole('dialog', { name: 'New task' });
 };
 
-beforeEach(() => {
+/** A press that starts and ends on the dimmed background around a pop-up. */
+const tapOutside = (dialog: HTMLElement) => {
+  const backdrop = dialog.parentElement as HTMLElement;
+  fireEvent.pointerDown(backdrop);
+  fireEvent.click(backdrop);
+};
+/**
+ * Half-written tasks are kept in memory until a reload (ADR 0091): forget them between tests, as a reload would. By a
+ * variable path so this file still runs before the store exists.
+ */
+async function forgetDrafts() {
+  const where = '../../utils/formDrafts.js';
+  const store = await import(/* @vite-ignore */ where).catch(() => null) as null | {
+    draftKey: (k: { userId: string; staffId: string; form: string; recordId: string }) => string; dropDraft: (key: string) => void;
+    forgetAllDrafts?: () => void;
+  };
+  if (!store) return;
+  if (store.forgetAllDrafts) { store.forgetAllDrafts(); return; }
+  const records = ['pt-1', 'new'];
+  for (let day = 0; day < 5; day++) for (let minute = 0; minute < 24 * 60; minute += 15) records.push(`new:${day}:${minute}`);
+  for (const recordId of records) store.dropDraft(store.draftKey({ userId: 'u-tina', staffId: 't-tina', form: 'personal-task', recordId }));
+}
+
+beforeEach(async () => {
+  await forgetDrafts();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-02T07:00:00')); // a Wednesday, before the grid's hours
   localStorage.setItem('user', JSON.stringify({ id: 'u-tina', teacherId: 't-tina', name: 'Tina', email: 't@x', role: 'USER' }));
@@ -189,6 +213,48 @@ describe('Personal tasks — adding one (AC-PTASK-1, 2, 25)', () => {
     expect(blockNamed('Science').style.background).not.toBe(mine.style.background); // never a lesson's wash
     fireEvent.click(screen.getByRole('tab', { name: 'Thursday' }));
     await waitFor(() => expect(screen.queryByText('Prepare art materials')).toBeNull());
+  });
+
+  it('keeps a half-written new task when tapped outside or Escape is pressed — one per day, so Thursday’s opens empty — and Cancel asks “Discard what you typed?” only when something was typed (AC-DRAFT-5; ADR 0091)', async () => {
+    show();
+    const title = (s: HTMLElement) => (within(s).getByLabelText('Title') as HTMLInputElement).value;
+    let s = await openAdd();
+    fill(s, { title: 'Prepare art materials' });
+    tapOutside(s);
+    await waitFor(() => expect(screen.queryByRole('dialog'), 'a tap outside closes it').toBeNull());
+    expect(screen.queryByRole('alertdialog'), 'tapping outside never asks').toBeNull();
+    s = await openAdd();
+    expect(title(s), 'tapped outside: kept').toBe('Prepare art materials');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.addPersonalTask).not.toHaveBeenCalled();
+    // Another day: its own, empty — and Cancel with nothing typed closes at once. Thursday has no lessons, so its empty
+    // day offers Add too: use the title row's, the same one pressed on Wednesday.
+    fireEvent.click(screen.getByRole('tab', { name: 'Thursday' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add task' }))[0]);
+    s = await screen.findByRole('dialog', { name: 'New task' });
+    expect(title(s), 'Thursday: its own, empty').toBe('');
+    fireEvent.click(within(s).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog'), 'nothing typed: no question').toBeNull();
+    // Back on Wednesday: still kept. Cancel asks; Keep editing keeps it; Discard throws it away.
+    fireEvent.click(screen.getByRole('tab', { name: 'Wednesday, today' })); // the fake date is a Wednesday
+    s = await openAdd();
+    expect(title(s), 'Wednesday: still kept').toBe('Prepare art materials');
+    fireEvent.click(within(s).getByRole('button', { name: 'Cancel' }));
+    let ask = await screen.findByRole('alertdialog', { name: 'Discard what you typed?' });
+    expect(ask.textContent).toContain('This can’t be undone.');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(title(sheet()), 'Keep editing: as it was').toBe('Prepare art materials');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Cancel' }));
+    ask = await screen.findByRole('alertdialog', { name: 'Discard what you typed?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    s = await openAdd();
+    expect(title(s), 'discarded: empty').toBe('');
+    expect(api.addPersonalTask).not.toHaveBeenCalled();
   });
 
   it('says who can see the tasks every time — “Your managers can see your tasks.” or “Only you can see your tasks.” — and no longer adds a note about children’s details (AC-PTASK-25; user, 2026-12-30)', async () => {
@@ -419,6 +485,35 @@ describe('Personal tasks — changing and deleting your own (AC-PTASK-12, 13)', 
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(api.deletePersonalTask).toHaveBeenCalledWith('t-tina', 'pt-1'));
     await waitFor(() => expect(screen.queryByText('Mark workbooks')).toBeNull());
+  });
+
+  it('keeps a half-written change when tapped outside, and Cancel asks “Discard your changes?” naming the task — discarding leaves it as it was; with nothing changed Cancel just closes (AC-DRAFT-5; ADR 0091)', async () => {
+    store['t-tina'] = [task()];
+    show();
+    const open = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /Mark workbooks/ }));
+      return screen.findByRole('dialog', { name: 'Edit task' });
+    };
+    const title = (s: HTMLElement) => (within(s).getByLabelText('Title') as HTMLInputElement).value;
+    let s = await open();
+    fireEvent.click(within(s).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    s = await open();
+    fill(s, { title: 'Mark homework' });
+    tapOutside(s);
+    await waitFor(() => expect(screen.queryByRole('dialog'), 'a tap outside closes it').toBeNull());
+    s = await open();
+    expect(title(s), 'tapped outside: the change is kept').toBe('Mark homework');
+    fireEvent.click(within(s).getByRole('button', { name: 'Cancel' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Discard your changes?' });
+    expect(ask.textContent).toContain('“Mark workbooks” stays as it was.');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(api.changePersonalTask).not.toHaveBeenCalled();
+    s = await open();
+    expect(title(s), 'discarded: as it was').toBe('Mark workbooks');
   });
 
   it('marks a task HR’s change left outside their hours, says why when opened with Save off, and still lets it be deleted (AC-PTASK-31)', async () => {

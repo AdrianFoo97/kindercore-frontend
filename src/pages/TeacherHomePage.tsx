@@ -207,8 +207,6 @@ export default function TeacherHomePage() {
     background: teacherPageBg(isMobile, 'hero'),
   };
 
-  const careerHref = `/teachers/${id}/my-career`;
-
   return (
     <div style={pageStyle} data-own-wash>
       {/* 640 was really only ever a "don't stretch too wide" safety cap
@@ -258,7 +256,7 @@ export default function TeacherHomePage() {
         {id && <QuickActions teacherId={id} group="hr" />}
 
         {/* The next step toward their next role */}
-        <CurrentFocus step={step} careerHref={careerHref} />
+        <CurrentFocus step={step} />
 
         {/* ── Team this month (team pool preview) ──────────────── */}
         {/* Collective lane — sits next to the personal "This month"

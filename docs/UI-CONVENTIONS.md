@@ -27,7 +27,7 @@
 |---|---|---|
 | Where | Navbar areas, Settings, HRMS, Operation, Analysis, Tools | `/teachers/:id/…` (Home, Timetable, Notices, Career, Pay, Rewards…) and any page at phone width |
 | Behaviour rules | HIG macOS (pointer, keyboard, ≥ 28 px targets) | HIG iOS (touch, ≥ 44 px targets) — but centred pop-ups or pages, never bottom sheets (§5 "Phone pop-ups") |
-| Page background | `#f8fafc` | violet wash on a phone (`#ede9fe` easing to `#f5f3ff`, never grey — `components/common/teacherPageBg.ts`, applied by the layout; user, 2026-12-30, turning down Apple's grey); `#f8fafc` wider |
+| Page background | `#f8fafc` | violet wash on a phone (`#ede9fe` easing to `#f5f3ff`, never grey — `components/common/teacherPageBg.ts`, applied by the layout; user, 2026-12-30, turning down Apple's grey); `#f8fafc` wider (*agreed 2026-12-31, not built:* wider = the phone column on a `#E9E5F5` surround, below) |
 | Font | `system-ui, sans-serif` | `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` — both the platform font (decided 2026-12-30) |
 | Accent | indigo `#5a67d8` (soft `#eef2ff`) | violet `#7c3aed` (soft `#ede9fe`; text-size accent `#6d28d9`) |
 | Text | slate (§2) | plum / ink / dusk — `staffTheme.ts` `STAFF` (§2 "The staff app's colours") |
@@ -37,6 +37,25 @@
 **Staff font** (decided 2026-12-30): the system font — Nunito was never loaded, so iPhones showed
 Arial. Every staff page uses the stack above (*being replaced across the staff pages, 2026-12-30*); never add a web font.
 Staff pages show their title at desktop width too (Home included, from 2026-12-30), at the size in the row below.
+
+**The staff app on a computer** (*agreed 2026-12-31, not built*; BR-VIEW-4, 13, 19; design:
+`staff-app-views.md` with the designer's spec):
+- **Who gets it:** from 768 px wide, every staff-app page (`isTeacherSurface`) — a linked person's own app and View
+  Staff App made wide.
+- **The column:** a **430 px column** centred, full height, with no frame, no rounded corners and no margins. A 1 px
+  hairline `rgba(46,16,101,0.08)` runs down both sides.
+- **The surround:** `#E9E5F5` (`STAFF.surround`). Nothing goes in it.
+- **Inside the column:** everything renders exactly as on a 430 px phone. `useIsMobile()` reports phone and
+  `useIsWide()` false inside it.
+- **Pinned to the column, not the window:** the staff top bar, the tab capsule (16 in), the + button and full-screen
+  phone layers (the bell's list, the View only sheet).
+- **Centred in the window:** pop-up cards, dialogs and toasts (≤ 398). Their backdrop dims the whole window.
+- **The photo / file viewer** fills the window.
+- **The ⋯ menu** anchors under ⋯ as on a phone.
+- **No admin Navbar, footer or idle sign-out** in this look.
+- **Below 768:** nothing changes.
+
+**Admin desktop → staff app:** "Staff view" in the account menu (§5, the "Staff tab bar" bullet).
 
 Pay surfaces may add gold accents — and show **real money only** (no points or scores on salary screens; no estimate shown
 as RM — §5 "Team pools on Pay").
@@ -152,7 +171,9 @@ as RM — §5 "Team pools on Pay").
   each a name with its box at the right (Set RM values), stays **680** — width only helps a form with two columns.
 - **One back row per screen** below 1024 px (where `SettingsLayout` draws its "‹ Settings · Earning rules" bar): a settings
   page with its own back row ("‹ Earning rules", 44 high, `useGoBack`) draws it whenever that bar would show, and calls
-  `useOwnBackRow(true)` (`settings/settingsBackRow.ts`) so the bar goes. Never two back rows stacked.
+  `useOwnBackRow(true)` (`settings/settingsBackRow.ts`) so the bar goes. Never two back rows stacked. The same under
+  the phone's Manager view header (`ManagerTopBar`, which has ‹): an admin page there draws no "← Back" of its own
+  (*agreed 2026-12-31, not built — the school event page, `SchoolEventDetailPage.tsx:48`, still does*).
 - Radius: admin — controls 8 px · cards 12 px · pills 999 px. Staff app — `STAFF_RADIUS`: hero 28 (Home's identity card,
   Ranking's Top 4) · group 24 (a card of rows, a state card) · banner 20 (a single-item card: a guide, a news banner, a
   note) · block / tile 14 (calendar blocks, date tiles) · pill 999 (every button, chip, switch, search field). Icon tiles
@@ -179,19 +200,19 @@ as RM — §5 "Team pools on Pay").
 |---|---|---|
 | Confirm a hard-to-undo action | `ConfirmDialog` | Verb button ("Withdraw"), exactly "Cancel" — never `window.confirm()`. `message` may hold a field (a reason): `disabled` keeps the button off until it's valid, with the reason under the field; Return in a text box is a new line, never the confirm. **One exception to "Cancel"** — when the action itself is a cancel, the dismiss button would sit beside its twin: cancelling a school event reads "Keep event" / **"Cancel event"** (red, `cancelLabel="Keep event"`), cancelling a reward "Keep reward" / "Cancel reward". While it saves, `loading` disables both buttons and the confirm says what's happening: `loadingLabel` ("Cancelling…"; default "Working…"). A field in `message` takes the focus on open (a ref + `focus()`), not the dismiss button. A failure that isn't "already done elsewhere" keeps the dialog open with what was typed and a red line under the field |
 | Delete something | `DeleteDialog` / `useDeleteDialog()` | Destructive red, not the default. Title `Delete “Name”?` + one line of consequence, button "Delete". Any dependency → the *blocked* state: title `Can’t delete “Name”`, no Delete. Look up dependencies before opening it; the button that opens it reads "Checking…" (disabled) meanwhile, and the pop-up it sits in closes only once the answer is in. A refusal with no list (e.g. the last category) passes `blocked: true` + `blockedHint` — never a made-up "1 category" row. **Blocked because it's on timetables** (`places` + `intro` + `blockedAction`; rows from `pages/planner/plannedWhere.ts` `deletePlaces` / `deleteHint` — BR-PLAN-34; BR-LIST-22/26 reuse it): intro "It’s planned on these timetables:", rows `Published “Term 2”` · `Scheduled “Term 3” · 1 Jan` · `Working copy` · `Draft “Term 2 v2”` with the count right-aligned ("12 times", tabular), in that order, grouped under branch names (headings only when more than one branch; the branch on screen first); the first 5 rows, then "Show all 14". The hint says how to clear them. When one place can be fixed from where you are (the editor's own week), `blockedAction` makes that jump the filled button ("Show in this week") with "Close" beside it; otherwise "Close" alone. **A removal that needs a reason** (built 2026-12-18 — Staff points → a history row's Remove…, `hr/points/StaffPointsPage.tsx` `RemoveDialog`): the component form `<DeleteDialog>` (not the hook — the reason is state), a labelled reason textarea in `extra`, `confirmDisabled` keeping the confirm off until it's filled (a reason past its limit is kept as typed, red, and also keeps it off), `actionLabel` "Remove". While it's off, the line under the field says why — grey `faCircleInfo` "Add a reason. Aisyah sees it." (just "Aisyah sees it." once filled) — and the reason field takes the focus on open. A refusal from the server is an error toast and the dialog stays open. Blocked (`blocked` + `blockedHint`) leaves `extra` out |
-| A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Escape closes the innermost thing: an open list inside it (`SearchSelect`, `MultiSearchSelect`, a menu) calls `preventDefault()` on its Escape so only the list closes, never the half-filled form. Phone: **always a centred pop-up** (built 2026-12-30; the `phone` prop is deprecated — don't pass it; §5 "Phone pop-ups"). With a `primary` the backdrop doesn't close it (Cancel / Escape only); without one (read-only) the backdrop does. Something too long for it is a page, not a `FormModal`. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`; *becomes "Unsaved changes · Discard" with ‹ › beside the picker when the pop-ups stay open after Save — §5 "Edit pop-ups stay open after Save", not built*) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog — built as a quiet line (12 px, `role="status"`; Confirm event, §6): desktop the footer's leading slot (not shown with `destructive`), phone the strip under the header / tabs, which a `problemText` takes while there is one. The amber warning form of §6 (BR-PLAN-36) is *not in the code yet*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6. `footer` = a question asked in place of the buttons (built 2026-12-23 — the Planner's "Unsaved changes to Aisyah." §5): desktop replaces the footer's contents, phone takes the strip under the header. `secondary` may be `disabled` (shown, `#64748b`, no fade; the reason in `problemText`) and carry an `id`: **when the primary turns off while focused, move focus to what's left** — e.g. Review request's RULE_OFF focuses "Decline…" by that id — never let it fall to the page |
+| A small form pop-up | `FormModal` | Desktop: Cancel leading, primary trailing, Return / Escape. Escape closes the innermost thing: an open list inside it (`SearchSelect`, `MultiSearchSelect`, a menu) calls `preventDefault()` on its Escape so only the list closes, never the half-filled form. Phone: **always a centred pop-up** (built 2026-12-30; the `phone` prop is deprecated — don't pass it; §5 "Phone pop-ups"). With a `primary` the backdrop doesn't close it (Cancel / Escape only); without one (read-only) the backdrop does. *Built 2026-12-31 (ADR 0091):* a form that keeps a draft passes `onCancel` (personal task, Use a reward) — the Cancel button calls it (it asks first when something is typed, §5 "Half-written staff forms"), and the backdrop and Escape close it through `onClose`, keeping the draft. Something too long for it is a page, not a `FormModal`. `destructive` = red text far left of the footer (confirm it with `DeleteDialog`, after closing the pop-up); `header` = a picker that *is* the title on desktop, a row under the title bar on a phone — in the Planner always `planner/TitlePicker.tsx` (Details → Classes / Subjects / Teachers / Tasks…): the name hugging its ▾ (the "select that must hug the chosen text" pattern below), never a stretched select with the arrow far right, and no caption above it; while the form has changes it reads as plain text (no ▾, no hover) with "Save or cancel to switch task" (12 px `#64748b`; *becomes "Unsaved changes · Discard" with ‹ › beside the picker when the pop-ups stay open after Save — §5 "Edit pop-ups stay open after Save", not built*) on the same line after it on desktop — so the header never changes height — and under it on a phone. Edit pop-ups only — a "New …" pop-up has a plain title, no picker; `notice` = what pressing the primary will cause, shown beside it, never a second dialog — built as a quiet line (12 px, `role="status"`; Confirm event, §6): desktop the footer's leading slot (not shown with `destructive`), phone the strip under the header / tabs, which a `problemText` takes while there is one. The amber warning form of §6 (BR-PLAN-36) is *not in the code yet*; `tabs` = a pop-up's panes and `problemText` = why the primary is off, in words — see §5, §6. `footer` = a question asked in place of the buttons (built 2026-12-23 — the Planner's "Unsaved changes to Aisyah." §5): desktop replaces the footer's contents, phone takes the strip under the header. `secondary` may be `disabled` (shown, `#64748b`, no fade; the reason in `problemText`) and carry an `id`: **when the primary turns off while focused, move focus to what's left** — e.g. Review request's RULE_OFF focuses "Decline…" by that id — never let it fall to the page |
 | "Saved" / "Nomination withdrawn" | `useToast().showToast(message, type, link, action)` | Under 4 words; anything needing action is a banner, not a toast. `type` (`ToastType`): `success` (default; dark `#0f172a`, `faCircleCheck` `#4ade80`) · `error` (red `#b91c1c`, `faCircleXmark`, `role="alert"`) · **`info`** (built 2026-12-17, FB-106; dark, `faCircleInfo` `#cbd5e1`, `role="status"`) — a heads-up with nothing to celebrate, e.g. what opening a saved timetable left out or found ("3 blocks are on Aisyah, who has left."). An info toast may run past 4 words, but only when something on screen keeps saying it (the Planner's red chip); 5 s, with its ✕ |
 | Loading | `LoadingSpinner` | Page / section / `inline`; on staff pages `delay={250}` |
 | A staff page's empty or failed card | `components/common/StaffStateCard.tsx` — `StaffStateCard` (`title`, `body?`, `icon?`, `iconSlot?`, `tone?: 'error'`, `role?`, `titleId?`, `action?` or `children`) + `StaffStatePill` (`variant` `secondary` · `outline`, `busy`, `busyLabel`, `icon?`). Built: Timetable, Notices, Guides, the Rewards pages (`rewardsUi` `LoadState` / `EmptyCard`) | White, `STAFF_RADIUS.group`, padding `32px 16px`, centred; a 56 circle (lilac + violet glyph — or `iconSlot`, any 56 node in its place, e.g. a notice kind's `CategoryTile` 56; `tone="error"`: `errorBg` + `errorText`, `faTriangleExclamation` unless `icon` names another, and announced as `alert`); title 17 / 800 plum ending in a period; `body` 14 dusk; the pill(s) 16 below. Pills are ≥ 44 high, `padding: 0 16px`, 15 / 800 `violetText`: **secondary** (lilac — Retry, Clear search, Show all …) or **outline** (1.5 px violet on white — the create action of "nothing yet", e.g. "Add task" with `faPlus`). `busy`: "Trying again…", `aria-disabled`, dusk, `cursor: default`, still focusable, a second tap does nothing. Feed it from `useFailedLoad` (§6). Admin pages keep their own cards |
 | A staff page's list of records (reports, requests, ideas) | `components/common/StaffRowList.tsx` — `StaffRowList` (`label?`) of `StaffRow` (`divided`, `lead`, `trail?`, `to?`), `StaffLeadCircle` (`icon`, `bg`, `fg`), `StaffNote` (`icon?`, `lines?`), `STAFF_ROW_TITLE`, `STAFF_ROW_META`. Built 2026-12-31: Requests, Facilities, Incident log, My guide ideas (teacher look) | One `STAFF_CARD` `<ul>`. A row: padding 16, gap 12, min-height 72, top-aligned; a 44 lead, then title 16 / 700 plum, meta 13 / 500 dusk (2 under), status 8 under. From the second row a 1 px `hairline` from x = 72 (past the lead). `to` makes the whole row a `Link` (`kc-press-row kc-hover-tint kc-focus-in`, trail = a `STAFF.chevron` › 13). A row with actions has a `RowMenu` ⋯ at its top right, its dots level with the title, on every row; only the title line leaves room for it — meta, notes and the row's pill use the full width. **Lead:** a pastel circle in the colour of the page's Home tile (Facilities `#0369a1` on `#e0f2fe`, Requests `#047857` on `#d1fae5`, Guide ideas `#a16207` on `#fef3c7` — glyph only, never text or buttons), or a date tile for a dated log (Incident log: 44 × 44, radius 14, `tileFill`, day 17 / 800 plum over month 12 / 700 dusk). **`StaffNote`** (an office's note, a reason, feedback): 12 above, `8px 12px`, radius 14, `lilacSoft`, 14 / 400 ink; `lines` clamps on an inner block so no part-line shows in the padding. No per-row borders, no separate cards |
-| A staff hero card's soft coloured top | `components/common/StaffCoverColour.tsx` — `StaffCoverColour` (`height`, `gold?`) | Violet `#D4C5FC` (gold `#FDE08A`) masked by the S-curve fade (`coverFade`), scaled to `height`; no line, no shadow, `aria-hidden`. Give it a `position: relative` parent and paint over it. Used by Home's identity card (`CardCover`, 156) and My career's hero (168) |
+| A staff hero card's soft coloured top | `components/common/StaffCoverColour.tsx` — `StaffCoverColour` (`height`, `gold?`) | Violet `#D4C5FC` (gold `#FDE08A`) masked by the S-curve fade (`coverFade`), scaled to `height`; no line, no shadow, `aria-hidden`. Give it a `position: relative` parent and paint over it. Used by Home's identity card (`CardCover`, 156) and My career's hero (184) |
 | Progress as a ring round a category tile | `components/career/RingTile.tsx` — `RingTile` (`size`, `icon`, `pct`, `arcColour`, `tile`, `children?` pips) + `RING_TILE_CSS` once per page | Track `STAFF.hairline`, stroke 4, arc from 12 o'clock, tile inset 7; the arc grows in on first paint (none under Reduce Motion). `aria-hidden` — the row names the count. My career's quests (64 featured / 48 rows) and skill medals (64) |
 | Where a staff row stands | `components/common/StaffStatusLine.tsx` — `StaffStatusLine` (`step` 0–3, `tone`, `label`, `children?`) | For a status that is a real sequence (an incident, a facility issue, a purchase request): three 8 px dots, 4 apart, filled up to `step` in the tone's `fg`, the rest `STAFF.track`, `aria-hidden`; 8, then the word 13 / 700 in the tone's `fg` — the word always says it. `step 0` = stopped (Not buying, Withdrawn): no dots, the word in dusk. `children` sit 8 after the word (Facilities' "Urgent" pill — white 12 / 800 on `#dc2626`, only while not resolved). Not a sequence (guide ideas) → a pill: 13 / 700, `4px 10px`, the tone's `fg` on `bg` |
 | A staff list page's one "add" | `components/common/StaffCreateAction.tsx` — `StaffCreateAction` (`label`, `onClick`), in `RewardsFrame`'s `action` | Phone: the `TeacherFab` "+" (leave `TEACHER_FAB_CLEARANCE + 16` under the list, only while it shows); wider: a violet pill beside the title, `faPlus` 13, 40 high, `padding: 0 20px`. Left out in someone else's app (`OthersAppBand` under the title instead). The empty state repeats it as the **outline** `StaffStatePill` with `faPlus` ("Request an item") |
 | A query that failed with nothing to show, and its Retry | `hooks/useFailedLoad.ts` — `useFailedLoad(...queries)` → `{ failed, retrying, retry }` | Check `failed` before `isPending`. `failed` = no data and an error seen (remembered by `errorUpdatedAt`, so the card stays while Retry runs and "Trying again…" shows); data already on screen is never `failed` (§6 "A failed refresh"). Replaces `error={isError}` on staff pages |
 | A long list that grows as you scroll | `LoadMoreSentinel` (`components/common/LoadMoreSentinel.tsx`, `onReach`) at the end of the rows — the Notices board, Past notices, the SOP library | Fires 200 px before the end; give it `key={count}` so it fires again if the new rows still don't fill the screen. No "Load more" button, no spinner when the rows are already loaded. Only under the rows — never under an error card |
 | An event's date | `schoolEvents/EventDateTile.tsx` (`day`, `size` 36 / 44 / `'board'`, `tone`) — Home's Upcoming events card (44, `accent`; *the card leaves Home — §5 "Upcoming events on the board", designed 2026-12-30, not built*), the admin board (36) and **the staff board / Past notices rows (`'board'`, built 2026-12-31)** | **`'board'`** (the v4 look): 40 × 44, radius 14, **the day on top 16 / 800, the month under it 11 / 700 ("Jan")** — `today` violet fill, both white · `accent` lilac, both `violetText` · `upcoming` `tileFill`, day ink, month dusk · `ended` / `off` white, `STAFF.outline` edge, dusk (`off` struck through). **36 / 44** (month over day, as before): `upcoming` `#f1f5f9`, month 11 px 800 `#475569`, day 800 `#0f172a` · `accent` `#f5f3ff`, month violet, day `#0f172a` (an upcoming day that should stand out — Home's card; the board's Upcoming events group) · `today` `#f5f3ff`, both violet · `off` (cancelled) white, `1px #e2e8f0`, `#64748b`, the day struck through · `ended` the same outline, not struck. `aria-hidden` — the row says the date in words |
-| One-of-few views of the same list | `SegmentedControl` (`tone="staff"` on staff pages — built: Timetable's Schedule / Planner, the Leaderboard's period, Guides' views and Full / Steps only) | Staff tone: a pill track `rgba(124,58,237,0.10)`, white thumb `0 1px 3px rgba(46,16,101,0.12)`, labels 14 — chosen 800 plum, others 700 dusk; 44 high on a phone. Admin keeps the default. Equal width, ≤ 5 on a phone, text only, never actions. A label never changes width when chosen (bold): each reserves its bold width (a hidden bold copy in the same grid cell), so nothing jumps and nothing is cut — give the control room for its widest bold label, never a fixed half (*to build, 2026-12-30*; the guide reader's "Steps o…"). Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title. **When its rows open other pages, the view lives in the address** (*agreed 2026-12-16* — the Guides library; the staff Rewards page did this from 2026-12-17 until its views became screens of their own, 2026-12-18): `?view=…`, the default view = no param (so the bare link from Home or a tab opens it), changed with `replace` (a switch is never a Back step; Back from a row returns to the same view), merged with the page's other params (`preview=1`), an unknown value → the default. A view with nothing to open (the Leaderboard's period) may stay in state. **Something waiting for the person goes above the control, not in a view** — shown in every view, left out at 0 |
+| One-of-few views of the same list | `SegmentedControl` (`tone="staff"` on staff pages — built: Timetable's Schedule / Planner, the Leaderboard's period, Guides' views and Full / Steps only) | Staff tone: a pill track `rgba(124,58,237,0.10)`, white thumb `0 1px 3px rgba(46,16,101,0.12)`, labels 14 — chosen 800 plum, others 700 dusk; 44 high on a phone. Admin keeps the default. Equal width, ≤ 5 on a phone (five take 4 px side padding instead of 8, so five "Q2 ’25"-wide labels fit at 320 — built 2026-12-31, measured: 55 px each at 320, none cut), text only, never actions. A short-hand label gets its read-out name from `srLabel` on the `Segment` ("Q2 2025" for "Q2 ’25"; it becomes the button's `aria-label`). A label never changes width when chosen (bold): each reserves its bold width (`.kc-bold-width`, a hidden bold copy in the same grid cell), so nothing jumps and nothing is cut — give the control room for its widest bold label, never a fixed half. Exception (user's choice): the staff Timetable's whose-view (Mine / By class / My team) is a pill dropdown beside the title. **When its rows open other pages, the view lives in the address** (*agreed 2026-12-16* — the Guides library; the staff Rewards page did this from 2026-12-17 until its views became screens of their own, 2026-12-18): `?view=…`, the default view = no param (so the bare link from Home or a tab opens it), changed with `replace` (a switch is never a Back step; Back from a row returns to the same view), merged with the page's other params (`preview=1`), an unknown value → the default. A view with nothing to open (the Leaderboard's period) may stay in state. **Something waiting for the person goes above the control, not in a view** — shown in every view, left out at 0 |
 | One choice from a fixed, short set inside a form — a Planner pop-up ("Any / Only these", "Any number / A set number"), a settings row (Settings → Talent matrix: each section "Performance · Values · Not counted"), the personal-task form's Day | `components/common/Segmented.tsx` `Segmented` (a `radiogroup`; `pages/planner/Segmented.tsx` re-exports it for the Planner) | Chosen = raised white + bold. Fixed, short sets only — a list that can grow is a select. In a label-left row (§5) it hugs its options (`fit`); on a phone full width with `height={44}`, under its label. An option that can't be picked takes `disabled` (built 2026-12-09): stays in place, text `#94a3b8`, `aria-disabled`, `cursor: default`, a tap does nothing — say why under the control (§5 "A weekday picker…") |
 | Several on at once inside a Planner pop-up (days) | `DaysPicker` (same file) | Not a segmented control — toggle pills like the toolbar filters: on = `#eef2ff`, `1px #5a67d8`, text `#4338ca` 600 + a ✓; off = white, `1px #e2e8f0`, `#475569` 500. 32 px, radius 999, 6 apart, natural width on desktop; on a phone one row that never wraps — equal width (`flex: 1; minWidth: 0`), 44 px, `padding: 0 4px`, 4 apart. One per row in a list of classes (a subject's preferred days): the compact *day strip*, §5 "Preferred days for a subject" (designed, not built) |
 | Pick one item from a list the school manages in Settings (task categories, …) | native `<select>` (`selectStyle`); `SearchSelect` past ~15 items | Never segments or chips — the list can grow. An item with a colour shows an 8 px dot inside the field, left of the text (`.frame` + `.in-frame`, below) — the name still says it; an item with an icon and a colour shows its 24 px tile instead (as built: the notice form's Category, `staffNotices/NoticeFormPage.tsx`, with the category's starting values as a 12 px caption under it on a new notice — *the field and its "Manage categories" link leave the form: every HR notice is an Announcement, designed 2026-12-30, not built; §5 "Notice kinds"*). E.g. the task pop-up's Category (`planner/EditTaskModal.tsx`, from Settings → Task categories, in list order). The way to change the list is a quiet text link after the field ("Manage categories" + `faArrowUpRightFromSquare`, opens in a new tab; the list refetches on return), shown only to people who may open that page — **never an option inside the native select** (arrow keys on a closed select pick it, and leaving the pop-up loses the form) |
@@ -302,7 +323,11 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
       press both starts and ends on the backdrop (a drag out of the card never closes it). **A form (a `FormModal` with a
       `primary`) ignores the backdrop** and closes by Cancel or Escape, as on desktop: a stray tap must never lose what
       was typed, and a pop-up that sometimes asks "Discard changes?" and sometimes doesn't is worse than one that
-      just stays. (A `dirty` prop with a discard confirm may come later; it isn't needed for this.) No grabber, no swipe.
+      just stays. No grabber, no swipe.
+      *Built 2026-12-31 (ADR 0091):* **a form that keeps a draft** (personal task, Use a reward — `FormModal`'s
+      `onCancel`) **closes on the backdrop too** — closing loses nothing now — so a phone has two plain exits: tap
+      outside = put it aside (kept), Cancel = throw it away (asks first when something is typed). Still no ✕. §5
+      "Half-written staff forms".
     - For: read-only details, a confirm-with-a-field, a form that fits without much scrolling (about 4 short fields),
       a picker grid, a row's actions.
   - **New page** (its own route, Back via `useGoBack`, the staff top bar's title) for:
@@ -318,8 +343,8 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     `SopCategoryModal`. **Phase 2, not built:** the "Becomes a page on a phone" list — until each moves, it shows as a
     centred pop-up (long ones scroll inside).
   - **Becomes a page on a phone** (desktop keeps its modal). Each moves with its own address.
-    - `rewards/FindColleagueSheet.tsx` — Find a colleague: a growing, searchable list. Nominate's draft is kept in memory,
-      so it survives the trip.
+    - `rewards/FindColleagueSheet.tsx` — Find a colleague: a growing, searchable list. Nominate's draft is kept in memory
+      (in the shared `utils/formDrafts.ts`, ADR 0091), so it survives the trip.
     - `operations/SopAuthorPage.tsx:104` — "Improve an existing guide": a guide picker.
     - `settings/appraisalForms/SopPickerModal.tsx` — Add SOPs to a section: a picker.
     - `planner/PlanningDetailsModal.tsx` — Details → Classes / Subjects / Teachers: two columns and lists; it will also hold
@@ -1270,8 +1295,12 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
       phone) · **tile** 32, radius 8, icon 14 · text · pencil and bin, 28 (44 phone), `title` + `aria-label` "Edit Kindness" /
       "Delete Kindness" ("Edit Teachers"; untitled mission "Edit mission 2"). Non-admin: no grip, buttons or Add.
       - Mission row: title 13/700 `#0f172a`, the mission 13 `#334155` under it (no title → the mission alone); each Chinese
-        line under its English, 12 `#64748b`, `lang="zh"`. Tile `#eef2ff`, icon `#5a67d8` (one colour for all missions);
-        no icon → the default `target` (`faBullseye`) — so missions saved before icons show it until edited.
+        line under its English, 12 `#64748b`, `lang="zh"`. Tile `#eef2ff`, icon `#5a67d8` (one colour for all missions).
+        **No icon → its number** (user, 2026-12-31: "if no icon selected for the missions, use numbers"; *built
+        2026-12-31, not released*; BR-CO-22): its place among all the missions, 1 to 10, icons or not (mission 3 shows "3"
+        even when mission 2 has an icon), 14/700 tabular `#4c51bf` on `#eef2ff` (`MISSION_NUMBER_TILE`; `#5a67d8` is too
+        light for a digit). One helper: `missionTile(icon, index)` (`company/companyParts.tsx`); `IconTile` takes `icon` or
+        `text`. Moving a mission renumbers it. No default icon any more (the bullseye is gone); nothing is saved for it.
       - Value row: name 13/600 `#0f172a`, its Chinese 12 `#64748b` under. **Tile colour by order**, cycling (`valueTile(i)`,
         nothing stored; moving a value changes its colour — only on value *tiles* (Settings, How to earn, Nominate, Our
         culture), never on a value's name or a line of names, which stay "never coloured by value"): rose `#fdf2f8` / `#be185d` · sky `#eff6ff` / `#1d4ed8` · emerald `#ecfdf5` / `#047857` · violet
@@ -1307,9 +1336,10 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
         Icon fills the half-row the title left). **The title is English only** — no "Title in Chinese" (the server stores
         one title, ADR 0070). "Title" one line, optional, ≤ 40 · "Mission" textarea 3 rows, required ("Enter the
         mission."), ≤ 500 · "Mission in Chinese" ≤ 500 · **"Icon"**, optional: the 32 tile + its label (beside the tile, or screen-reader only when the half-row is too tight —
-        a screen reader always hears it; "Target" while
-        it's the default) + "Choose icon" (secondary); with one picked, "Remove icon" (text button) beside it, which puts
-        the default back. "Choose icon" swaps the fields for the icon grid **inside the pop-up** (a step with "Back" at the
+        a screen reader always hears it, and the tile's `title` says it on desktop) + "Choose icon" (secondary). **No icon:
+        the tile shows the number the mission will have** (its Position, live as the Position field changes; a new
+        mission the next number) and the label reads **"No icon, shows its number"** (built 2026-12-31). With one picked,
+        "Remove icon" (text button) beside it puts the number back and saves `icon: null`. No "None" tile in the grid. "Choose icon" swaps the fields for the icon grid **inside the pop-up** (a step with "Back" at the
         top-left, never a second pop-up); a tile marks it and returns to the fields · "Position" select ("1 of 3").
         **Add** / **Save**; toasts "Mission added" / "Mission saved".
       - **Add core value / Edit core value**: "Name" (required — "Enter a name." — ≤ 191) | "Name in Chinese" (≤ 191) ·
@@ -1449,8 +1479,8 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
       (no white card under it) is **white with the cards' hairline** (`1px RC.border`), the icon keeping its colour. A tile
       inside a white card keeps its tint (How to earn's value cards in the list). Never a tint on a tint.
     - *Where it shows* — always beside the value's name, never alone, never coloured by value (only the value tiles take its
-      colour, by order — Settings → Company's rows, How to earn's value cards and value page, and Nominate's value tiles and rule panel — Nominate by `valueTile(i)` on the company's order; How to earn still uses its own four `TINTS` by the order of values with rules, so one value can differ between the two: move How to earn to `valueTile` when touched): Known for tile (18, violet
-      tile); Also recognised for rows (14 `#64748b`); Home "Known for" row (13 `#7c3aed`); ~~Leaderboard~~ (its badge is gone, BR-PTS-279);
+      colour, by order — Settings → Company's rows, How to earn's value cards and value page, and Nominate's value tiles and rule panel — Nominate by `valueTile(i)` on the company's order; How to earn still uses its own four `TINTS` by the order of values with rules, so one value can differ between the two: move How to earn to `valueTile` when touched; My values in action's tiles too, by `valueColours`, since 2026-12-31): Known for tile (18);
+      "Other values" rows (14, on a 36 tile); Home "Known for" row (13 `#7c3aed`); ~~Leaderboard~~ (its badge is gone, BR-PTS-279);
       `CoreValuesLine` — How to earn, Point history, the Nominate form, the timeline (11 `#64748b`). **Not** in admin tables,
       the staff record, the rule form's picker, the Grant points hint or notifications (names only). A value no longer
       in the list (on a moment or a strength) shows the heart. The icon comes from today's list by id, as the name does.
@@ -1627,7 +1657,7 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     `EmptyCard` "Only Amelia can use this." / "Only Amelia can see this.". Desktop: the same, inside `RewardsFrame`.
   - *The form in two steps* (user, 2026-12-30, a mock-up: "a good ui for the nomination page"; *designed 2026-12-30; built 2026-12-30, not released; reviewed in the browser 2026-12-30*). **Replaces the one-card layout below** (Who segments, Colleague box, For list). What *The form* says about
     behaviour still holds unless this says otherwise: the limit and at-limit words, the files' rules and refusal table,
-    the consent line, the in-memory draft, `useWarnOnUnload`, "Sending…" / "Uploading 42%…", the refusal codes.
+    the consent line, the in-memory draft (in the shared store, §5 "Half-written staff forms"), `useWarnOnUnload`, "Sending…" / "Uploading 42%…", the refusal codes.
     Step 1 picks **who and what**. Step 2 says **what they did** and sends. Same layout on desktop, inside
     `RewardsFrame`'s 640 column.
     ```
@@ -1911,7 +1941,8 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     (`sendingLabel(sending, progress, 'Send nomination')`, `sendForm`'s progress) and the ⊗s go. Sent → My nominations (replace, so Back goes where the form was opened from — How to earn or Home),
     toast "Nomination sent", the new row on top, focus on the title (if the form has been left meanwhile, no navigation — the lists
     just refresh). **Nothing typed is lost on leaving** (review; the app has no in-app route blocker, so no "Leave without sending?"): the
-    colleague, rule, words **and picked files** are kept as a draft **in memory**, per person (`requestForm.ts` `drafts` — never
+    colleague, rule, words **and picked files** are kept as a draft **in memory**, per person (`requestForm.ts` keeps it in the shared `utils/formDrafts.ts`,
+    `myDraftKey(teacherId, 'nominate', 'new')` — ADR 0091, §5 "Half-written staff forms" — never
     the browser's storage: the words or photos may show a child, and signing out, a full reload, leaves nothing on a shared
     tablet; files kept: the main session, 2026-12-23) and are back when the form opens
     again; a colleague or rule no longer listed is dropped (Send's line then says what to choose). Sending clears it. Closing or
@@ -2474,6 +2505,36 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     (`IncidentFormFields`, `FacilityIssueFields`, `PurchaseRequestFields`) take the staff look from `theme.staff`.
   - *Date and time*: stacked one above the other, 24 apart, at every width — three time dropdowns need the whole
     column ("AM/PM" must not clip at 1280).
+- **Half-written staff forms (kept in memory)** (*built 2026-12-31, not released* — ADR 0091, `staff-form-drafts.md`
+  BR-DRAFT-1 to 11; the user: "keep it until refresh", "Every staff app form", "Cancel clears it", "Start from the new
+  version + one line"). Every staff app form keeps what was typed when left by any in-app way, until a reload or sign-out.
+  - *Code*: `utils/formDrafts.ts` (one store, memory only; `myDraftKey(teacherId, form, id)`; `readDraft(key, base)` gives
+    the value back, or `{ changed }` when the record moved on) + `hooks/useKeptDraft.ts` `useKeptDraft(key, value, unsaved, base?)`,
+    `unsaved` = the boolean the page gives `useWarnOnUnload`; `settled()` on a send, a save, a delete and a discarding Cancel.
+  - *Restored*: **no cue** — no "Kept from before" line, tint, toast or motion; the form is simply as they left it (step,
+    files, scroll). Its check lines show afresh.
+  - *Not restored because the record changed* (an edit form only): one band, first thing under the title —
+    **"This was changed since you left it, so your changes weren’t kept."** (`DRAFT_CHANGED` in `useKeptDraft.ts`, one
+    copy), in the staff note band `components/common/StaffNoteBand.tsx` (`StaffNoteBand({ icon = faCircleInfo, children })`:
+    `lilacSoft`, icon 12 `dusk`, `ink` 14 / 1.45, radius `STAFF_RADIUS.block`, padding 12 × 16, `role="status"`, its words
+    set one frame after mount so they're announced once). Not dismissable, stays while they type, gone when the form is
+    left; never stacked with the notice form's 409 / deleted band (those replace it). Placed: Request an item (first in
+    `RewardsFrame`), the staff notice form (above Title), Suggest a guide (under the H1 / progress, above the sent-back
+    note), the personal task pop-up (above Title). Request an item opened locked: its lock band (`StaffNoteBand` with
+    `faLock`) reads "This request has been approved, so it can’t be changed and your changes weren’t kept. Ask your
+    supervisor if something needs to change." **An inline editor inside a card** (My Profile's display name — *agreed
+    2026-12-31, not built*): the band never goes in the card's narrow column (about 220 px at 360). It sits above the
+    card (the `ViewOnlyBand` slot, 16 above the card), full column width, worded for what changed — "Your display name was
+    changed since you left it, so your changes weren’t kept." — and goes when the pencil is pressed again or the page is
+    left.
+  - *Cancel* (only forms that have one — personal task, Use a reward, Suggest a guide, the notice form on desktop, the
+    display name): nothing typed → closes at once; something typed → `ConfirmDialog` (destructive, `sm`, violet)
+    **"Discard what you typed?"** · "This can’t be undone." — or, editing a saved record, **"Discard your changes?"** ·
+    "“Mark workbooks” stays as it was." (the saved name) — **Discard** (red) / **Keep editing** (never "Cancel", the
+    cancel-twin exception, §4). One copy: `hooks/useDiscardConfirm.tsx` `useDiscardConfirm()` → `{ askDiscard({ unsaved,
+    savedName, onDiscard }), dialog }`; render `dialog` beside the form, not inside a `FormModal`'s body. Back, the tab
+    bar, Escape and tapping outside a pop-up keep the draft and never ask. Forms with no Cancel gain none (no "Start
+    over").
 - **Staff Home order** (built 2026-12-15; `NextUpCard` removed at the user's request 2026-12-31 — what's next lives on
   the Timetable). `TeacherHomePage.tsx`, the same at every width:
   "Home" title + `IdentityHero` → `SchoolNewsCard` → `MyAppraisalTasksCard` → "Around school" tiles → "Pay &
@@ -2481,9 +2542,12 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   top of the Notices board instead, user 2026-12-30; designed, not built*) → the pool previews (behind `SHOW_TEACHER_POOLS`)
   (as the code stands, checked 2026-12-30 — the user's mock-up of 2026-12-24 put what's next above the shortcuts). Every card still hides when it has nothing. **24 between sections**: the hero's `marginBottom` 24, every Home card's bottom
   margin 24 (not 26), each `QuickActions` section `margin: 0 0 24px` and no top margin.
-  **Current focus** (`teacherHome/CurrentFocus.tsx`, as built): one card linking to My career — a 44 target tile
-  (`faBullseye`, `#7c3aed` on `#f5f3ff`), the next step's title, an amber **"Required"** pill when it's required, a
-  chevron; no role name (user, 2026-12-24). Hidden when there's no next step. Its look: "Staff Home tidy-ups" below.
+  **Current focus** (`teacherHome/CurrentFocus.tsx`, as built): one card, a full-width button — a 48 target tile
+  (`faBullseye`, violet on `STAFF.lilac`), the next step's title, an amber **"Required"** pill when it's required; no
+  role name (user, 2026-12-24). **It opens the step's details in `MissionDetailPopup` over Home** (user, 2026-12-31:
+  "click on this on home page should show a pop up of the mission"; *built 2026-12-31*), with no Pin (pinning is the
+  Mission Board's); focus returns to the card on close. **No chevron** (review 2026-12-31, *to fix*: a › means "goes to
+  another page" in the staff app — Notices rows — while rows that open a pop-up, like Moments, have none). Hidden when there's no next step. Its look: "Staff Home tidy-ups" below.
   **Staff Home tidy-ups** — *its colours, radii, card borders and tile shapes below are superseded by "The staff look
   (v4)" above (Home's pass b, built 2026-12-31: plum / ink text, borderless cards, circle tiles, the hero 28); its
   order, spacing, press, motion and states still stand; the glass values under "Chrome" are superseded by §8
@@ -2516,7 +2580,7 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   │ Our culture Guide ideas                   │
   └──────────────────────────────────────────┘
         24
-  Pay & growth   (same card)          24   Current focus   ┌ [◎] Lead a Lesson  (Required) › ┐
+  Pay & growth   (same card)          24   Current focus   ┌ [◎] Lead a Lesson  (Required)   ┐
   ```
   - **Type** (the §3 house scale): page title "Home" 30 / 800 `#334155`, −0.02em, line-height 1.1. Section headings
     (`SectionHeader.tsx` `HOME_HEADING`) 20 / 800 `#1e293b`, **−0.01em** (was −0.02), line-height **1.25** (was 1.2).
@@ -2609,6 +2673,11 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     `@media (hover: hover)`, through `kc-hover-tint` (which turns lilac under `body.kc-staff`), not a hand-written
     `:hover`. The slate `#f8fafc` is for admin rows only — on a white staff card it hardly shows and brings in a second
     hue. Tint only: no lift, no shadow.
+
+    **An open (expanded) row keeps its card's own colour** (user, 2026-12-31: an open My benefits row "looked cut out"
+    of its card): never fill an open row or its details with `lilacSoft` — it is the page wash's colour, so the row reads
+    as a hole in a white card, worst when it's the card's last row. Open is shown by the turned chevron and the details
+    themselves (`aria-expanded`). The gold card keeps its wash the same way. Built: `teacherPay/benefits/BenefitTierList.tsx`.
 
     A **full-width button** (e.g. "I’ve read this") counts as a row: `kc-press-row`, never a 0.97 shrink of the whole
     width.
@@ -3189,7 +3258,12 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   *A team pool published* (on the board, Latest; *designed 2026-12-30, not built*; month only, never an amount — user):
   `NoticeRow`'s frame — the dot gutter kept but **always empty** (never unread, nothing in the Notices badge: the bell
   already tells staff — user, 2026-12-30), title 600 `#334155`, Team pool tile 36, title **"July’s team pool is published"**
-  (the month in full, no year), the line under it **"See My Pay."**, meta "Team pool · Today", chevron. The whole row opens
+  (the month in full; *built 2026-12-31 (ADR 0092, BR-NB-119 / 153):* the year added whenever the month isn't in the
+  reader's current Malaysian year, worked out by the server on each read (`publishedText`) — "December 2026’s annual bonus is published" seen in 2027; the Annual bonus row the
+  same), the line under it **"See My Pay."**, meta "Team pool · Today", chevron. **The title wraps, never ellipsised**
+  (`PoolRow`, unlike `NoticeRow`): the longest, "September 2026’s annual bonus is published", is 2 lines at 320–390
+  (measured 2026-12-31). Past notices keeps both kinds' rows of any year (built 2026-12-31); an older row opens its
+  own period (`boardPoolLink`: Annual bonus `…/annual-bonus?year=2026&from=notices`; the bells link the same period). The whole row opens
   `/teachers/:id/my-compensation/pools?quarter=2026-Q3&from=notices` (the month's quarter; `from=notices` keeps the Notices
   tab lit, Back returns to the board). **Only the latest published month**, one row in Latest at its publishing time
   (a newer month replaces it), for "Keep in Latest for", then Past notices; its month taken back → the row goes.
@@ -3468,7 +3542,9 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   `STAFF_LINKS`: Home · Timetable · Notices · Ranking · Guides — the tab's label too, because with every admin menu
   plus the staff links the compact "Leaderboard" (100 px) tipped a 1440 window into ☰, checked 2026-12-16). Every staff
   link adds to the Navbar's measured fit (`fit`: full → compact → ☰) — check a new link against the real accounts that
-  have both.
+  have both. *Agreed 2026-12-31, not built (BR-VIEW-17):* the staff links leave the admin bar and drawer; a linked
+  account reaches its staff app by **"Staff view"**, the first item of the account menu and of the ☰ drawer's account
+  part (`faMobileScreen`, the menu's own row style, a divider under it in the menu) — §1 "The staff app on a computer".
   *Someone else's Leaderboard* (a viewer or `?preview=1`, §5 "A staff-app page seen by someone who isn't its owner") is
   not their tab root: it keeps the back chevron (`GO_BACK`) and lights no tab.
   Pay is a Home tile ("My pay"), not a tab: it's looked at monthly, not daily; the Pay hub and its pages are spokes that
@@ -3588,7 +3664,12 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   - *Quarter switcher on the Profit Sharing Pool page* (user, 2026-12-24: "should allow user to switch between quarter",
     "last 4 quarter"; **designed, not built**; option A recommended, the user to confirm). The last four quarters, the
     current one and the three before it, rolling across years. It opens on the current quarter. The Annual Bonus page
-    gets no switcher.
+    gets no switcher. *Built 2026-12-31 (ADR 0092, BR-POOL-53):* it reads `?year=2026` (from a bell or
+    board line) and shows that year — the H1 stays "Annual bonus", the year is named in the hero ("2026 · Year ended") and
+    the lines ("You were eligible in 2026", "In 2026", "No appraisal yet in 2026"). **"This year" is the server's**: the
+    year of the reply's last `quarters` entry (`useAnnualBonusSummary`'s `thisYear`), never the phone's clock
+    (`new Date()`). Both pool pages: a period that isn't the current one says "You were eligible in …" (`PoolDetail`'s
+    `past`, `eligibilityLine(…, past)`).
     ```
     Profit Sharing Pool
     [ Q1 2026 | Q2 | Q3 | Q4 ]          <- SegmentedControl, oldest left, current right
@@ -3600,13 +3681,21 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     ```
     - *Control:* the shared `SegmentedControl` (violet `#7c3aed`, 44 tall on a phone, 36 on a computer, 13 px), right
       under the title (title margin 16, then 16 to the card), `ariaLabel` "Quarter".
-      - Labels: "Q3", with the year on the first segment and wherever the year changes, e.g. "Q1 2026 · Q2 · Q3 · Q4"
-        or "Q2 2026 · Q3 · Q4 · Q1 2027". Each segment's screen-reader name is the full "Q3 2026" (a new optional
-        `srLabel` on `Segment`).
+      - Labels *as built*: "Q1 · Q2 · Q3 · Q4" when the four are one year (the card names it), else every segment
+        "Q2 ’26 … Q1 ’27"; `tone="staff"`, 14 px. With years shown, each segment's screen-reader name is the full
+        "Q3 2026" (`srLabel`, built 2026-12-31).
+      - **An older quarter** (*built 2026-12-31* — ADR 0092, BR-POOL-53: opened from a bell or board
+        line outside the last four): **five equal segments, oldest left** — the extra one is simply the first, every label
+        with its year ("Q2 ’25 · Q1 ’26 · Q2 ’26 · Q3 ’26 · Q4 ’26"), no separator or mark. **It stays for the visit**
+        (the page remembers it once a reply showed it), so picking another quarter never shrinks the control. Five
+        segments take 4 px side padding instead of 8 (fits at 320, measured). Never more than five.
       - It never hides and is never off: the four quarters are worked out from today in Malaysia time, so it shows
         while the page loads and when the load fails.
     - *The address:* `?quarter=2026-Q3`, set with `replace` (keeping `state`), so Back leaves the page instead of
-      stepping back through quarters. No parameter, or one outside the four, → the current quarter.
+      stepping back through quarters. No parameter → the server's default (*as built*: the latest of the four with a
+      published month). Any quarter from the first published year opens (ADR 0092, built 2026-12-31); before it, or a
+      future one, the server refuses and the page shows `LoadState`'s "Couldn’t load the profit sharing pool." + Retry
+      (only a hand-typed address gets there — bells and board lines send published months).
     - *Per quarter:* the card as now, for that quarter.
       - Eyebrow: "Team pool so far · Q4 2026" while the quarter is still running or any of its months isn't published;
         "Team pool · Q3 2026" once all three are.
@@ -3630,7 +3719,7 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     `faCheck`; missed = `#fef2f2` + red `faXmark` (titles "Hit target" / "Missed target"); ended but not published =
     **"Waiting"**, not yet ended = **"Upcoming"** (`STAFF_MONTH_CHIP_WORD`) — both neutral (`#f8fafc`, `1px #e2e8f0`,
     11/700 `#64748b`), never amber: staff can't act on it.
-  - *States:* nothing published → "Nothing published yet" (year page: "Nothing published for 2026 yet") in place of the
+  - *States:* nothing published → "Nothing published yet" (both pages, as built) in place of the
     figure, no count line — **never "RM 0"**; loading / failed → `rewards/rewardsUi.tsx` `LoadState` (spinner after the
     delay; "Couldn’t load the pools." on Pay, one card for both · "Couldn’t load the profit sharing pool." · "Couldn’t load
     the annual bonus." + Retry), no figure or chips.
@@ -3876,29 +3965,38 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   not released* — `TeacherMyCareerPage.tsx`, `career/RingTile.tsx`, `career/AchievementStrip.tsx` compact,
   `common/StaffCoverColour.tsx`). The next step only; the full ladder is the career map. Order: title → hero → Skill
   badges → Active quests. The only excitement is the stones, the rings and one pulse — no confetti, XP or streaks.
+  **Hero: the badge in the centre** (user, 2026-12-31: "showing the badge in the center… i want the user feel proud
+  with the title"; *built on dev, reviewed 2026-12-31* — replaces the 1.271.0 trail across the cover). Every width.
   ```
-  ┌──────────────────────────────────────────┐  STAFF_CARD, radius 28; StaffCoverColour 168 across the whole card
-  │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓[flag]▓ │  scene 328 × 168, centred at every width
-  │                         · ○ ○ ○ (next)   │  next badge 56, faded (.55, grayscale .5) until all done; flag pip 18
-  │  (my badge) · ✓ ✓ ✓ ·                     │  my badge 72 = Link to the career journey
-  │ Assistant EI                       Next  │  22/800 plum, 2 lines max  ·  "Next" 13/600 dusk
-  │ ★★☆☆ Level 2                  Junior EI  │                                 15/800 violetText, 2 lines, ≤ 45%
-  │ [steps 4 missions to go     3 of 7 done] │  strip: lilacSoft, radius 16, 12/14 padding; faShoePrints 16 violet
-  │          (road  View career map)         │  lilac pill 44, 15/800 violetText
+  ┌──────────────────────────────────────────┐  STAFF_CARD, radius 28, overflow hidden, padding 0 0 20
+  │ ▓▓▓▓▓▓▓▓▓▓▓  StaffCoverColour 184  ▓▓▓▓▓▓ │
+  │               ((  spotlight  ))           │  200 round, white solid to 56 %, then fades
+  │                 [ BADGE 120 ]             │  top 24, centred = Link to the career journey
+  │                   ‿‿shadow‿‿              │  88 × 14 contact shadow
+  │               Assistant EI                │  26/800 plum centred, balanced; 22 past 22 chars; never cut
+  │            ★★☆☆  Level 2                  │  stars 15, 8 below
+  │ ┌──────────────────────────────────────┐ │  20 below, margin 0 16; lilacSoft (all met #DCFCE7), radius 20
+  │ │ [next 44]  Next                       │ │  12/600 dusk; next badge faded (.55, grayscale .5) until all met
+  │ │            Junior EI                  │ │  16/800 plum, 2 lines
+  │ │            4 missions to go           │ │  13/700 violetText
+  │ │ (✓)━(✓)━(✓)┄( )┄( )┄( )┄( )           │ │  14 below; role="img"
+  │ └──────────────────────────────────────┘ │
+  │           (road  View career map)         │  lilac pill 44, 16 below
   └──────────────────────────────────────────┘
   ```
-  - *Trail*: a quadratic curve `from (52,116)` · `bend (164,156)` · `to (280,52)` in the scene — a white 10 px halo
-    (.7), then a `track` dotted line (2 7). **A stone per promotion mission up to 7** (`STONE_LIMIT`), spaced evenly by
-    length along the part no badge covers (≈ 23 px apart at 7 — stones never touch): done 16 violet with a white tick
-    8, to do 14 white with a 2 px `track` ring; **all met → every stone and the line `#16A34A`** and the next badge lit.
-    Over 7: one solid 4 px line filled to done / total. The trail layer is one `role="img"`, "Assistant EI to Junior
-    EI: 3 of 7 promotion missions done"; the badge link stays outside it.
-  - *Pulse*: stones done since my last visit scale 1 → 1.25 → 1 once (400 ms, 80 ms stagger), under
-    `prefers-reduced-motion: no-preference` only. The count is kept per teacher (`kc-career-seen-<id>`); an admin's
-    View Staff App never moves it.
-  - *Strip states*: "N missions to go" + "d of t done" (tabular) · all met: `#DCFCE7`, circle-check, "All 7 missions done"
-    `#047857` · none set: "No missions set for Junior EI yet" (dusk, no icon). **No next step** (top role, not on the
-    ladder, no position): badge 88 centred, the name (24/800) and level only — no trail, no strip, no "View career map".
+  - *Badge*: `BadgeArt` 120 with **`mix-blend-mode: multiply`** (`blend`), so a badge uploaded on a white square melts into
+    the spotlight; the fallback is the lilac circle with the shield. The page's one moment: on first mount the artwork
+    rises in (scale .92 → 1, opacity 0 → 1, 360 ms `cubic-bezier(.2,.8,.2,1)`), no-preference only, never on a refetch.
+    **Motion stays on the artwork, never on the link** — a transform on the link isolates the blend and shows the square.
+  - *Stones*: a stone per promotion mission up to 7 (`STONE_LIMIT`), in a straight row (`space-between`, centred when 1)
+    on a 2 px dotted `track`; a 3 px solid run joins the done ones. Done 16 violet with a white tick 8, to do 14 white
+    with a 2 px `track` ring; **all met → stones, run and strip green** (`#16A34A`, strip `#DCFCE7`), the next badge lit.
+    Over 7: a 6 px bar, done / total. One `role="img"` label: "Assistant EI to Junior EI: 3 of 7 promotion missions done".
+  - *Pulse*: stones done since my last visit scale 1 → 1.25 → 1 once (400 ms, 80 ms stagger), no-preference only. The
+    count is kept per teacher (`kc-career-seen-<id>`); an admin's View Staff App never moves it.
+  - *Strip words*: "4 missions to go" / "1 mission to go" · all met: `faCircleCheck` + "All 7 missions done" `#047857` · none
+    set: "No missions set yet" (dusk 600, no stones). **No next step** (top role, not on the ladder, no position): the
+    badge, spotlight, title and level only — no strip, no "View career map".
   - *Skill badges*: up to 3 medals (`RingTile` 64; earned = green ring + tick pip, locked = grey tile + lock pip), a
     contact shadow, name, "2 of 14". "View all" only when there are more than 3.
   - *Active quests*: the top pinned mission on its own card (`RingTile` 64, category chip 24, title 17/800 up to 3
@@ -3907,13 +4005,14 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     "View all missions" only when there are quests; none → `StaffStateCard` "Pick your next focus" + "Browse missions".
 - **My strengths** (user, 2026-12-20: "motivate the staff by showing their most core value demonstrated"; *built
   2026-12-22, not released; reviewed* — `strengths/MyStrengthsPage.tsx`, `strengths/StaffStrengthsSection.tsx`; BR-PTS-183 to 199; needs Core values on earning rules). Counts times recognised per core value — never points, never a ranking of
-  staff, never a value they haven't been recognised for. Levels: Starter 3 · Role Model 8 · Champion 15, the same for
-  every value.
+  staff. **Every school value is listed, with its count or "Not yet"** (user, 2026-12-31: "All school values, with
+  counts"; *built 2026-12-31, not released* — BR-PTS-372 to 377). The page's title is **"My values in action"**.
   - **Not a third progress system.** Rank = my role (shield, violet ring, stars, %). Skill badge = what I can do (round
-    medal in the category's colour, lock, 1 / 12). Strength = what others recognise me for: a flat violet tile with the value's icon (a heart by default), a level
-    word, a count, plain words. So never a ring, medal, star, lock, bar, % or "x / y" on a strength, one colour (violet) for every
-    value (Home's chip is the one exception: the warm Home's pink, approved 2026-12-30, still one colour for every value), and value and level never one phrase ("Love" + a "Champion" pill, not "Love Champion" — a skill badge can be
-    called "Wellbeing Champion").
+    medal in the category's colour, lock, 1 / 12). Strength = what others recognise me for: a flat round tile with the value's icon, a count, plain words. So
+    never a ring, medal, star, lock, bar, % or "x / y" on a strength, and no level words on the page. **Each value's tile
+    is in its own Settings colours** (`valueColours(s)` in `utils/companyProfile.ts`: `valueTile(place)`, grey `#f1f5f9` /
+    `#475569` once removed — one copy, also Nominate's) — since 2026-12-31, replacing "one violet for every value", as
+    every value now shows and the colour tells them apart. Home's chip stays pink (the user's choice).
   - *Home chip* (`StrengthsRow`, the user's pick C, 2026-12-31 — replaces the hairline row): last in the identity card's
     body, a `Link` 44 high (`margin: 6px 0 -6px`, `kc-press-text`) round a 34-high pink chip — `#fce7f3`, text `#9d174d`
     14/700 (7.4:1), radius 999, padding `0 12 0 4` — holding the value's icon 13 `#be185d` in a 26 white circle, **"Known
@@ -3925,25 +4024,29 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     `strengthsKey` and passes `top` to `StrengthsRow`; the chip fades in (`kc-fade-in`) a moment after the card — never reserve its height
     (most people have no top value, so a held slot would collapse for them instead). Home is then the only way in, so
     someone below Starter reaches My strengths when their first value reaches 3.
-  - *Page* `/teachers/:id/my-strengths` on `RewardsFrame` (one column everywhere): title "My strengths", top bar "My
-    Strengths", `GO_BACK`, Home lit; not inside Rewards. **KNOWN FOR** card (padding 20): tile 44 with the value's icon 18 (`#7c3aed` on `#f5f3ff`) · value 22/800,
-    wraps · level pill 12/700 `#5b21b6` on `#f5f3ff` + "12 times" 13 — and nothing else. **Never how far to the next level**
-    (user, 2026-12-23: "the ... to champoion. i don't think it's needed"; built on dev, not released): no bar, no "3 more to
-    Champion", here or anywhere (`strengthLine`, `api/strengths.ts`). **ALSO RECOGNISED FOR**: the value's icon 14 `#64748b` (review 2026-12-23: black read heavy beside the violet Known for) in a 16-wide slot, 8 before the name, on its first line (the level line
-    starts under the name, not the icon: indented 24) · name 15/700 over its level 13
-    `#64748b` ("Starter"); below Starter no line at all (never an empty line held); "5 times" right 15/800; no bars, no
-    chevrons; most first, then the latest. A value since removed from the company's list: last, "Role Model · No longer a
-    core value" (just "No longer a core value" below Starter), never the top one.
-    **The levels line** (option B — user, 2026-12-23: "stregnth design follow your reocmmendation", after asking "How to
-    determine starter, role model, champion?"; *built 2026-12-23, not released*): "Levels: Starter at 3 times · Role Model at 8 ·
-    Champion at 15." — 13 `#64748b`, no icon, indented 2 like the eyebrows, 8 under the last values card, 24 above Moments. Shown
-    whenever there's a value (also when all are below Starter); not in the empty state. A fixed key, never "N more to …". The
-    numbers come from the strengths reply's `levels: [{ name, from }]` (the server's `STRENGTH_LEVELS` stays the one copy,
-    ADR 0052) via `levelsLine` in `api/strengths.ts`. When it wraps, it breaks only between the "·" parts (each "Champion at 15"
-    stays whole — never a lone "15." on the second line).
+  - *Page* `/teachers/:id/my-strengths` on `RewardsFrame` (one column everywhere): title **"My values in action"**,
+    `GO_BACK`, Home lit; not inside Rewards. Order: (view-only band) → Known for card → "Other values" → Moments (as
+    built 2026-12-31).
+    - **Known for card** (no visible heading, padding 20): tile 44 round in the value's own colours, icon 18 · the value
+      20/800, wraps · "Recognised 12 times" 13 — and nothing else: no level, no bar, never how far to the next level.
+    - **"Other values"** (`SectionLabel`; left out when there's no Known for value — the list then comes first, holding
+      every value): one `card` `<ul>`, padding `4px 0`. A row: min height 60, padding `10px 16px`, gap 12; from the
+      second row a hairline from x 64 (past the tile). Tile 36 round in the value's colours, icon 14 · the name 15/700
+      `RC.heading`, wraps (`overflow-wrap: anywhere`); a removed value adds "No longer a core value" 13 `RC.muted` under
+      it · at the right, never wrapping: **"3 times" / "1 time"** 14/700 `RC.body` tabular, or **"Not yet"** 14/500
+      `RC.muted` (`NOT_YET`, `api/strengths.ts`; never "0 times"). Screen readers: "Recognised 3 times" / "Not yet
+      recognised". **A "Not yet" row looks calm, not failed**: same tile colour, name and weight as a recognised row —
+      only the word at the right changes. The Known for value isn't listed again. Rows don't open anything: no chevron,
+      no hover. No "Show more" (a school's list is short).
+    - *Order* (the server's, `strengths.logic.ts` `strengthsOf`): the Known for value, then the current values by count,
+      ties and every "Not yet" in the Settings order, then removed values they were recognised for (a removed value never
+      recognised doesn't show).
+    - *States*: no core values set up → `EmptyCard` "Nothing here yet." + "Your school hasn’t added its core values.";
+      set up but nothing known for yet → the list of every value first. Someone else's page: the same under the
+      view-only band. The staff record's table (`StaffStrengthsSection`) says "Not yet" for 0 too.
     **MOMENTS** (option B, *built 2026-12-23, not released*): **the latest 5** (`MOMENTS_PREVIEW`), no sentinel. **"See all 23"** on
     the heading row, right — 13/700 `#7c3aed`, 44 tall (28 desktop), its word on the eyebrow's baseline and its extra height
-    reaching up into the gap above (the eyebrow stays 24 below the levels line, like every other eyebrow); `aria-label` "See all
+    reaching up into the gap above (the eyebrow stays 24 below the card above it, like every other eyebrow); `aria-label` "See all
     23 moments"; opens the Moments page through `link()` (a preview stays one). **Only past 5** — with 5 or fewer it would show
     nothing new (a link, not a filter, so §6's "never hide" doesn't apply). Loading / error ("Couldn’t load moments." + Retry)
     under the eyebrow; left out at 0.
@@ -4304,9 +4407,10 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     collapses to it; no spinner, no error, no Retry — it's decoration). With a photo the gradient is painted on the
     words block itself (and on the empty 2 : 1 box while it loads), so the eyebrow always sits on the darkest stop.
   - *Our mission* (only with 1+ missions, Settings order): `SectionLabel` "Our mission", then one white `card` with
-    hairline rows (`RC.hairline`, none after the last); a row: padding 16, tile 40 radius 12 `#f5f3ff`, icon 16
-    `#7c3aed` (`iconFor(m.icon ?? DEFAULT_MISSION_ICON)`; one colour for all, as Settings — violet here, not Settings'
-    indigo), 12 gap, then the title 16/800 `#1e293b` over the mission 15 `#475569` line height 1.45, 2 apart; no title →
+    hairline rows (`RC.hairline`, none after the last); a row: padding 16, tile 40 round `STAFF.lilacSoft`, icon 16
+    `STAFF.violet` (`iconFor(m.icon)`; one colour for all, as Settings — violet here, not Settings' indigo) — **no icon →
+    its number** (its place among all the missions, `missionNumber(i)`) 17/800 violet tabular, line height 1 (built
+    2026-12-31, BR-CO-22; 5.2:1); the tile stays `aria-hidden` (the list already says "1 of 4"), 12 gap, then the title 16/800 `#1e293b` over the mission 15 `#475569` line height 1.45, 2 apart; no title →
     the mission alone, 15 `#334155`. Both wrap, never cut. A `<ul>`, no chevron, no hover.
   - *Our core values* (only with 1+ readable values; `readCoreValues` null = none): `SectionLabel` "Our core values",
     then a `<ul>` grid `repeat(auto-fill, minmax(160px, 1fr))`, gap 12 (2 columns at 390, 3 at 640; an odd last tile
@@ -5363,6 +5467,9 @@ Order: **loading → error → empty → content.**
   version the form started from with theirs) + a "Show their version" disclosure (read-only, inline). The primary becomes
   "Save anyway" (sends the new version), with a quiet "Use their version" (loads theirs into the form). Gone on the next
   successful save. Deleted meanwhile (404): a red notice "This notice was deleted while you were editing." and Save off.
+- **Changed while the form was left** (a kept draft whose record changed — built 2026-12-31): the form opens on the
+  new version with the staff note band "This was changed since you left it, so your changes weren’t kept." — §5
+  "Half-written staff forms".
 - **Disabled controls:** `cursor: default` (never `not-allowed`), opacity ~0.35–0.5, with a tooltip saying why. A
   control that still shows a value (a filter pill) greys instead of fading, so the value stays readable (§4 `FilterPill`).
   A staff page's off button greys too (`offStyle`, §5 "The staff look (v4)"), its reason in words under it.
@@ -5531,7 +5638,9 @@ materials are not taken from it beyond the glass already built. In this codebase
   `OPERATION_TIMETABLE_PLAN` — no longer the Tools module; ADR 0034, BR-PLAN-58), **Event Planning** (`/operations/school-events/planning`,
   `faCalendarDays`, `OPERATION_EVENTS_MANAGE`) and **Upcoming Events** (`/operations/school-events`, `faCalendarCheck`,
   `OPERATION_EVENTS_TRACK` or the planners' view); its heading shows when any item does. The Manager view's Planning
-  group holds the Planner only (`managerAreas.ts`), shown at every width: the Planner home works on a phone; the editor
+  group holds the Planner only (`managerAreas.ts`; *agreed 2026-12-31, not built (BR-VIEW-20): then Event Planning
+  `faCalendarDays` `view: PLAN_EVENTS_VIEW`, then Upcoming Events `faCalendarCheck` `view: TRACK_EVENTS_VIEW` — the
+  menu's order, each on its route's guard; the server gives planners the track view*), shown at every width: the Planner home works on a phone; the editor
   opens there too (cramped, not blocked). The planning pages in Settings (Classes, Subjects, Task categories, Working day)
   follow the same function (`settingsNav.ts` `SETTINGS_ACCESS`). **Who is planned is not a Settings page** (user,
   2026-12-18): it's the editor's Staff to plan pop-up (§5 "Planner resource tray"); `/settings/staff-to-plan` only

@@ -13,7 +13,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import NoticeHistory from './NoticeHistory.js';
 import { NoticeRow, NoticeSkeleton, PoolRow, RefreshFailedLine, STAFF_THEME as T, SchoolNewsRow, StateCard, cardStyle } from './NoticeParts.js';
 import NoticeReadList from './NoticeReadList.js';
-import { whenLabel } from './noticeDisplay.js';
+import { PAST_STEP, whenLabel } from './noticeDisplay.js';
 import LoadMoreSentinel from '../../components/common/LoadMoreSentinel.js';
 import { useShownRows } from './useShownRows.js';
 
@@ -53,8 +53,8 @@ export function PastNoticesPage() {
   // The card only when nothing has loaded (kept through Retry); a failed refresh keeps the rows, with a line under them.
   const load = useFailedLoad(q);
   const skeleton = useDelayedFlag(q.isPending);
-  // 15 at a time, more as the end comes near; Back from one returns to the same rows and place (BR-NB-69).
-  const rows = useShownRows();
+  // 10 at a time, more as the end comes near; Back from one returns to the same rows and place (BR-NB-69).
+  const rows = useShownRows(PAST_STEP);
   const all = q.data ?? [];
   return (
     <Page title="Past notices">

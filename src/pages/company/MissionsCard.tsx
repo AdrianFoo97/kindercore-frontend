@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { patchSetting } from '../../api/settings.js';
 import DeleteDialog from '../../components/common/DeleteDialog.js';
 import { useToast } from '../../components/common/Toast.js';
-import { iconOptionOf } from '../../constants/coreValueIcons.js';
-import { DEFAULT_MISSION_ICON, MISSIONS_MAX, MISSION_TILE, missionsOf, moved, type Mission } from '../../utils/companyProfile.js';
+import { missionTile } from './companyParts.js';
+import { MISSIONS_MAX, missionsOf, moved, type Mission } from '../../utils/companyProfile.js';
 import MissionModal, { type MissionDraft } from './MissionModal.js';
 import ProfileListCard, { ZhLine } from './ProfileListCard.js';
 
@@ -75,7 +75,7 @@ export default function MissionsCard({ missions, canEdit, onStored }: {
         rows={missions.map((m, i) => ({
           key: `${i}:${m.title ?? ''}:${m.text}`,
           name: missionName(m, i),
-          tile: { icon: iconOptionOf(m.icon ?? DEFAULT_MISSION_ICON).icon, ...MISSION_TILE },
+          tile: missionTile(m.icon, i),
           content: (
             <>
               {m.title && <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', lineHeight: 1.4 }}>{m.title}</div>}

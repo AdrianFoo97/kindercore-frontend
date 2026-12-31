@@ -10,7 +10,7 @@ import { iconFor } from '../../constants/coreValueIcons.js';
 import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
-import { DEFAULT_MISSION_ICON, missionsOf, valueTile, visionOf, type Mission, type Vision } from '../../utils/companyProfile.js';
+import { missionNumber, missionsOf, valueTile, visionOf, type Mission, type Vision } from '../../utils/companyProfile.js';
 import { readCoreValues } from '../../utils/coreValues.js';
 import type { CoreValue } from '../../types/index.js';
 import { EmptyCard, LoadState, RC, RewardsFrame, SectionLabel, card, sectionGap } from '../rewards/rewardsUi.js';
@@ -202,7 +202,9 @@ function Missions({ missions, lang }: { missions: Mission[]; lang: Lang }) {
                 width: 40, height: 40, borderRadius: STAFF_RADIUS.pill, background: STAFF.lilacSoft, color: STAFF.violet, flexShrink: 0,
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               }}>
-                <FontAwesomeIcon icon={iconFor(m.icon ?? DEFAULT_MISSION_ICON)} style={{ fontSize: 16 }} />
+                {/* With no icon, its place in the list (BR-CO-22); hidden from screen readers, as the list already says "1 of 4". */}
+                {m.icon ? <FontAwesomeIcon icon={iconFor(m.icon)} style={{ fontSize: 16 }} />
+                  : <span style={{ fontSize: 17, fontWeight: 800, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{missionNumber(i)}</span>}
               </span>
               {/* At least the tile's height, words centred on it: a one-line mission sits level with its icon. */}
               <div style={{

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -70,7 +70,7 @@ const showHome = () => {
 };
 /** A step on their career board toward the next role (p-senior), unfinished unless a test says so. */
 const quest = (id: string, title: string, required: boolean, displayOrder = 0, status = 'IN_PROGRESS') =>
-  ({ id, title, required, positionId: 'p-senior', displayOrder, progress: { isTargeted: false, status } });
+  ({ id, title, required, positionId: 'p-senior', displayOrder, description: `About ${title}.`, progress: { isTargeted: false, status } });
 const NEXT = { name: 'Senior Teacher', positionId: 'p-senior' };
 
 describe('Staff Home — its headings', () => {
@@ -88,18 +88,22 @@ describe('Staff Home — its headings', () => {
     expect(screen.queryByRole('heading', { name: /Next up|Next class|School news|Upcoming events|Coming up/ })).toBeNull();
   }, 15_000); // the whole Home page renders
 
-  it('shows the next role’s first unfinished required step under a plain “Current focus” heading, opening My career', async () => {
+  it('shows the next role’s first unfinished required step under a plain “Current focus” heading, opening its details in a pop-up on Home', async () => {
     career.data = { nextPosition: NEXT, missions: [quest('q2', 'Observe a colleague', false, 1), quest('q1', 'Lead a parent workshop', true, 2), quest('q0', 'Done already', true, 0, 'COMPLETED')] };
     showHome();
     const focus = await screen.findByRole('heading', { level: 2, name: 'Current focus' }, { timeout: 5000 }); // after the career answer
     expect(focus.textContent).toBe('Current focus'); // the heading itself stays just its name
     expect(screen.queryByText(/Senior Teacher/)).toBeNull();
-    const row = screen.getByRole('link', { name: 'Lead a parent workshop, required. Open My career' });
+    const row = screen.getByRole('button', { name: 'Lead a parent workshop, required. Open mission details' });
     // Nothing beside it — no next-role note: the bare heading (no link, so no 44 px row), then its card.
     expect(focus.nextElementSibling).toBe(row);
-    expect(row.getAttribute('href')).toBe('/teachers/t-me/my-career');
     expect(screen.queryByText('Observe a colleague')).toBeNull();
     expect(screen.queryByText('Done already')).toBeNull();
+    // The step's own details, over Home — Home stays (the user, 2026-12-31).
+    fireEvent.click(row);
+    const popup = await screen.findByRole('dialog');
+    expect(within(popup).getByText('About Lead a parent workshop.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Current focus' })).toBeTruthy();
   }, 15_000); // the whole Home page renders
 
   it('leaves Current focus out at the top role, and once every step toward the next role is done', async () => {

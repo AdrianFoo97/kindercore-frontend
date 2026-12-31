@@ -9,6 +9,9 @@ import AttachmentPicker from '../../components/common/AttachmentPicker.js';
 import FormModal from '../../components/common/FormModal.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useDiscardConfirm } from '../../hooks/useDiscardConfirm.js';
+import { useKeptDraft } from '../../hooks/useKeptDraft.js';
+import { keptValue, myDraftKey, readDraft } from '../../utils/formDrafts.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { receiptRules } from '../medicalClaims/receiptFiles.js';
 import { RmBox } from '../settings/points/PointsFields.js';
@@ -18,6 +21,8 @@ import { RC, deliveredDay, fmtDay } from './rewardsUi.js';
 // for the day they want to use it (optional, today or later, by its last day) and a note (optional), then "Ask to use". A
 // receipt reward asks for the receipt (1–3 photos or PDFs), the amount spent (kept as typed), the receipt's date and a
 // note, then "Send receipt". HR approves or declines.
+// What's typed and picked is kept per reward until the page reloads (ADR 0091): a tap outside or Escape puts the sheet
+// aside, Cancel throws it away (asking first when something was typed).
 
 /** What's wrong with the chosen day, or null. Never changes what was picked. */
 function dayProblem(day: string, today: string, expiresOn: string | null): string | null {
@@ -57,20 +62,32 @@ function useAsk(teacherId: string, done: () => void) {
   return { refusal, setRefusal, onError, onSuccess };
 }
 
+/** One kept draft per reward, for the person signed in. */
+function useRewardDraft<T>(teacherId: string, reward: RewardRedemption) {
+  const key = myDraftKey(teacherId, 'reward-receipt', reward.id);
+  const [restored] = useState(() => keptValue(readDraft<T>(key, null)));
+  return { key, restored };
+}
+
 function AskSheet({ teacherId, reward, onClose }: { teacherId: string; reward: RewardRedemption; onClose: () => void }) {
   const { field, label } = useFieldStyles();
   const { showToast } = useToast();
   const today = todayInMalaysia();
-  const [day, setDay] = useState('');
-  const [note, setNote] = useState('');
-  const { refusal, setRefusal, onError, onSuccess } = useAsk(teacherId, () => { showToast(`Asked to use ${reward.label}`); onClose(); });
+  const draft = useRewardDraft<{ day: string; note: string }>(teacherId, reward);
+  const [day, setDay] = useState(draft.restored?.day ?? '');
+  const [note, setNote] = useState(draft.restored?.note ?? '');
+  const unsaved = !!day || !!note.trim();
+  const { settled } = useKeptDraft(draft.key, { day, note }, unsaved);
+  const { askDiscard, dialog } = useDiscardConfirm();
+  const { refusal, setRefusal, onError, onSuccess } = useAsk(teacherId, () => { settled(); showToast(`Asked to use ${reward.label}`); onClose(); });
   const ask = useMutation({ mutationFn: () => askToUseReward(teacherId, reward.id, { useOn: day || null, note: note.trim() || null }), onSuccess, onError });
 
   const problem = dayProblem(day, today, reward.expiresOn)
     ?? (note.length > POINTS_LIMITS.useNoteMax ? `Keep the note to ${POINTS_LIMITS.useNoteMax} characters.` : null);
 
-  return (
-    <FormModal title={`Use ${reward.label}`} onClose={onClose} width={440} cancelLabel="Cancel" accent={RC.accent}
+  return (<>
+    <FormModal title={`Use ${reward.label}`} onClose={onClose} onCancel={() => askDiscard({ unsaved, onDiscard: () => { settled(); onClose(); } })}
+      width={440} cancelLabel="Cancel" accent={RC.accent}
       primary={{ label: ask.isPending ? 'Asking…' : 'Ask to use', onClick: () => { setRefusal(null); ask.mutate(); }, busy: ask.isPending, disabled: !!problem || ask.isPending, hint: problem ?? undefined, tone: RC.accent }}
       problemText={problem ?? refusal ?? undefined}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -83,7 +100,8 @@ function AskSheet({ teacherId, reward, onClose }: { teacherId: string; reward: R
         <NoteField note={note} onChange={n => { setNote(n); setRefusal(null); }} max={POINTS_LIMITS.useNoteMax} field={field} label={label} />
       </div>
     </FormModal>
-  );
+    {dialog}
+  </>);
 }
 
 /** A receipt reward (BR-PTS-314 to 317): what's typed is kept as typed; Send receipt waits until each field is right. */
@@ -91,12 +109,17 @@ function ReceiptSheet({ teacherId, reward, onClose }: { teacherId: string; rewar
   const { isMobile, field, label } = useFieldStyles();
   const { showToast } = useToast();
   const today = todayInMalaysia();
-  const [files, setFiles] = useState<File[]>([]);
+  // Only files ready to send are kept: one still being prepared is picked again.
+  const draft = useRewardDraft<{ files: File[]; spent: string; day: string; note: string }>(teacherId, reward);
+  const [files, setFiles] = useState<File[]>(draft.restored?.files ?? []);
   const [preparing, setPreparing] = useState<readonly File[]>([]);
-  const [spent, setSpent] = useState('');
-  const [day, setDay] = useState(today);
-  const [note, setNote] = useState('');
-  const { refusal, setRefusal, onError, onSuccess } = useAsk(teacherId, () => { showToast('Receipt sent'); onClose(); });
+  const [spent, setSpent] = useState(draft.restored?.spent ?? '');
+  const [day, setDay] = useState(draft.restored?.day ?? today);
+  const [note, setNote] = useState(draft.restored?.note ?? '');
+  const unsaved = files.length > 0 || !!spent.trim() || day !== today || !!note.trim();
+  const { settled } = useKeptDraft(draft.key, { files, spent, day, note }, unsaved);
+  const { askDiscard, dialog } = useDiscardConfirm();
+  const { refusal, setRefusal, onError, onSuccess } = useAsk(teacherId, () => { settled(); showToast('Receipt sent'); onClose(); });
   const send = useMutation({
     mutationFn: () => askToUseReward(teacherId, reward.id, { spent: spent.trim(), receiptDate: day, note: note.trim() || null }, files),
     onSuccess, onError,
@@ -118,8 +141,9 @@ function ReceiptSheet({ teacherId, reward, onClose }: { teacherId: string; rewar
   // The latest the picker offers: today, or the last day if that comes first.
   const maxDay = lastDay && lastDay < today ? lastDay : today;
 
-  return (
-    <FormModal title={`Use ${reward.label}`} onClose={onClose} width={440} cancelLabel="Cancel" accent={RC.accent}
+  return (<>
+    <FormModal title={`Use ${reward.label}`} onClose={onClose} onCancel={() => askDiscard({ unsaved, onDiscard: () => { settled(); onClose(); } })}
+      width={440} cancelLabel="Cancel" accent={RC.accent}
       primary={{ label: send.isPending ? 'Sending…' : 'Send receipt', onClick: () => { touched(); send.mutate(); }, busy: send.isPending, disabled: !!problem || send.isPending, hint: problem ?? undefined, tone: RC.accent }}
       problemText={footerLine ?? undefined} problemTone={footerIsError ? 'error' : 'info'}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -150,7 +174,8 @@ function ReceiptSheet({ teacherId, reward, onClose }: { teacherId: string; rewar
       {/* RmBox is the settings box: its focus ring is drawn here. */}
       <style>{`.pts-input:focus { outline: none; border-color: ${RC.accent}; box-shadow: 0 0 0 3px ${RC.accentSoft}; }`}</style>
     </FormModal>
-  );
+    {dialog}
+  </>);
 }
 
 function NoteField({ note, onChange, max, field, label }: { note: string; onChange: (note: string) => void; max: number; field: CSSProperties; label: CSSProperties }) {

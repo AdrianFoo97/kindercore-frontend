@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons';
-import { fetchStrengthMoments, fetchStrengths, momentLine, momentOpenLabel, momentWhen, momentsKey, strengthsKey, timesLabel } from '../../api/strengths.js';
+import { fetchStrengthMoments, fetchStrengths, momentLine, momentOpenLabel, momentWhen, momentsKey, NO_CORE_VALUES, NO_LONGER_A_VALUE, NOT_YET, strengthsKey, timesLabel } from '../../api/strengths.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
@@ -62,10 +62,9 @@ export function StaffStrengthsSection({ teacherId }: { teacherId: string }) {
       <section aria-labelledby="staff-strengths" style={card}>
         <h2 id="staff-strengths" style={title}>Strengths</h2>
         {!q.data ? <Loading loading={q.isLoading} error={q.isError} onRetry={() => q.refetch()} what="strengths" />
-          : q.data.values.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 13, color: C.muted }}>
-              {q.data.coreValuesSetUp ? 'Not recognised for a core value yet.' : 'No core values set up yet.'}
-            </p>
+          // As My values in action: every school value is listed once any is set up (BR-PTS-377), so viewers see the same.
+          : !q.data.coreValuesSetUp ? (
+            <p style={{ margin: 0, fontSize: 13, color: C.muted }}>{NO_CORE_VALUES}</p>
           ) : (
             <>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -75,9 +74,9 @@ export function StaffStrengthsSection({ teacherId }: { teacherId: string }) {
                     <tr key={v.id}>
                       <td style={{ ...td, fontWeight: 600 }}>
                         {v.name}
-                        {v.removed && <span style={{ display: 'block', fontSize: 12, fontWeight: 400, color: C.muted }}>No longer a core value</span>}
+                        {v.removed && <span style={{ display: 'block', fontSize: 12, fontWeight: 400, color: C.muted }}>{NO_LONGER_A_VALUE}</span>}
                       </td>
-                      <td style={{ ...td, textAlign: 'right', paddingRight: 0, fontVariantNumeric: 'tabular-nums' }}>{timesLabel(v.count)}</td>
+                      <td style={{ ...td, textAlign: 'right', paddingRight: 0, fontVariantNumeric: 'tabular-nums' }}>{v.count > 0 ? timesLabel(v.count) : NOT_YET}</td>
                     </tr>
                   ))}
                 </tbody>

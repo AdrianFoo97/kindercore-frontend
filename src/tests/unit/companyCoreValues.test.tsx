@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, within, act, cleanup } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
 import { iconFor } from '../../constants/coreValueIcons.js';
-import { DEFAULT_MISSION_ICON, valueTile } from '../../utils/companyProfile.js';
+import { valueTile } from '../../utils/companyProfile.js';
 
 // Settings → Company (company-profile.md BR-CO-1 to 7, AC-CO-1 to 5; points-rewards.md §6.13b BR-PTS-282 to 285,
 // AC-PTS-321 to 323; ADR 0044, 0056, 0070): the Vision banner, the Mission card and the Core values card. Every add, edit,
@@ -59,12 +59,16 @@ async function open() {
 const settle = () => act(async () => { await new Promise(done => setTimeout(done, 30)); });
 const card = (title: 'Core values' | 'Mission' | 'Vision') => screen.getByRole('region', { name: title });
 const rows = (title: 'Core values' | 'Mission') => [...card(title).querySelectorAll('li')];
-/** Each row's words, top to bottom. */
-const texts = (title: 'Core values' | 'Mission') => rows(title).map(r => r.textContent?.trim());
+/** Each row's words, top to bottom — not a mission tile's number, which is drawn for the eye only (aria-hidden). */
+const texts = (title: 'Core values' | 'Mission') => rows(title).map(r => {
+  const copy = r.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('[aria-hidden]').forEach(h => h.remove());
+  return copy.textContent?.trim();
+});
 /** A row's icon tile: its colours, and the icon it draws. */
 const tileOf = (row: HTMLElement) => {
   const tile = row.querySelector<HTMLElement>('span[aria-hidden]')!;
-  return { background: tile.style.background, color: tile.style.color, icon: tile.querySelector('svg')?.getAttribute('data-icon') };
+  return { background: tile.style.background, color: tile.style.color, icon: tile.querySelector('svg')?.getAttribute('data-icon'), text: tile.textContent };
 };
 /** A colour as the browser writes it back. */
 const rgb = (hex: string) => {
@@ -323,12 +327,42 @@ describe('Settings → Company — editing and deleting a core value', () => {
 describe('Settings → Company — the mission card (BR-CO-4, 5)', () => {
   const missionIcon = (i: number) => tileOf(rows('Mission')[i]).icon;
 
-  it('shows missions saved before titles and icons with the default mission icon, no title, and their text (AC-CO-3)', async () => {
+  /** A mission tile's number: what it shows in place of an icon. */
+  const missionNumber = (i: number) => tileOf(rows('Mission')[i]).text;
+
+  it('shows a mission with no icon as its number in the whole list — 1, 3 and 4 around mission 2’s icon — never the old bullseye (AC-CO-3)', async () => {
+    server.company_missions = [
+      'Safe days', { text: 'Happy days', zh: null, title: 'Joy', icon: 'heart' }, 'Kind days', { text: 'Brave days', zh: null, title: null, icon: null },
+    ];
     await open();
-    expect(texts('Mission')).toEqual(['Safe days', 'Happy days']);
-    expect([missionIcon(0), missionIcon(1)]).toEqual([iconFor(DEFAULT_MISSION_ICON).iconName, iconFor(DEFAULT_MISSION_ICON).iconName]);
-    expect(missionIcon(0)).not.toBe('heart');
+    expect(texts('Mission')).toEqual(['Safe days', 'JoyHappy days', 'Kind days', 'Brave days']);
+    expect([0, 1, 2, 3].map(missionNumber)).toEqual(['1', '', '3', '4']);
+    expect([0, 1, 2, 3].map(missionIcon)).toEqual([undefined, iconFor('heart').iconName, undefined, undefined]);
+    expect(card('Mission').querySelector('svg[data-icon="bullseye"]')).toBeNull();
+    // Its buttons still name it by its place.
     expect(within(card('Mission')).getByRole('button', { name: 'Edit mission 1' })).toBeInTheDocument();
+  });
+
+  it('in the pop-up, a mission with no icon previews the number it will have — “No icon, shows its number” — following the Position field; a new one shows the next number (AC-CO-3)', async () => {
+    server.company_missions = ['Safe days', 'Happy days', 'Kind days'];
+    await open();
+    const preview = () => inDialog().getByRole('group', { name: 'Icon' }).querySelector<HTMLElement>('span[aria-hidden]')!;
+    press('Edit mission 1', card('Mission'));
+    expect(preview().textContent).toBe('1');
+    expect(preview().querySelector('svg')).toBeNull();
+    expect(inDialog().getByText('No icon, shows its number')).toBeInTheDocument();
+    fireEvent.change(field('Position'), { target: { value: '2' } });
+    expect(preview().textContent).toBe('3');
+    cleanup();
+    await open();
+    press('Add mission', card('Mission'));
+    expect(preview().textContent).toBe('4');
+    // An icon chosen: the icon in place of the number; “Remove icon” brings the number back.
+    press('Choose icon', dialog());
+    pickIcon('Group of people');
+    expect([preview().textContent, preview().querySelector('svg')?.getAttribute('data-icon')]).toEqual(['', iconFor('people').iconName]);
+    press('Remove icon', dialog());
+    expect(preview().textContent).toBe('4');
   });
 
   it('lays out Add mission as Title and Icon, then Mission and Mission in Chinese — no Position on Add — with Add off until the mission is typed (AC-CO-4)', async () => {
@@ -399,7 +433,7 @@ describe('Settings → Company — the mission card (BR-CO-4, 5)', () => {
     expect(inDialog().getByRole('button', { name: 'Remove icon' })).toBeInTheDocument();
   });
 
-  it('saves a mission whose icon is removed with none, so the default icon shows (AC-CO-3)', async () => {
+  it('saves a mission whose icon is removed with none, so its number shows (AC-CO-3)', async () => {
     server.company_missions = [{ text: 'Grow as teachers', zh: null, title: 'Teachers', icon: 'people' }];
     await open();
     expect(missionIcon(0)).toBe(iconFor('people').iconName);
@@ -409,7 +443,7 @@ describe('Settings → Company — the mission card (BR-CO-4, 5)', () => {
     fireEvent.click(mainButton('Save'));
     await waitFor(() => expect(api.toast).toHaveBeenCalledWith('Mission saved'));
     expect(api.patchSetting.mock.calls[0]).toEqual(['company_missions', [{ text: 'Grow as teachers', zh: null, title: 'Teachers', icon: null }]]);
-    expect(missionIcon(0)).toBe(iconFor(DEFAULT_MISSION_ICON).iconName);
+    expect([missionNumber(0), missionIcon(0)]).toEqual(['1', undefined]);
   });
 
   it('at 10 missions, “Add mission” stays in reach but says why it can’t add an 11th, and opens nothing (AC-CO-4)', async () => {

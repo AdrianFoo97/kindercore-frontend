@@ -1,7 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation, faCircleInfo, faUsers } from '@fortawesome/free-solid-svg-icons';
 import MultiSearchSelect from '../../components/common/MultiSearchSelect.js';
-import SegmentedControl from '../../components/common/SegmentedControl.js';
+import SegmentedControl, { type SegmentedTone } from '../../components/common/SegmentedControl.js';
 
 // "Who it's for" — Everyone, or branches and / or departments, with the live staff count. The notice form and the event
 // form share it (design spec C). Notices can't be posted to nobody (red, blocks); an event may match nobody yet
@@ -11,7 +11,7 @@ export interface Audience { everyone: boolean; branchIds: string[]; departmentId
 
 export const someStaffEmpty = (a: Audience) => !a.everyone && !a.branchIds.length && !a.departmentIds.length;
 
-export default function AudienceField({ idPrefix, accent, labelStyle, audience, onChange, branches, departments, count, emptyAllowed = false, heading = true }: {
+export default function AudienceField({ idPrefix, accent, labelStyle, audience, onChange, branches, departments, count, emptyAllowed = false, heading = true, tone = 'default' }: {
   idPrefix: string; accent: string; labelStyle: React.CSSProperties; audience: Audience; onChange: (patch: Partial<Audience>) => void;
   branches: { id: string; name: string }[]; departments: { departmentId: string; name: string }[];
   /** The live count: the number, and whether it's an older one shown while it recounts. */
@@ -19,13 +19,15 @@ export default function AudienceField({ idPrefix, accent, labelStyle, audience, 
   emptyAllowed?: boolean;
   /** Show the "Who it’s for" label (off inside a tab of that name). */
   heading?: boolean;
+  /** The Everyone / Some staff control's look: 'staff' in the staff app. */
+  tone?: SegmentedTone;
 }) {
   const empty = someStaffEmpty(audience);
   return (
     <div>
       {/* Off inside a tab already named "Who it's for" — the control keeps the name for screen readers. */}
       {heading && <span style={labelStyle}>Who it’s for</span>}
-      <SegmentedControl ariaLabel="Who it’s for" accent={accent} value={audience.everyone ? 'all' : 'some'}
+      <SegmentedControl ariaLabel="Who it’s for" accent={accent} tone={tone} value={audience.everyone ? 'all' : 'some'}
         segments={[{ key: 'all', label: 'Everyone' }, { key: 'some', label: 'Some staff' }]}
         onChange={k => onChange({ everyone: k === 'all' })} />
       {!audience.everyone && (

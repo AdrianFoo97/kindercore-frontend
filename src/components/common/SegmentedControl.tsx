@@ -11,6 +11,8 @@ import { STAFF } from './staffTheme.js';
 // still on first paint; Reduce Motion makes it instant (main.tsx's global rule). The content below swaps at once.
 
 const GAP = 2;
+/** From five segments the side padding narrows, so five short labels fit at 320 px (the phone's limit is five). */
+const NARROW_FROM = 5;
 const THUMB_SLIDE = 'transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)';
 
 /** The control's look. `staff`: the staff app's pill switch (a lilac track, a round white thumb, plum / dusk labels). */
@@ -25,6 +27,8 @@ export interface Segment<K extends string> {
   label: string;
   /** Shown after the label, e.g. how many items are in that view. */
   count?: number;
+  /** The name read out when the label is short-hand ("Q2 2025" for "Q2 ’25"). */
+  srLabel?: string;
 }
 
 interface Props<K extends string> {
@@ -65,8 +69,8 @@ export default function SegmentedControl<K extends string>({ segments, value, on
       {segments.map(s => {
         const on = s.key === value;
         return (
-          <button key={s.key} type="button" role="tab" aria-selected={on} onClick={() => onChange(s.key)} className="tap kc-press-text" style={{
-            minHeight: isMobile ? 44 : 36, padding: '0 8px', border: 'none', borderRadius: look.radius, fontFamily: 'inherit', fontSize: look.fontSize,
+          <button key={s.key} type="button" role="tab" aria-selected={on} aria-label={s.srLabel} onClick={() => onChange(s.key)} className="tap kc-press-text" style={{
+            minHeight: isMobile ? 44 : 36, padding: n >= NARROW_FROM ? '0 4px' : '0 8px', border: 'none', borderRadius: look.radius, fontFamily: 'inherit', fontSize: look.fontSize,
             fontWeight: on ? look.onWeight : look.offWeight, color: on ? chosen : look.off, background: 'transparent', position: 'relative', zIndex: 1,
             cursor: 'pointer',
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, minWidth: 0,

@@ -7,6 +7,8 @@ import { useToast } from '../../components/common/Toast.js';
 import { SEND_FAILED, StaffSendArea } from '../../components/common/staffForm.js';
 import { useIsWide } from '../../hooks/useIsWide.js';
 import { useWarnOnUnload } from '../../hooks/useWarnOnUnload.js';
+import { useKeptDraft } from '../../hooks/useKeptDraft.js';
+import { keptValue, myDraftKey, readDraft } from '../../utils/formDrafts.js';
 import FacilityIssueFields, { TEACHER_FACILITY_THEME } from './FacilityIssueFields.js';
 import { emptyFacilityDraft, facilityDraftProblem, facilityDraftToInput, type FacilityDraft } from './facilityDisplay.js';
 import { sendingLabel } from '../../components/common/privateFiles.js';
@@ -33,13 +35,16 @@ function TeacherReportFacilityPageOwn() {
   const qc = useQueryClient();
   const wide = useIsWide();
   const { showToast } = useToast();
-  const [draft, setDraft] = useState<FacilityDraft>(emptyFacilityDraft);
+  // A half-written report, photos and videos included, comes back as it was left until the page reloads (ADR 0091).
+  const draftKey = myDraftKey(id!, 'facility', 'new');
+  const [draft, setDraft] = useState<FacilityDraft>(() => keptValue(readDraft<FacilityDraft>(draftKey, null)) ?? emptyFacilityDraft());
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   /** Upload progress 0–1 while photos / videos are sending; null otherwise. */
   const [progress, setProgress] = useState<number | null>(null);
   // Kept while sending too: closing the tab mid-upload still asks. A sent report navigates away, which removes it.
   useWarnOnUnload(hasWork(draft));
+  const { settled } = useKeptDraft(draftKey, draft, hasWork(draft));
   const problem = facilityDraftProblem(draft);
 
   const submit = async () => {
@@ -48,6 +53,7 @@ function TeacherReportFacilityPageOwn() {
     setFailed(null);
     try {
       await reportFacilityIssue(facilityDraftToInput(draft), draft.files, draft.files.length ? setProgress : undefined);
+      settled();
       qc.invalidateQueries({ queryKey: ['my-facility-issues'] });
       qc.invalidateQueries({ queryKey: ['facility-issues'] });
       showToast('Report sent', 'success');

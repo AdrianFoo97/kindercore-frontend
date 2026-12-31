@@ -14,6 +14,8 @@ import { PHONE_POPUP_BACKDROP_CLASS, PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_P
 //    only a read-only pop-up (no main action) — a stray tap must never throw away a half-filled form.
 //  - Desktop (macOS): a centred dialog — Cancel leading, main action trailing
 //    in the footer; Return = main action, Escape = Cancel. Clicking the dimmed background does nothing there.
+//  - A form that keeps its draft (`onCancel`, ADR 0091): closing it loses nothing, so a tap on the background and Escape
+//    put it aside through onClose, on a phone and on a computer; only its Cancel goes to onCancel (throwing it away).
 
 export interface FormModalPrimary {
   label: string;
@@ -31,6 +33,11 @@ interface Props {
   title: string;
   subtitle?: string;
   onClose: () => void;
+  /**
+   * Pass `onCancel` only for a form that keeps a draft (ADR 0091): closing then loses nothing, so the backdrop may close
+   * it. The Cancel button calls it (it throws the draft away); a tap on the background and Escape call `onClose`.
+   */
+  onCancel?: () => void;
   /** The form (not used with `tabs` — each tab brings its own pane). */
   children?: React.ReactNode;
   /** The main action. Omit for a read-only sheet (then only "Close"). */
@@ -84,17 +91,28 @@ export interface FormModalTab { key: string; label: string; problem?: boolean; c
 const INDIGO = '#5a67d8';
 const DANGER = '#b91c1c';
 
-export default function FormModal({ title, subtitle, onClose, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice, noticeAbove, footer, accent = INDIGO }: Props) {
+export default function FormModal({ title, subtitle, onClose, onCancel, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice, noticeAbove, footer, accent = INDIGO }: Props) {
   const textBtn: React.CSSProperties = { ...sheetTextBtn, color: accent };
   const { isMobile } = useIsMobile();
   const cancelText = cancelLabel ?? (primary ? 'Cancel' : 'Close');
   const canSubmit = !!primary && !primary.busy && !primary.disabled;
 
   const requestClose = onClose;
+  const cancel = onCancel ?? onClose;
+  // A tap outside closes a read-only phone pop-up, and a form that keeps its draft (phone and computer alike) — never
+  // while the main action is working, as Escape (the answer would land on a closed pop-up).
+  const backdropCloses = ((isMobile && !primary) || !!onCancel) && !primary?.busy;
   const dialog = useRef<HTMLDivElement>(null);
   const headerSlot = useRef<HTMLDivElement>(null);
-  // Phone: only a press that starts AND ends on the backdrop closes — not a drag (e.g. selecting text) out of the card.
+  // Only a press that starts AND ends on the backdrop closes — not a drag (e.g. selecting text) out of the card.
   const pressedBackdrop = useRef(false);
+  const backdropPress = {
+    onPointerDown: (e: React.PointerEvent) => { pressedBackdrop.current = e.target === e.currentTarget; },
+    onClick: (e: React.MouseEvent) => {
+      if (backdropCloses && pressedBackdrop.current && e.target === e.currentTarget) requestClose();
+      pressedBackdrop.current = false;
+    },
+  };
   // Focus goes into the pop-up when it opens (its first field, unless something inside already took it) and back to
   // where it was when it closes — a keyboard user is never left behind the overlay. A picker that IS the title (the
   // Planner's `header`) isn't a field to fill in: the dialog itself takes focus, so no box shows round the title on
@@ -160,17 +178,17 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 8, padding: '6px 8px', borderBottom: '1px solid #f1f5f9' }}>
         <div>{secondary
           ? <button type="button" id={secondary.id} onClick={secondary.onClick} disabled={secondary.disabled} style={{ ...textBtn, ...(secondary.disabled ? { color: '#64748b', cursor: 'default' } : {}) }}>{secondary.label}</button>
-          : <button type="button" onClick={requestClose} style={textBtn}>{cancelText}</button>}</div>
+          : <button type="button" onClick={cancel} style={textBtn}>{cancelText}</button>}</div>
         <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '55vw' }}>{title}</h2>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{primaryButton}</div>
       </div>
     );
     // A centred card, 16 px from the sides (and clear of the notch / home bar); it never grows past the screen — the body
     // scrolls inside, so the header's Cancel / Save stay in view over the time pickers and the keyboard. Fades and scales
-    // in (none with reduced motion). A tap on the backdrop itself (not one inside the card) closes a read-only pop-up only.
+    // in (none with reduced motion). A tap on the backdrop itself (not one inside the card) closes a read-only pop-up, or
+    // a form that keeps its draft.
     return createPortal(
-      <div role="presentation" className={PHONE_POPUP_BACKDROP_CLASS} onPointerDown={e => { pressedBackdrop.current = e.target === e.currentTarget; }}
-        onClick={e => { if (!primary && pressedBackdrop.current && e.target === e.currentTarget) requestClose(); pressedBackdrop.current = false; }} style={phonePopupBackdrop(1000)}>
+      <div role="presentation" className={PHONE_POPUP_BACKDROP_CLASS} {...backdropPress} style={phonePopupBackdrop(1000)}>
         <style>{PHONE_POPUP_CSS}</style>
         <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={PHONE_POPUP_CLASS} style={{ outline: 'none',
           width: '100%', maxWidth: 420, maxHeight: PHONE_POPUP_MAX_HEIGHT, ...(tabs ? { height: PHONE_POPUP_MAX_HEIGHT } : {}),
@@ -198,7 +216,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
   }
 
   return (
-    <div role="presentation" style={{
+    <div role="presentation" {...backdropPress} style={{
       position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000,
       // Always centred (user, 2026-11-30). With tabs the pop-up keeps one height (stacked panes; the problem line takes
       // no room), so switching tabs never moves it under the pointer.
@@ -234,7 +252,7 @@ export default function FormModal({ title, subtitle, onClose, children, primary,
             <>
               {notice && !destructive && <div role="status" style={{ marginRight: 'auto', flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>}
               {destructive && <button type="button" onClick={destructive.onClick} disabled={destructive.disabled} style={{ ...modalBtn.cancel, border: 'none', background: 'none', color: DANGER, padding: '8px 8px', marginRight: 'auto', ...(destructive.disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}>{destructive.label}</button>}
-              <button type="button" onClick={requestClose} style={modalBtn.cancel}>{cancelText}</button>
+              <button type="button" onClick={cancel} style={modalBtn.cancel}>{cancelText}</button>
               {secondary && <button type="button" id={secondary.id} onClick={secondary.onClick} disabled={secondary.disabled} style={{ ...modalBtn.cancel, ...(destructive ? {} : { marginLeft: 'auto' }), ...(secondary.disabled ? { color: '#64748b', cursor: 'default' } : {}) }}>{secondary.label}</button>}
               {primaryButton}
             </>

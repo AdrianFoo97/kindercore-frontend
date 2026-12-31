@@ -57,6 +57,58 @@ describe('A form pop-up on a phone — a centred pop-up, never a bottom sheet', 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('a form that keeps what was typed is put aside by a tap outside it or Escape, without asking — and only Cancel goes to throwing it away — on a phone and on a computer (ADR 0091, BR-DRAFT-2, 6)', () => {
+    const onCancel = vi.fn();
+    for (const mobile of [true, false]) {
+      screenSize.mobile = mobile;
+      onClose.mockClear(); onCancel.mockClear();
+      const where = mobile ? 'phone' : 'computer';
+      const view = render(
+        <FormModal title="New task" onClose={onClose} onCancel={onCancel} primary={{ label: 'Add', onClick: onAdd }}>
+          <label>Title <input /></label>
+        </FormModal>,
+      );
+      const dialog = screen.getByRole('dialog', { name: 'New task' });
+      const backdrop = dialog.parentElement as HTMLElement;
+      // A drag that starts inside the card and ends outside it is not a tap outside.
+      fireEvent.pointerDown(within(dialog).getByLabelText('Title'));
+      fireEvent.click(backdrop);
+      expect(onClose, `${where}: a drag out of the card`).not.toHaveBeenCalled();
+      fireEvent.pointerDown(backdrop);
+      fireEvent.click(backdrop);
+      expect(onClose, `${where}: a tap outside puts it aside`).toHaveBeenCalledTimes(1);
+      expect(onCancel, `${where}: a tap outside never throws it away`).not.toHaveBeenCalled();
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(onClose, `${where}: Escape puts it aside`).toHaveBeenCalledTimes(2);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      expect(onCancel, `${where}: Cancel`).toHaveBeenCalledTimes(1);
+      expect(onClose, `${where}: Cancel is not a tap outside`).toHaveBeenCalledTimes(2);
+      view.unmount();
+    }
+  });
+
+  it('stays open on a tap outside it or Escape while its main action is still busy (“Asking…”) — so a refusal that comes back is still seen — on a phone and on a computer (ADR 0091)', () => {
+    const onCancel = vi.fn();
+    for (const mobile of [true, false]) {
+      screenSize.mobile = mobile;
+      onClose.mockClear();
+      const where = mobile ? 'phone' : 'computer';
+      const view = render(
+        <FormModal title="Use Coffee voucher" onClose={onClose} onCancel={onCancel} primary={{ label: 'Asking…', onClick: onAdd, busy: true }}>
+          <label>Note <input /></label>
+        </FormModal>,
+      );
+      const backdrop = screen.getByRole('dialog', { name: 'Use Coffee voucher' }).parentElement as HTMLElement;
+      fireEvent.pointerDown(backdrop);
+      fireEvent.click(backdrop);
+      expect(onClose, `${where}: a tap outside while busy`).not.toHaveBeenCalled();
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(onClose, `${where}: Escape while busy`).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog', { name: 'Use Coffee voucher' })).toBeTruthy();
+      view.unmount();
+    }
+  });
+
   it('closes a read-only pop-up on a tap on the backdrop — but not on a tap inside it, or a drag out of it', () => {
     render(<FormModal title="About this page" onClose={onClose}><p>Read me</p></FormModal>);
     const dialog = screen.getByRole('dialog', { name: 'About this page' });

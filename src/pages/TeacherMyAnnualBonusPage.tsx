@@ -1,26 +1,36 @@
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useAnnualBonusSummary } from '../hooks/useAnnualBonusSummary.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import { PoolDetail } from './profitSharing/PoolDetail.js';
 import { LoadState } from './rewards/rewardsUi.js';
-import { RefreshFailedLine } from '../components/common/StaffStateCard.js';
+import { NOTHING_PUBLISHED } from './teacherPay/PoolMonthTrack.js';
+import { RefreshFailedLine, StaffStateCard } from '../components/common/StaffStateCard.js';
 import { STAFF, STAFF_H1 } from '../components/common/staffTheme.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Annual Bonus — this year's TEAM bonus pool as Finance published it: the
+// Annual Bonus — a year's TEAM bonus pool as Finance published it: the
 // pool so far, which published months hit target, and one line on whether
 // this person is in the split. Never a personal share: it isn't final until
 // payout, and the split is by weight only. Same shape as
 // TeacherMyCompensationPoolsPage.tsx, year-scoped (12 months, rows of 4). The
 // admin AnnualBonusPage.tsx has the picker, exclusions and distribution table.
+// This year, or ?year=2026 from a bell or board line on an earlier year (ADR 0092;
+// no picker). "This year" is the server's, never the phone's clock.
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** "2026" → 2026; anything else → undefined (the server's default: this year). */
+const parseYear = (v: string | null): number | undefined => (v && /^\d{4}$/.test(v) ? Number(v) : undefined);
 
 export default function TeacherMyAnnualBonusPage() {
   const { id } = useParams<{ id: string }>();
+  const [params, setParams] = useSearchParams();
   const {
-    year, monthlyPools, poolAmount, hitsCount, elapsedCount,
-    eligibility, appraisal, isLoading, failed, retrying, retry, refreshFailed, refreshing, refresh,
-  } = useAnnualBonusSummary(id);
+    year, thisYear, thisQuarter, monthlyPools, poolAmount, hitsCount, elapsedCount,
+    eligibility, appraisal, isLoading, failed, refused, retrying, retry, refreshFailed, refreshing, refresh,
+  } = useAnnualBonusSummary(id, parseYear(params.get('year')));
+  const current = thisYear === null || year === thisYear;
+  // Keeps `from` (opened from the board: the Notices tab stays lit).
+  const seeThisYear = () => setParams(p => { const next = new URLSearchParams(p); next.delete('year'); return next; }, { replace: true });
 
   // The layout paints the staff wash and sets the font.
   const pageStyle: React.CSSProperties = {
@@ -42,15 +52,17 @@ export default function TeacherMyAnnualBonusPage() {
         <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4 }}>Annual bonus</h1>
 
         <LoadState loading={isLoading} error={failed} busy={retrying} onRetry={retry} what="the annual bonus" />
+        {/* ?year= the server refuses (before anything was published, or ahead): Retry can't help. */}
+        {refused && <StaffStateCard title={NOTHING_PUBLISHED} action={{ label: 'See this year', onClick: seeThisYear }} />}
 
         {refreshFailed && (
           <div style={{ marginBottom: 12 }}><RefreshFailedLine what="the annual bonus" onRetry={refresh} busy={refreshing} /></div>
         )}
 
-        {!isLoading && !failed && (
+        {!isLoading && !failed && !refused && (
           <PoolDetail
-            pool="annualBonus" periodLabel={String(year)} periodWord={year === new Date().getFullYear() ? 'this year' : `in ${year}`}
-            year={year} months={monthlyPools} poolAmount={poolAmount} hitsCount={hitsCount} publishedCount={elapsedCount}
+            pool="annualBonus" periodLabel={String(year)} periodWord={current ? 'this year' : `in ${year}`} past={!current}
+            thisQuarter={thisQuarter} year={year} months={monthlyPools} poolAmount={poolAmount} hitsCount={hitsCount} publishedCount={elapsedCount}
             eligibility={eligibility} appraisal={appraisal}
           />
         )}

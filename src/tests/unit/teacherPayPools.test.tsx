@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within, act, cleanup, waitFor } from '@testi
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import type { PoolProgress, TeacherPayPools } from '../../api/finance';
+import { ApiError } from '../../api/client';
 
 // Staff Pay → the team Profit Sharing Pool and Annual Bonus Pool (pay-pools.md, FB-101). Staff see the TEAM pool as
 // Finance published it — never a personal share — on two cards at the foot of My Pay (moved from Pay Breakdown, user 2026-12-24), and on the two pool pages with
@@ -207,7 +208,7 @@ describe('Staff Pay → My Pay — the team pools list', () => {
     expect((await quarterRow()).textContent).toContain('RM 2,500');
   });
 
-  it('asks the server for no quarter, so it answers the latest one with a published month', async () => {
+  it('asks the server for no quarter, so it answers this quarter in Malaysia (ADR 0092)', async () => {
     open(MY_PAY);
     await quarterRow();
     expect(api.picks).toEqual([undefined]);
@@ -333,6 +334,35 @@ describe('Staff Pay → Profit Sharing Pool — picking one of the last four qua
     expect(api.picks).toEqual([undefined]);
   });
 
+  it('keeps an older quarter opened from a notice as the first of five — “Q2 ’25”, read out as “Q2 2025” — for the whole visit, also after picking Q4 2026 (BR-POOL-53; AC-POOL-41)', async () => {
+    vi.setSystemTime(new Date('2027-02-10T02:00:00Z')); // 10 AM, 10 February 2027 in Malaysia: the last four are Q2 2026 to Q1 2027
+    const four = [{ year: 2026, quarterIdx: 1 }, { year: 2026, quarterIdx: 2 }, { year: 2026, quarterIdx: 3 }, { year: 2027, quarterIdx: 0 }];
+    // The server adds the older quarter shown, oldest first; any of the last four comes back with the four alone.
+    api.answer = (pick?: { year: number; quarterIdx: number }) => {
+      const q = pick ?? { year: 2027, quarterIdx: 0 };
+      return { ...published('eligible', null), year: q.year, quarterIdx: q.quarterIdx, quarters: q.year === 2025 ? [{ year: 2025, quarterIdx: 1 }, ...four] : four };
+    };
+    openPools(`${POOLS}?quarter=2025-Q2&from=notices`);
+    expect(await screen.findByText('Q2 2025 · Quarter ended')).toBeTruthy();
+    expect(api.picks).toEqual([{ year: 2025, quarterIdx: 1 }]);
+    expect(tabs()).toEqual([['Q2 ’25', 'true'], ['Q2 ’26', 'false'], ['Q3 ’26', 'false'], ['Q4 ’26', 'false'], ['Q1 ’27', 'false']]);
+    // Each read out in full: the visible ’25 is read badly.
+    const quarterTabs = within(screen.getByRole('tablist', { name: 'Quarter' }));
+    for (const name of ['Q2 2025', 'Q2 2026', 'Q3 2026', 'Q4 2026', 'Q1 2027']) expect(quarterTabs.getByRole('tab', { name }), name).toBeTruthy();
+    // A period that has ended reads in the past tense (design).
+    expect((await screen.findByText(ELIGIBILITY)).textContent).toBe('You were eligible in Q2 2025');
+
+    // Picking a newer quarter, whose answer lists only the four, never shrinks the control.
+    fireEvent.click(screen.getByRole('tab', { name: 'Q4 2026' }));
+    expect(await screen.findByText('Q4 2026 · Quarter ended')).toBeTruthy();
+    expect(tabs()).toEqual([['Q2 ’25', 'false'], ['Q2 ’26', 'false'], ['Q3 ’26', 'false'], ['Q4 ’26', 'true'], ['Q1 ’27', 'false']]);
+    // …and the older quarter can be opened again.
+    fireEvent.click(screen.getByRole('tab', { name: 'Q2 2025' }));
+    expect(await screen.findByText('Q2 2025 · Quarter ended')).toBeTruthy();
+    expect(screen.getByTestId('where').textContent).toBe(`REPLACE ${POOLS}?quarter=2025-Q2&from=notices`);
+    expect(api.picks[api.picks.length - 1]).toEqual({ year: 2025, quarterIdx: 1 });
+  });
+
   it('shows her average appraisal for the quarter picked — “In Q3 2026”, “No appraisal yet in Q3 2026” — and “Not part of profit sharing” whatever the quarter', async () => {
     for (const [eligibility, appraisal, words] of [
       ['eligible', MEETS, ['In Q3 2026', 'Meets the 60 needed']],
@@ -437,6 +467,42 @@ describe('Staff Pay → the pool pages — the team pool and her average apprais
     expect((await screen.findByText(ELIGIBILITY)).textContent).toBe('Not eligible in Q3 2026');
   });
 
+  it('opens the Annual Bonus page on the year in the address — ?year=2026 in January 2027 reads “2026 · Year ended”, “You were eligible in 2026” and “In 2026” — and ignores a year it can’t read (BR-POOL-53; AC-POOL-41)', async () => {
+    vi.setSystemTime(new Date('2027-01-06T02:00:00Z')); // 10 AM, 6 January 2027 in Malaysia
+    const in2027 = [{ year: 2026, quarterIdx: 1 }, { year: 2026, quarterIdx: 2 }, { year: 2026, quarterIdx: 3 }, { year: 2027, quarterIdx: 0 }];
+    api.answer = { ...published('eligible', null), year: 2026, quarterIdx: 3, quarters: in2027 };
+    await openOn(`${ANNUAL}?year=2026&from=notices`, 'Annual bonus');
+    expect(await screen.findByText('2026 · Year ended')).toBeTruthy();
+    expect((await screen.findByText(ELIGIBILITY)).textContent).toBe('You were eligible in 2026');
+    expect(api.picks).toEqual([{ year: 2026 }]);
+    cleanup();
+
+    api.answer = { ...published('notThisPeriod', { min: 60, average: null, met: false }), year: 2026, quarterIdx: 3, quarters: in2027 };
+    await openOn(`${ANNUAL}?year=2026`, 'Annual bonus');
+    const card = await appraisalCard();
+    expect(within(card).getByText('In 2026')).toBeTruthy();
+    expect(within(card).getByText('No appraisal yet in 2026')).toBeTruthy(); // AC-POOL-42
+    cleanup();
+
+    // A year it can't read is left out: the server's own pick, as from My Pay.
+    api.picks = [];
+    api.answer = published();
+    await openOn(`${ANNUAL}?year=last`, 'Annual bonus');
+    await appraisalCard();
+    expect(api.picks).toEqual([undefined]);
+  });
+
+  it('takes “this year” from the server’s answer, never the phone’s clock — a phone already in 2027 still reads 2026 as this year while the server is in 2026', async () => {
+    vi.setSystemTime(new Date('2027-01-01T02:00:00Z')); // the phone says 2027; the server's last quarter is still Q4 2026
+    api.answer = published(); // year 2026, quarters Q1 to Q4 2026
+    await openOn(ANNUAL, 'Annual bonus');
+    expect((await appraisalCard()).textContent).toBe('Average appraisalThis year7260 neededMeets the 60 needed');
+    cleanup();
+    api.answer = published('eligible', null);
+    await openOn(ANNUAL, 'Annual bonus');
+    expect((await screen.findByText(ELIGIBILITY)).textContent).toBe('You’re eligible this year');
+  });
+
   it('says “Nothing published yet” with no amount and no count while Finance has published nothing — ended months read “not published”, never a miss', async () => {
     api.answer = nothingYet();
     open(ANNUAL);
@@ -464,6 +530,30 @@ describe('Staff Pay → the pool pages — the team pool and her average apprais
     open(ANNUAL);
     expect((await screen.findByRole('alert')).textContent).toBe('Couldn’t load the annual bonus.Retry');
     expect(screen.queryByRole('region', { name: 'Average appraisal' })).toBeNull();
+  });
+
+  it('says “Nothing is published for that period.” when the address asks for a quarter or year the server refuses (400) — with “See this quarter” / “See this year”, never a Retry that can’t work — and that opens the period with nothing asked for', async () => {
+    // The server refuses any period asked for (as for Q1 2030 or 2030) and answers its own pick when none is asked.
+    api.answer = (pick?: unknown) => {
+      if (pick) throw new ApiError('Nothing is published for that period. Pick another one.', 400);
+      return published();
+    };
+    /** The way forward, a button or a link. */
+    const action = (name: string) => screen.queryByRole('button', { name }) ?? screen.queryByRole('link', { name });
+    for (const [path, see] of [[`${POOLS}?quarter=2030-Q1`, 'See this quarter'], [`${ANNUAL}?year=2030`, 'See this year']] as const) {
+      api.picks = [];
+      open(path);
+      await screen.findByRole('heading', { level: 1 });
+      expect(await screen.findByText('Nothing is published for that period.'), path).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Retry' }), `${path}: no Retry`).toBeNull();
+      expect(screen.queryByText(/^Couldn’t load/), `${path}: not a failed load`).toBeNull();
+      expect(api.picks.every(Boolean), `${path}: only the period asked for was read`).toBe(true);
+      fireEvent.click(action(see)!);
+      expect(await appraisalCard(), `${path}: ${see} opens it`).toBeTruthy();
+      expect(api.picks[api.picks.length - 1], `${path}: ${see} asks for no period`).toBeUndefined();
+      expect(screen.queryByText('Nothing is published for that period.')).toBeNull();
+      cleanup();
+    }
   });
 });
 

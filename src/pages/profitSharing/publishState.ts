@@ -79,10 +79,11 @@ export const STAFF_MONTH_CHIP_WORD: Record<Exclude<StaffMonthState, 'hit' | 'mis
 };
 
 /** The pool pages' one line on whether this person is in the split (never their share or weight). `when`: "this quarter",
- *  "in Q3 2026", "this year", "in 2025". */
-export function eligibilityLine(eligibility: PoolEligibility, pool: 'teamPool' | 'annualBonus', when = pool === 'teamPool' ? 'this quarter' : 'this year'): string {
+ *  "in Q3 2026", "this year", "in 2025". `past`: a period that isn't this one reads "You were eligible in 2026" (ADR 0092). */
+export function eligibilityLine(eligibility: PoolEligibility, pool: 'teamPool' | 'annualBonus', when = pool === 'teamPool' ? 'this quarter' : 'this year', past = false): string {
   if (eligibility === 'excluded') return pool === 'teamPool' ? 'Not part of profit sharing' : 'Not part of the annual bonus';
-  return eligibility === 'eligible' ? `You’re eligible ${when}` : `Not eligible ${when}`;
+  if (eligibility === 'eligible') return past ? `You were eligible ${when}` : `You’re eligible ${when}`;
+  return `Not eligible ${when}`;
 }
 
 const STAFF_MONTH_WORDS: Record<StaffMonthState, string> = {

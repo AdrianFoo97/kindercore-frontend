@@ -18,10 +18,16 @@ import { useToast } from '../../components/common/Toast.js';
 import { useGoBack } from '../../hooks/useGoBack.js';
 import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useDiscardConfirm } from '../../hooks/useDiscardConfirm.js';
+import { DRAFT_CHANGED, useKeptDraft } from '../../hooks/useKeptDraft.js';
+import { useWarnOnUnload } from '../../hooks/useWarnOnUnload.js';
+import StaffNoteBand from '../../components/common/StaffNoteBand.js';
+import { myDraftKey, readDraft } from '../../utils/formDrafts.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import AudienceField, { someStaffEmpty as isAudienceEmpty } from './AudienceField.js';
 import { branchesFrom } from '../branches/useBranch.js';
 import { sendingLabel } from '../../components/common/privateFiles.js';
+import { STAFF_H1 } from '../../components/common/staffTheme.js';
 import { ADMIN_THEME, STAFF_THEME, StateCard, type NoticeTheme } from './NoticeParts.js';
 import {
   TEXT_COUNTER_FROM, TITLE_COUNTER_FROM, counterLabel, dateLabel, dateTimeLabel, defaultShowUntil, effectiveLabel, formProblem, noticeAttachmentRules, plural,
@@ -32,12 +38,18 @@ import {
 // red when it's wrong) and Post / Save stay off. Two people editing at once: the later save gets 409 — the form says who
 // changed it and when, takes the latest version's state but keeps what was typed, and offers "Save anyway" or "Use
 // their version". The server checks every rule again. Every notice is an Announcement (ADR 0075): no category field.
+// In the staff app, a half-written notice is kept until the page reloads (ADR 0091), tied to the notice's version; HRMS
+// keeps no drafts.
 
 const EMPTY_AUDIENCE: NoticeInput['audience'] = { everyone: true, branchIds: [], departmentIds: [] };
 const inputOf = (n: Notice): NoticeInput => ({
   title: n.title, body: n.body, pinned: !!n.pinnedFlag, asksConfirm: n.asksConfirm, showUntil: n.showUntil, effectiveFrom: n.effectiveFrom,
   audience: n.audience ?? EMPTY_AUDIENCE,
 });
+/** Same fields and values (both built by inputOf / the new-notice literal, so in the same order). */
+const sameInput = (a: NoticeInput, b: NoticeInput) => JSON.stringify(a) === JSON.stringify(b);
+/** What a half-written notice keeps: the fields, the files picked, the saved files kept, and the reconfirm choice. */
+interface KeptNotice { f: NoticeInput; files: File[]; keep: string[]; reconfirm: boolean }
 const prefersLessMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export default function NoticeFormPage({ admin = false }: { admin?: boolean }) {
@@ -45,24 +57,32 @@ export default function NoticeFormPage({ admin = false }: { admin?: boolean }) {
   const base = admin ? '/hr/staff-notices' : `/teachers/${id}/notices`;
   const t = admin ? ADMIN_THEME : STAFF_THEME;
   const { isMobile } = useIsMobile();
-  const existing = useQuery({ queryKey: noticeKey(noticeId ?? ''), queryFn: () => fetchNotice(noticeId!), enabled: !!noticeId, retry: false });
+  // The staff app reads the notice afresh on opening: a kept draft is checked against its version, and a cached copy
+  // could be older than a change made meanwhile.
+  const existing = useQuery({ queryKey: noticeKey(noticeId ?? ''), queryFn: () => fetchNotice(noticeId!), enabled: !!noticeId, retry: false, refetchOnMount: admin ? true : 'always' });
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
   const settingsLoad = useFailedLoad(settings);
+  const [openedAt] = useState(() => Date.now());
+  const fresh = admin || !noticeId || existing.dataUpdatedAt >= openedAt || existing.isError;
   // Ready on data, not status: a failed refetch of either never unmounts a half-typed form.
-  const ready = (!noticeId || existing.data !== undefined) && settings.data !== undefined;
+  const ready = (!noticeId || existing.data !== undefined) && settings.data !== undefined && fresh;
   return (
     <div style={{
       paddingTop: admin ? 28 : isMobile ? TEACHER_CONTENT_TOP : 28, paddingLeft: isMobile ? 16 : 32, paddingRight: isMobile ? 16 : 32, paddingBottom: 48,
-      minHeight: '100vh', fontFamily: admin ? undefined : 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: t.text, background: '#f8fafc',
+      // The staff app's violet wash shows through; HRMS keeps its grey.
+      minHeight: '100vh', fontFamily: admin ? undefined : 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: t.text, background: admin ? '#f8fafc' : undefined,
     }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
-        <h1 style={{ margin: '0 0 20px', paddingLeft: admin ? 0 : 4, fontSize: !admin && isMobile ? 30 : 24, fontWeight: 800, color: '#334155', letterSpacing: '-0.02em' }}>
+        <h1 style={admin
+          ? { margin: '0 0 20px', fontSize: 24, fontWeight: 800, color: '#334155', letterSpacing: '-0.02em' }
+          : { ...STAFF_H1, margin: '0 0 20px', paddingLeft: 4, fontSize: isMobile ? 30 : 24 }}>
           {!noticeId ? 'New notice' : 'Edit notice'}
         </h1>
         {noticeId && existing.isError && !existing.data ? <StateCard t={t} title="This notice isn’t available." body="It may have been deleted." />
           : settingsLoad.failed ? <StateCard t={t} tone="error" title="Couldn’t load the form." action={{ label: 'Retry', onClick: settingsLoad.retry, busy: settingsLoad.retrying }} />
           : !ready ? <LoadingSpinner />
-          : <NoticeForm key={noticeId ?? 'new'} t={t} base={base} notice={existing.data ?? null}
+          : <NoticeForm key={noticeId ?? 'new'} admin={admin} t={t} base={base} notice={existing.data ?? null}
+              draftKey={admin ? null : myDraftKey(id, 'notice', noticeId ?? 'new')}
               showDays={Number((settings.data as Record<string, unknown>)?.[SHOW_DAYS_SETTING]) || SHOW_DAYS_DEFAULT}
               branches={branchesFrom(settings.data as Record<string, unknown>)} />}
       </div>
@@ -70,8 +90,13 @@ export default function NoticeFormPage({ admin = false }: { admin?: boolean }) {
   );
 }
 
-function NoticeForm({ t, base, notice, showDays, branches }: {
-  t: NoticeTheme; base: string; notice: Notice | null; showDays: number; branches: { id: string; name: string }[];
+function NoticeForm({ admin, t, base, notice, draftKey, showDays, branches }: {
+  /** HRMS → Staff notices; else the staff app. */
+  admin: boolean;
+  t: NoticeTheme; base: string; notice: Notice | null;
+  /** The staff app's draft key; null in HRMS (no drafts kept). */
+  draftKey: string | null;
+  showDays: number; branches: { id: string; name: string }[];
 }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
@@ -84,12 +109,18 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
   /** The version on the server the form is working from — moved on after each save, and to the latest on a clash. */
   const [started, setStarted] = useState<Notice | null>(notice);
   // A new notice: not asking to confirm, shown for the school's default days.
-  const [f, setF] = useState<NoticeInput>(() => notice ? inputOf(notice) : {
+  const [blank] = useState<NoticeInput>(() => ({
     title: '', body: '', audience: EMPTY_AUDIENCE, pinned: false, asksConfirm: false, showUntil: defaultShowUntil(new Date(), showDays), effectiveFrom: null,
-  });
-  const [keep, setKeep] = useState<string[]>(() => notice?.attachments.map(a => a.id) ?? []);
-  const [files, setFiles] = useState<File[]>([]);
-  const [reconfirm, setReconfirm] = useState(false);
+  }));
+  const versionOf = (n: Notice | null) => (n ? String(n.version) : null);
+  const [opened] = useState(() => (draftKey ? readDraft<KeptNotice>(draftKey, versionOf(notice)) : null));
+  const restored = opened && 'value' in opened ? opened.value : undefined;
+  /** A kept draft was dropped because the notice changed meanwhile — said on this opening only (BR-DRAFT-11). */
+  const draftChanged = !!opened && 'changed' in opened;
+  const [f, setF] = useState<NoticeInput>(() => restored?.f ?? (notice ? inputOf(notice) : blank));
+  const [keep, setKeep] = useState<string[]>(() => restored?.keep ?? notice?.attachments.map(a => a.id) ?? []);
+  const [files, setFiles] = useState<File[]>(() => restored?.files ?? []);
+  const [reconfirm, setReconfirm] = useState(() => restored?.reconfirm ?? false);
   // The Effective from field holds a part-typed date (the input reports no value then) — Save stays off with the reason.
   const [effectiveUnfinished, setEffectiveUnfinished] = useState(false);
   const effectiveInput = useRef<HTMLInputElement>(null);
@@ -99,6 +130,16 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
   const [showTheirs, setShowTheirs] = useState(false);
   const [gone, setGone] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const savedFiles = started?.attachments.map(a => a.id) ?? [];
+  const unsaved = !sameInput(f, started ? inputOf(started) : blank) || files.length > 0
+    || keep.length !== savedFiles.length || keep.some(x => !savedFiles.includes(x));
+  const keepsDraft = draftKey !== null;
+  useWarnOnUnload(keepsDraft && unsaved);
+  const { settled } = useKeptDraft(draftKey ?? '', { f, files, keep, reconfirm } satisfies KeptNotice, keepsDraft && unsaved, versionOf(started));
+  const { askDiscard, dialog } = useDiscardConfirm();
+  const cancel = () => (keepsDraft
+    ? askDiscard({ unsaved, savedName: started?.title ?? null, onDiscard: () => { settled(); goBack(); } })
+    : goBack());
   const set = (patch: Partial<NoticeInput>) => setF(cur => ({ ...cur, ...patch }));
   const setAudience = (patch: Partial<NoticeInput['audience']>) => setF(cur => ({ ...cur, audience: { ...cur.audience, ...patch } }));
   useEffect(() => { setSaveError(null); }, [f]);
@@ -150,6 +191,7 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
         if (!posted && action === 'post') await postDraft(saved.id, saved.version);
         showToast(!posted && action === 'post' ? 'Notice posted' : !posted ? 'Draft saved' : 'Saved');
       }
+      settled();
       void invalidateStaffNotices(qc);
       goBack();
     } catch (e) {
@@ -199,6 +241,8 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
         </div>
       )}
       {gone && <div ref={banner} role="alert" style={{ ...bannerStyle, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }}>This notice was deleted while you were editing.</div>}
+      {/* The newer, more specific band wins: never two stacked. */}
+      {draftChanged && !conflict && !gone && <StaffNoteBand onPage>{DRAFT_CHANGED}</StaffNoteBand>}
 
       <div>
         <label htmlFor="notice-title" style={label}>Title</label>
@@ -227,7 +271,7 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
         <AttachmentPicker files={files} onChange={setFiles} rules={noticeAttachmentRules(keep.length)} theme={{ accent: t.accent, muted: t.muted, border: '#cbd5e1' }} disabled={!!busy} addLabel="Add photos or documents" />
       </div>
 
-      <AudienceField idPrefix="notice" accent={t.accent} labelStyle={label} audience={f.audience} onChange={setAudience}
+      <AudienceField idPrefix="notice" accent={t.accent} tone={admin ? 'default' : 'staff'} labelStyle={label} audience={f.audience} onChange={setAudience}
         branches={branches} departments={departments.data ?? []}
         count={{ value: count.data?.count ?? null, stale: count.isPlaceholderData, fetching: count.isFetching }} />
 
@@ -320,8 +364,9 @@ function NoticeForm({ t, base, notice, showDays, branches }: {
           }}>{busy === 'save' ? 'Saving…' : 'Save draft'}</button>
         )}
         {conflict && <button type="button" onClick={useTheirs} style={linkBtn('#475569')}>Use their version</button>}
-        {!isMobile && <button type="button" onClick={goBack} style={{ ...linkBtn('#475569'), marginRight: 'auto' }}>Cancel</button>}
+        {!isMobile && <button type="button" onClick={cancel} style={{ ...linkBtn('#475569'), marginRight: 'auto' }}>Cancel</button>}
       </div>
+      {dialog}
     </div>
   );
 }

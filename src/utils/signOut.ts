@@ -1,5 +1,6 @@
 import { logout } from '../api/auth.js';
 import { viewedStaffId } from './staffAppWindow.js';
+import { forgetDeviceTraces, type DeviceStorage } from './careerSeen.js';
 
 export const LOGIN_PATH = '/login';
 
@@ -12,7 +13,7 @@ export const LOGIN_PATH = '/login';
  */
 export async function signOut(
   to: string = LOGIN_PATH,
-  storage: Pick<Storage, 'removeItem'> = localStorage,
+  storage: DeviceStorage = localStorage,
   go: (url: string) => void = url => window.location.replace(url),
   endSession: () => Promise<unknown> = logout,
 ): Promise<void> {
@@ -22,5 +23,6 @@ export async function signOut(
   try { await endSession(); } catch { /* signed out locally regardless */ }
   storage.removeItem('user');
   storage.removeItem('token'); // left by older versions
+  forgetDeviceTraces(storage);
   go(to);
 }

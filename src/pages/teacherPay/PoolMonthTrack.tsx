@@ -1,6 +1,6 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faXmark } from '@fortawesome/free-solid-svg-icons';
-import type { PoolMonthStatus } from '../../api/finance.js';
+import type { PoolMonthStatus, PoolQuarter } from '../../api/finance.js';
 import { poolTrackLabel, MONTH_NAMES, staffMonthState, type StaffMonthState } from '../profitSharing/publishState.js';
 import { STAFF } from '../../components/common/staffTheme.js';
 
@@ -30,6 +30,22 @@ export const POOL_C = {
 /** The palest bar's edge, so a month still to come is still seen. */
 const AHEAD_RING = `inset 0 0 0 1px ${STAFF.track}`;
 
+/** The pool pages' card when the address asks for a quarter or year the server refuses (a 400): no Retry, it can't help. */
+export const NOTHING_PUBLISHED = 'Nothing is published for that period.';
+
+/**
+ * "Today" inside the server's current quarter (the reply's last `quarters` entry, Malaysia time): the phone's date when it
+ * falls in that quarter, else that quarter's first or last day. So a phone set to a wrong date, or a page left open over
+ * a quarter's end, never puts "the month we're in" outside the quarter the server says it is. Not known yet: the phone's.
+ */
+export function serverToday(thisQuarter: PoolQuarter | null | undefined, phone = new Date()): Date {
+  if (!thisQuarter) return phone;
+  const first = new Date(thisQuarter.year, thisQuarter.quarterIdx * 3, 1);
+  const last = new Date(thisQuarter.year, thisQuarter.quarterIdx * 3 + 3, 0);
+  if (phone < first) return first;
+  return phone > last ? last : phone;
+}
+
 /** The month we're in (12 = the period is past, -1 = still ahead) and how many months aren't over yet. */
 export function poolTiming(months: PoolMonthStatus[], year: number, today = new Date()) {
   const nowIdx = year === today.getFullYear() ? today.getMonth() : year < today.getFullYear() ? 12 : -1;
@@ -40,8 +56,10 @@ export function poolTiming(months: PoolMonthStatus[], year: number, today = new 
 const BAR: Record<StaffMonthState, string> = { hit: POOL_C.p, missed: POOL_C.missBar, 'not-published': POOL_C.waiting, upcoming: POOL_C.ahead };
 
 /** The bars and month names; `large` on the pool pages (taller bars). The month we're in has its name in dark. */
-export function PoolMonthTrack({ months, year, large = false }: { months: PoolMonthStatus[]; year: number; large?: boolean }) {
-  const today = new Date();
+export function PoolMonthTrack({ months, year, thisQuarter, large = false }: {
+  months: PoolMonthStatus[]; year: number; thisQuarter?: PoolQuarter | null; large?: boolean;
+}) {
+  const today = serverToday(thisQuarter);
   const { nowIdx } = poolTiming(months, year, today);
   const short = months.length <= 3;
   return (
@@ -71,8 +89,8 @@ export function PoolMonthTrack({ months, year, large = false }: { months: PoolMo
 const LEGEND: [StaffMonthState, string][] = [['hit', 'Hit target'], ['missed', 'Missed'], ['not-published', 'Not published'], ['upcoming', 'Still to come']];
 
 /** What each bar colour means, in words — under the track on the pool pages; only the kinds the track actually shows. */
-export function PoolTrackLegend({ months, year }: { months: PoolMonthStatus[]; year: number }) {
-  const today = new Date();
+export function PoolTrackLegend({ months, year, thisQuarter }: { months: PoolMonthStatus[]; year: number; thisQuarter?: PoolQuarter | null }) {
+  const today = serverToday(thisQuarter);
   const shown = new Set(months.map(m => staffMonthState(m, year, today)));
   const items = LEGEND.filter(([st]) => shown.has(st)).map(([st, label]) => [BAR[st], label] as const);
   return (

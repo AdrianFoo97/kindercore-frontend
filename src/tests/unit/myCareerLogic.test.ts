@@ -1,15 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  BADGE, DONE_FILL, FOCUS_LIMIT, REVIEW_FILL, TRAIL, pickFocusMissions, pointOnTrail, questProgress, readSeenCount, stoneAt, writeSeenCount,
+  DONE_FILL, FOCUS_LIMIT, REVIEW_FILL, pickFocusMissions, questProgress, readSeenCount, writeSeenCount,
 } from '../../pages/myCareerLogic';
 import { STAFF } from '../../components/common/staffTheme';
 import { mission } from '../fixtures/myCareer';
 
 // Staff app → My career — the page's pure rules (pages/myCareerLogic.ts): which pinned missions show as Active quests,
-// how full each quest's bar is, where the trail's stepping stones sit, and the count of promotion missions done at the
-// last visit (so a newly done one pulses once). Made-up missions.
-
-const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+// how full each quest's bar is, and the count of promotion missions done at the last visit (so a newly done one pulses
+// once). Made-up missions. (The trail across the cover, and its stones' placement, went with the centred badge.)
 
 describe('My career — the Active quests', () => {
   it('shows only pinned missions, at most 3 — those still to do first, then high priority and required, then the board’s order', () => {
@@ -41,34 +39,6 @@ describe('My career — the Active quests', () => {
     // Not started (no progress) or asking for no evidence: an empty bar of 1, not NaN.
     expect(questProgress(mission('n'))).toMatchObject({ state: 'progress', filled: 0, total: 1, pct: 0, count: '0 of 1' });
     expect(questProgress(mission('z', { steps: [0, 0] }))).toMatchObject({ filled: 0, total: 1, pct: 0 });
-  });
-});
-
-describe('My career — the trail’s stepping stones', () => {
-  it('runs the trail from my badge’s centre, through the bend, to the next badge’s centre', () => {
-    expect(pointOnTrail(0)).toEqual(TRAIL.from);
-    expect(pointOnTrail(1)).toEqual(TRAIL.to);
-    expect(pointOnTrail(0.5)).toEqual({ x: 165, y: 120 });
-  });
-
-  it('lays 7 stones evenly along the trail no badge covers — about 23 px apart, in order from my badge to the next, none under either badge', () => {
-    const stones = Array.from({ length: 7 }, (_, i) => stoneAt(i, 7));
-    const curve = Array.from({ length: 2001 }, (_, i) => pointOnTrail(i / 2000));
-    for (const [i, s] of stones.entries()) {
-      // On the trail itself…
-      expect(Math.min(...curve.map(p => distance(p, s))), `stone ${i}`).toBeLessThan(0.5);
-      // …and out from under both badges.
-      expect(distance(s, TRAIL.from), `stone ${i}`).toBeGreaterThan(BADGE.current / 2);
-      expect(distance(s, TRAIL.to), `stone ${i}`).toBeGreaterThan(BADGE.next / 2);
-    }
-    const gaps = stones.slice(1).map((s, i) => distance(stones[i], s));
-    for (const gap of gaps) {
-      expect(gap).toBeGreaterThan(22);
-      expect(gap).toBeLessThan(24);
-    }
-    // Each one further from my badge than the one before: the stones walk towards the next badge.
-    const fromMine = stones.map(s => distance(s, TRAIL.from));
-    expect([...fromMine].sort((a, b) => a - b)).toEqual(fromMine);
   });
 });
 

@@ -4,7 +4,7 @@ import {
   filterBoard, formProblem, hiddenWaitingLabel, historySentence, inLatest, noticeAttachmentRules, noticeFilesProblem, plural, splitMonthTotal,
   visibleBoard, whenLabel,
 } from '../../pages/staffNotices/noticeDisplay';
-import type { BoardEvent, BoardItem, NoticeInput } from '../../api/staffNotices';
+import { boardPoolLink, type BoardEvent, type BoardItem, type BoardPool, type NoticeInput } from '../../api/staffNotices';
 import { malaysiaDay, todayInMalaysia } from '../../utils/malaysiaDate';
 import { fileStem } from '../../api/client';
 
@@ -496,5 +496,21 @@ describe('School news — the month’s total picked out to be shown in bold (BR
   it('works with either apostrophe — the straight one the server writes or the curly one', () => {
     expect(splitMonthTotal('Let’s give them a warm welcome. That’s 12 new enrolments in March so far!')?.total).toBe('12 new enrolments');
     expect(splitMonthTotal('Let\'s give them a warm welcome. That\'s 12 new enrolments in March so far!')?.total).toBe('12 new enrolments');
+  });
+});
+
+describe('Staff notices — where a published-month row opens (ADR 0092; BR-NB-122, 154; AC-NB-153)', () => {
+  const row = (over: Partial<BoardPool>): BoardPool => ({
+    id: 'p1', title: 'x', body: 'See My Pay.', at: '2027-02-03T02:00:00Z', year: 2026, month: 11,
+    category: { id: 'TEAM_POOL', name: 'Team pool' } as BoardPool['category'], pinned: false, waiting: false, seen: true, type: 'TEAM_POOL', quarter: '2026-Q4', ...over,
+  } as BoardPool);
+
+  it('opens the team pool on the month’s quarter and the annual bonus on its year, whatever the year — keeping the Notices tab lit', () => {
+    expect(boardPoolLink('t-me', row({ type: 'TEAM_POOL', year: 2025, month: 4, quarter: '2025-Q2' } as Partial<BoardPool>)))
+      .toBe('/teachers/t-me/my-compensation/pools?quarter=2025-Q2&from=notices');
+    expect(boardPoolLink('t-me', row({ type: 'ANNUAL_BONUS', year: 2026, month: 11 } as Partial<BoardPool>)))
+      .toBe('/teachers/t-me/my-compensation/annual-bonus?year=2026&from=notices');
+    expect(boardPoolLink('t-me', row({ type: 'ANNUAL_BONUS', year: 2027, month: 6 } as Partial<BoardPool>)))
+      .toBe('/teachers/t-me/my-compensation/annual-bonus?year=2027&from=notices');
   });
 });

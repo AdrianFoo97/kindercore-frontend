@@ -79,13 +79,16 @@ export interface TeacherPayPools {
   teamPool: PoolProgress;
   /** This year's annual bonus pool. */
   annualBonus: PoolProgress;
-  /** The quarters staff may pick, oldest first (the last four, ADR 0064). */
+  /** The quarters staff may pick, oldest first: the last four (ADR 0064), with an older quarter shown added first (ADR 0092).
+   *  The last is always this Malaysian quarter. */
   quarters?: PoolQuarter[];
 }
 export interface PoolQuarter { year: number; quarterIdx: number }
+/** What a pool page asks for: a quarter, or a year on its own (the Annual Bonus page; the server picks its quarter). */
+export type PoolPeriod = PoolQuarter | { year: number; quarterIdx?: undefined };
 
-/** With no quarter, the server picks the latest of the last four with a published month (else this quarter). */
-export function fetchTeacherPayPools(teacherId: string, pick?: PoolQuarter) {
-  const q = pick ? `?year=${pick.year}&quarter=${pick.quarterIdx}` : '';
+/** With nothing picked, the server picks the latest of the last four with a published month (else this quarter). */
+export function fetchTeacherPayPools(teacherId: string, pick?: PoolPeriod) {
+  const q = !pick ? '' : pick.quarterIdx === undefined ? `?year=${pick.year}` : `?year=${pick.year}&quarter=${pick.quarterIdx}`;
   return apiFetch<TeacherPayPools>(`/api/teachers/${teacherId}/pay-pools${q}`);
 }

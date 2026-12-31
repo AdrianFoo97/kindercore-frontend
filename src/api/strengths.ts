@@ -14,7 +14,9 @@ export interface Strength {
   nameZh?: string | null;
   /** Its icon key (ADR 0056); `iconFor` draws it, a heart when unknown. */
   icon: string;
-  /** Times recognised for it. */
+  /** Its index in Settings → Company's core values, for its tile colours (valueColours); null once removed. */
+  place?: number | null;
+  /** Times recognised for it; 0 is "Not yet" (BR-PTS-374). */
   count: number;
   level: StrengthLevel | null;
   /** The next level and how many more times to reach it; null at Champion. */
@@ -85,6 +87,13 @@ export const fetchStrengthMoment = (teacherId: string, momentId: string) =>
 /** "1 time", "12 times". */
 export const timesLabel = (n: number) => `${n.toLocaleString('en-MY')} ${n === 1 ? 'time' : 'times'}`;
 
+/** A value not yet recognised: never "0 times" (BR-PTS-374). */
+export const NOT_YET = 'Not yet';
+/** Under a value the school has since removed (BR-PTS-190, 376). */
+export const NO_LONGER_A_VALUE = 'No longer a core value';
+/** With no core values set up — the same words for the person and anyone viewing (BR-PTS-375, 377). */
+export const NO_CORE_VALUES = 'Your school hasn’t added its core values.';
+
 /**
  * Who nominated it: "Nominated by Mei", or "Nominated by a colleague" when no name was kept (BR-PTS-358); their own
  * nomination "Your nomination" to the owner, "Self-nominated" to anyone viewing (BR-PTS-254); null for a direct grant.
@@ -144,11 +153,6 @@ export function momentLine(m: StrengthMoment, day: string, isOwner = false): str
 
 /** Moments shown on My strengths before "See all". */
 export const MOMENTS_PREVIEW = 10;
-
-/** "No longer a core value" for a value the school dropped, else "". No level names (user, 2026-12-24). */
-export function strengthLine(s: Strength): string {
-  return s.removed ? 'No longer a core value' : '';
-}
 
 /** "December" this year, "December 2025" before. `thisYear` is the Malaysian year, passed in (never the browser's clock). */
 export function monthLabel(iso: string, thisYear: number): string {

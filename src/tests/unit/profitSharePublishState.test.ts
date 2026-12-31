@@ -74,6 +74,17 @@ describe('Profit sharing — publish states', () => {
     expect(eligibilityLine('excluded', 'teamPool')).toBe('Not part of profit sharing');
     expect(eligibilityLine('excluded', 'annualBonus')).toBe('Not part of the annual bonus');
   });
+
+  it('says “You were eligible in 2026” for a period that has ended — the same “Not eligible …” and “Not part of …” lines as before (ADR 0092; design)', () => {
+    expect(eligibilityLine('eligible', 'annualBonus', 'in 2026', true)).toBe('You were eligible in 2026');
+    expect(eligibilityLine('eligible', 'teamPool', 'in Q2 2025', true)).toBe('You were eligible in Q2 2025');
+    expect(eligibilityLine('notThisPeriod', 'annualBonus', 'in 2026', true)).toBe('Not eligible in 2026');
+    expect(eligibilityLine('notThisPeriod', 'teamPool', 'in Q2 2025', true)).toBe('Not eligible in Q2 2025');
+    expect(eligibilityLine('excluded', 'teamPool', 'in Q2 2025', true)).toBe('Not part of profit sharing');
+    expect(eligibilityLine('excluded', 'annualBonus', 'in 2026', true)).toBe('Not part of the annual bonus');
+    // This period keeps the present tense.
+    expect(eligibilityLine('eligible', 'annualBonus', 'this year', false)).toBe('You’re eligible this year');
+  });
 });
 
 describe('Profit sharing — publishing with a chosen target and amounts (ADR 0069)', () => {

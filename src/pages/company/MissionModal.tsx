@@ -6,10 +6,8 @@ import SearchableIconChoices from '../../components/common/SearchableIconChoices
 import { CORE_VALUE_ICONS, CORE_VALUE_ICONS_PER_ROW, iconOptionOf } from '../../constants/coreValueIcons.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
-import {
-  DEFAULT_MISSION_ICON, MISSION_TEXT_MAX, MISSION_TILE, MISSION_TITLE_MAX, MISSION_ZH_MAX, lengthProblem, type Mission,
-} from '../../utils/companyProfile.js';
-import { FieldPair, INDIGO, IconTile, PositionField, TextField, fieldLabel, secondaryButton } from './companyParts.js';
+import { MISSION_TEXT_MAX, MISSION_TITLE_MAX, MISSION_ZH_MAX, lengthProblem, type Mission } from '../../utils/companyProfile.js';
+import { FieldPair, INDIGO, IconTile, PositionField, TextField, fieldLabel, missionTile, secondaryButton } from './companyParts.js';
 
 // Add mission / Edit mission (UI-CONVENTIONS §5 "Settings → Company" → Pop-ups): the title and the mission, each with its
 // Chinese; an optional icon chosen in a step inside the pop-up (Back returns, a tile chooses and returns); on Edit, the
@@ -57,7 +55,8 @@ export default function MissionModal({ mission, position, count, onSave, onClose
   const zhTooLong = lengthProblem(zh, MISSION_ZH_MAX);
   const wrong = titleTooLong ?? textTooLong ?? zhTooLong;
   const problem = !text.trim() ? 'Enter the mission.' : wrong;
-  const shown = iconOptionOf(icon ?? DEFAULT_MISSION_ICON);
+  // With no icon, the number it will have: its position (a new one goes last), following the Position field (BR-CO-22).
+  const tileWords = icon ? iconOptionOf(icon).label : 'No icon, shows its number';
   const edited = (set: (v: string) => void) => (v: string) => { set(v); setFailed(null); };
 
   const save = async () => {
@@ -78,10 +77,10 @@ export default function MissionModal({ mission, position, count, onSave, onClose
     <div role="group" aria-labelledby="mission-icon-label" style={{ minWidth: 0 }}>
       <span id="mission-icon-label" style={fieldLabel}>Icon</span>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minHeight: isMobile ? 44 : 36 }}>
-        <span title={shown.label} style={{ display: 'inline-flex' }}><IconTile icon={shown.icon} {...MISSION_TILE} /></span>
+        <span title={tileWords} style={{ display: 'inline-flex' }}><IconTile {...missionTile(icon, at)} /></span>
         {/* On a desktop the column beside Title has no room for the words too (they'd wrap): the tile says them on hover,
             and a screen reader still hears them. */}
-        <span style={isMobile ? { fontSize: 13, color: '#334155', marginRight: 4 } : SR_ONLY}>{shown.label}</span>
+        <span style={isMobile ? { fontSize: 13, color: '#334155', marginRight: 4 } : SR_ONLY}>{tileWords}</span>
         <button ref={chooseBtn} type="button" onClick={() => showStep(true)} style={secondaryButton(isMobile)}>Choose icon</button>
         {icon && (
           // It goes once pressed: focus moves on to "Choose icon".

@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { MOMENTS_PREVIEW, fetchStrengthMoments, fetchStrengths, momentsKey, strengthLine, strengthsKey, timesLabel, type Strength } from '../../api/strengths.js';
+import { MOMENTS_PREVIEW, fetchStrengthMoments, fetchStrengths, momentsKey, NO_CORE_VALUES, NO_LONGER_A_VALUE, NOT_YET, strengthsKey, timesLabel, type Strength } from '../../api/strengths.js';
 import { iconFor } from '../../constants/coreValueIcons.js';
 import { CoreValueZh } from '../../components/common/CoreValuesLine.js';
 import { useFailedLoad } from '../../hooks/useFailedLoad.js';
@@ -9,12 +9,13 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { EmptyCard, LoadState, RC, RewardsFrame, SectionLabel, ViewOnlyBand, card, sectionGap, useRewardsViewer } from '../rewards/rewardsUi.js';
 import MomentTimeline from './MomentRow.js';
 import { STAFF_RADIUS } from '../../components/common/staffTheme.js';
+import { valueColours } from '../../utils/companyProfile.js';
+import { SR_ONLY } from '../../utils/srOnly.js';
 
 // My strengths (FB-116; ADR 0052; BR-PTS-183 to 199; UI-CONVENTIONS §5 "My strengths"): what others recognise the person
-// for, counted from the points given to them. A flat heart tile, a level word, a count and plain words — never a bar, ring, medal,
-// star, lock, % or "x / y" (that's rank and skill badges), never points, who granted it, or what anyone wrote.
-
-const VIOLET = { deep: '#5b21b6', soft: '#f5f3ff' } as const;
+// for, counted from the points given to them. Every school value, each on a flat tile in its own Settings colour, with a
+// count or "Not yet" (§6.28a; BR-PTS-372 to 377) — never a bar, ring, medal, star, lock, % or "x / y" (that's rank and skill
+// badges), never points, who granted it, or what anyone wrote.
 
 export default function MyStrengthsPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -27,25 +28,18 @@ export default function MyStrengthsPage() {
 
   const body = () => {
     if (!q.data) return <LoadState loading={q.isLoading && !load.failed} error={load.failed} busy={load.retrying} onRetry={load.retry} what={whose} />;
-    const { top, values, coreValuesSetUp, levels } = q.data;
-    if (values.length === 0) {
-      return (
-        <EmptyCard line={coreValuesSetUp
-          ? (isOwner ? 'When you’re recognised for a core value, it shows here.'
-            : name ? `When ${name} is recognised for a core value, it shows here.` : 'When they’re recognised for a core value, it shows here.')
-          : 'Your school hasn’t added its core values.'}>
-          Nothing here yet.
-        </EmptyCard>
-      );
-    }
-    // Only the value they're known for; the other values aren't listed under it (user, 2026-12-27). Until one is shown
-    // often enough to be "known for", the values they've been recognised for are listed instead, so the page isn't empty.
+    const { top, values, coreValuesSetUp } = q.data;
+    if (!coreValuesSetUp) return <EmptyCard line={NO_CORE_VALUES}>Nothing here yet.</EmptyCard>;
+    // The server sends every value in the order to show; the Known for value has its own card and isn't listed again.
+    const others = values.filter(v => v.id !== top?.id);
     return (
       <>
-        {top ? <KnownFor s={top} /> : (
-          <section aria-label="Shown" style={sectionGap}>
-            <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '0 16px' }}>
-              {values.map((s, i) => <ValueRow key={s.id} s={s} first={i === 0} />)}
+        {top && <KnownFor s={top} />}
+        {others.length > 0 && (
+          <section aria-labelledby={top ? 'strengths-others' : undefined} style={sectionGap}>
+            {top && <SectionLabel id="strengths-others">Other values</SectionLabel>}
+            <ul style={{ ...card, listStyle: 'none', margin: 0, padding: '4px 0' }}>
+              {others.map((v, i) => <ValueRow key={v.id} s={v} first={i === 0} />)}
             </ul>
           </section>
         )}
@@ -62,6 +56,19 @@ export default function MyStrengthsPage() {
   );
 }
 
+/** A value's round tile: its icon on its Settings colours (grey once removed), decoration only. */
+function ValueTile({ s, size }: { s: Strength; size: 36 | 44 }) {
+  const c = valueColours(s);
+  return (
+    <span aria-hidden style={{
+      width: size, height: size, borderRadius: STAFF_RADIUS.pill, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      background: c.background, color: c.color, fontSize: size === 44 ? 18 : 14,
+    }}>
+      <FontAwesomeIcon icon={iconFor(s.icon)} />
+    </span>
+  );
+}
+
 /** The value they're known for: its tile, name and count. No level names, bar or "more to" (user, 2026-12-23 / 24),
  *  and no visible heading (user, 2026-12-27). */
 function KnownFor({ s }: { s: Strength }) {
@@ -69,12 +76,7 @@ function KnownFor({ s }: { s: Strength }) {
     <section aria-label="Shown most" style={sectionGap}>
       <div style={{ ...card, padding: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <span aria-hidden style={{
-            width: 44, height: 44, borderRadius: STAFF_RADIUS.pill, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: VIOLET.soft, color: RC.accent, fontSize: 18,
-          }}>
-            <FontAwesomeIcon icon={iconFor(s.icon)} />
-          </span>
+          <ValueTile s={s} size={44} />
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontSize: 20, fontWeight: 800, color: RC.heading, letterSpacing: '-0.01em', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{s.name}</span>
             <CoreValueZh value={s} />
@@ -88,23 +90,27 @@ function KnownFor({ s }: { s: Strength }) {
   );
 }
 
+/** One value: tile, name, and at the right "3 times" or a calm "Not yet" (BR-PTS-374) — never "0 times". Doesn't open anything. */
 function ValueRow({ s, first }: { s: Strength; first: boolean }) {
-  const line = strengthLine(s);
   return (
-    <li style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
+    <li style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 60, padding: '10px 16px', position: 'relative', boxSizing: 'border-box' }}>
+      {/* The hairline starts past the tile, as other staff lists. */}
+      {!first && <span aria-hidden style={{ position: 'absolute', top: 0, left: 64, right: 0, height: 1, background: RC.hairline }} />}
+      <ValueTile s={s} size={36} />
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, fontSize: 15, fontWeight: 700, color: RC.heading }}>
-          <span aria-hidden style={{ width: 16, flexShrink: 0, display: 'inline-flex', justifyContent: 'center', fontSize: 14, color: RC.muted }}>
-            <FontAwesomeIcon icon={iconFor(s.icon)} />
-          </span>
-          <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{s.name}</span>
-        </span>
-        <CoreValueZh value={s} style={{ marginLeft: 24 }} />
-        {/* "Recognised 4 times", like the top card (user, 2026-12-24). */}
-        <span style={{ display: 'block', marginTop: 2, marginLeft: 24, fontSize: 13, color: RC.sub, fontVariantNumeric: 'tabular-nums' }}>
-          Recognised {timesLabel(s.count)}{line ? ` · ${line}` : ''}
-        </span>
+        <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: RC.heading, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{s.name}</span>
+        <CoreValueZh value={s} />
+        {s.removed && <span style={{ display: 'block', fontSize: 13, color: RC.muted }}>{NO_LONGER_A_VALUE}</span>}
       </span>
+      {s.count > 0 ? (
+        <span style={{ flexShrink: 0, whiteSpace: 'nowrap', fontSize: 14, fontWeight: 700, color: RC.body, fontVariantNumeric: 'tabular-nums' }}>
+          <span style={SR_ONLY}>Recognised </span><span>{timesLabel(s.count)}</span>
+        </span>
+      ) : (
+        <span style={{ flexShrink: 0, whiteSpace: 'nowrap', fontSize: 14, fontWeight: 500, color: RC.muted }}>
+          <span style={SR_ONLY}>Not yet recognised</span><span aria-hidden>{NOT_YET}</span>
+        </span>
+      )}
     </li>
   );
 }

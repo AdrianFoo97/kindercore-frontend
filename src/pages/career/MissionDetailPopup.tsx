@@ -1,29 +1,49 @@
+import { useEffect, useId, useRef, type CSSProperties } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircle, faCircleCheck, faCircleInfo, faClock, faPaperPlane, faThumbtack, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCircleInfo, faThumbtack, faXmark } from '@fortawesome/free-solid-svg-icons';
 import type { MissionStatus, MissionWithProgress } from '../../api/career-missions.js';
 import { useCategoryMeta } from '../../utils/missionCategoryIcons.js';
 import { FOCUS_FULL_MESSAGE } from '../../utils/focusMissions.js';
+import { STAFF, STAFF_PRIMARY_PILL, STAFF_RADIUS } from '../../components/common/staffTheme.js';
+import { GLASS_CIRCLE } from '../../components/common/glassCircle.js';
 
 // A quest's details in a centred pop-up over a blurred page — opened from the
-// quest board and from Home's Current Focus, so looking at a quest never
-// switches tabs.
+// quest board and from Home's Current focus, so looking at a quest never
+// switches tabs. The staff look (review 2026-12-31): plum title, sentence case,
+// violet accents, pills as "Action required", the top bar's round ✕.
 
-const C = {
-  text: '#475569', textSub: '#64748b', muted: '#64748b', mutedSoft: '#64748b', divider: '#eef0f3',
-  primary: '#5a67d8', primarySoft: '#eef2ff',
-  success: '#059669', successSoft: '#ecfdf5', successBorder: '#a7f3d0',
-  warning: '#d97706', warningSoft: '#fffbeb',
-  slate: '#475569', slateSoft: '#f1f5f9',
+const GREEN = { fg: '#047857', bg: '#ECFDF5' } as const;
+
+/** The status pill's words and colours (sentence case; the pill family of "Action required"). */
+const STATUS_META: Record<MissionStatus, { label: string; bg: string; color: string }> = {
+  PENDING:      { label: 'Not started',     bg: STAFF.tileFill, color: STAFF.dusk },
+  IN_PROGRESS:  { label: 'In progress',     bg: STAFF.lilac,    color: STAFF.violetText },
+  UNDER_REVIEW: { label: 'Awaiting review', bg: STAFF.amberBg,  color: STAFF.amberText },
+  COMPLETED:    { label: 'Completed',       bg: GREEN.bg,       color: GREEN.fg },
 };
 
-const STATUS_META: Record<MissionStatus, {
-  label: string; bg: string; color: string; icon: any; cta: string;
-}> = {
-  PENDING:      { label: 'Not Started',     bg: C.slateSoft,    color: C.slate,   icon: faCircle,       cta: 'Start Mission' },
-  IN_PROGRESS:  { label: 'In progress',     bg: C.primarySoft,  color: C.primary, icon: faClock,        cta: 'Continue' },
-  UNDER_REVIEW: { label: 'Awaiting Review', bg: C.warningSoft,  color: C.warning, icon: faPaperPlane,   cta: 'View' },
-  COMPLETED:    { label: 'Completed',       bg: C.successSoft,  color: C.success, icon: faCircleCheck,  cta: 'View' },
+/** A pill: 12 / 700, 24 high (§5 "Action required"). */
+const PILL: CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 24, padding: '0 8px', boxSizing: 'border-box',
+  borderRadius: STAFF_RADIUS.pill, fontSize: 12, fontWeight: 700, minWidth: 0,
 };
+
+/** A block's small heading: 13 / 700, sentence case. */
+const BLOCK_LABEL: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, marginBottom: 6 };
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Tab from the last control goes to the first, Shift+Tab from the first (or the box itself) to the last. */
+function keepTabInside(e: KeyboardEvent, box: HTMLElement) {
+  const controls = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  const at = document.activeElement;
+  if (!first || !last) { e.preventDefault(); box.focus(); return; }
+  const outside = !box.contains(at);
+  if (e.shiftKey && (outside || at === first || at === box)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (outside || at === last)) { e.preventDefault(); first.focus(); }
+}
 
 // ── Teacher mission detail view ──────────────────────────────────────────────
 // Read-only viewer for teachers — replaces the editable
@@ -58,10 +78,36 @@ export default function MissionDetailPopup({
   const rawCount = mission.progress?.evidenceCount ?? 0;
   const isCompleted = status === 'COMPLETED';
   const filledCount = isCompleted ? evidenceTotal : rawCount;
+  const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  // A modal dialog: focus moves in on open and back to what had it (the row or card that opened it) on close; Escape
+  // closes; Tab and Shift+Tab stay inside the box.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    box.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close.current();
+      else if (e.key === 'Tab' && box.current) keepTabInside(e, box.current);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (opener?.isConnected && opener !== document.body) opener.focus();
+    };
+  }, []);
+  // Only a press that starts AND ends on the backdrop closes — not a drag (e.g. selecting text) out of the box.
+  const pressedBackdrop = useRef(false);
 
   return (
     <div
-      onClick={onClose}
+      role="presentation"
+      onPointerDown={e => { pressedBackdrop.current = e.target === e.currentTarget; }}
+      onClick={e => {
+        if (pressedBackdrop.current && e.target === e.currentTarget) onClose();
+        pressedBackdrop.current = false;
+      }}
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
         background: 'rgba(15,23,42,0.45)',
@@ -79,67 +125,48 @@ export default function MissionDetailPopup({
         }
       `}</style>
       <div
-        onClick={e => e.stopPropagation()}
+        ref={box} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
         style={{
-          background: '#fff',
+          outline: 'none',
+          background: '#fff', color: STAFF.ink,
           width: '100%', maxWidth: 480, maxHeight: '85vh',
           overflowY: 'auto' as const,
-          borderRadius: 20,
-          padding: '20px 20px 24px',
-          boxShadow: '0 12px 40px rgba(15,23,42,0.22)',
+          borderRadius: STAFF_RADIUS.banner,
+          padding: '16px 20px 24px',
+          boxShadow: '0 12px 40px rgba(46,16,101,0.22)',
           animation: 'tmbv-pop-in 200ms cubic-bezier(0.4, 0, 0.2, 1)',
         }}
       >
-        {/* Top row — category pill (left) + close button (right) */}
-        <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          gap: 10, marginBottom: 12,
-        }}>
-          <span style={{
-            display: 'inline-flex', alignItems: 'center', gap: 5,
-            padding: '3px 10px', borderRadius: 999,
-            background: cat.bg, color: cat.color,
-            fontSize: 11, fontWeight: 700,
-            letterSpacing: '0.02em',
-            minWidth: 0,
-          }}>
-            <FontAwesomeIcon icon={cat.icon} style={{ fontSize: 9 }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>
-              {cat.label}
+        {/* Top row — category pill and status pill (left), the round ✕ (right) */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, minWidth: 0 }}>
+            <span style={{ ...PILL, background: cat.bg, color: cat.color }}>
+              <FontAwesomeIcon icon={cat.icon} aria-hidden style={{ fontSize: 11 }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>{cat.label}</span>
             </span>
-          </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{
-              display: 'inline-flex', alignItems: 'center', gap: 5,
-              padding: '3px 10px', borderRadius: 999,
-              background: sm.bg, color: sm.color,
-              fontSize: 11, fontWeight: 700,
-              textTransform: 'uppercase' as const, letterSpacing: '0.06em',
-            }}>
-              <FontAwesomeIcon icon={sm.icon} style={{ fontSize: 9 }} />
-              {sm.label}
-            </span>
-            <button
-              type="button"
-              onClick={onClose}
-              style={{
-                width: 44, height: 44, borderRadius: 12,
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                background: '#f1f5f9', color: C.muted,
-                border: `1px solid ${C.divider}`,
-                cursor: 'pointer', flexShrink: 0,
-              }}
-              aria-label="Close" title="Close"
-            >
-              <FontAwesomeIcon icon={faXmark} style={{ fontSize: 15 }} />
-            </button>
+            <span style={{ ...PILL, background: sm.bg, color: sm.color }}>{sm.label}</span>
           </div>
+          {/* The staff top bar's round button: a 32 glass circle in a 44 target. */}
+          <button
+            type="button" onClick={onClose} aria-label="Close" title="Close"
+            style={{
+              width: 44, height: 44, marginRight: -6, padding: 0, flexShrink: 0, border: 'none', background: 'none',
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: STAFF.plum,
+            }}
+          >
+            <span aria-hidden style={{
+              ...GLASS_CIRCLE, width: 32, height: 32, borderRadius: '50%', boxSizing: 'border-box' as const,
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 15,
+            }}>
+              <FontAwesomeIcon icon={faXmark} />
+            </span>
+          </button>
         </div>
 
         {/* Mission title */}
-        <h2 style={{
-          margin: '0 0 12px', fontSize: 20, fontWeight: 800, color: C.text,
-          letterSpacing: '-0.015em', lineHeight: 1.25,
+        <h2 id={titleId} style={{
+          margin: '0 0 12px', fontSize: 20, fontWeight: 800, color: STAFF.plum,
+          letterSpacing: '-0.01em', lineHeight: 1.25, overflowWrap: 'anywhere',
         }}>
           {mission.title}
         </h2>
@@ -147,38 +174,21 @@ export default function MissionDetailPopup({
         {/* Description — the "what is this mission" body copy. */}
         {mission.description && (
           <p style={{
-            margin: '0 0 16px',
-            fontSize: 13, fontWeight: 500, color: C.textSub,
-            lineHeight: 1.55, whiteSpace: 'pre-wrap' as const,
+            margin: '0 0 16px', fontSize: 15, color: STAFF.ink,
+            lineHeight: 1.5, whiteSpace: 'pre-wrap' as const,
           }}>
             {mission.description}
           </p>
         )}
 
-        {/* Why this matters — separate framed block in the category
-            colour so the motivation reads as distinct from the
-            description, not just more body copy. */}
+        {/* Why this matters — its own violet-tinted block, so the motivation reads as distinct from the description. */}
         {mission.whyItMatters && (
-          <div style={{
-            padding: '14px 14px',
-            background: `${cat.color}0d`,
-            border: `1px solid ${cat.color}26`,
-            borderRadius: 12,
-          }}>
-            <div style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              fontSize: 11, fontWeight: 800,
-              color: cat.color,
-              textTransform: 'uppercase' as const, letterSpacing: '0.1em',
-              marginBottom: 6,
-            }}>
-              <FontAwesomeIcon icon={faCircleInfo} style={{ fontSize: 10 }} />
+          <div style={{ padding: '12px 14px', background: STAFF.lilacSoft, borderRadius: STAFF_RADIUS.block }}>
+            <div style={{ ...BLOCK_LABEL, color: STAFF.violetText }}>
+              <FontAwesomeIcon icon={faCircleInfo} aria-hidden style={{ fontSize: 12 }} />
               Why this matters
             </div>
-            <p style={{
-              margin: 0, fontSize: 13, fontWeight: 500, color: C.text,
-              lineHeight: 1.55, whiteSpace: 'pre-wrap' as const,
-            }}>
+            <p style={{ margin: 0, fontSize: 14, color: STAFF.ink, lineHeight: 1.5, whiteSpace: 'pre-wrap' as const }}>
               {mission.whyItMatters}
             </p>
           </div>
@@ -189,51 +199,28 @@ export default function MissionDetailPopup({
             all (some missions complete without logged evidence). */}
         {evidenceTotal > 1 && (
           <div style={{
-            marginTop: 16,
-            padding: '12px 14px',
-            background: isCompleted ? C.successSoft : '#f8fafc',
-            border: `1px solid ${isCompleted ? C.successBorder : C.divider}`,
-            borderRadius: 12,
+            marginTop: 16, padding: '12px 14px', borderRadius: STAFF_RADIUS.block,
+            background: isCompleted ? GREEN.bg : STAFF.tileFill,
           }}>
-            <div style={{
-              display: 'flex', alignItems: 'baseline', justifyContent: 'space-between',
-              gap: 10, marginBottom: 6,
-            }}>
-              <span style={{
-                fontSize: 11, fontWeight: 800,
-                color: isCompleted ? C.success : C.muted,
-                textTransform: 'uppercase' as const, letterSpacing: '0.1em',
-              }}>
-                Evidence logged
-              </span>
-              <span style={{
-                fontSize: 13, fontWeight: 800,
-                color: C.text,
-                fontVariantNumeric: 'tabular-nums' as const,
-              }}>
-                {filledCount}<span style={{ color: C.mutedSoft, fontWeight: 600 }}> / {evidenceTotal}</span>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
+              <span style={{ ...BLOCK_LABEL, color: isCompleted ? GREEN.fg : STAFF.dusk }}>Evidence logged</span>
+              <span style={{ fontSize: 13, fontWeight: 800, color: STAFF.plum, fontVariantNumeric: 'tabular-nums' as const }}>
+                {filledCount}<span style={{ color: STAFF.dusk, fontWeight: 600 }}> / {evidenceTotal}</span>
               </span>
             </div>
             <div style={{ display: 'flex', gap: 3 }}>
-              {Array.from({ length: evidenceTotal }).map((_, i) => {
-                const filled = i < filledCount;
-                return (
-                  <div key={i} style={{
-                    flex: 1, height: 5, borderRadius: 999,
-                    background: filled
-                      ? (isCompleted ? C.success : C.primary)
-                      : C.divider,
-                  }} />
-                );
-              })}
+              {Array.from({ length: evidenceTotal }).map((_, i) => (
+                <div key={i} style={{
+                  flex: 1, height: 5, borderRadius: STAFF_RADIUS.pill,
+                  background: i < filledCount ? (isCompleted ? GREEN.fg : STAFF.violet) : STAFF.lilac,
+                }} />
+              ))}
             </div>
           </div>
         )}
 
-        {/* Pin as Focus — the actual missing piece Home's "Active
-            Quests" empty state pointed at ("Browse missions" led here,
-            but nothing here could set one as your focus). Hidden
-            entirely once completed — nothing left to focus on. */}
+        {/* Pin as focus — the Mission Board's only (Home passes no onToggleTarget). Hidden once completed — nothing left
+            to focus on. */}
         {onToggleTarget && !isCompleted && (() => {
           const full = !isTargeted && !canPinMore;
           return (<>
@@ -244,22 +231,20 @@ export default function MissionDetailPopup({
             disabled={full}
             aria-describedby={full ? 'focus-full-note' : undefined}
             style={{
+              ...STAFF_PRIMARY_PILL,
+              ...(isTargeted ? { background: STAFF.lilac, color: STAFF.violetText } : null),
               ...(full ? { opacity: 0.5, cursor: 'default' } : null),
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-              width: '100%', marginTop: 16, padding: '12px', border: 'none',
-              borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit',
-              fontSize: 13.5, fontWeight: 700,
-              background: isTargeted ? C.primarySoft : C.primary,
-              color: isTargeted ? C.primary : '#fff',
+              width: '100%', minHeight: 48, marginTop: 16, padding: '0 16px',
             }}
           >
             <FontAwesomeIcon
-              icon={faThumbtack}
-              style={{ fontSize: 12, transform: isTargeted ? 'rotate(0deg)' : 'rotate(45deg)', transition: 'transform 200ms ease' }}
+              icon={faThumbtack} aria-hidden
+              style={{ fontSize: 13, transform: isTargeted ? 'rotate(0deg)' : 'rotate(45deg)', transition: 'transform 200ms ease' }}
             />
-            {isTargeted ? 'Remove as Focus' : 'Pin as Focus'}
+            {isTargeted ? 'Remove as focus' : 'Pin as focus'}
           </button>
-          {full && <p id="focus-full-note" style={{ margin: '8px 0 0', fontSize: 12.5, color: C.muted, textAlign: 'center' }}>{FOCUS_FULL_MESSAGE}</p>}
+          {full && <p id="focus-full-note" style={{ margin: '8px 0 0', fontSize: 13, color: STAFF.dusk, textAlign: 'center' }}>{FOCUS_FULL_MESSAGE}</p>}
           </>);
         })()}
       </div>

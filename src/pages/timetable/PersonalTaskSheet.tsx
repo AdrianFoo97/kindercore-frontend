@@ -7,6 +7,10 @@ import Segmented from '../../components/common/Segmented.js';
 import { useDeleteDialog } from '../../components/common/DeleteDialog.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useDiscardConfirm } from '../../hooks/useDiscardConfirm.js';
+import { DRAFT_CHANGED, useKeptDraft } from '../../hooks/useKeptDraft.js';
+import StaffNoteBand from '../../components/common/StaffNoteBand.js';
+import { myDraftKey, readDraft } from '../../utils/formDrafts.js';
 import { addPersonalTask, changePersonalTask, deletePersonalTask, personalTasksKey, type PersonalTask } from '../../api/personalTasks.js';
 import { hhmmOf, minuteOf } from '../schoolEvents/eventDisplay.js';
 import { WEEK_DAYS, timeRange } from './timetableView.js';
@@ -17,6 +21,8 @@ import {
 
 // Staff app → Timetable → one personal task: add, change or delete your own (a centred pop-up on a phone), or read a team
 // member's (managers, read-only). UI-CONVENTIONS §5 "Your own blocks on the grid"; personal-tasks.md UC-PTASK-1, 3–5.
+// A half-written task is kept until the page reloads (ADR 0091): one per task, and one per day and start time tapped for
+// a new one. A tap outside or Escape puts it aside; Cancel throws it away, asking first when something was typed.
 
 const C = { strong: '#334155', text: '#475569', muted: '#64748b', border: '#e2e8f0', accent: '#7c3aed', red: '#b91c1c', amber: '#b45309' };
 
@@ -55,6 +61,9 @@ const othersOn = (tasks: PersonalTask[], day: number, except: string | null): Ti
 
 const draftOf = (t: PersonalTask): TaskDraft => ({ title: t.title, dayOfWeek: t.dayOfWeek, startMinute: t.startMinute, endMinute: t.startMinute + t.durationMinutes });
 
+const sameDraft = (a: TaskDraft, b: TaskDraft) =>
+  a.title === b.title && a.dayOfWeek === b.dayOfWeek && a.startMinute === b.startMinute && a.endMinute === b.endMinute;
+
 /** A new task opens on the day shown (if they work it), from the start of their hours, for an hour — or on the free time picked. */
 function newDraft(day: number, work: WorkHours, slot: Slot | null): TaskDraft {
   if (slot) return { title: '', dayOfWeek: isOffDay(work, day) ? null : day, startMinute: slot.startMinute, endMinute: slot.startMinute + slot.durationMinutes };
@@ -70,13 +79,24 @@ function EditSheet({ teacherId, task, day, slot, work, managersCanSee, tasks, sc
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { confirm } = useDeleteDialog();
-  const [draft, setDraft] = useState<TaskDraft>(() => (task ? draftOf(task) : newDraft(day, work, slot)));
+  // What it opens on, without a draft: the task as it stands, or a new one on the day and time tapped. A task has no
+  // version stamp, so its draft is tied to the task as it was (its fields).
+  const [start] = useState<TaskDraft>(() => (task ? draftOf(task) : newDraft(day, work, slot)));
+  const draftKey = myDraftKey(teacherId, 'personal-task', task ? task.id : `new:${day}:${start.startMinute}`);
+  const base = task ? JSON.stringify(start) : null;
+  const [opened] = useState(() => readDraft<TaskDraft>(draftKey, base));
+  const draftChanged = !!opened && 'changed' in opened;
+  const [draft, setDraft] = useState<TaskDraft>(() => (opened && 'value' in opened ? opened.value : start));
   const [titleTouched, setTitleTouched] = useState(false);
   // Ends follows Starts (keeping the length) only until they set Ends themselves — never changed after that.
   const [endTouched, setEndTouched] = useState(!!task);
   const [busy, setBusy] = useState(false);
   const [serverProblem, setServerProblem] = useState<string | null>(null);
   const set = (patch: Partial<TaskDraft>) => { setDraft(d => ({ ...d, ...patch })); setServerProblem(null); };
+  const unsaved = !sameDraft(draft, start);
+  const { settled } = useKeptDraft(draftKey, draft, unsaved, base);
+  const { askDiscard, dialog } = useDiscardConfirm();
+  const close = () => { settled(); onClose(); };
 
   const others = draft.dayOfWeek === null ? 0 : othersOn(tasks, draft.dayOfWeek, task?.id ?? null).length;
   const problems = draftProblems(draft, work, others, titleTouched);
@@ -97,13 +117,13 @@ function EditSheet({ teacherId, task, day, slot, work, managersCanSee, tasks, sc
     if (!valid || busy) return;
     const fields = { title: draft.title.trim(), dayOfWeek: draft.dayOfWeek!, startMinute: draft.startMinute!, durationMinutes: draft.endMinute! - draft.startMinute! };
     // Valid but nothing changed: just close (house rule — Save is never off for "unchanged").
-    if (task && fields.title === task.title && fields.dayOfWeek === task.dayOfWeek && fields.startMinute === task.startMinute && fields.durationMinutes === task.durationMinutes) { onClose(); return; }
+    if (task && fields.title === task.title && fields.dayOfWeek === task.dayOfWeek && fields.startMinute === task.startMinute && fields.durationMinutes === task.durationMinutes) { close(); return; }
     setBusy(true);
     try {
       if (task) await changePersonalTask(teacherId, task.id, fields); else await addPersonalTask(teacherId, fields);
       await refresh();
       showToast(task ? 'Saved' : 'Task added');
-      onClose();
+      close();
     } catch (e) {
       // Their words stay; the server's reason shows. Something changed meanwhile: fetch the fresh list too.
       setServerProblem(e instanceof Error ? e.message : 'Couldn’t save. Try again.');
@@ -122,6 +142,7 @@ function EditSheet({ teacherId, task, day, slot, work, managersCanSee, tasks, sc
       onConfirm: async () => {
         try {
           await deletePersonalTask(teacherId, task.id);
+          settled();
           showToast('Task deleted');
         } catch (e) {
           showToast(e instanceof Error ? e.message : 'Couldn’t delete. Try again.', 'error');
@@ -134,12 +155,13 @@ function EditSheet({ teacherId, task, day, slot, work, managersCanSee, tasks, sc
 
   const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', minHeight: 44, padding: '0 12px', fontSize: 16, border: `1px solid ${C.border}`, borderRadius: 12, background: '#fff', color: C.strong, fontFamily: 'inherit' };
   const label: React.CSSProperties = { display: 'block', marginBottom: 6, fontSize: 13, fontWeight: 700, color: C.strong };
-  return (
+  return (<>
     <FormModal
       phone="popup"
       title={task ? 'Edit task' : 'New task'}
       subtitle={managersCanSee ? 'Your managers can see your tasks.' : 'Only you can see your tasks.'}
       onClose={onClose}
+      onCancel={() => askDiscard({ unsaved, savedName: task?.title ?? null, onDiscard: close })}
       width={480}
       primary={{
         label: busy ? (task ? 'Saving…' : 'Adding…') : task ? 'Save' : isMobile ? 'Add' : 'Add task',
@@ -150,6 +172,7 @@ function EditSheet({ teacherId, task, day, slot, work, managersCanSee, tasks, sc
       problemText={serverProblem ?? undefined}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {draftChanged && <StaffNoteBand>{DRAFT_CHANGED}</StaffNoteBand>}
         <div>
           <label htmlFor="ptask-title" style={label}>Title</label>
           <input id="ptask-title" style={field} value={draft.title} placeholder="e.g. Mark workbooks" autoComplete="off"
@@ -181,7 +204,8 @@ function EditSheet({ teacherId, task, day, slot, work, managersCanSee, tasks, sc
         <ClashBox lines={clashes} />
       </div>
     </FormModal>
-  );
+    {dialog}
+  </>);
 }
 
 const firstProblem = (p: { title?: Problem; day?: Problem; time?: Problem }) => p.title ?? p.day ?? p.time;

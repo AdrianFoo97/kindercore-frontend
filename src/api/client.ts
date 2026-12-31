@@ -1,3 +1,4 @@
+import { forgetDeviceTraces } from '../utils/careerSeen.js';
 import { loginUrlReturningTo, saveLoginNotice } from '../utils/loginReturn.js';
 import { STAFF_APP_SIGNED_OUT_EVENT, VIEW_AS_READ_ONLY, VIEW_ONLY_REFUSED_EVENT, viewAsHeaders, viewedStaffId } from '../utils/staffAppWindow.js';
 
@@ -83,6 +84,7 @@ export async function apiFetch<T>(
     // Auto-logout on expired/invalid token (but not on the login endpoint)
     if (res.status === 401 && !path.includes('/auth/login')) {
       localStorage.removeItem('user');
+      forgetDeviceTraces();
       // Past their last working day: tell them why on the login page.
       if (body.code === STAFF_LEFT_CODE && body.message) saveLoginNotice(body.message);
       window.location.href = loginUrlReturningTo(window.location.pathname + window.location.search);

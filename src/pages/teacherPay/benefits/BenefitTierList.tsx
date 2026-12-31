@@ -12,7 +12,8 @@ import { C, GOLD } from './benefitsTheme.js';
  * any). Tap a row for the full description and conditions. The high-performer
  * tier is dressed in gold — the top of the ladder should feel premium.
  * The staff look (v5): a borderless card at radius 24 with inset hairlines, 40 circle tiles; a locked row says why in
- * words and is never faded; an open row gets a quiet tint and its chevron turns.
+ * words and is never faded; an open row keeps the card's own colour (a tint matched the page and cut the row out of its
+ * card, user 2026-12-31) and its chevron turns.
  */
 export default function BenefitTierList({ tier }: { tier: BenefitTier }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -41,15 +42,13 @@ export default function BenefitTierList({ tier }: { tier: BenefitTier }) {
   );
 }
 
-// An open row's tint, and the same tint on hover (pointer devices only); the chevron turns unless Reduce Motion is on.
-// The row's resting background lives here too, not inline, so the open and hover rules can win.
+// A quiet tint on hover over a closed row (pointer devices only), never on an open one: that tint is the page's colour, so an open row
+// looked cut out of its card. The chevron turns unless Reduce Motion is on.
 const ROW_CSS = `
   .bn-row { background: transparent; }
-  .bn-row[aria-expanded="true"] { background: ${STAFF.lilacSoft}; }
-  .bn-row.is-gold[aria-expanded="true"] { background: #FFFBEB; }
   @media (hover: hover) {
-    .bn-row:hover { background: ${STAFF.lilacSoft}; }
-    .bn-row.is-gold:hover { background: #FFFBEB; }
+    .bn-row[aria-expanded="false"]:hover { background: ${STAFF.lilacSoft}; }
+    .bn-row.is-gold[aria-expanded="false"]:hover { background: #FFFBEB; }
   }
   @media (prefers-reduced-motion: no-preference) { .bn-chevron { transition: transform 150ms ease-out; } }
 `;
@@ -113,7 +112,7 @@ function BenefitRow({ item, tone, premium, first, divider, open, onToggle }: {
         </div>
       )}
       {open && (
-        <div id={detailsId} style={{ padding: '0 16px 16px 68px', background: premium ? '#FFFBEB' : STAFF.lilacSoft }}>
+        <div id={detailsId} style={{ padding: '0 16px 16px 68px' }}>
           <p style={{ margin: 0, fontSize: 14, color: C.body, lineHeight: 1.5 }}>{item.description}</p>
           {item.requirements.length > 0 && (
             <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0, display: 'grid', gap: 8 }}>

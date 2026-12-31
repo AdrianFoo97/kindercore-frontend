@@ -3,8 +3,8 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronRight, faCoins, faTrophy, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { useTeamPoolSummary } from '../../hooks/useTeamPoolSummary.js';
 import { useAnnualBonusSummary } from '../../hooks/useAnnualBonusSummary.js';
-import { poolTiming } from './PoolMonthTrack.js';
-import type { PoolMonthStatus } from '../../api/finance.js';
+import { poolTiming, serverToday } from './PoolMonthTrack.js';
+import type { PoolMonthStatus, PoolQuarter } from '../../api/finance.js';
 import { LoadState } from '../rewards/rewardsUi.js';
 import { RefreshFailedLine } from '../../components/common/StaffStateCard.js';
 import { STAFF, STAFF_CARD, STAFF_H2 } from '../../components/common/staffTheme.js';
@@ -17,6 +17,8 @@ import { STAFF, STAFF_CARD, STAFF_H2 } from '../../components/common/staffTheme.
 export default function PoolPreviews({ teacherId }: { teacherId: string }) {
   const team = useTeamPoolSummary(teacherId);
   const annual = useAnnualBonusSummary(teacherId);
+  // "Now" is the server's quarter, never the phone's clock.
+  const thisQuarter = team.quarters[team.quarters.length - 1] ?? annual.thisQuarter;
   return (
     <section aria-labelledby="pay-pools">
       {/* Heading and the one line under it are the user's words (2026-12-30): the RM figures are the team's, not theirs. */}
@@ -27,10 +29,10 @@ export default function PoolPreviews({ teacherId }: { teacherId: string }) {
       ) : (
         <ul style={{ ...STAFF_CARD, listStyle: 'none', margin: 0, padding: '0 16px' }}>
           <PoolRow first to={`/teachers/${teacherId}/my-compensation/pools`} icon={faCoins} title="Profit sharing"
-            period={`Q${team.quarterIdx + 1} ${team.year}`} year={team.year} months={team.monthlyPools}
+            period={`Q${team.quarterIdx + 1} ${team.year}`} year={team.year} months={team.monthlyPools} thisQuarter={thisQuarter}
             poolAmount={team.poolAmount} publishedCount={team.elapsedCount} />
           <PoolRow to={`/teachers/${teacherId}/my-compensation/annual-bonus`} icon={faTrophy} title="Annual bonus"
-            period={String(annual.year)} year={annual.year} months={annual.monthlyPools}
+            period={String(annual.year)} year={annual.year} months={annual.monthlyPools} thisQuarter={thisQuarter}
             poolAmount={annual.poolAmount} publishedCount={annual.elapsedCount} />
         </ul>
       )}
@@ -42,11 +44,11 @@ export default function PoolPreviews({ teacherId }: { teacherId: string }) {
 }
 
 /** One pool: icon, name, "Q2 2026 · Quarter ended", the published team total (or "Not published yet"), ›. */
-function PoolRow({ to, icon, title, period, year, months, poolAmount, publishedCount, first = false }: {
-  to: string; icon: IconDefinition; title: string; period: string; year: number; months: PoolMonthStatus[];
+function PoolRow({ to, icon, title, period, year, months, thisQuarter, poolAmount, publishedCount, first = false }: {
+  to: string; icon: IconDefinition; title: string; period: string; year: number; months: PoolMonthStatus[]; thisQuarter: PoolQuarter | null;
   poolAmount: number; publishedCount: number; first?: boolean;
 }) {
-  const { left } = poolTiming(months, year);
+  const { left } = poolTiming(months, year, serverToday(thisQuarter));
   const status = left > 0 ? 'In progress' : months.length <= 3 ? 'Quarter ended' : 'Year ended';
   const amount = publishedCount === 0 ? null : `RM ${amountText(poolAmount)}`;
   return (

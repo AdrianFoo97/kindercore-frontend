@@ -1,9 +1,8 @@
 import { useId, useRef, useState } from 'react';
-import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faGripVertical, faPen, faPlus, faTrashCan } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
-import { IconTile, secondaryButton, st } from './companyParts.js';
+import { IconTile, secondaryButton, st, type TileLook } from './companyParts.js';
 
 // The Mission and Core values cards (UI-CONVENTIONS §5 "Settings → Company" → The two cards): a header with the title, the
 // count and the Add button, then a row per item — grip (desktop drag), the icon tile, the text, pencil and bin. Someone who
@@ -13,7 +12,7 @@ export interface ProfileRow {
   key: string;
   /** Who the buttons are for: "Kindness", "Teachers", "mission 2". */
   name: string;
-  tile: { icon: IconDefinition; background: string; color: string };
+  tile: TileLook;
   content: React.ReactNode;
 }
 

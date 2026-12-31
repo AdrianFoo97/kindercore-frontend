@@ -74,7 +74,7 @@ export interface BoardVisit {
 /**
  * A month's team pool or annual bonus published (ADR 0075, 0090): "July’s team pool is published" / "See My Pay." — the
  * month only, never an amount. A team pool opens My Pay's pools on `quarter` ('YYYY-Qn'); an annual bonus opens the
- * Annual Bonus Pool. Never unread (the publish bell already told everyone).
+ * Annual Bonus Pool on its `year` (ADR 0092). Never unread (the publish bell already told everyone).
  */
 export type BoardPool = {
   id: string; title: string; body: string; at: string; year: number; month: number;
@@ -84,7 +84,7 @@ export type BoardPool = {
 /** Where a published-month row opens, from the board (`from=notices` keeps the Notices tab lit). */
 export const boardPoolLink = (staffId: string, p: BoardPool): string => (p.type === 'TEAM_POOL'
   ? `/teachers/${staffId}/my-compensation/pools?quarter=${encodeURIComponent(p.quarter)}&from=notices`
-  : `/teachers/${staffId}/my-compensation/annual-bonus?from=notices`);
+  : `/teachers/${staffId}/my-compensation/annual-bonus?year=${p.year}&from=notices`);
 export type BoardItem = BoardNotice | BoardNews | BoardEvent | BoardVisit | BoardPool;
 
 /** In Past notices every item carries `endedOn` ('YYYY-MM-DD'): the day it left the board (newest first, at most 100). */

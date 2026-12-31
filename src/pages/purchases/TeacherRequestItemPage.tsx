@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faLock } from '@fortawesome/free-solid-svg-icons';
 import {
   fetchMyPurchaseRequests, requestPurchase, updatePurchaseRequest, refreshPurchaseLists, type PurchaseRequest,
@@ -10,10 +9,13 @@ import { wasRefused } from '../../api/client.js';
 import { useToast } from '../../components/common/Toast.js';
 import { OptionalMark, SEND_FAILED, StaffSendArea, useStaffFormLook } from '../../components/common/staffForm.js';
 import { StaffStateCard, StaffStatePill } from '../../components/common/StaffStateCard.js';
-import { STAFF, STAFF_RADIUS } from '../../components/common/staffTheme.js';
+import { STAFF } from '../../components/common/staffTheme.js';
+import StaffNoteBand from '../../components/common/StaffNoteBand.js';
 import { useIsWide } from '../../hooks/useIsWide.js';
 import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { useWarnOnUnload } from '../../hooks/useWarnOnUnload.js';
+import { DRAFT_CHANGED, useKeptDraft } from '../../hooks/useKeptDraft.js';
+import { dropDraft, keptValue, myDraftKey, readDraft } from '../../utils/formDrafts.js';
 import PurchaseRequestFields, { TEACHER_PURCHASE_THEME } from './PurchaseRequestFields.js';
 import { emptyPurchaseDraft, purchaseDraftProblem, purchaseDraftToInput, purchasePhotoProblem, shopLinkProblem, type PurchaseDraft } from './purchaseDisplay.js';
 import RequestPhotosField from './RequestPhotosField.js';
@@ -42,6 +44,12 @@ const draftOf = (r: PurchaseRequest): PurchaseDraft =>
 const sameDraft = (a: PurchaseDraft, b: PurchaseDraft) =>
   a.buyer === b.buyer && a.item === b.item && a.quantity === b.quantity && a.purpose === b.purpose && a.note === b.note && a.link === b.link;
 
+/** What a half-written request keeps in memory until a reload (ADR 0091): the words, the photos picked and, editing, the photos kept. */
+interface KeptRequest { draft: PurchaseDraft; photos: File[]; keptIds: string[] }
+
+const LOCKED = 'This request has been approved, so it can’t be changed. Ask your supervisor if something needs to change.';
+const LOCKED_DRAFT_DROPPED = 'This request has been approved, so it can’t be changed and your changes weren’t kept. Ask your supervisor if something needs to change.';
+
 function TeacherRequestItemPageOwn() {
   const { id, requestId } = useParams<{ id: string; requestId?: string }>();
   const editing = !!requestId;
@@ -51,25 +59,44 @@ function TeacherRequestItemPageOwn() {
   const wide = useIsWide();
   const look = useStaffFormLook();
   const { showToast } = useToast();
-  const [draft, setDraft] = useState<PurchaseDraft>(emptyPurchaseDraft);
-  const [photos, setPhotos] = useState<File[]>([]);
+  const draftKey = myDraftKey(id!, 'purchase', requestId ?? 'new');
+  // A new request comes back as it was left; an edit reads its draft when it copies the request in (below).
+  const [restored] = useState(() => (editing ? undefined : keptValue(readDraft<KeptRequest>(draftKey, null))));
+  const [draft, setDraft] = useState<PurchaseDraft>(() => restored?.draft ?? emptyPurchaseDraft());
+  const [photos, setPhotos] = useState<File[]>(() => restored?.photos ?? []);
   /** Editing: ids of the photos already on the request that are kept. */
   const [keptIds, setKeptIds] = useState<string[]>([]);
+  /** Editing: a kept draft was dropped because the request changed meanwhile (BR-DRAFT-7, 11) — said once, on this opening. */
+  const [draftDropped, setDraftDropped] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
-  // Editing: start from the request as it stands (same query as the Requests list, so usually already cached).
-  const mineQuery = useQuery({ queryKey: ['my-purchase-requests'], queryFn: fetchMyPurchaseRequests, enabled: editing });
+  // Editing: start from the request as it stands now — always read afresh on opening (same query as the Requests list),
+  // since a kept draft is checked against it: a cached copy could be older than a change made meanwhile.
+  const mineQuery = useQuery({ queryKey: ['my-purchase-requests'], queryFn: fetchMyPurchaseRequests, enabled: editing, refetchOnMount: 'always' });
   const { data: mine } = mineQuery;
   const load = useFailedLoad(mineQuery);
   const original = mine?.find(r => r.id === requestId);
+  const [openedAt] = useState(() => Date.now());
+  // Read afresh since opening — or that read failed: then it opens from the copy already here (as the notice and guide
+  // forms do), never a spinner that doesn't end.
+  const fresh = mineQuery.dataUpdatedAt >= openedAt || mineQuery.isError;
   const [loaded, setLoaded] = useState(false);
+  /** Editing: the request's version the form copied in — what its draft is kept against. */
+  const [loadedVersion, setLoadedVersion] = useState<string | null>(null);
   useEffect(() => {
-    if (!original || loaded) return;
-    setKeptIds((original.photos ?? []).map(p => p.id));
-    setDraft(draftOf(original));
+    if (!original || loaded || !fresh) return;
+    const read = readDraft<KeptRequest>(draftKey, original.updatedAt);
+    // A request no longer waiting for approval can't be edited: its draft is dropped, and the lock band says so.
+    const back = original.status === 'REQUESTED' ? keptValue(read) : undefined;
+    if (read && !back) dropDraft(draftKey);
+    setDraftDropped(!!read && !back);
+    setKeptIds(back?.keptIds ?? (original.photos ?? []).map(p => p.id));
+    setPhotos(back?.photos ?? []);
+    setDraft(back?.draft ?? draftOf(original));
+    setLoadedVersion(original.updatedAt);
     setLoaded(true);
-  }, [original, loaded]);
+  }, [original, loaded, fresh, draftKey]);
   const locked = editing && !!original && original.status !== 'REQUESTED';
 
   // Anything typed, picked or attached — while editing, anything changed from the request as it stands.
@@ -78,6 +105,7 @@ function TeacherRequestItemPageOwn() {
     : !sameDraft(draft, emptyPurchaseDraft()) || photos.length > 0;
   // Kept while sending too: closing the tab mid-upload still asks. A saved request navigates away, which removes it.
   useWarnOnUnload(changed && !locked);
+  const { settled } = useKeptDraft(draftKey, { draft, photos, keptIds } satisfies KeptRequest, changed && !locked, loadedVersion);
 
   const problem = purchaseDraftProblem(draft) ?? purchasePhotoProblem(photos);
   const linkWrong = shopLinkProblem(draft.link);
@@ -100,6 +128,7 @@ function TeacherRequestItemPageOwn() {
         await updatePurchaseRequest(requestId!, purchaseDraftToInput(draft), photosChanged ? { keep: keptIds, add: photos } : undefined);
       }
       else await requestPurchase(purchaseDraftToInput(draft), photos);
+      settled();
       refreshPurchaseLists(qc);
       showToast(editing ? 'Changes saved' : 'Request sent', 'success');
       goBack();
@@ -110,14 +139,14 @@ function TeacherRequestItemPageOwn() {
   };
 
   const title = editing ? 'Edit request' : 'Request an item';
-  if (editing && !original) {
+  if (editing && (!original || !loaded)) {
     return (
       <RewardsFrame title={title}>
         {load.failed ? (
           <StaffStateCard tone="error" title="Couldn’t load your request.">
             <StaffStatePill busy={load.retrying} onClick={load.retry}>Retry</StaffStatePill>
           </StaffStateCard>
-        ) : mine ? (
+        ) : mine && fresh && !original ? (
           <StaffStateCard title="This request isn’t available any more.">
             <StaffStatePill onClick={goBack}>Back to requests</StaffStatePill>
           </StaffStateCard>
@@ -128,13 +157,7 @@ function TeacherRequestItemPageOwn() {
   if (locked) {
     return (
       <RewardsFrame title={title}>
-        <div role="status" style={{
-          display: 'flex', alignItems: 'baseline', gap: 8, padding: '12px 16px', borderRadius: STAFF_RADIUS.block,
-          background: STAFF.lilacSoft, color: STAFF.ink, fontSize: 14, lineHeight: 1.45,
-        }}>
-          <FontAwesomeIcon icon={faLock} aria-hidden style={{ fontSize: 12, color: STAFF.dusk, flexShrink: 0 }} />
-          <span>This request has been approved, so it can’t be changed. Ask your supervisor if something needs to change.</span>
-        </div>
+        <StaffNoteBand icon={faLock} onPage>{draftDropped ? LOCKED_DRAFT_DROPPED : LOCKED}</StaffNoteBand>
         <StaffStatePill onClick={goBack}>Back to requests</StaffStatePill>
       </RewardsFrame>
     );
@@ -153,6 +176,7 @@ function TeacherRequestItemPageOwn() {
 
   return (
     <RewardsFrame title={title} maxWidth={wide ? 960 : 640}>
+      {draftDropped && <div style={{ marginBottom: 16 }}><StaffNoteBand onPage>{DRAFT_CHANGED}</StaffNoteBand></div>}
       <PurchaseRequestFields value={draft} onChange={edit(setDraft)}
         theme={TEACHER_PURCHASE_THEME} disabled={submitting} split={wide} photos={photosField} />
       <StaffSendArea why={why} failed={failed} sending={submitting}

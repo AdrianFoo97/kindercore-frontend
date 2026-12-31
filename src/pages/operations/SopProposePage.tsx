@@ -31,6 +31,12 @@ import WizardProgress from './WizardProgress.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import IconChoices, { type IconChoice } from '../../components/common/IconChoices.js';
 import { videoLinkProblem } from '../../utils/externalLink.js';
+import StaffNoteBand from '../../components/common/StaffNoteBand.js';
+import { useDiscardConfirm } from '../../hooks/useDiscardConfirm.js';
+import { DRAFT_CHANGED, useKeptDraft } from '../../hooks/useKeptDraft.js';
+import { useWarnOnUnload } from '../../hooks/useWarnOnUnload.js';
+import { keptValue, myDraftKey, readDraft } from '../../utils/formDrafts.js';
+import { readSignedInUser } from '../../utils/signedInUser.js';
 
 const C = {
   bg: '#f8fafc',
@@ -98,6 +104,17 @@ interface DraftStep extends ProposedStep {
   key: string;
 }
 let keySeq = 0;
+
+/** What the guide (or the suggested edit) says — what "something typed" is measured on. */
+interface GuideContent { title: string; goal: string; videoUrl: string; icon: string; categoryIds: string[]; steps: DraftStep[]; reasons: string[] }
+/** A half-written guide in the staff app, kept until the page reloads (ADR 0091): its content, the step it was on, the
+ *  draft revision it saves into, and the supervisor's comments pinned to its steps. Not the open step panel. */
+interface KeptGuide extends GuideContent { wizardStep: 1 | 2; workingRevisionId: string | null; stepFeedback: AttachedComments }
+
+const BLANK_GUIDE: GuideContent = { title: '', goal: '', videoUrl: '', icon: ALLOWED_SOP_ICONS[0], categoryIds: [], steps: [], reasons: [] };
+const sameContent = (a: GuideContent, b: GuideContent) =>
+  JSON.stringify([a.title, a.goal, a.videoUrl, a.icon, a.categoryIds, a.steps, a.reasons])
+  === JSON.stringify([b.title, b.goal, b.videoUrl, b.icon, b.categoryIds, b.steps, b.reasons]);
 
 // Add/edit happens in a side panel, same as the admin's own step editor —
 // not inline in the list, so composing one step's wording doesn't visually
@@ -170,27 +187,41 @@ export default function SopProposePage() {
     queryFn: () => fetchSteps(duplicateFrom!),
     enabled: !!duplicateFrom,
   });
-  const { data: sourceRevision, isLoading: sourceRevisionLoading } = useQuery({
+  // The staff app keeps a half-written guide (ADR 0091). A revision is read afresh on opening there: its kept draft is
+  // checked against the revision as it stands, and a cached copy could be older than a change made meanwhile.
+  const keepsDraft = fromTeacherApp;
+  const sourceRevisionQuery = useQuery({
     queryKey: ['sop-revision', sourceRevisionId],
     queryFn: () => fetchRevision(sourceRevisionId!),
     enabled: !!sourceRevisionId,
+    refetchOnMount: keepsDraft ? 'always' : true,
   });
+  const { data: sourceRevision, isLoading: sourceRevisionLoading } = sourceRevisionQuery;
+  const [openedAt] = useState(() => Date.now());
+  const sourceRevisionFresh = !keepsDraft || sourceRevisionQuery.dataUpdatedAt >= openedAt || sourceRevisionQuery.isError;
+  const draftKey = myDraftKey(readSignedInUser()?.teacherId ?? '', 'guide',
+    sourceRevisionId ? `revision:${sourceRevisionId}` : templateId ? `guide:${templateId}` : duplicateFrom ? `copy:${duplicateFrom}` : 'new');
+  // With nothing to check it against (a new guide, an edit of the live guide, a copy), a kept draft comes back on the
+  // first paint and the prefill is skipped. A revision's is read when the revision has loaded (below).
+  const [restored] = useState(() => (keepsDraft && !sourceRevisionId ? keptValue(readDraft<KeptGuide>(draftKey, null)) : undefined));
+  /** A kept draft was dropped because the revision changed meanwhile — said on this opening only (BR-DRAFT-11). */
+  const [draftChanged, setDraftChanged] = useState(false);
   const { data: allCategories = [], isSuccess: categoriesLoaded } = useQuery({ queryKey: ['sop-categories'], queryFn: () => fetchCategories() });
   const { data: globalSections = [] } = useQuery({ queryKey: ['sop-sections'], queryFn: () => fetchSections() });
 
-  const [title, setTitle] = useState('');
-  const [goal, setGoal] = useState('');
-  const [videoUrl, setVideoUrl] = useState('');
-  const [icon, setIcon] = useState<string>(ALLOWED_SOP_ICONS[0]);
+  const [title, setTitle] = useState(restored?.title ?? '');
+  const [goal, setGoal] = useState(restored?.goal ?? '');
+  const [videoUrl, setVideoUrl] = useState(restored?.videoUrl ?? '');
+  const [icon, setIcon] = useState<string>(restored?.icon ?? ALLOWED_SOP_ICONS[0]);
   // Teacher mobile only — the icon picker is a full grid in a centred pop-up (IconChoices), not a cramped inline row.
   // Centred, so it needs no anchor button to sit under.
   const [iconSheetOpen, setIconSheetOpen] = useState(false);
   const iconAnchor = useRef<HTMLButtonElement>(null);
-  const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [categoryIds, setCategoryIds] = useState<string[]>(restored?.categoryIds ?? []);
   // Send only the categories the picker shows: a guide's categories closed to this person stay in `categoryIds` (from
   // the guide or a seeded revision) but they can't see or pick them, and the server adds them back itself (BR-GUIDE-15).
   const sentCategoryIds = categoriesLoaded ? categoryIds.filter(id => allCategories.some(c => c.id === id)) : categoryIds;
-  const [steps, setSteps] = useState<DraftStep[]>([]);
+  const [steps, setSteps] = useState<DraftStep[]>(restored?.steps ?? []);
   const [saving, setSaving] = useState(false);
   // Set only when resuming the supervisor's OWN unpublished DRAFT (see the
   // fromRevision prefill effect below) — every subsequent Save Draft then
@@ -198,13 +229,13 @@ export default function SopProposePage() {
   // Staying null (duplicating a live guide, copying someone else's pending
   // submission, or a plain teacher's proposal) means the first save always
   // creates a brand-new revision, leaving whatever was copied from untouched.
-  const [workingRevisionId, setWorkingRevisionId] = useState<string | null>(null);
+  const [workingRevisionId, setWorkingRevisionId] = useState<string | null>(restored?.workingRevisionId ?? null);
   // Improving an existing How-To Guide only ever touches Steps — title,
   // goal, video, and labels are the admin's to own, not part of what a
   // teacher is proposing here (they're carried through unchanged in the
   // submitted snapshot). A brand-new proposal is the only flow that still
   // needs the Basic info step, since there's nothing to carry through yet.
-  const [wizardStep, setWizardStep] = useState<1 | 2>(isEditingExisting ? 2 : 1);
+  const [wizardStep, setWizardStep] = useState<1 | 2>(restored?.wizardStep ?? (isEditingExisting ? 2 : 1));
   // A teacher improving an existing guide goes through two steps: 1. identify
   // what needs improving (list the reasons), 2. change the steps. Supervisors
   // editing directly skip step 1. Decided once permissions have loaded.
@@ -212,7 +243,7 @@ export default function SopProposePage() {
   // address — so it asks for the reasons the server requires (missingReasons), never a 400 after Submit.
   const draftImprovesGuide = !!workingRevisionId && !!sourceRevision?.sopTemplateId;
   const needsReasons = (isEditingExisting || draftImprovesGuide) && !permissionsLoading && !canSelfPublish;
-  const [reasons, setReasons] = useState<string[]>([]);
+  const [reasons, setReasons] = useState<string[]>(restored?.reasons ?? []);
   const showReasons = needsReasons && wizardStep === 1;
   // An edit's title, goal and video are the guide's, not the suggestion's — no Basic info beside the reasons.
   const showBasicInfo = !isEditingExisting && !needsReasons && wizardStep === 1;
@@ -262,7 +293,10 @@ export default function SopProposePage() {
   // out from under it and step back down. A no-op the rest of the time
   // (Next/Back already keep wizardStep and the URL in lockstep via the
   // effect above), so this never fights it.
+  // A draft restored on step 2: the address catches up (above) before it is read back here, so not on the first run.
+  const restoredOnSteps = useRef(restored?.wizardStep === 2);
   useEffect(() => {
+    if (restoredOnSteps.current) { restoredOnSteps.current = false; return; }
     if (isEditingExisting && !needsReasons) return;
     // Step 2 of a suggested edit needs reasons first, whatever the URL says.
     const paramStep = searchParams.get('step') === '2' && (!needsReasons || canContinue(reasons)) ? 2 : 1;
@@ -270,9 +304,15 @@ export default function SopProposePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
   // Resending a sent-back idea: the supervisor's step comments, pinned to the steps.
-  const [stepFeedback, setStepFeedback] = useState<AttachedComments>({ byKey: {}, loose: [] });
+  const [stepFeedback, setStepFeedback] = useState<AttachedComments>(restored?.stepFeedback ?? { byKey: {}, loose: [] });
   const hasPrefillSource = isEditingExisting || !!duplicateFrom || !!sourceRevisionId;
-  const [prefilled, setPrefilled] = useState(!hasPrefillSource);
+  const [prefilled, setPrefilled] = useState(!hasPrefillSource || !!restored);
+  /** What the form was filled with (or blank) — a draft is kept only once something differs. Null: a restored draft. */
+  const [seed, setSeed] = useState<GuideContent | null>(() => (restored ? null : hasPrefillSource ? null : BLANK_GUIDE));
+  const fillFrom = (c: GuideContent) => {
+    setTitle(c.title); setGoal(c.goal); setVideoUrl(c.videoUrl); setIcon(c.icon); setCategoryIds(c.categoryIds); setSteps(c.steps);
+    setSeed(c);
+  };
 
   // Seed the draft from the live SOP exactly once, as soon as both the
   // template and its steps have loaded — editing after that is purely
@@ -280,19 +320,15 @@ export default function SopProposePage() {
   useEffect(() => {
     // A resend starts from what was sent (below), not the live guide.
     if (prefilled || resubmitId || !isEditingExisting || !target || stepsLoading) return;
-    setTitle(target.title);
-    setGoal(target.goal ?? '');
-    setVideoUrl(target.videoUrl ?? '');
-    setIcon(target.icon);
-    setCategoryIds((target.categories ?? []).map(c => c.id));
-    setSteps(
-      liveSteps.length > 0
-        ? [...liveSteps].sort((a, b) => a.displayOrder - b.displayOrder).map(st => ({
-            key: st.id, section: st.section, title: st.title, detail: st.detail ?? '', linkedTemplateId: st.linkedTemplateId ?? null, imageId: st.imageId ?? null,
-          }))
-        : [],
-    );
+    fillFrom({
+      title: target.title, goal: target.goal ?? '', videoUrl: target.videoUrl ?? '', icon: target.icon,
+      categoryIds: (target.categories ?? []).map(c => c.id), reasons,
+      steps: [...liveSteps].sort((a, b) => a.displayOrder - b.displayOrder).map(st => ({
+        key: st.id, section: st.section, title: st.title, detail: st.detail ?? '', linkedTemplateId: st.linkedTemplateId ?? null, imageId: st.imageId ?? null,
+      })),
+    });
     setPrefilled(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefilled, isEditingExisting, target, stepsLoading, liveSteps]);
 
   // "Duplicate this guide" — seed from an existing LIVE guide's content,
@@ -300,19 +336,15 @@ export default function SopProposePage() {
   // always creates an independent new guide, the source is left alone.
   useEffect(() => {
     if (prefilled || !duplicateFrom || !duplicateSource || duplicateStepsLoading) return;
-    setTitle(`Copy of ${duplicateSource.title}`);
-    setGoal(duplicateSource.goal ?? '');
-    setVideoUrl(duplicateSource.videoUrl ?? '');
-    setIcon(duplicateSource.icon);
-    setCategoryIds((duplicateSource.categories ?? []).map(c => c.id));
-    setSteps(
-      duplicateSourceSteps.length > 0
-        ? [...duplicateSourceSteps].sort((a, b) => a.displayOrder - b.displayOrder).map(st => ({
-            key: `k${keySeq++}`, section: st.section, title: st.title, detail: st.detail ?? '', linkedTemplateId: st.linkedTemplateId ?? null, imageId: st.imageId ?? null,
-          }))
-        : [],
-    );
+    fillFrom({
+      title: `Copy of ${duplicateSource.title}`, goal: duplicateSource.goal ?? '', videoUrl: duplicateSource.videoUrl ?? '', icon: duplicateSource.icon,
+      categoryIds: (duplicateSource.categories ?? []).map(c => c.id), reasons,
+      steps: [...duplicateSourceSteps].sort((a, b) => a.displayOrder - b.displayOrder).map(st => ({
+        key: `k${keySeq++}`, section: st.section, title: st.title, detail: st.detail ?? '', linkedTemplateId: st.linkedTemplateId ?? null, imageId: st.imageId ?? null,
+      })),
+    });
     setPrefilled(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefilled, duplicateFrom, duplicateSource, duplicateStepsLoading, duplicateSourceSteps]);
 
   // "Copy into my own draft" (a pending teacher submission on the review
@@ -324,27 +356,38 @@ export default function SopProposePage() {
   // anything else (someone else's proposal, or any non-draft) is just a
   // content seed — the first save creates a brand-new revision instead.
   useEffect(() => {
-    if (prefilled || !sourceRevisionId || !sourceRevision) return;
-    setTitle(sourceRevision.title);
-    setGoal(sourceRevision.goal ?? '');
-    setVideoUrl(sourceRevision.videoUrl ?? '');
-    setIcon(sourceRevision.icon ?? ALLOWED_SOP_ICONS[0]);
-    setCategoryIds(sourceRevision.categoryIdsJson ?? []);
+    if (prefilled || !sourceRevisionId || !sourceRevision || !sourceRevisionFresh) return;
+    // Staff app: what they left comes back over the revision, unless the revision changed since (then it starts from
+    // the revision as it is now, saying so).
+    const read = keepsDraft ? readDraft<KeptGuide>(draftKey, sourceRevision.updatedAt) : null;
+    const back = keptValue(read);
+    if (back) {
+      fillFrom(back);
+      setSeed(null);
+      setReasons(back.reasons); setWizardStep(back.wizardStep); setWorkingRevisionId(back.workingRevisionId); setStepFeedback(back.stepFeedback);
+      setPrefilled(true);
+      return;
+    }
+    setDraftChanged(!!read);
     const seededSteps = sourceRevision.stepsJson.map(st => ({
       key: `k${keySeq++}`, section: st.section, title: st.title, detail: st.detail ?? '', linkedTemplateId: st.linkedTemplateId ?? null, imageId: st.imageId ?? null,
     }));
-    setSteps(seededSteps);
+    const seededReasons = resubmitId || sourceRevision.status === 'DRAFT' ? sourceRevision.improvementReasonsJson ?? [] : reasons;
+    fillFrom({
+      title: sourceRevision.title, goal: sourceRevision.goal ?? '', videoUrl: sourceRevision.videoUrl ?? '',
+      icon: sourceRevision.icon ?? ALLOWED_SOP_ICONS[0], categoryIds: sourceRevision.categoryIdsJson ?? [], steps: seededSteps, reasons: seededReasons,
+    });
     if (currentUser?.id && sourceRevision.proposedByUserId === currentUser.id && sourceRevision.status === 'DRAFT') {
       setWorkingRevisionId(sourceRevision.id);
     }
-    if (resubmitId || sourceRevision.status === 'DRAFT') setReasons(sourceRevision.improvementReasonsJson ?? []);
+    setReasons(seededReasons);
     if (resubmitId) {
       // Pin each comment to its step now, so it stays on that step even if the teacher renames it.
       setStepFeedback(attachComments(sourceRevision.reviewCommentsJson, seededSteps));
     }
     setPrefilled(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefilled, sourceRevisionId, sourceRevision]);
+  }, [prefilled, sourceRevisionId, sourceRevision, sourceRevisionFresh]);
 
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const categoryMenuRef = useRef<HTMLDivElement>(null);
@@ -487,6 +530,20 @@ export default function SopProposePage() {
   const onWizardSteps = wizardStep === 2 && (!isEditingExisting || needsReasons);
   const pageBack = () => (onWizardSteps ? setWizardStep(1) : goBack());
 
+  // Staff app: anything typed is kept until the page reloads (ADR 0091) — tied to the revision as it was, when there is
+  // one. Leaving keeps it; the footer's Cancel throws it away, asking first when something was typed.
+  const typed: GuideContent = { title, goal, videoUrl, icon, categoryIds, steps, reasons };
+  const unsaved = keepsDraft && prefilled && (seed === null || !sameContent(typed, seed));
+  useWarnOnUnload(unsaved);
+  const { settled } = useKeptDraft(draftKey, { ...typed, wizardStep, workingRevisionId, stepFeedback } satisfies KeptGuide, unsaved,
+    sourceRevisionId ? sourceRevision?.updatedAt ?? null : null);
+  const { askDiscard, dialog: discardDialog } = useDiscardConfirm();
+  /** A saved revision (my own draft, or one sent back) is an edit; a new guide or a new suggested edit isn't. */
+  const savedRevision = sourceRevision && (!!resubmitId || workingRevisionId === sourceRevision.id) ? sourceRevision : null;
+  const cancel = () => (keepsDraft
+    ? askDiscard({ unsaved, savedName: savedRevision?.title ?? null, onDiscard: () => { settled(); goBack(); } })
+    : goBack());
+
   // Resending a sent-back idea: the supervisor's comment on each step, shown under it.
   const feedbackOn = (st: { key: string }) => stepFeedback.byKey[st.key]?.comment ?? null;
   const unplacedComments = unplaced(stepFeedback, steps);
@@ -535,6 +592,7 @@ export default function SopProposePage() {
       if (resubmitId) await resubmitRevision(resubmitId, content);
       else if (workingRevisionId) await submitDraft(workingRevisionId, content);
       else await createRevision({ ...content, sopTemplateId: templateId ?? null });
+      settled();
       qc.invalidateQueries({ queryKey: ['sop-revisions'] });
       const sentId = resubmitId ?? workingRevisionId;
       if (sentId) qc.invalidateQueries({ queryKey: ['sop-revision', sentId] });
@@ -576,6 +634,7 @@ export default function SopProposePage() {
     setSaving(true);
     try {
       await persistDraft(true);
+      settled();
       qc.invalidateQueries({ queryKey: ['sop-revisions'] });
       showToast('Draft saved');
       // Replacing the form in history (like sending one), so Back doesn't return to it.
@@ -593,6 +652,7 @@ export default function SopProposePage() {
     try {
       const id = await persistDraft(false);
       await approveRevision(id);
+      settled();
       qc.invalidateQueries({ queryKey: ['sop-revisions'] });
       qc.invalidateQueries({ queryKey: ['sop-templates'] });
       qc.invalidateQueries({ queryKey: ['sop-template'] });
@@ -739,16 +799,10 @@ export default function SopProposePage() {
               ? (isEditingExisting ? (canSelfPublish ? 'Edit this guide' : 'Suggest an edit') : (canSelfPublish ? 'Add a guide' : 'Suggest a guide'))
               : (isEditingExisting ? (canSelfPublish ? 'Edit How-To Guide' : 'Suggest an Improvement') : (canSelfPublish ? 'Add a New How-To Guide' : 'Suggest a New How-To Guide'))}
           </h1>
-          {/* Dropped entirely for the teacher new-guide wizard (both
-              steps) — the H1 + "STEP X OF 2" caption already carry
-              enough orientation on a screen this tight on room; this
-              line was just extra text between the title and the first
-              real field. Suggest-an-Edit keeps it (single step, and the
-              "improve together" framing there isn't said anywhere
-              else). Admin/desktop is untouched — plenty of width to
-              spare, not what was asked about. */}
-          {(!themeIsTeacher || isEditingExisting) && (
-            <p style={themeIsTeacher ? sTeacher.subheading : s.subheading}>
+          {/* Not in the staff app: a line under the title saying what the page is, is a tagline (house rule) — its
+              "Submit for approval" already says a supervisor decides. Admin/desktop keeps it. */}
+          {!themeIsTeacher && (
+            <p style={s.subheading}>
               {isEditingExisting
                 ? (canSelfPublish
                   ? 'Save a draft to keep working, or publish to update the live guide immediately.'
@@ -776,6 +830,7 @@ export default function SopProposePage() {
           <p style={{ color: C.mutedSoft, fontSize: 13 }}><LoadingSpinner label="Loading current version" /></p>
         ) : (
           <>
+            {draftChanged && <div style={{ marginBottom: 16 }}><StaffNoteBand onPage>{DRAFT_CHANGED}</StaffNoteBand></div>}
             {/* Resending: step 1 shows only the overall note; step 2 shows each comment
                 under its own step (plus any whose step was renamed or removed, up here). */}
             {resubmitId && sourceRevision && (
@@ -1217,7 +1272,7 @@ export default function SopProposePage() {
             <div style={themeIsTeacher ? sTeacher.footer : s.footer}>
               {wizardStep === 1 && (!isEditingExisting || needsReasons) ? (
                 <>
-                  <button onClick={goBack} style={{ ...s.cancelBtn, ...(themeIsTeacher ? sTeacher.footerBtn : null) }}>Cancel</button>
+                  <button onClick={cancel} style={{ ...s.cancelBtn, ...(themeIsTeacher ? sTeacher.footerBtn : null) }}>Cancel</button>
                   <button
                     onClick={goToSteps}
                     disabled={!step1Ready && !(themeIsTeacher && showBasicInfo)}
@@ -1255,7 +1310,7 @@ export default function SopProposePage() {
               ) : (
                 <>
                   {isEditingExisting && !needsReasons ? (
-                    <button onClick={goBack} style={{ ...s.cancelBtn, ...(themeIsTeacher ? sTeacher.footerBtn : null) }}>Cancel</button>
+                    <button onClick={cancel} style={{ ...s.cancelBtn, ...(themeIsTeacher ? sTeacher.footerBtn : null) }}>Cancel</button>
                   ) : (
                     <button onClick={() => setWizardStep(1)} style={{ ...s.cancelBtn, ...(themeIsTeacher ? sTeacher.footerBtn : null) }}>Back</button>
                   )}
@@ -1348,6 +1403,7 @@ export default function SopProposePage() {
           feedback={drawer.mode === 'edit' ? feedbackOn({ key: drawer.key }) : null}
         />
       )}
+      {discardDialog}
     </div>
   );
 }
@@ -1702,7 +1758,6 @@ const sTeacher: Record<string, React.CSSProperties> = {
   // (Home, Pay Breakdown, Guides list) — real page content, not the
   // shared bar's job at rest.
   heading: { margin: '0 0 6px', fontSize: 30, fontWeight: 800, color: C.text, letterSpacing: '-0.02em' },
-  subheading: { margin: 0, fontSize: 13, color: C.textSub, lineHeight: 1.5 },
   stepCaption: {
     margin: '10px 0 0', fontSize: 11.5, fontWeight: 700, color: 'var(--sop-accent)',
     textTransform: 'uppercase' as const, letterSpacing: '0.04em',

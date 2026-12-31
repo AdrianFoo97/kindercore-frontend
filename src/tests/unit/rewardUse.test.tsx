@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
 import type { HrReceipt, HrRedemption } from '../../api/points.js';
+import { forgetAllDrafts } from '../../utils/formDrafts.js';
 
 // Using a received reward, and its expiry (points-rewards.md, 1.268.0). Staff side — a received reward's page: its owner
 // taps Use, picks a day (optional, today or later, by its last day) and a note (optional), and asks; while it waits the
@@ -70,7 +71,8 @@ beforeEach(() => {
   api.ask.mockImplementation(async () => ({}));
   api.decline.mockImplementation(async () => ({}));
 });
-afterEach(() => { vi.useRealTimers(); localStorage.clear(); });
+// Half-written forms are kept until a refresh (ADR 0091): forget them so one test's typing never reaches the next.
+afterEach(() => { vi.useRealTimers(); localStorage.clear(); forgetAllDrafts(); });
 
 describe('Using a reward — its owner asks on the reward’s page', () => {
   it('offers Use with its last day under it, and asks with the day and note chosen — “Asked to use …” once sent', async () => {

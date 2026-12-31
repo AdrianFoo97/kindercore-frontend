@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { signOut } from '../utils/signOut.js';
 import { useQuery } from '@tanstack/react-query';
@@ -15,7 +16,8 @@ import { User } from '../types/index.js';
 import { useInstallApp } from '../hooks/useInstallApp.js';
 import ProfilePhotoButton from './profile/ProfilePhotoButton.js';
 
-import DisplayNameEditor from './profile/DisplayNameEditor.js';
+import DisplayNameEditor, { DISPLAY_NAME_CHANGED } from './profile/DisplayNameEditor.js';
+import StaffNoteBand from '../components/common/StaffNoteBand.js';
 import { shownName, useSignedInUser } from '../utils/signedInUser.js';
 import { useOthersStaffApp } from '../hooks/useOthersStaffApp.js';
 import StaffAvatar from '../components/common/StaffAvatar.js';
@@ -59,6 +61,7 @@ export default function TeacherMySettingsPage() {
   // Someone else's app (View Staff App): their profile from their staff record, read-only — never the viewer's own
   // name, email, photo or settings (user, 2026-12-28).
   const others = useOthersStaffApp(id);
+  const [nameChanged, setNameChanged] = useState(false);
 
   const { data: career } = useQuery({
     queryKey: ['teacher-career', id],
@@ -125,6 +128,8 @@ export default function TeacherMySettingsPage() {
         )}
 
         {others && <ViewOnlyBand name={teacher?.name} preview={false} what="profile" />}
+        {/* A kept display name dropped because the saved one changed meanwhile (ADR 0091) — until the pencil is pressed. */}
+        {nameChanged && <div style={{ marginBottom: 16 }}><StaffNoteBand onPage>{DISPLAY_NAME_CHANGED}</StaffNoteBand></div>}
 
         {/* ── Profile ──────────────────────────────────────────── */}
         <div style={{
@@ -142,7 +147,8 @@ export default function TeacherMySettingsPage() {
             {others
               ? <div style={{ fontSize: 18, fontWeight: 800, color: C.textStrong, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{headName ?? 'Staff member'}</div>
               : currentUser
-                ? <DisplayNameEditor user={currentUser} accent={C.pAccent} textColor={C.textStrong} />
+                ? <DisplayNameEditor user={currentUser} accent={C.pAccent} textColor={C.textStrong}
+                  onDraftDropped={() => setNameChanged(true)} onEdit={() => setNameChanged(false)} />
                 : <div style={{ fontSize: 18, fontWeight: 800, color: C.textStrong }}>Account</div>}
             {positionName && (
               <div style={{ fontSize: 13.5, fontWeight: 700, color: C.pAccent, marginTop: 2 }}>

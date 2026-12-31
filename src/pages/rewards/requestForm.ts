@@ -2,6 +2,7 @@ import type { RequestColleague, RequestOptions, RequestableRule } from '../../ap
 import type { SearchOption } from '../../components/common/SearchSelect.js';
 import { REQUEST_FILE_LIMITS } from '../../api/pointsRequestFiles.js';
 import { monthNames } from '../../utils/malaysiaDate.js';
+import { dropDraft, keepDraft, keptValue, myDraftKey, readDraft } from '../../utils/formDrafts.js';
 
 // The Nominate form's rules, on their own (ADR 0045, 0054, 0055; UI-CONVENTIONS §5 "Nominate").
 
@@ -200,20 +201,21 @@ export const markJustSent = (teacherId: string): void => { justSent.add(teacherI
 export const isJustSent = (teacherId: string): boolean => justSent.has(teacherId);
 export const clearJustSent = (teacherId: string): void => { justSent.delete(teacherId); };
 
-// What's typed and picked is kept per person while the app is open, so leaving the form any way (Back, the tab bar, a
-// link) never loses it; sending clears it. In memory only, never in the browser's storage: the words or photos may show
-// a child, and signing out (a full reload) must leave nothing behind on a shared tablet (ADR 0054 amendment A). A real
-// reload asks first (useWarnOnUnload).
-const drafts = new Map<string, RequestDraft>();
+// What's typed and picked is kept per person (and per signed-in user) while the app is open, so leaving the form any
+// way (Back, the tab bar, a link) never loses it; sending clears it. In the shared in-memory store of half-written staff
+// forms (utils/formDrafts.ts, ADR 0091), never in the browser's storage: the words or photos may show a child, and
+// signing out (a full reload) must leave nothing behind on a shared tablet (ADR 0054 amendment A). A real reload asks
+// first (useWarnOnUnload).
+const nominateKey = (teacherId: string) => myDraftKey(teacherId, 'nominate', 'new');
 
 export function saveDraft(teacherId: string, d: Omit<RequestDraft, 'files' | 'who'> & { files?: File[]; who?: Who }): void {
   const files = d.files ?? [];
-  if (!d.colleague && !d.ruleId && !d.note && !files.length) drafts.delete(teacherId);
-  else drafts.set(teacherId, { ...d, who: d.who ?? 'colleague', files });
+  if (!d.colleague && !d.ruleId && !d.note && !files.length) dropDraft(nominateKey(teacherId));
+  else keepDraft(nominateKey(teacherId), { ...d, who: d.who ?? 'colleague', files } satisfies RequestDraft, null);
 }
 
 export function clearDraft(teacherId: string): void {
-  drafts.delete(teacherId);
+  dropDraft(nominateKey(teacherId));
 }
 
 /**
@@ -222,7 +224,7 @@ export function clearDraft(teacherId: string): void {
  * that can. The words and the files always stay.
  */
 export function loadDraft(teacherId: string, options: RequestOptions): RequestDraft {
-  const d: Partial<RequestDraft> = drafts.get(teacherId) ?? {};
+  const d: Partial<RequestDraft> = keptValue(readDraft<RequestDraft>(nominateKey(teacherId), null)) ?? {};
   const colleague = options.colleagues.find(c => c.teacherId === d.colleague && c.blocked !== 'noDecider');
   const rule = options.rules.find(r => r.id === d.ruleId);
   return {

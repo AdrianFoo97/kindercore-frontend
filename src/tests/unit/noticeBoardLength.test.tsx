@@ -7,7 +7,7 @@ import { useScrollMemory } from '../../hooks/useScrollMemory.js';
 import type { BoardItem, PastItem } from '../../api/staffNotices.js';
 import type { NoticeCategoryTag } from '../../api/staffNoticeCategories.js';
 
-// Staff app → Notices, 15 rows at a time (staff-noticeboard.md §15, BR-NB-63 to 69; AC-NB-60 to 67). The board and Past
+// Staff app → Notices, the board 15 rows at a time and Past notices 10 (staff-noticeboard.md §15, BR-NB-63 to 69; AC-NB-60 to 67). The board and Past
 // notices run for real inside a box that scrolls, as in the app; only the server calls (and the toast, screen width and
 // permissions) are faked. jsdom draws nothing, so two things a browser does are played by hand: "the end of the list came
 // into view" (the IntersectionObserver the list's sentinel watches — `reachEnd()`), and the scroll position (a number
@@ -606,22 +606,22 @@ describe('Staff notices — when the board can’t refresh', () => {
   });
 });
 
-describe('Staff notices — Past notices 15 at a time', () => {
+describe('Staff notices — Past notices 10 at a time', () => {
   const past = (n: number): PastItem[] => Array.from({ length: n }, (_, i) => ({
     type: 'NOTICE', id: `l${i + 1}`, title: `Row ${i + 1}`, preview: '', at: '2026-11-01T02:00:00Z', showUntil: '2026-11-20', endedOn: '2026-11-20',
     asksConfirm: false, seen: true, confirmed: false, attachmentCount: 0, category: GENERAL,
   }));
 
-  it('shows 15 of 60 at first, 15 more each time the end is reached, up to 60 — then nothing more (AC-NB-67)', async () => {
-    fake.fetchPastNotices.mockResolvedValue(past(60));
+  it('shows 10 of 25 at first, 10 more each time the end is reached, up to 25 — then nothing more (AC-NB-67)', async () => {
+    fake.fetchPastNotices.mockResolvedValue(past(25));
     show('/teachers/t-me/notices/past');
     await screen.findByText('Row 1');
-    expect(drawn()).toEqual(upTo(15));
-    for (const n of [30, 45, 60]) {
-      reachEnd();
-      await waitFor(() => expect(drawn()).toEqual(upTo(n)));
-    }
-    expect(at.search).toBe('?shown=60');
+    expect(drawn()).toEqual(upTo(10));
+    reachEnd();
+    await waitFor(() => expect(drawn()).toEqual(upTo(20)));
+    expect(at.search).toBe('?shown=20');
+    reachEnd();
+    await waitFor(() => expect(drawn()).toEqual(upTo(25)));
     expect(liveSentinels()).toHaveLength(0);
   });
 
@@ -630,6 +630,8 @@ describe('Staff notices — Past notices 15 at a time', () => {
     // The place is the layout's scroll memory's (useScrollMemory), so it's here as in the app.
     show('/teachers/t-me/notices/past', undefined, { memory: true });
     await screen.findByText('Row 1');
+    reachEnd();
+    await waitFor(() => expect(drawn()).toEqual(upTo(20)));
     reachEnd();
     await waitFor(() => expect(drawn()).toEqual(upTo(30)));
     scrollBoxTo(900);

@@ -1,5 +1,5 @@
 // The staff app's soft cover (2026-12-31): a clear violet colour — gold on a High Performer's card — that melts into the
-// white card below it with no line and no shadow. Home's identity card and My career's trail sit on it. Decoration only:
+// white card below it with no line and no shadow. Home's identity card and My career's badge sit on it. Decoration only:
 // the caller gives it a positioned parent and paints its content over it.
 
 const COVER = { violet: '#D4C5FC', gold: '#FDE08A' } as const;
