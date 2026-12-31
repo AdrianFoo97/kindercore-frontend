@@ -97,3 +97,28 @@ describe('Confirmation dialog — while it works (FB-102 F2: Cancel reward)', ()
     expect(screen.queryByText('Cancelling…')).toBeNull();
   });
 });
+
+// A third choice (the Training section's "Save your ticks for …?": Save, Discard, Cancel): altLabel + onAlt, red with
+// altDestructive. It is never the default (focus and Return stay on the confirm button), and it is off with the others
+// while the dialog works. Without altLabel there is no third button.
+describe('Confirmation dialog — a third choice', () => {
+  const ask = { title: 'Save your ticks for Jan – Jun 2026?', message: 'Unsaved ticks can’t be kept while you look at another semester.', confirmLabel: 'Save' };
+
+  it('shows a third button that does only its own thing — never the default — and turns it off with the others while working', () => {
+    const onConfirm = vi.fn(), onCancel = vi.fn(), onAlt = vi.fn();
+    const { rerender } = render(<ConfirmDialog {...ask} altLabel="Discard" altDestructive onAlt={onAlt} onConfirm={onConfirm} onCancel={onCancel} />);
+    expect(screen.getAllByRole('button').map(b => b.textContent).sort()).toEqual(['Cancel', 'Discard', 'Save']);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(onAlt).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+    rerender(<ConfirmDialog {...ask} altLabel="Discard" altDestructive onAlt={onAlt} onConfirm={onConfirm} onCancel={onCancel} loading loadingLabel="Saving…" />);
+    for (const name of ['Saving…', 'Discard', 'Cancel']) expect(screen.getByRole('button', { name })).toBeDisabled();
+  });
+
+  it('has no third button without one asked for', () => {
+    render(<ConfirmDialog {...ask} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getAllByRole('button').map(b => b.textContent).sort()).toEqual(['Cancel', 'Save']);
+  });
+});

@@ -4,9 +4,9 @@ const sent = vi.hoisted(() => vi.fn(async (_url: string, _init?: RequestInit) =>
 vi.mock('../../api/client.js', async orig => ({ ...(await orig<typeof import('../../api/client.js')>()), apiFetch: sent }));
 
 import {
-  PAY_INCENTIVE_LIMITS, fetchIncentiveSettings, fetchPersonIncentives, saveCompletions, saveTier, saveTiers,
+  PAY_INCENTIVE_LIMITS, fetchIncentiveSettings, fetchPersonIncentives, saveTier, saveTiers,
 } from '../../api/payIncentives';
-import { fetchTrainingCourses, saveTrainingCourses } from '../../api/externalTraining';
+import { fetchTrainingCourses, fetchTrainingRecord, saveTrainingCourses, saveTrainingRecord } from '../../api/externalTraining';
 import {
   coursesProblem, moneyText, moved, optionalLine, repricedHoldersText, semesterText, senInput, tierPayChangeText, tierRangeText, tiersProblem,
   trainingProgress, type CourseDraft, type TierDraft,
@@ -54,7 +54,11 @@ describe('Pay incentives — the calls to the server', () => {
     await saveTiers([{ name: 'Diploma', condition: '', amountSen: 10000 }]);
     await fetchPersonIncentives('t-ann');
     await fetchPersonIncentives('t/ann', '2026-S1');
-    await saveCompletions('t-ann', '2026-S2', ['c1']);
+    // A person's training ticks: the staff record's Training section (ADR 0095 §6), no longer the pay-incentives address.
+    await fetchTrainingRecord('t-ann');
+    await fetchTrainingRecord('t/ann', '2026-S1');
+    // The save says what the page was showing for that semester (baseCourseIds), so a colleague's change isn't undone unseen.
+    await saveTrainingRecord('t-ann', '2026-S2', ['c1'], ['c0']);
     await saveTier('t-ann', null);
     expect(sent.mock.calls.map(([url, init]) => [url, init?.method ?? 'GET', init?.body ?? null])).toEqual([
       ['/api/pay-incentives/settings', 'GET', null],
@@ -64,7 +68,9 @@ describe('Pay incentives — the calls to the server', () => {
       ['/api/pay-incentives/settings/tiers', 'PUT', JSON.stringify({ tiers: [{ name: 'Diploma', condition: '', amountSen: 10000 }] })],
       ['/api/teachers/t-ann/pay-incentives', 'GET', null],
       ['/api/teachers/t%2Fann/pay-incentives?semester=2026-S1', 'GET', null],
-      ['/api/teachers/t-ann/pay-incentives/training', 'PUT', JSON.stringify({ semester: '2026-S2', courseIds: ['c1'] })],
+      ['/api/teachers/t-ann/training/records', 'GET', null],
+      ['/api/teachers/t%2Fann/training/records?semester=2026-S1', 'GET', null],
+      ['/api/teachers/t-ann/training/records', 'PUT', JSON.stringify({ semester: '2026-S2', courseIds: ['c1'], baseCourseIds: ['c0'] })],
       ['/api/teachers/t-ann/pay-incentives/tier', 'PUT', JSON.stringify({ tierId: null })],
     ]);
   });

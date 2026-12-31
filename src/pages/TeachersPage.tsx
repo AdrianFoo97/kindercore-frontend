@@ -39,7 +39,7 @@ export default function TeachersPage() {
   const { isMobile } = useIsMobile();
   // Team Leads see only the people below them, without pay; whole-school HR
   // also adds staff and runs onboarding (staffAccess.ts).
-  const { wholeSchool, seesPay } = useStaffAccess();
+  const { wholeSchool, seesPay, recordsTraining } = useStaffAccess();
   const { isAdmin } = usePermissions();
 
   const { data: teachers = [], isLoading } = useQuery({
@@ -233,6 +233,7 @@ export default function TeachersPage() {
     onResign: () => setResignTarget(t),
     onStartOnboarding: wholeSchool ? () => startOnboardingFor(t) : undefined,
     showPay: seesPay,
+    showTraining: recordsTraining,
     // Admins: open this person's staff app (what they see on their phone) in a phone-sized window (user, 2026-12-28).
     onViewStaffApp: isAdmin
       ? () => { window.open(`/teachers/${t.id}/home`, staffAppWindowName(t.id), 'popup,width=420,height=860'); }

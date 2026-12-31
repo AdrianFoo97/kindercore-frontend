@@ -1,4 +1,7 @@
-import type { Frequency, TrainingCourse } from '../../api/externalTraining.js';
+import type { Frequency, RecordDone, TrainingCourse } from '../../api/externalTraining.js';
+import { malaysiaDay, shortDayText } from '../../utils/malaysiaDate.js';
+import { firstNameOf } from '../hr/points/pointsHrUi.js';
+import { semesterText } from '../payIncentives/incentiveWords.js';
 
 // External training's words (external-training.md; the designer's spec §7). Pure — one copy for the admin and staff
 // screens.
@@ -31,3 +34,47 @@ export function countedOptionalText(counted: number): string {
   if (counted === 0) return 'No optional course counts';
   return counted === 1 ? 'of the 1 optional course that counts' : `of the ${counted} optional courses that count`;
 }
+
+// ── The staff record's Training section ─────────────────────────────────────────────────────────────────────────────
+
+/** "This semester · Jan – Jun 2027" / "Jul – Dec 2026" — the heading of a semester's courses. */
+export function semesterGroupText(semester: string, current: string, semesterName: string): string {
+  return semester === current ? `This semester · ${semesterName}` : semesterName;
+}
+
+/** "This year · 2027" / "2026" — the heading of a year's courses, from `2027-S1`. */
+export function yearGroupText(semester: string, current: string): string {
+  const year = semester.slice(0, 4);
+  return year === current.slice(0, 4) ? `This year · ${year}` : year;
+}
+
+export const ONCE_ONLY = 'Once only';
+/** The heading of the courses kept as history: removed from the list, or no longer for their position, but Done. */
+export const REMOVED_FROM_LIST = 'Removed from the list';
+
+/** The courses of a record in the order the section shows them: by period (semester, year, once), mandatory first. */
+export function recordGroups<T extends { frequency: Frequency; mandatory: boolean }>(courses: T[]): { frequency: Frequency; courses: T[] }[] {
+  return FREQUENCY_CHOICES
+    .map(({ value }) => ({ frequency: value, courses: courses.filter(c => c.frequency === value).sort((a, b) => Number(b.mandatory) - Number(a.mandatory)) }))
+    .filter(g => g.courses.length > 0);
+}
+
+/** The band on someone's own record: why nothing can be changed. Slice 4 (proofs) adds back “and decides your proofs”. */
+export const OWN_TRAINING = 'This is your own training. Someone else records it.';
+
+/**
+ * How a Done course was recorded, under its status: "Ticked by Lee, 3 Aug" (Malaysia time), "From proof, attended 12 Jul",
+ * or, for a record older than this semester and the 5 before it, "Done Jan – Jun 2024, too long ago to change here". The
+ * year shows only outside the year of the semester being looked at.
+ */
+export function recordedText(done: RecordDone, viewed: string): string {
+  if (done.tooOld) return `Done ${semesterText(done.semester)}, too long ago to change here`;
+  if (done.source === 'PROOF') return done.attendedOn ? `From proof, attended ${shortDayText(done.attendedOn, viewed)}` : 'From proof';
+  const on = shortDayText(malaysiaDay(new Date(done.recordedAt)), viewed);
+  // A recorder no longer in the system comes with no name.
+  return done.recordedByName ? `Ticked by ${firstNameOf(done.recordedByName)}, ${on}` : `Ticked ${on}`;
+}
+
+/** The band when a semester's unsaved ticks were dropped because its record changed meanwhile (BR-DRAFT-11). */
+export const trainingChangedText = (semester: string): string =>
+  `The training for ${semesterText(semester)} was changed since you left it, so your ticks weren’t kept.`;

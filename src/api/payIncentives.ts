@@ -53,8 +53,5 @@ export const saveTiers = (tiers: TierInput[]) =>
 export const fetchPersonIncentives = (teacherId: string, semester: Semester | null = null) =>
   apiFetch<PersonIncentives>(`/api/teachers/${encodeURIComponent(teacherId)}/pay-incentives${semester ? `?semester=${encodeURIComponent(semester)}` : ''}`);
 
-export const saveCompletions = (teacherId: string, semester: Semester, courseIds: string[]) =>
-  apiFetch<PersonIncentives>(`/api/teachers/${encodeURIComponent(teacherId)}/pay-incentives/training`, { method: 'PUT', body: JSON.stringify({ semester, courseIds }) });
-
 export const saveTier = (teacherId: string, tierId: string | null) =>
   apiFetch<PersonIncentives>(`/api/teachers/${encodeURIComponent(teacherId)}/pay-incentives/tier`, { method: 'PUT', body: JSON.stringify({ tierId }) });

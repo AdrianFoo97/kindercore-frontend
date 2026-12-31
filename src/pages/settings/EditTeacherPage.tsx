@@ -17,6 +17,7 @@ import { AppraisalTab } from '../appraisals/AppraisalTab.js';
 import { StaffStrengthsSection } from '../strengths/StaffStrengthsSection.js';
 import StaffMedicalClaimsSection from '../medicalClaims/StaffMedicalClaimsSection.js';
 import StaffIncentivesSection from '../payIncentives/StaffIncentivesSection.js';
+import StaffTrainingSection from '../externalTraining/StaffTrainingSection.js';
 import { QUALIFICATION_ALLOWANCE, fetchPersonIncentives, personIncentivesKey } from '../../api/payIncentives.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import type { Teacher } from '../../types/index.js';
@@ -38,8 +39,8 @@ const EDIT_WIDTH_WITH_PAY = 1120;
 /** Every other section (Career History, Salary…). */
 const SECTION_WIDTH = 860;
 
-type Tab = 'personal' | 'career' | 'strengths' | 'salary' | 'medical' | 'appraisals';
-const SECTION_LABELS: Record<Tab, string> = { personal: 'Edit', career: 'Career History', strengths: 'Strengths', salary: 'Salary', medical: 'Medical claims', appraisals: 'Appraisals' };
+type Tab = 'personal' | 'career' | 'strengths' | 'training' | 'salary' | 'medical' | 'appraisals';
+const SECTION_LABELS: Record<Tab, string> = { personal: 'Edit', career: 'Career History', strengths: 'Strengths', training: 'Training', salary: 'Salary', medical: 'Medical claims', appraisals: 'Appraisals' };
 /** The retired Operations section's address — now part of Edit. */
 const OLD_OPERATIONS_TAB = 'operations';
 
@@ -64,7 +65,7 @@ function StaffRecordPage() {
   const isNew = !id || id === 'new';
   // Without “See pay & salaries”: no Salary tab, no pay fields, no position/level
   // changes (they set the salary) — the server refuses them too.
-  const { seesPay, wholeSchool } = useStaffAccess();
+  const { seesPay, wholeSchool, recordsTraining } = useStaffAccess();
   const { isMobile } = useIsMobile();
 
   const teachersQ = useQuery({ queryKey: ['planner-teachers'], queryFn: fetchTeachers });
@@ -102,7 +103,9 @@ function StaffRecordPage() {
   // section of a new staff member. Switching section keeps unsaved edits: it's the same page, only the address changes.
   const [searchParams, setSearchParams] = useSearchParams();
   const asked = searchParams.get('tab') as Tab | null;
-  const tab: Tab = asked && asked in SECTION_LABELS && !((asked === 'salary' || asked === 'medical') && !seesPay) && !((asked === 'appraisals' || asked === 'strengths' || asked === 'medical') && isNew) ? asked : 'personal';
+  // Training: whoever records staff training (read-only on their own record) — never needs pay.
+  const tab: Tab = asked && asked in SECTION_LABELS && !((asked === 'salary' || asked === 'medical') && !seesPay) && !(asked === 'training' && !recordsTraining)
+    && !((asked === 'appraisals' || asked === 'strengths' || asked === 'medical' || asked === 'training') && isNew) ? asked : 'personal';
   const setTab = (t: Tab) => setSearchParams(t === 'personal' ? {} : { tab: t });
   const show = (t: Tab) => (isNew ? t === 'personal' : tab === t);
   // Old links to the Operations section (bookmarks, other screens) open Edit; the address drops the old name. The
@@ -394,6 +397,7 @@ function StaffRecordPage() {
       )}
 
       {show('strengths') && id && <StaffStrengthsSection teacherId={id} />}
+      {show('training') && id && <StaffTrainingSection teacherId={id} />}
       {show('medical') && id && <StaffMedicalClaimsSection teacherId={id} />}
 
       {show('appraisals') && id && <AppraisalTab teacherId={id} />}

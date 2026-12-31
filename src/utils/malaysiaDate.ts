@@ -39,3 +39,11 @@ const LONG_DAY_YEAR = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 
 export function longDayText(day: string, today: string): string {
   return (day.slice(0, 4) === today.slice(0, 4) ? LONG_DAY : LONG_DAY_YEAR).format(new Date(`${day}T00:00:00Z`));
 }
+
+const SHORT_DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const SHORT_DAY_YEAR = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** A Malaysian 'YYYY-MM-DD' in a short line: "3 Aug", or "3 Aug 2025" outside the year of `yearOf` (a day or semester). */
+export function shortDayText(day: string, yearOf: string): string {
+  return (day.slice(0, 4) === yearOf.slice(0, 4) ? SHORT_DAY : SHORT_DAY_YEAR).format(new Date(`${day}T00:00:00Z`));
+}

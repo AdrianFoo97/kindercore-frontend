@@ -54,6 +54,8 @@ interface TeacherRowProps {
   onStartOnboarding?: () => void;
   /** False for people who can’t see pay: no salary shown, and a blank salary isn’t “incomplete”. */
   showPay?: boolean;
+  /** ⋯ → Training, for whoever records staff training. */
+  showTraining?: boolean;
   /** Staff list ⋯ → a section of the staff record (Operations, Career History, Salary, Appraisals). */
   onSection?: (section: RecordSection) => void;
   /** Admins: ⋯ → View Staff App. Omit to hide. */
@@ -102,7 +104,7 @@ function deriveRow(t: TeacherLike, pos: PositionLike | null | undefined, sal: Sa
 
 export const TeacherRow = memo(function TeacherRow({
   teacher: t, position: pos, salary: sal,
-  onEdit, onSection, onResign, onStartOnboarding, onViewStaffApp, showPay = true,
+  onEdit, onSection, onResign, onStartOnboarding, onViewStaffApp, showPay = true, showTraining = false,
 }: TeacherRowProps) {
   const {
     initial, hasSalary, resignedDate, isFutureResign, isCurrentlyActive, hasNotStartedYet, incomplete,
@@ -189,6 +191,7 @@ export const TeacherRow = memo(function TeacherRow({
             onSection={onSection}
             onViewStaffApp={onViewStaffApp}
             showPay={showPay}
+            showTraining={showTraining}
           />
         </div>
       </td>
@@ -203,7 +206,7 @@ export const TeacherRow = memo(function TeacherRow({
  */
 export const TeacherCard = memo(function TeacherCard({
   teacher: t, position: pos, salary: sal,
-  onEdit, onSection, onResign, onStartOnboarding, onViewStaffApp, showPay = true,
+  onEdit, onSection, onResign, onStartOnboarding, onViewStaffApp, showPay = true, showTraining = false,
 }: TeacherRowProps) {
   const {
     initial, hasSalary, resignedDate, isFutureResign, isCurrentlyActive, hasNotStartedYet, incomplete,
@@ -264,6 +267,7 @@ export const TeacherCard = memo(function TeacherCard({
           onSection={onSection}
           onViewStaffApp={onViewStaffApp}
           showPay={showPay}
+          showTraining={showTraining}
         />
       </div>
     </div>

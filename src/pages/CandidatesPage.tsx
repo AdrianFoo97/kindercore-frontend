@@ -24,7 +24,6 @@ import {
 } from '../api/candidates.js';
 import { fetchUpcomingAppointments } from '../api/leads.js';
 import { fetchSettings } from '../api/settings.js';
-import { fetchPositions, fetchLevelIncentives, fetchDepartments } from '../api/salary.js';
 import { fetchAllowanceTypes } from '../api/allowance.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { recruitmentAttention } from './candidates/attention.js';

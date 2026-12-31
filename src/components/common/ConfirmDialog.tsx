@@ -24,6 +24,11 @@ export interface ConfirmDialogProps {
   size?: 'sm' | 'md' | 'lg';
   /** The confirm button's colour when not destructive — the admin indigo by default; the staff app passes its violet. */
   accent?: string;
+  /** A third choice beside Cancel and the confirm (e.g. "Discard" in "Save your ticks…?"). Never the default. */
+  altLabel?: string;
+  onAlt?: () => void;
+  /** Renders the third choice in red. */
+  altDestructive?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -59,6 +64,9 @@ export default function ConfirmDialog({
   disabled = false,
   size = 'md',
   accent = '#5a67d8',
+  altLabel,
+  onAlt,
+  altDestructive = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -122,16 +130,31 @@ export default function ConfirmDialog({
         <div style={{ margin: '0 0 16px', fontSize: isMobile ? 14 : 13, color: '#475569', lineHeight: 1.5 }}>
           {message}
         </div>
-        {/* Cancel leading, the action trailing. */}
+        {/* Cancel leading, the action trailing; a third choice at the far left. On a phone with three, they stack full
+            width: the action, the third choice, Cancel. */}
         {/* type="button": a dialog drawn inside a <form> must not submit it (Cancel would re-run the form's save). */}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexDirection: isMobile && altLabel ? 'column' : 'row' }}>
+          {altLabel && (
+            <button
+              type="button"
+              onClick={onAlt}
+              disabled={loading}
+              style={{
+                ...button(false), order: isMobile ? 1 : 0, marginRight: isMobile ? 0 : 'auto',
+                background: altDestructive ? '#fef2f2' : '#f1f5f9', color: altDestructive ? '#b91c1c' : '#334155',
+                cursor: loading ? 'default' : 'pointer',
+              }}
+            >
+              {altLabel}
+            </button>
+          )}
           {!hideCancel && (
             <button
               type="button"
               ref={cancelRef}
               onClick={onCancel}
               disabled={loading}
-              style={{ ...button(false), background: '#f1f5f9', color: '#334155', cursor: loading ? 'default' : 'pointer' }}
+              style={{ ...button(false), order: isMobile && altLabel ? 2 : 0, background: '#f1f5f9', color: '#334155', cursor: loading ? 'default' : 'pointer' }}
             >
               {cancelLabel}
             </button>
@@ -142,7 +165,7 @@ export default function ConfirmDialog({
             onClick={onConfirm}
             disabled={confirmDisabled}
             style={{
-              ...button(true),
+              ...button(true), order: 0,
               background: destructive ? '#dc2626' : accent, color: '#fff',
               cursor: confirmDisabled ? 'default' : 'pointer', opacity: confirmDisabled ? 0.5 : 1,
             }}

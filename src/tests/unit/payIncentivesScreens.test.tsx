@@ -10,8 +10,8 @@ import type { GrowMyPay } from '../../api/growMyPay';
 import type { TrainingList } from '../../api/externalTraining';
 
 // Pay incentives on screen (1.268.0): Settings → Compensation & Benefits → Training & qualification (two cards, each with
-// its own Save); the staff record's Salary section (HR ticks the courses a person finished in a semester and picks their
-// tier; on one's own record both are read-only); and the person's own Earn more cards (Required training: Eligible only
+// its own Save); the staff record's Salary section (HR picks their tier; read-only on one's own record — the training
+// ticks moved to the Training section, staffTrainingSection.test.tsx); and the person's own Earn more cards (Required training: Eligible only
 // when every mandatory course and N optional ones are done, otherwise In progress; Qualification incentive: the tiers
 // with "Your tier"). Since 2026-12-28 the Earn more cards come from Settings → Grow my pay (grow-my-pay.md BR-GMP-3 to 17):
 // which cards show, their words (HR's, else the defaults; a blank note shows none) and numbers, with "See all" courses.
@@ -86,7 +86,6 @@ const api = vi.hoisted(() => ({
   saveTraining: vi.fn(),
   saveTiers: vi.fn(),
   person: vi.fn(),
-  saveCompletions: vi.fn(),
   saveTier: vi.fn(),
 }));
 vi.mock('../../api/payIncentives.js', async orig => ({
@@ -94,7 +93,6 @@ vi.mock('../../api/payIncentives.js', async orig => ({
   fetchIncentiveSettings: () => api.settings(),
   saveTiers: (t: unknown) => api.saveTiers(t),
   fetchPersonIncentives: (id: string, s: string | null = null) => api.person(id, s),
-  saveCompletions: (id: string, s: string, ids: string[]) => api.saveCompletions(id, s, ids),
   saveTier: (id: string, t: string | null) => api.saveTier(id, t),
 }));
 vi.mock('../../api/externalTraining.js', async orig => ({
@@ -152,7 +150,6 @@ beforeEach(() => {
   api.saveTraining.mockResolvedValue(LIST);
   api.saveTiers.mockImplementation(async (tiers: Tier[]) => ({ tiers }));
   api.person.mockResolvedValue(record());
-  api.saveCompletions.mockResolvedValue(record());
   api.saveTier.mockResolvedValue(record());
   signedInAs('t-hana');
 });
@@ -367,64 +364,9 @@ describe('Settings → Training & qualification', () => {
   });
 });
 
-describe('The staff record’s Salary section — required training and qualification', () => {
-  it('lets HR tick the courses a person finished this semester and save them — only the listed ones, in order', async () => {
-    const user = userEvent.setup();
-    wrap(<StaffIncentivesSection teacherId="t-ann" />);
-    const card = await findSection('Required training');
-    expect(api.person).toHaveBeenCalledWith('t-ann', null);
-    expect(within(card).getByRole('checkbox', { name: 'First aid' })).toBeChecked();
-    expect(within(card).getByRole('checkbox', { name: 'Phonics' })).not.toBeChecked();
-    expect(within(card).getByText('Optional · at least 1')).toBeInTheDocument();
-    expect(card).toHaveTextContent('1 of 2 met · In progress');
-    await user.click(within(card).getByRole('checkbox', { name: 'Montessori' }));
-    expect(card).toHaveTextContent('2 of 2 met · Eligible');
-    await user.click(within(card).getByRole('button', { name: 'Save training' }));
-    await waitFor(() => expect(api.saveCompletions).toHaveBeenCalledWith('t-ann', '2026-S2', ['c-aid', 'c-monte']));
-  });
-
-  it('says “All met”, not an amount, when everything is done but the allowance is RM 0', async () => {
-    api.person.mockResolvedValue(record({ allowanceSen: 0, completedCourseIds: ['c-aid', 'c-phonics'] }));
-    wrap(<StaffIncentivesSection teacherId="t-ann" />);
-    const card = await findSection('Required training');
-    expect(card).toHaveTextContent('2 of 2 met · All met');
-    expect(card).not.toHaveTextContent('Eligible for');
-  });
-
-  it('shows a course removed from the list but done that semester, greyed and not changeable, and leaves it out of the save', async () => {
-    const user = userEvent.setup();
-    api.person.mockResolvedValue(record({
-      courses: [...TRAINING.courses, { id: 'c-old', name: 'Old safety course', mandatory: true, removed: true }],
-      completedCourseIds: ['c-aid', 'c-old'],
-    }));
-    wrap(<StaffIncentivesSection teacherId="t-ann" />);
-    const card = await findSection('Required training');
-    expect(within(card).getByText('Removed from the list')).toBeInTheDocument();
-    const old = within(card).getByRole('checkbox', { name: 'Old safety course' });
-    expect(old).toBeChecked();
-    expect(old).toBeDisabled();
-    await user.click(within(card).getByRole('button', { name: 'Save training' }));
-    await waitFor(() => expect(api.saveCompletions).toHaveBeenCalledWith('t-ann', '2026-S2', ['c-aid']));
-  });
-
-  it('opens a past semester from the picker, and keeps unsaved ticks when HR goes there and back', async () => {
-    const user = userEvent.setup();
-    api.person.mockImplementation(async (_id: string, s: string | null) => record(s ? { semester: s, completedCourseIds: [] } : {}));
-    wrap(<StaffIncentivesSection teacherId="t-ann" />);
-    const card = await findSection('Required training');
-    const picker = within(card).getByRole('combobox', { name: 'Semester' });
-    expect([...picker.querySelectorAll('option')].map(o => o.textContent)).toEqual([
-      'Jul – Dec 2026 (this semester)', 'Jan – Jun 2026', 'Jul – Dec 2025', 'Jan – Jun 2025', 'Jul – Dec 2024', 'Jan – Jun 2024',
-    ]);
-    await user.click(within(card).getByRole('checkbox', { name: 'Phonics' }));
-    fireEvent.change(picker, { target: { value: '2026-S1' } });
-    await waitFor(() => expect(api.person).toHaveBeenCalledWith('t-ann', '2026-S1'));
-    await waitFor(() => expect(within(sectionOf('Required training')).getByRole('checkbox', { name: 'First aid' })).not.toBeChecked());
-    fireEvent.change(within(sectionOf('Required training')).getByRole('combobox', { name: 'Semester' }), { target: { value: '2026-S2' } });
-    await waitFor(() => expect(within(sectionOf('Required training')).getByRole('checkbox', { name: 'Phonics' })).toBeChecked());
-    expect(within(sectionOf('Required training')).getByRole('checkbox', { name: 'First aid' })).toBeChecked();
-  });
-
+// The training ticks moved to the staff record's own Training section (external training, ADR 0095 §6): their tests are in
+// staffTrainingSection.test.tsx. The Salary section keeps the qualification tier.
+describe('The staff record’s Salary section — the qualification tier', () => {
   it('lets HR pick a person’s tier from the school’s tiers, or none, and saves it', async () => {
     const user = userEvent.setup();
     api.person.mockResolvedValue(record({ tierId: 'tier-dip' }));
@@ -453,36 +395,32 @@ describe('The staff record’s Salary section — required training and qualific
     expect(within(sectionOf('Qualification incentive')).getByText('Their Qualification Allowance of RM 100 a month will be removed.')).toBeInTheDocument();
   });
 
-  it('is read-only on one’s own record — nothing to tick, no tier to pick, no Save — and says someone else in HR records them', async () => {
+  it('is read-only on one’s own record — no tier to pick, no Save — and says someone else in HR records it', async () => {
     signedInAs('t-ann');
     api.person.mockResolvedValue(record({ tierId: 'tier-dip' }));
     wrap(<StaffIncentivesSection teacherId="t-ann" />);
-    const training = await findSection('Required training');
-    const tier = sectionOf('Qualification incentive');
-    for (const box of within(training).getAllByRole('checkbox')) expect(box).toBeDisabled();
+    const tier = await findSection('Qualification incentive');
     expect(within(tier).getByRole('combobox', { name: 'Qualification incentive tier' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
-    expect(screen.getAllByText('This is your own record. Someone else in HR records these for you.')).toHaveLength(2);
+    expect(within(tier).getByText('This is your own record. Someone else in HR records these for you.')).toBeInTheDocument();
   });
 
-  it('says nothing is set up yet, with a link to the settings, when HR has no courses or tiers', async () => {
-    api.person.mockResolvedValue(record({ courses: [], completedCourseIds: [], tiers: [], minOptional: 0, allowanceSen: 0 }));
+  it('says no tiers are set up yet, with a link to the settings, and offers no Save', async () => {
+    api.person.mockResolvedValue(record({ tiers: [] }));
     wrap(<StaffIncentivesSection teacherId="t-ann" />);
-    const training = await findSection('Required training');
-    expect(training).toHaveTextContent('No required training set up · Open Settings');
-    expect(sectionOf('Qualification incentive')).toHaveTextContent('No qualification tiers set up · Open Settings');
-    for (const link of screen.getAllByRole('link', { name: 'Open Settings' })) expect(link).toHaveAttribute('href', '/settings/training-qualification');
-    expect(screen.queryByRole('combobox', { name: 'Semester' })).toBeNull();
+    const tier = await findSection('Qualification incentive');
+    expect(tier).toHaveTextContent('No qualification tiers set up · Open Settings');
+    expect(within(tier).getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '/settings/training-qualification');
     expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
   });
 
-  it('says so when the record can’t be loaded, and Retry loads it', async () => {
+  it('says so when the tier can’t be loaded, and Retry loads it', async () => {
     const user = userEvent.setup();
     api.person.mockRejectedValueOnce(new ApiError('Server error', 500));
     wrap(<StaffIncentivesSection teacherId="t-ann" />);
-    expect(await screen.findByText('Couldn’t load the training and qualification.', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load the qualification incentive.', {}, { timeout: 5000 })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('heading', { name: 'Required training' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Qualification incentive' }, { timeout: 5000 })).toBeInTheDocument();
   });
 });
 

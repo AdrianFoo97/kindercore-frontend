@@ -10,7 +10,9 @@ import { readSignedInUser } from './signedInUser.js';
 /** Each staff form's fixed name in the key. */
 export type DraftForm =
   | 'incident' | 'facility' | 'purchase' | 'nominate' | 'reward-receipt'
-  | 'personal-task' | 'guide' | 'notice' | 'bug' | 'feature' | 'display-name';
+  | 'personal-task' | 'guide' | 'notice' | 'bug' | 'feature' | 'display-name'
+  /** A staff record's unsaved training ticks: one draft per person (the record id), for one semester. */
+  | 'training-record';
 
 export interface DraftKeyParts {
   /** The signed-in user (an admin in View Staff App is a different user). */
