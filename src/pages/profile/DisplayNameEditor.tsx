@@ -69,11 +69,11 @@ export default function DisplayNameEditor({ user, accent, textColor, onDraftDrop
   if (!editing) {
     return (<div style={{ minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-        <span style={{ fontSize: 18, fontWeight: 800, color: textColor, letterSpacing: '-0.02em', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span style={{ fontSize: 22, fontWeight: 800, color: textColor, letterSpacing: '-0.02em', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {shown || 'Account'}
         </span>
         <button type="button" onClick={startEditing} aria-label="Change the name the app shows you by" title="Change your display name"
-          style={{ flexShrink: 0, width: 36, height: 36, border: 'none', background: 'none', color: '#64748b', fontSize: 13, cursor: 'pointer', borderRadius: 8 }}>
+          style={{ flexShrink: 0, width: 44, height: 44, margin: '-4px 0', border: 'none', background: 'none', color: '#57506B', fontSize: 14, cursor: 'pointer', borderRadius: 999 }}>
           <FontAwesomeIcon icon={faPen} />
         </button>
       </div>

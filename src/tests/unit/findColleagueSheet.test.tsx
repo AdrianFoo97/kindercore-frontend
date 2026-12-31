@@ -107,6 +107,18 @@ describe('Nominate — Find a colleague', () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
+  it('clears a typed name on the first Escape and stays open — the second Escape closes it', () => {
+    open();
+    fireEvent.change(box(), { target: { value: 'Ravi' } });
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    expect((box() as HTMLInputElement).value).toBe('');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(rows().length).toBeGreaterThan(1);
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
   it('keeps the order it opened with while the colleagues reload underneath, so nothing moves under the finger', () => {
     const view = open(['t-ravi']);
     const before = rows();

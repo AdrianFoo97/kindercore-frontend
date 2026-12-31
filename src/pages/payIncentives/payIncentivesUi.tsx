@@ -1,20 +1,30 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { HR } from '../medicalClaims/claimUi.js';
+import { faPlus } from '@fortawesome/free-solid-svg-icons';
+import { useToast } from '../../components/common/Toast.js';
+import { HR, failText } from '../medicalClaims/claimUi.js';
 
 // The admin look shared by the pay-incentive forms (Settings → Training & qualification, the staff record's Salary
-// section): the card, its title, a small icon button, and the Save row with why it can't save yet.
+// section): the card, its title, a small icon button, the Add link, the Save row with why it can't save yet, and the
+// one way a card saves (useSaver).
 
 export { HR };
 
-export function FormCard({ title, isMobile, children, onSubmit }: { title: string; isMobile: boolean; children: ReactNode; onSubmit: () => void }) {
+/** `note`: a must-know line under the title (12 px, grey) — e.g. why part of the card can't be changed. */
+export function FormCard({ title, isMobile, children, onSubmit, maxWidth = 760, note }: {
+  title: string; isMobile: boolean; children: ReactNode; onSubmit: () => void; maxWidth?: number; note?: string;
+}) {
   return (
     <form onSubmit={e => { e.preventDefault(); onSubmit(); }} style={{
-      maxWidth: 760, padding: isMobile ? 16 : 24, background: '#fff', border: `1px solid ${HR.border}`, borderRadius: 12,
+      maxWidth, padding: isMobile ? 16 : 24, background: '#fff', border: `1px solid ${HR.border}`, borderRadius: 12,
       display: 'grid', gap: 16, marginBottom: 16,
     }}>
-      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: HR.strong }}>{title}</h2>
+      <div>
+        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: HR.strong }}>{title}</h2>
+        {note && <p style={{ margin: '4px 0 0', fontSize: 12, color: HR.muted }}>{note}</p>}
+      </div>
       {children}
     </form>
   );
@@ -60,6 +70,42 @@ export function SaveRow({ problem, missing, failure, busy, isMobile, label = 'Sa
       {extra}
       {align === 'start' && reason}
     </div>
+  );
+}
+
+/**
+ * Saves a card: one save at a time, "Saved" on success, then `refresh` (the queries it changed); a refusal in the
+ * server's words (or `fallback`) to show beside Save.
+ */
+export function useSaver(fallback: string, refresh: (qc: ReturnType<typeof useQueryClient>) => Promise<unknown>) {
+  const qc = useQueryClient();
+  const { showToast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const run = async (save: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true); setFailure(null);
+    try {
+      await save();
+      showToast('Saved');
+      await refresh(qc);
+    } catch (e) {
+      setFailure(failText(e, fallback));
+    }
+    setBusy(false);
+  };
+  return { busy, failure, clearFailure: () => setFailure(null), run };
+}
+
+/** "+ Add course" — a quiet link-styled button under a list. */
+export function AddButton({ text, onClick, isMobile }: { text: string; onClick: () => void; isMobile: boolean }) {
+  return (
+    <button type="button" onClick={onClick} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: isMobile ? 44 : 32, padding: 0, border: 'none', background: 'none',
+      color: HR.accent, fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', justifySelf: 'start',
+    }}>
+      <FontAwesomeIcon icon={faPlus} style={{ fontSize: 11 }} />{text}
+    </button>
   );
 }
 

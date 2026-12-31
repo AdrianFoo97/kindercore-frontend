@@ -11,7 +11,7 @@ import { GLASS_CIRCLE } from './glassCircle.js';
 // The staff "⋯" — the same liquid-glass button and menu in the staff app
 // (TeacherTopBar) and the manager view (ManagerTopBar). First, when there is
 // one, the switch between the two views; then My Profile, Report a Bug,
-// Request a Feature, Install app (Android), and last Logout under a line (user, 2026-12-24). The caller places the button.
+// Request a Feature, Install app (Android), and last Sign out under a line (user, 2026-12-24). The caller places the button.
 
 export interface ViewSwitch { to: string; label: string; icon: IconDefinition }
 
@@ -104,11 +104,11 @@ export default function StaffMoreMenu({ teacherId, viewSwitch, font }: {
               Install app
             </button>
           )}
-          {/* Last, under a line, in red: signs out on this device (the same as My Profile's Logout). */}
+          {/* Last, under a line, in red: signs out on this device (the same as My profile's Sign out). */}
           <div style={{ height: 1, background: '#eceef2', margin: '4px 0' }} />
           <button type="button" role="menuitem" onClick={() => { close(); void signOut(); }} style={{ ...itemStyle, color: '#dc2626' }}>
             <FontAwesomeIcon icon={faArrowRightFromBracket} style={{ width: 14, marginRight: 8, color: '#dc2626' }} />
-            Logout
+            Sign out
           </button>
         </div>,
         document.body,

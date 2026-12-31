@@ -221,11 +221,12 @@ export interface Position {
   departmentId: string | null;
   name: string;
   titleWeight: number;
-  /** Basic salary — no allowances. */
-  basicSalary: number;
-  /** Total pay range: basic plus every allowance and incentive (null = not set). */
-  payRangeMin: number | null;
-  payRangeMax: number | null;
+  /** Basic salary — no allowances. Only sent to whoever may read pay (admins, Finance, Analysis, HR with “See pay &
+   *  salaries”); missing for everyone else. */
+  basicSalary?: number;
+  /** Total pay range: basic plus every allowance and incentive (null = not set). Missing without pay access, as above. */
+  payRangeMin?: number | null;
+  payRangeMax?: number | null;
   maxLevel: number;
   sortOrder: number;
   inCareerProgression: boolean;
@@ -242,8 +243,8 @@ export interface Position {
    *  page and (later) on the teacher-facing career journey. */
   description: string | null;
   /** References AuthRole.id — what a teacher holding this position can
-   *  access. Null falls back to no access (fail closed). */
-  authRoleId: string | null;
+   *  access. Null falls back to no access (fail closed). Missing without pay access (as basicSalary). */
+  authRoleId?: string | null;
   /** Organisational structure: the position this one reports to (null = top of its line). */
   reportsToPositionId?: string | null;
 }

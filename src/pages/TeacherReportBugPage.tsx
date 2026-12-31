@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBug, faCamera, faPlay, faSpinner, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCamera, faPlay, faSpinner, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { useKeptDraft } from '../hooks/useKeptDraft.js';
 import { useWarnOnUnload } from '../hooks/useWarnOnUnload.js';
@@ -10,6 +10,8 @@ import { createBugReport } from '../api/bug-reports.js';
 import { uploadBugReportPhotos, uploadUrl } from '../api/upload.js';
 import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import { useToast } from '../components/common/Toast.js';
+import { STAFF, STAFF_H1, STAFF_RADIUS } from '../components/common/staffTheme.js';
+import { OptionalMark, SEND_FAILED, STAFF_FIELD_GAP, StaffSendArea, useStaffFormLook } from '../components/common/staffForm.js';
 import { APP_VERSION } from '../version.js';
 import { BUG_MEDIA_ACCEPT, bugFileProblem, isVideoUrl } from './bugReports/bugMedia.js';
 
@@ -30,17 +32,8 @@ interface KeptBugReport { title: string; message: string; photoUrls: string[] }
 const FONT =
   'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-const C = {
-  bg: '#f8fafc',
-  card: '#ffffff',
-  cardBorder: '#eceef2',
-  text: '#475569',
-  textStrong: '#334155',
-  muted: '#64748b',
-  pAccent: '#7c3aed',
-  pSoft: '#f5f3ff',
-  pBorder: '#ddd6fe',
-};
+/** An attached photo or video: a 72 tile with a hairline edge. */
+const THUMB: React.CSSProperties = { width: 72, height: 72, borderRadius: STAFF_RADIUS.tile, border: `1px solid ${STAFF.outline}`, boxSizing: 'border-box' };
 
 export default function TeacherReportBugPage() {
   const { id } = useParams<{ id: string }>();
@@ -55,6 +48,8 @@ export default function TeacherReportBugPage() {
   const [title, setTitle] = useState(restored?.title ?? '');
   const [message, setMessage] = useState(restored?.message ?? '');
   const [submitting, setSubmitting] = useState(false);
+  // Why the last send failed, in the button area, until the next change.
+  const [failed, setFailed] = useState<string | null>(null);
   const [photoUrls, setPhotoUrls] = useState<string[]>(restored?.photoUrls ?? []);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const photoFileRef = useRef<HTMLInputElement | null>(null);
@@ -84,6 +79,7 @@ export default function TeacherReportBugPage() {
     const trimmedTitle = title.trim();
     if (!trimmed || !trimmedTitle || submitting) return;
     setSubmitting(true);
+    setFailed(null);
     try {
       await createBugReport({
         title: trimmedTitle,
@@ -93,22 +89,22 @@ export default function TeacherReportBugPage() {
         photoUrls: photoUrls.length ? photoUrls : undefined,
       });
       settled();
-      showToast("Thanks — we've got it.", 'success');
+      showToast('Report sent', 'success');
       // Back to wherever they opened it from (the ⋯ menu on any tab) — real history.
       // `key` is 'default' only on a cold deep link, where this falls back to My Profile.
       if (location.key !== 'default') navigate(-1);
       else navigate(`/teachers/${id}/settings`, { replace: true });
     } catch {
-      showToast('Could not send that — please try again.', 'error');
+      setFailed(SEND_FAILED);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const labelStyle: React.CSSProperties = {
-    display: 'block', fontSize: 12.5, fontWeight: 700, color: C.textStrong, marginBottom: 8,
-  };
+  const look = useStaffFormLook();
+  const why = !title.trim() ? 'Add a title.' : !message.trim() ? 'Describe what went wrong.' : null;
 
+  // The layout paints the staff wash behind the page (App.tsx), so the page has no background of its own.
   const pageStyle: React.CSSProperties = {
     paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28,
     paddingRight: isMobile ? 16 : 32,
@@ -116,77 +112,47 @@ export default function TeacherReportBugPage() {
     paddingLeft: isMobile ? 16 : 32,
     minHeight: '100vh',
     fontFamily: FONT,
-    color: C.text,
-    background: C.bg,
+    color: STAFF.ink,
   };
 
   return (
     <div style={pageStyle}>
-      <div style={{ maxWidth: isMobile ? 640 : 480, margin: '0 auto' }}>
-
-        {/* ── Intro ────────────────────────────────────────────── */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-          <div style={{
-            width: 42, height: 42, borderRadius: 13, flexShrink: 0,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: C.pSoft, color: C.pAccent, fontSize: 17,
-            border: `1px solid ${C.pBorder}`,
-          }}>
-            <FontAwesomeIcon icon={faBug} />
-          </div>
-          <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: C.textStrong, letterSpacing: '-0.01em' }}>
-            Report a bug
-          </h1>
-        </div>
-        <p style={{ margin: '0 0 20px', fontSize: 13.5, color: C.muted, lineHeight: 1.55 }}>
-          Give it a short title, then describe what went wrong and what you were doing. We'll take it from here.
-        </p>
+      <div style={{ maxWidth: 640, margin: '0 auto' }}>
+        <h1 style={{ ...STAFF_H1, margin: '0 0 24px' }}>Report a bug</h1>
 
         {/* ── Form ─────────────────────────────────────────────── */}
-        <label htmlFor="bug-title" style={labelStyle}>Title</label>
+        <label htmlFor="bug-title" style={look.label}>Title</label>
         <input
           id="bug-title"
           autoFocus
           value={title}
-          onChange={e => setTitle(e.target.value)}
+          onChange={e => { setTitle(e.target.value); setFailed(null); }}
           disabled={submitting}
           maxLength={MAX_TITLE_LENGTH}
           placeholder="e.g. Save button on Steps does nothing"
-          style={{
-            width: '100%', minHeight: 48, padding: '12px 14px', fontSize: 16,
-            border: `1.5px solid ${C.cardBorder}`, borderRadius: 14, outline: 'none',
-            color: C.textStrong, fontFamily: 'inherit', boxSizing: 'border-box' as const, background: C.card,
-          }}
+          style={look.input}
         />
 
-        <label htmlFor="bug-description" style={{ ...labelStyle, marginTop: 20 }}>Description</label>
+        <label htmlFor="bug-description" style={{ ...look.label, marginTop: STAFF_FIELD_GAP }}>Description</label>
         <textarea
           id="bug-description"
           value={message}
-          onChange={e => setMessage(e.target.value)}
+          onChange={e => { setMessage(e.target.value); setFailed(null); }}
           disabled={submitting}
-          placeholder="What happened, what you expected, and what you were doing — e.g. I edited step 2, tapped Save, and nothing changed."
-          style={{
-            width: '100%', minHeight: 160, padding: '13px 14px', fontSize: 16,
-            border: `1.5px solid ${C.cardBorder}`, borderRadius: 14, outline: 'none',
-            color: C.textStrong, fontFamily: 'inherit', lineHeight: 1.5,
-            resize: 'vertical' as const, boxSizing: 'border-box' as const,
-            background: C.card,
-          }}
+          placeholder="What happened, and what were you doing?"
+          style={{ ...look.textarea, minHeight: 160 }}
         />
 
         {/* ── Photos ───────────────────────────────────────────── */}
-        <label style={{
-          display: 'block', fontSize: 12.5, fontWeight: 700, color: C.textStrong, marginTop: 20, marginBottom: 8,
-        }}>
-          Photos or videos (optional)
-        </label>
+        <p style={{ ...look.label, marginTop: STAFF_FIELD_GAP }}>
+          Photos or videos<OptionalMark />
+        </p>
         <div style={{ display: 'flex', flexWrap: 'wrap' as const, gap: 10 }}>
           {photoUrls.map(url => (
             <div key={url} style={{ position: 'relative', width: 72, height: 72, flexShrink: 0 }}>
               {isVideoUrl(url) ? (
                 // A short screen recording — the first frame, with a play mark.
-                <span style={{ position: 'relative', display: 'block', width: 72, height: 72, borderRadius: 12, overflow: 'hidden', border: `1.5px solid ${C.cardBorder}`, background: '#0f172a' }}>
+                <span style={{ ...THUMB, position: 'relative', display: 'block', overflow: 'hidden', background: STAFF.plum }}>
                   <video src={uploadUrl(url)} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   <FontAwesomeIcon icon={faPlay} style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', color: '#fff', fontSize: 16 }} />
                 </span>
@@ -194,10 +160,7 @@ export default function TeacherReportBugPage() {
                 <img
                   src={uploadUrl(url)}
                   alt="Attached screenshot"
-                  style={{
-                    width: 72, height: 72, borderRadius: 12, objectFit: 'cover',
-                    border: `1.5px solid ${C.cardBorder}`,
-                  }}
+                  style={{ ...THUMB, objectFit: 'cover' }}
                 />
               )}
               <button
@@ -208,8 +171,8 @@ export default function TeacherReportBugPage() {
                 style={{
                   position: 'absolute', top: -6, right: -6, width: 20, height: 20,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  borderRadius: '50%', border: `1.5px solid ${C.cardBorder}`,
-                  background: '#fff', color: C.muted, cursor: 'pointer', padding: 0,
+                  borderRadius: '50%', border: `1px solid ${STAFF.outline}`,
+                  background: '#fff', color: STAFF.dusk, cursor: 'pointer', padding: 0,
                 }}
               >
                 <FontAwesomeIcon icon={faXmark} style={{ fontSize: 10 }} />
@@ -224,8 +187,8 @@ export default function TeacherReportBugPage() {
               style={{
                 width: 72, height: 72, flexShrink: 0,
                 display: 'flex', flexDirection: 'column' as const, alignItems: 'center', justifyContent: 'center', gap: 4,
-                borderRadius: 12, border: `1.5px dashed ${C.pBorder}`, background: C.pSoft,
-                color: C.pAccent, fontSize: 11, fontWeight: 700,
+                borderRadius: STAFF_RADIUS.tile, border: `1px dashed ${STAFF.track}`, background: STAFF.lilacSoft,
+                color: STAFF.violetText, fontSize: 13, fontWeight: 700, fontFamily: 'inherit',
                 cursor: uploadingPhotos || submitting ? 'default' : 'pointer',
                 opacity: uploadingPhotos ? 0.6 : 1,
               }}
@@ -248,20 +211,7 @@ export default function TeacherReportBugPage() {
           }}
         />
 
-        <button
-          type="button"
-          onClick={handleSubmit}
-          disabled={!title.trim() || !message.trim() || submitting}
-          style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-            width: '100%', marginTop: 20, padding: '14px', border: 'none',
-            borderRadius: 12, background: C.pAccent, cursor: 'pointer',
-            color: '#fff', fontSize: 15, fontWeight: 700, fontFamily: 'inherit',
-            opacity: !title.trim() || !message.trim() || submitting ? 0.55 : 1,
-          }}
-        >
-          {submitting ? 'Sending…' : 'Send Report'}
-        </button>
+        <StaffSendArea why={why} failed={failed} sending={submitting} label={submitting ? 'Sending…' : 'Send report'} onSend={() => { void handleSubmit(); }} />
       </div>
     </div>
   );

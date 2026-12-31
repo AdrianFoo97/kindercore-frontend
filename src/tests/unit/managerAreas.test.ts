@@ -54,13 +54,31 @@ describe('Manager view — the areas', () => {
     const planner = MANAGER_AREA_GROUPS.flatMap(g => g.areas).filter(a => a.label === 'Planner');
     expect(planner.map(a => [a.path, a.module, a.view, a.icon.iconName])).toEqual([['/tools/operations-planner', 'OPERATION', 'OPERATION_TIMETABLE_PLAN', 'calendar-week']]);
     const supervisor = access(['OPERATION'], ['OPERATION_SOP_APPROVE', 'OPERATION_INCIDENT_MANAGE', 'OPERATION_PURCHASE_MANAGE', 'OPERATION_EVENTS_TRACK', 'OPERATION_TIMETABLE_PLAN']);
-    expect(visibleManagerGroups(supervisor).find(g => g.heading === 'Planning')?.areas.map(a => a.label)).toEqual(['Planner']);
+    // The Supervisor also tracks school events, so Upcoming Events follows the Planner (BR-VIEW-20).
+    expect(visibleManagerGroups(supervisor).find(g => g.heading === 'Planning')?.areas.map(a => a.label)).toEqual(['Planner', 'Upcoming Events']);
     expect(labels(access(['OPERATION']))).not.toContain('Planner'); // a Teacher
     expect(labels(access(['TOOLS']))).not.toContain('Planner');
     expect(labels(access(['HR'], ['HR_SEE_ALL_STAFF']))).not.toContain('Planner');
     // The Supervisor gets no Tools desks (Bug Reports, Feature Requests) with it.
     expect(labels(supervisor)).not.toContain('Bug Reports');
     expect(labels(supervisor)).not.toContain('Feature Requests');
+  });
+
+  it('lists Event Planning and Upcoming Events under Planning after the Planner — both for someone who plans events, only Upcoming Events for someone who only tracks them (BR-VIEW-20; AC-VIEW-16)', () => {
+    const planning = (a: ManagerAccess) => visibleManagerGroups(a).find(g => g.heading === 'Planning')?.areas.map(x => [x.label, x.path, x.icon.iconName]);
+    // A planner holds the track function too: the server includes it (accessRoles FUNCTION_INCLUDES).
+    expect(planning(access(['OPERATION'], ['OPERATION_EVENTS_MANAGE', 'OPERATION_EVENTS_TRACK']))).toEqual([
+      ['Event Planning', '/operations/school-events/planning', 'calendar-days'],
+      ['Upcoming Events', '/operations/school-events', 'calendar-check'],
+    ]);
+    expect(planning(access(['OPERATION'], ['OPERATION_EVENTS_TRACK']))).toEqual([['Upcoming Events', '/operations/school-events', 'calendar-check']]);
+    // Someone whose only manager function is tracking events has something to manage.
+    expect(visibleManagerGroups(access(['OPERATION'], ['OPERATION_EVENTS_TRACK']))).not.toEqual([]);
+    // Neither function: neither tile. The functions mean nothing without the Operation module.
+    expect(planning(access(['OPERATION']))).toBeUndefined();
+    expect(planning(access(['HR'], ['OPERATION_EVENTS_MANAGE', 'OPERATION_EVENTS_TRACK']))).toBeUndefined();
+    const all = MANAGER_AREA_GROUPS.find(g => g.heading === 'Planning')!.areas.map(a => a.label);
+    expect(all.slice(0, 3)).toEqual(['Planner', 'Event Planning', 'Upcoming Events']);
   });
 
   it('shows Settings only to someone with a settings page', () => {

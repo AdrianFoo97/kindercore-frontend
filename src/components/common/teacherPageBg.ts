@@ -1,7 +1,8 @@
-// The staff app's page background on a phone (user, 2026-12-01: every page has Guides' colour design; 2026-12-27: violet
+// The staff app's page background in the staff view (user, 2026-12-01: every page has Guides' colour design; 2026-12-27: violet
 // all the way down): a soft violet wash behind the title, settling into a pale violet — never the grey. The one copy — the layout applies it to every staff-app page
 // (ProtectedLayout, `.teacher-wash`); a page with a taller hero (Home, Pay, the Mission board) asks for `hero` and marks
-// its root `data-own-wash`. Desktop stays flat grey.
+// its root `data-own-wash`. The staff view has it at every width (ADR 0094: the staff view is a view of its own);
+// the manager view stays flat grey.
 //
 // Ramps up from 0 and back down — never two stops at one point, which would be an instant colour jump and read as a
 // hard line under the title however well the colours either side match.
@@ -25,5 +26,5 @@ export function teacherWash(depth: keyof typeof DEPTH = 'title'): string {
  *  easing to a pale violet that never turns grey. The page marks its root data-own-wash and fills the screen. */
 export const TEACHER_WASH_FULL = `linear-gradient(to bottom, ${TEACHER_WASH} 0, ${TEACHER_WASH} calc(120px + env(safe-area-inset-top)), ${TEACHER_PALE} calc(420px + env(safe-area-inset-top)), ${TEACHER_PALE} 100%)`;
 
-/** A staff page's background: the wash on a phone, flat grey on a wider screen. */
-export const teacherPageBg = (isMobile: boolean, depth: keyof typeof DEPTH = 'title'): string => (isMobile ? teacherWash(depth) : PAGE_BG);
+/** A page's background: the wash in the staff view (every width), flat grey in the manager view. */
+export const teacherPageBg = (staffView: boolean, depth: keyof typeof DEPTH = 'title'): string => (staffView ? teacherWash(depth) : PAGE_BG);

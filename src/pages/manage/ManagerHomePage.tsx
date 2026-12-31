@@ -4,6 +4,7 @@ import { faBriefcase, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useSignedInUser } from '../../utils/signedInUser.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { AccessCheckFailed } from '../../components/common/AccessCard.js';
 import { useManagerAreas } from './useManagerAreas.js';
 import type { ManagerArea, ManagerAreaGroup } from './managerAreas.js';
 
@@ -23,7 +24,7 @@ const TEXT_INSET = 16 + 32 + 12;
 
 export default function ManagerHomePage() {
   const { isMobile } = useIsMobile();
-  const { groups, loading } = useManagerAreas();
+  const { groups, loading, failed } = useManagerAreas();
   const user = useSignedInUser();
 
   return (
@@ -31,7 +32,10 @@ export default function ManagerHomePage() {
       <style>{`.mgr-row:hover{background:${C.bg}}.mgr-row:focus-visible{outline:2px solid ${C.primary};outline-offset:-2px}`}</style>
       <div style={{ maxWidth: 960, margin: '0 auto' }}>
         <h1 style={{ margin: '0 0 24px', fontSize: isMobile ? 32 : 24, fontWeight: 800, letterSpacing: '-0.02em' }}>Manager view</h1>
-        {loading ? (
+        {/* Access unknown is never "Nothing to manage" (BR-VIEW-22). */}
+        {failed ? (
+          <AccessCheckFailed />
+        ) : loading ? (
           <div style={{ padding: 32, textAlign: 'center' }}><LoadingSpinner /></div>
         ) : groups.length === 0 ? (
           <NothingToManage teacherId={user?.teacherId ?? null} />

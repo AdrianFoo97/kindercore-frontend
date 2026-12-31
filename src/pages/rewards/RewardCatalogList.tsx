@@ -9,6 +9,8 @@ import { resolveRewardIcon } from '../../constants/pointsMeta.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { RC, SectionLabel, EmptyCard, VIEW_ONLY_BAND_ID, cantRedeem, card, sectionGap, fmtPts, morePts } from './rewardsUi.js';
 import { byLowestCost } from '../../utils/pointsOrder.js';
+import { STAFF } from '../../components/common/staffTheme.js';
+import { offStyle } from '../../components/common/staffButtons.js';
 
 // The Rewards catalogue's cards (FB-102; UI-CONVENTIONS §5; BR-PTS-65, 201, 202): cheapest first, two across. Each
 // has its own Redeem — always there, off with the reason above it when it can't be used. Anywhere else on a card opens
@@ -45,7 +47,7 @@ export default function RewardCatalogList({ rewards, balance, isOwner, to, onRed
         @media (hover: hover) { .rc-card:has(.rc-open:hover) { background: #f8fafc !important; } }
         /* Focus comes back here after a refusal, when a new price may have moved the card: clear of the top and bottom bars. */
         .rc-redeem { scroll-margin: 120px 0; }
-        .rc-redeem:not([aria-disabled]):active { background-color: #ddd6fe !important; }
+        .rc-redeem:not([aria-disabled]):active { background-color: #6D28D9 !important; }
         /* Two across, one when the text is too big for two. An odd last card stays half wide. */
         .rc-wrap { display: flex; flex-wrap: wrap; }
         .rc-wrap > li, .rc-wrap.rc-odd::after { flex: 1 1 calc(50% - 6px); min-width: min-content; }
@@ -103,13 +105,14 @@ function RewardCard({ item, balance, isOwner, to, isMobile, onRedeem, problem, o
           aria-disabled={!canRedeem || undefined} aria-describedby={describedBy}
           onClick={() => { if (canRedeem) onRedeem(); }}
           style={{
-            position: 'relative', zIndex: 1, fontFamily: 'inherit', fontWeight: 700, whiteSpace: 'nowrap', padding: '0 8px',
+            position: 'relative', zIndex: 1, fontFamily: 'inherit', whiteSpace: 'nowrap', padding: '0 8px',
             // A phone: 44 to press, 36 to look at. The clear border is part of the button.
             ...(isMobile
               ? { minHeight: 44, margin: '0 -4px', border: '4px solid transparent', borderRadius: 22, fontSize: 14 }
               : { minHeight: 36, border: 'none', borderRadius: 18, fontSize: 13 }),
-            backgroundColor: canRedeem ? '#ede9fe' : '#f1f5f9', backgroundClip: 'padding-box',
-            color: canRedeem ? '#5b21b6' : RC.sub, cursor: canRedeem ? 'pointer' : 'default',
+            // The staff primary when the points are there; otherwise the staff "can't use" grey (offStyle's), its reason above.
+            backgroundColor: canRedeem ? STAFF.violet : offStyle.background as string, backgroundClip: 'padding-box',
+            color: canRedeem ? '#fff' : STAFF.dusk, fontWeight: canRedeem ? 800 : 700, cursor: canRedeem ? 'pointer' : 'default',
           }}>
           Redeem
         </button>

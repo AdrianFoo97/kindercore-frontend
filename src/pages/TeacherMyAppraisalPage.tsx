@@ -14,7 +14,6 @@ import type { TeacherAppraisal } from '../api/teacher-appraisals.js';
 import { useOthersStaffApp } from '../hooks/useOthersStaffApp.js';
 import { useFailedLoad } from '../hooks/useFailedLoad.js';
 import { useDelayedFlag } from '../hooks/useDelayedFlag.js';
-import { useIsMobile } from '../hooks/useIsMobile.js';
 import { STAFF, STAFF_CARD, STAFF_H1, STAFF_H2, STAFF_H3, STAFF_RADIUS } from '../components/common/staffTheme.js';
 import { RefreshFailedLine, StaffStateCard, StaffStatePill } from '../components/common/StaffStateCard.js';
 
@@ -82,7 +81,6 @@ export default function TeacherMyAppraisalPage() {
   // Someone else's app: their appraisal opens read-only, even outside the View Staff App window (?view=only).
   const runSuffix = useOthersStaffApp(id) ? '&view=only' : '';
   const bandOf = useScoreBand();
-  const { isMobile } = useIsMobile();
   const appraisals = useQuery({
     queryKey: ['teacher-appraisals', id],
     queryFn: () => fetchTeacherAppraisals(id!),
@@ -115,7 +113,7 @@ export default function TeacherMyAppraisalPage() {
     <div style={s.page}>
       <div style={s.inner}>
         {/* The page's own title (the top bar shows it once it scrolls away). */}
-        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4, fontSize: isMobile ? 30 : 24 }}>My appraisal</h1>
+        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4 }}>My appraisal</h1>
         {/* A failed refresh keeps what's shown, with this line under the title. */}
         {appraisals.isError && data && (
           <div style={{ marginBottom: 12 }}>

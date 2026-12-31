@@ -1,6 +1,7 @@
-import { useEffect, useState, useMemo, type CSSProperties } from 'react';
+import { useEffect, useState, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faLock, faXmark, faCheck, faCircle, faStar } from '@fortawesome/free-solid-svg-icons';
+import { faLock, faXmark, faCheck, faCircle, faCircleCheck, faStar } from '@fortawesome/free-solid-svg-icons';
 import { MissionWithProgress, MissionCategory } from '../../api/career-missions.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useCategoryMeta } from '../../utils/missionCategoryIcons.js';
@@ -35,30 +36,6 @@ const SP = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 };
 const TRANSITION = 'all 160ms cubic-bezier(0.4, 0, 0.2, 1)';
 
 export type BadgeState = 'unlocked' | 'in_progress' | 'locked';
-
-// Compact mode label tightener — applied only to skill-badge cards
-// rendered in the My Career hub strip, where horizontal space is
-// tight. Always strips trailing fluff suffixes ("Ready", "Reliable",
-// "Capable", "Skills", "Mastery") because they read as filler to a
-// mobile glance; abbreviates common long words on top. Combined,
-// "Parent Communication Ready" → "Parent Comms" cleanly fits one
-// line in the strip card's width.
-export function shortenLabel(name: string): string {
-  if (!name) return name;
-  // Step 1 — drop trailing fluff suffix regardless of length. These
-  // words describe state, not capability, so the badge name reads
-  // better without them ("Classroom Leader Ready" → "Classroom
-  // Leader").
-  let out = name.replace(/\s+(Ready|Reliable|Capable|Skills?|Mastery)$/i, '');
-  if (out.length <= 18) return out;
-  // Step 2 — abbreviate long words if still wide.
-  out = out
-    .replace(/\bCommunication\b/gi, 'Comms')
-    .replace(/\bManagement\b/gi, 'Mgmt')
-    .replace(/\bAdministration\b/gi, 'Admin')
-    .replace(/\bEducation\b/gi, 'Edu');
-  return out;
-}
 
 export interface BadgeView {
   category: MissionCategory;
@@ -175,7 +152,7 @@ export function AchievementStrip({ missions, compact = false, limit }: {
           ${compact ? RING_TILE_CSS : ''}
         `}</style>
         {visibleBadges.map(b => (compact ? (
-          <MedalCard key={b.category} badge={b} onTap={() => setOpenCategory(b.category)} isMobile={isMobile} />
+          <SkillBadgeTile key={b.category} badge={b} onTap={() => setOpenCategory(b.category)} width={isMobile ? 104 : 116} />
         ) : (
           <BadgeCard key={b.category} badge={b} onTap={() => setOpenCategory(b.category)} isMobile={isMobile} />
         )))}
@@ -368,24 +345,29 @@ const PIP: CSSProperties = {
   display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10,
 };
 
-function MedalCard({ badge, onTap, isMobile }: { badge: BadgeView; onTap: () => void; isMobile: boolean }) {
+/** The words under an earned badge: the done green (#047857 on white, 5.5:1), with its tick — never colour alone. */
+const EARNED_TEXT = '#047857';
+
+/**
+ * One skill badge — the same tile on My career's teaser and the Skill badges page. A button (`onTap`) or a link (`to`);
+ * `width` a fixed shelf width, or fills its grid cell when left out. `size`: the ring, 64 on the teaser.
+ */
+export function SkillBadgeTile({ badge, onTap, to, width, size = MEDAL_SIZE }: {
+  badge: BadgeView; onTap?: () => void; to?: string; width?: number; size?: number;
+}) {
   const { meta, total, completed, state } = badge;
   const earned = state === 'unlocked';
   const locked = state === 'locked';
-  return (
-    <button
-      type="button"
-      onClick={onTap}
-      aria-label={`${meta.achievementName}, ${earned ? 'earned' : `${completed} of ${total}`}`}
-      className="kc-badge-card"
-      style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: isMobile ? 104 : 116,
-        scrollSnapAlign: 'start', padding: '6px 4px', background: 'transparent', border: 'none',
-        cursor: 'pointer', fontFamily: 'inherit', textAlign: 'center', transition: TRANSITION,
-      }}
-    >
+  const label = `${meta.achievementName}, ${earned ? 'earned' : `${completed} of ${total}`}`;
+  const style: CSSProperties = {
+    display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: width ?? '100%', minWidth: 0,
+    boxSizing: 'border-box', scrollSnapAlign: 'start', padding: '6px 4px', background: 'transparent', border: 'none',
+    cursor: 'pointer', fontFamily: 'inherit', textAlign: 'center', textDecoration: 'none', color: 'inherit', transition: TRANSITION,
+  };
+  const body: ReactNode = (
+    <>
       <RingTile
-        size={MEDAL_SIZE}
+        size={size}
         icon={meta.icon}
         pct={total > 0 ? (completed / total) * 100 : 0}
         arcColour={earned ? EARNED_FILL : meta.color}
@@ -403,20 +385,26 @@ function MedalCard({ badge, onTap, isMobile }: { badge: BadgeView; onTap: () => 
         )}
       </RingTile>
       <span aria-hidden style={{
-        width: 56, height: 8, marginTop: -4, borderRadius: '50%',
+        width: Math.round(size * 0.875), height: 8, marginTop: -4, borderRadius: '50%',
         background: 'radial-gradient(closest-side, rgba(76,29,149,.12), transparent)',
       }} />
       <span style={{
-        marginTop: SP.sm, fontSize: 13, fontWeight: 700, lineHeight: 1.3, color: STAFF.ink,
-        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+        marginTop: SP.sm, fontSize: 14, fontWeight: 700, lineHeight: 1.3, color: STAFF.plum, overflowWrap: 'break-word', hyphens: 'auto',
+        display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden',
       }}>
-        {shortenLabel(meta.achievementName)}
+        {meta.achievementName}
       </span>
-      <span style={{ marginTop: 2, fontSize: 12, fontWeight: 700, color: STAFF.dusk, fontVariantNumeric: 'tabular-nums' }}>
-        {earned ? 'Earned' : `${completed} of ${total}`}
+      <span style={{
+        marginTop: 2, fontSize: 13, fontWeight: 600, color: earned ? EARNED_TEXT : STAFF.dusk, fontVariantNumeric: 'tabular-nums',
+        display: 'inline-flex', alignItems: 'center', gap: 4,
+      }}>
+        {earned ? <><FontAwesomeIcon icon={faCircleCheck} aria-hidden style={{ fontSize: 12 }} />Earned</> : `${completed} of ${total}`}
       </span>
-    </button>
+    </>
   );
+  return to
+    ? <Link to={to} aria-label={label} className="kc-badge-card kc-press" style={style}>{body}</Link>
+    : <button type="button" onClick={onTap} aria-label={label} className="kc-badge-card" style={style}>{body}</button>;
 }
 
 // ── Detail sheet ─────────────────────────────────────────────────────────────

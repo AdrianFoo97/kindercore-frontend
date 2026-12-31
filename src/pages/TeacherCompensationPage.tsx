@@ -3,7 +3,7 @@ import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faChevronLeft, faChevronRight, faChevronDown, faChevronUp,
+  faChevronLeft, faChevronRight, faChevronDown, faChevronUp, faStairs,
   faSackDollar, faShieldHalved, faGaugeHigh, faCalendarCheck,
   faCheck, faClock, faLock, faLockOpen, faAward,
   faPiggyBank, faGift,
@@ -30,6 +30,12 @@ import type { Tier } from '../api/payIncentives.js';
 import { fetchGrowMyPay, growMyPayKey, type CommissionTier } from '../api/growMyPay.js';
 import { commissionRangeText, commissionTierLabels, growCardText } from './teacherPay/growCards.js';
 import CoursesSheet from './payIncentives/CoursesSheet.js';
+import {
+  GrowStaffLook, useGrowStaffLook, StaffBenefitCard, GROW_TEXT_BUTTON, TierBlock, StaffQualificationTiers, StaffSalaryPath,
+} from './teacherPay/growStaffLook.js';
+import { StaffStateCard } from '../components/common/StaffStateCard.js';
+import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import { STAFF } from '../components/common/staffTheme.js';
 import { formatService } from '../utils/serviceYears.js';
 import { StaffPayBreakdown } from './teacherPay/StaffPayBreakdown.js';
 import { rm, type RewardStatus } from './teacherPay/payLines.js';
@@ -1230,7 +1236,9 @@ function SalaryLadder({ ladder }: {
   ladder: { positionId: string; name: string; basicSalary: number; isCurrent: boolean; isNext: boolean }[];
 }) {
   const [open, setOpen] = useState(false);
+  const staff = useGrowStaffLook();
   if (ladder.length === 0) return null;
+  if (staff) return <StaffSalaryPath ladder={ladder} open={open} onToggle={() => setOpen(v => !v)} />;
   return (
     <div style={{ marginBottom: 12 }}>
       <button
@@ -1313,13 +1321,16 @@ function SalaryLadder({ ladder }: {
   );
 }
 
-export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide', titled = true }: {
+export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide', titled = true, look }: {
   eligibility: ReturnType<typeof eligibilityFromAppraisal>;
   /** With every card hidden: 'hide' leaves the section out (the desktop page); 'say' says so under the title (Earn more). */
   whenEmpty?: 'hide' | 'say';
   /** False on the staff app's Grow My Pay page, whose own title already names it (user, 2026-12-30: "why double title"). */
   titled?: boolean;
+  /** The staff app's Grow my pay: every card in the staff look (growStaffLook). HR's page leaves it out. */
+  look?: 'staff';
 }) {
+  const staff = look === 'staff';
   const { isMobile } = useIsMobile();
   const { id } = useParams<{ id: string }>();
   const incentives = usePersonIncentives(id);
@@ -1342,8 +1353,11 @@ export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide', tit
   const showLevel = compensationData.positionName && !compensationData.isFixedSalary;
   const header = titled ? <SectionHeader eyebrow="Earn More" title="Ways your earnings can grow" /> : null;
 
-  if (grow.isPending) return null;
+  if (grow.isPending) return staff ? <LoadingSpinner delay={250} label="Loading ways to earn more" /> : null;
   if (!grow.data) {
+    if (staff) {
+      return <StaffStateCard tone="error" title="Couldn’t load the ways to earn more." action={{ label: 'Retry', onClick: () => void grow.refetch(), busy: grow.isFetching }} />;
+    }
     return (
       <section id="earn-more" style={{ ...s.section, scrollMarginTop: 80 }}>
         {header}
@@ -1367,6 +1381,7 @@ export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide', tit
   };
   if (!Object.values(shows).some(Boolean)) {
     if (whenEmpty === 'hide') return null;
+    if (staff) return <StaffStateCard icon={faSackDollar} title="No ways to earn more are set up yet." />;
     return (
       <section id="earn-more" style={{ ...s.section, scrollMarginTop: 80 }}>
         {header}
@@ -1381,14 +1396,15 @@ export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide', tit
   const enrolmentConditions = cards.enrolment.conditions ?? g.defaults.enrolmentConditions;
 
   return (
-    <section id="earn-more" style={{ ...s.section, scrollMarginTop: 80 }}>
+    <GrowStaffLook.Provider value={staff}>
+    <section id="earn-more" style={staff ? undefined : { ...s.section, scrollMarginTop: 80 }}>
       {header}
 
       {/* Single grid for all earning streams — sub-grouping created
           a lonely card in the "one-time" row. The status badges and
           amount labels (per-day, per-semester, ongoing) already convey
           each card's cadence without needing section dividers. */}
-      <div style={{
+      <div style={staff ? { display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' } : {
         ...s.benefitGrid,
         ...(isMobile ? { gridTemplateColumns: 'minmax(0, 1fr)' } : null),
       }}>
@@ -1404,7 +1420,7 @@ export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide', tit
                 // No required missions set up = nothing to clear: "None required", counted as met (user, 2026-12-29).
                 label: <RequirementFigure label="Required missions" figure={compensationData.promotionMissionsTotal === 0
                   ? 'None required'
-                  : `${compensationData.promotionMissionsCompleted} / ${compensationData.promotionMissionsTotal}`} />,
+                  : `${compensationData.promotionMissionsCompleted}${staff ? ' of ' : ' / '}${compensationData.promotionMissionsTotal}`} />,
                 met: compensationData.promotionMissionsMet,
               },
               // The mark from Settings → Grow my pay (the server's promotion check reads the same one).
@@ -1444,7 +1460,7 @@ export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide', tit
           const levelText = growCardText(g, 'level');
           return (
             <BenefitCard
-              icon={faChevronUp}
+              icon={staff ? faStairs : faChevronUp}
               title={`Level up within ${compensationData.positionName}`}
               amount={levelAmount}
               status="variable"
@@ -1484,6 +1500,7 @@ export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide', tit
         {shows.qualification && <QualificationCard state={incentives} text={growCardText(g, 'qualification')} />}
       </div>
     </section>
+    </GrowStaffLook.Provider>
   );
 }
 
@@ -1868,27 +1885,36 @@ function RequirementFigure({ label, figure }: { label: string; figure: string })
 function AppraisalRequirement({ value, required, met }: { value: number | null; required: number; met: boolean }) {
   const shown = value == null ? null : Math.round(value);
   const toGo = value == null ? null : Math.max(1, Math.ceil(required - value));
-  const fill = met ? C.success : C.primary;
+  const staff = useGrowStaffLook();
+  // The staff look: violet towards the mark, the done green once met, the mark plum; HR's: its blue, green and gold.
+  const k = staff
+    ? { done: '#047857', fill: met ? '#16A34A' : STAFF.violet, text: STAFF.plum, muted: STAFF.dusk, track: STAFF.track, mark: STAFF.plum, small: 13 }
+    : { done: C.success, fill: met ? C.success : C.primary, text: C.text, muted: C.muted, track: '#e2e8f0', mark: C.gold, small: 11 };
   return (
     <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
       <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
         <span>Average appraisal</span>
-        <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: met ? C.success : C.text }}>
-          {shown == null ? '—' : `${shown}%`}<span style={{ color: C.muted, fontWeight: 500 }}> / {required}%</span>
+        <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: met ? k.done : k.text }}>
+          {shown == null ? '—' : `${shown}%`}<span style={{ color: k.muted, fontWeight: 500 }}>{staff ? ' of ' : ' / '}{required}%</span>
         </span>
       </span>
-      <span aria-hidden style={{ position: 'relative', display: 'block', height: 4, borderRadius: 2, background: '#e2e8f0', margin: '2px 0' }}>
-        <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.max(0, Math.min(100, value ?? 0))}%`, borderRadius: 2, background: fill, transition: 'width 400ms ease' }} />
-        <span style={{ position: 'absolute', left: `calc(${Math.max(0, Math.min(100, required))}% - 1px)`, top: -3, width: 2, height: 10, borderRadius: 1, background: C.gold }} />
+      <span aria-hidden style={{ position: 'relative', display: 'block', height: 4, borderRadius: 2, background: k.track, margin: '2px 0' }}>
+        <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.max(0, Math.min(100, value ?? 0))}%`, borderRadius: 2, background: k.fill, transition: 'width 400ms ease' }} />
+        <span style={{ position: 'absolute', left: `calc(${Math.max(0, Math.min(100, required))}% - 1px)`, top: -3, width: 2, height: 10, borderRadius: 1, background: k.mark }} />
       </span>
-      <span style={{ fontSize: 11, fontWeight: 600, color: met ? C.success : C.muted }}>
+      <span style={{ fontSize: k.small, fontWeight: 600, color: met ? k.done : k.muted }}>
         {met ? 'Met' : shown == null ? 'No appraisal yet' : `${toGo}% to go`}
       </span>
     </span>
   );
 }
 
-function BenefitCard({ icon, title, amount, bonus, status, description, requirements, policyNote, extra, borderColor, hideBadge, iconAccent, amountMuted }: BenefitCardProps) {
+function BenefitCard(props: BenefitCardProps) {
+  const staff = useGrowStaffLook();
+  return staff ? <StaffBenefitCard {...props} /> : <AdminBenefitCard {...props} />;
+}
+
+function AdminBenefitCard({ icon, title, amount, bonus, status, description, requirements, policyNote, extra, borderColor, hideBadge, iconAccent, amountMuted }: BenefitCardProps) {
   const isLocked = status === 'locked' || status === 'not-eligible';
   const statusAccent =
     status === 'eligible' || status === 'earned' || status === 'achieved' ? C.success
@@ -2020,7 +2046,14 @@ function BenefitCard({ icon, title, amount, bonus, status, description, requirem
 /** The commission tiers HR set (Settings → Grow my pay), in their order; the last one's label ends in "+". */
 function EnrollmentTierStrip({ tiers }: { tiers: CommissionTier[] }) {
   const { isMobile } = useIsMobile();
+  const staff = useGrowStaffLook();
   const labels = commissionTierLabels(tiers);
+  if (staff) {
+    return (
+      <TierBlock label="Commission tiers" columns={Math.min(tiers.length, isMobile ? 2 : 4)}
+        tiers={tiers.map((tier, i) => ({ key: String(i), label: labels[i], value: `${tier.ratePct}%` }))} />
+    );
+  }
   return (
     <div style={{
       padding: 12,
@@ -2110,12 +2143,13 @@ function RequiredTrainingCard({ state, text }: { state: IncentivesState; text: {
 /** "See all" after the optional-course line: every course this semester, Done or Not done (CoursesSheet). */
 function SeeAllLink({ onClick }: { onClick: () => void }) {
   const { isMobile } = useIsMobile();
+  const staff = useGrowStaffLook();
   // A 44 (phone) / 28 (desktop) hit area from padding, pulled back by a negative margin so the line keeps its height.
   const pad = isMobile ? 13 : 5;
   return (
     <button type="button" onClick={onClick} aria-label="See all courses" style={{
       padding: `${pad}px 8px`, margin: `-${pad}px -8px -${pad}px 0`, border: 'none', background: 'none',
-      fontSize: 13, fontWeight: 700, color: '#7c3aed', fontFamily: 'inherit', cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
+      fontSize: 13, fontWeight: 700, color: staff ? STAFF.violetText : '#7c3aed', fontFamily: 'inherit', cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
     }}>See all</button>
   );
 }
@@ -2142,6 +2176,8 @@ function QualificationCard({ state, text }: { state: IncentivesState; text: { de
 
 function RetryLine({ onRetry }: { onRetry: () => void }) {
   const { isMobile } = useIsMobile();
+  const staff = useGrowStaffLook();
+  if (staff) return <button type="button" onClick={onRetry} className="kc-press-text" style={{ ...GROW_TEXT_BUTTON, marginTop: 4 }}>Try again</button>;
   return (
     <button type="button" onClick={onRetry} style={{
       minHeight: isMobile ? 44 : 28, padding: 0, marginBottom: 4, border: 'none', background: 'none', color: C.primary,
@@ -2151,6 +2187,8 @@ function RetryLine({ onRetry }: { onRetry: () => void }) {
 }
 
 function QualificationTierStrip({ tiers, yourTierId }: { tiers: Tier[]; yourTierId: string | null }) {
+  const staff = useGrowStaffLook();
+  if (staff) return <StaffQualificationTiers tiers={tiers} yourTierId={yourTierId} />;
   return (
     <div style={{
       padding: 12,
@@ -2222,6 +2260,10 @@ function LevelPromotionTierStrip({
     { key: 'up1', label: `Score ${performerMark}+ · +1 level`, effect: fmt(up1Delta) },
     { key: 'up2', label: `Score ${highPerformerMark}+ · +2 levels`, effect: fmt(up2Delta) },
   ];
+  const staff = useGrowStaffLook();
+  if (staff) {
+    return <TierBlock label="Level up" columns={2} tiers={tiers.map(t => ({ key: t.key, label: t.label, value: t.effect }))} />;
+  }
   return (
     <div style={{
       padding: 12,

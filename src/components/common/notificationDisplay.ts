@@ -1,4 +1,16 @@
-// How the bell shows a notification's age and its unread count.
+// How the bell shows a notification's age and its unread count, and where its settings are.
+
+import { appTeacherId } from '../../utils/staffAppWindow.js';
+
+/**
+ * Notification settings for the view the page is in, so neither the bell's gear nor the account menu switches views
+ * (ADR 0094): in the staff view, the staff app's page — the person a View Staff App window shows, else the signed-in
+ * person; in the manager view (and for an unlinked account), My Notifications.
+ */
+export function notificationSettingsPath(staffView: boolean): string {
+  const teacherId = staffView ? appTeacherId() : null;
+  return teacherId ? `/teachers/${encodeURIComponent(teacherId)}/settings/notifications` : '/notifications/settings';
+}
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

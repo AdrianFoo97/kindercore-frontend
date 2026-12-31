@@ -10,7 +10,6 @@ import { Position } from '../types/index.js';
 import { uploadUrl } from '../api/upload.js';
 import { useMissionTargets } from '../hooks/useMissionTargets.js';
 import { useFailedLoad } from '../hooks/useFailedLoad.js';
-import { useIsMobile } from '../hooks/useIsMobile.js';
 import { AchievementStrip } from '../components/career/AchievementStrip.js';
 import RingTile, { RING_TILE_CSS } from '../components/career/RingTile.js';
 import { useCategoryMeta } from '../utils/missionCategoryIcons.js';
@@ -39,6 +38,14 @@ const DONE_TEXT = '#047857';
 const DONE_BG = '#DCFCE7';
 const BADGE_TEASER_LIMIT = 3;
 
+/** The quest rows' hairlines (past the ring), hover tint and rings — for any page showing QuestRow. */
+export const QUEST_ROW_CSS = `
+  .tmcar-quest { position: relative; }
+  .tmcar-quest + .tmcar-quest::before { content: ''; position: absolute; top: 0; left: 78px; right: 0; height: 1px; background: ${STAFF.hairline}; }
+  @media (hover: hover) { .tmcar-quest-btn:hover { background: ${STAFF.lilacSoft} !important; } }
+  ${RING_TILE_CSS}
+`;
+
 const PAGE_CSS = `
   @media (prefers-reduced-motion: no-preference) {
     .tmcar-badge .tmcar-hero-in { transition: transform 120ms ease-out; }
@@ -53,15 +60,11 @@ const PAGE_CSS = `
     50% { transform: scale(1.25); }
     100% { transform: scale(1); box-shadow: 0 0 0 2px rgba(124,58,237,0); }
   }
-  .tmcar-quest { position: relative; }
-  .tmcar-quest + .tmcar-quest::before { content: ''; position: absolute; top: 0; left: 78px; right: 0; height: 1px; background: ${STAFF.hairline}; }
-  @media (hover: hover) { .tmcar-quest-btn:hover { background: ${STAFF.lilacSoft} !important; } }
-  ${RING_TILE_CSS}
+  ${QUEST_ROW_CSS}
 `;
 
 export default function TeacherMyCareerPage() {
   const { id } = useParams<{ id: string }>();
-  const { isMobile } = useIsMobile();
   const careerQuery = useQuery({
     queryKey: ['teacher-career', id],
     queryFn: () => fetchTeacherCareer(id!),
@@ -76,7 +79,7 @@ export default function TeacherMyCareerPage() {
     <div style={{ padding: '0 16px 32px', paddingTop: TEACHER_CONTENT_TOP }}>
       <style>{PAGE_CSS}</style>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
-        <h1 style={{ ...STAFF_H1, paddingLeft: 4, margin: '0 0 16px', fontSize: isMobile ? 30 : 24 }}>My career</h1>
+        <h1 style={{ ...STAFF_H1, paddingLeft: 4, margin: '0 0 16px' }}>My career</h1>
         {load.failed ? (
           <StaffStateCard
             tone="error"
@@ -127,9 +130,11 @@ function CareerHero({ teacherId, career }: { teacherId: string; career: TeacherC
   const journey = `/teachers/${teacherId}/my-career/journey`;
   const title = currentPosition?.name ?? 'Not assigned';
 
+  // Two cards (AUDIT Q2, user 2026-12-31): who I am — cover, badge, title, level — then, when there is one, the next step.
   return (
+    <>
     <section style={{
-      ...STAFF_CARD, borderRadius: STAFF_RADIUS.hero, padding: '0 0 20px', position: 'relative', overflow: 'hidden',
+      ...STAFF_CARD, borderRadius: STAFF_RADIUS.hero, padding: '0 0 24px', position: 'relative', overflow: 'hidden',
     }}>
       <StaffCoverColour height={184} />
       <HeroStage to={journey} position={currentPosition} />
@@ -141,12 +146,13 @@ function CareerHero({ teacherId, career }: { teacherId: string; career: TeacherC
         {title}
       </h2>
       {level && <LevelRow {...level} />}
+    </section>
       {showNext && (
-        <>
-          <NextStrip teacherId={teacherId} current={currentPosition!} next={nextPosition!} missions={readiness.missions} />
-          <div style={{ marginTop: 16, display: 'flex', justifyContent: 'center' }}>
+        <NextStrip teacherId={teacherId} current={currentPosition!} next={nextPosition!} missions={readiness.missions}>
+          {/* Left-aligned with the words above it (centred under left-aligned content looks adrift). */}
+          <div style={{ marginTop: 16, display: 'flex' }}>
             <Link to={journey} className="kc-press" style={{
-              minHeight: 44, padding: '0 18px', borderRadius: STAFF_RADIUS.pill, boxSizing: 'border-box',
+              minHeight: 44, padding: '0 16px', borderRadius: STAFF_RADIUS.pill, boxSizing: 'border-box',
               display: 'inline-flex', alignItems: 'center', gap: 8, background: STAFF.lilac, color: STAFF.violetText,
               fontSize: 15, fontWeight: 800, textDecoration: 'none', whiteSpace: 'nowrap',
             }}>
@@ -154,9 +160,9 @@ function CareerHero({ teacherId, career }: { teacherId: string; career: TeacherC
               View career map
             </Link>
           </div>
-        </>
+        </NextStrip>
       )}
-    </section>
+    </>
   );
 }
 
@@ -199,9 +205,12 @@ function useMissionsSeenBefore(teacherId: string, done: number): number | null {
 
 type MissionCount = TeacherCareerData['readiness']['missions'];
 
-/** The way to the next position: its badge, its name, how many missions are left, and a stone for each (a bar past 7). */
-function NextStrip({ teacherId, current, next, missions }: {
-  teacherId: string; current: Position; next: Position; missions: MissionCount;
+/**
+ * The way to the next position, a white card of its own under the hero: its badge, its name, how many missions are left,
+ * a stone for each (a bar past 7), then `children` (the way to the career map).
+ */
+function NextStrip({ teacherId, current, next, missions, children }: {
+  teacherId: string; current: Position; next: Position; missions: MissionCount; children?: ReactNode;
 }) {
   const { completed: done, total } = missions;
   const complete = total > 0 && missions.met;
@@ -209,9 +218,7 @@ function NextStrip({ teacherId, current, next, missions }: {
   const label = trailLabel(current.name, next.name, done, total, complete);
 
   return (
-    <div style={{
-      margin: '20px 16px 0', padding: '14px 16px 16px', borderRadius: 20, background: complete ? DONE_BG : STAFF.lilacSoft,
-    }}>
+    <section aria-label={`Next: ${next.name}`} style={{ ...STAFF_CARD, marginTop: 12, padding: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <span aria-hidden style={{ flexShrink: 0, opacity: complete ? 1 : 0.55, filter: complete ? undefined : 'grayscale(.5)' }}>
           <BadgeArt position={next} size={NEXT_BADGE} />
@@ -230,7 +237,8 @@ function NextStrip({ teacherId, current, next, missions }: {
           <Track height={6} pct={(done / total) * 100} fill={complete ? DONE_FILL : STAFF.violet} />
         </div>
       )}
-    </div>
+      {children}
+    </section>
   );
 }
 
@@ -448,14 +456,14 @@ function useQuestView(mission: MissionWithProgress, count?: (filled: number, tot
   return { cat, progress, count: shownCount, label };
 }
 
-/** A quest opens in full, read-only, when tapped. */
-function QuestButton({ mission, label, className, style, children }: {
-  mission: MissionWithProgress; label: string; className: string; style: CSSProperties; children: ReactNode;
+/** A quest opens in full, read-only, when tapped — or, given `onOpen`, in the caller's own pop-up (the Mission board's). */
+function QuestButton({ mission, label, className, style, onOpen, children }: {
+  mission: MissionWithProgress; label: string; className: string; style: CSSProperties; onOpen?: () => void; children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={label} className={className} style={{
+      <button type="button" onClick={onOpen ?? (() => setOpen(true))} aria-label={label} className={className} style={{
         width: '100%', boxSizing: 'border-box', background: 'none', border: 'none', textAlign: 'left', font: 'inherit',
         color: 'inherit', cursor: 'pointer', ...style,
       }}>
@@ -494,11 +502,12 @@ function FeaturedQuest({ mission }: { mission: MissionWithProgress }) {
   );
 }
 
-function QuestRow({ mission }: { mission: MissionWithProgress }) {
+/** One quest in a list (an <li>; the list's page includes QUEST_ROW_CSS). */
+export function QuestRow({ mission, onOpen }: { mission: MissionWithProgress; onOpen?: () => void }) {
   const { cat, progress, count, label } = useQuestView(mission);
   return (
     <li className="tmcar-quest">
-      <QuestButton mission={mission} label={label} className="tmcar-quest-btn kc-press-row kc-focus-in" style={{
+      <QuestButton mission={mission} label={label} onOpen={onOpen} className="tmcar-quest-btn kc-press-row kc-focus-in" style={{
         display: 'flex', alignItems: 'center', gap: 14, minHeight: 76, padding: '14px 16px',
       }}>
         <RingTile size={48} icon={cat.icon} pct={progress.pct} arcColour={progress.fill} tile={categoryToneStyle(cat.color)} />

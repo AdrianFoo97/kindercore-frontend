@@ -27,7 +27,7 @@
 |---|---|---|
 | Where | Navbar areas, Settings, HRMS, Operation, Analysis, Tools | `/teachers/:id/…` (Home, Timetable, Notices, Career, Pay, Rewards…) and any page at phone width |
 | Behaviour rules | HIG macOS (pointer, keyboard, ≥ 28 px targets) | HIG iOS (touch, ≥ 44 px targets) — but centred pop-ups or pages, never bottom sheets (§5 "Phone pop-ups") |
-| Page background | `#f8fafc` | violet wash on a phone (`#ede9fe` easing to `#f5f3ff`, never grey — `components/common/teacherPageBg.ts`, applied by the layout; user, 2026-12-30, turning down Apple's grey); `#f8fafc` wider (*agreed 2026-12-31, not built:* wider = the phone column on a `#E9E5F5` surround, below) |
+| Page background | `#f8fafc` | violet wash on a phone (`#ede9fe` easing to `#f5f3ff`, never grey — `components/common/teacherPageBg.ts`, applied by the layout; user, 2026-12-30, turning down Apple's grey) — **in the staff view at every width** (ADR 0094; built on dev 2026-12-31, not released: `teacherPageBg(staffView)`, the layout's `.teacher-wash` when `teacherSurface`); the manager view stays `#f8fafc` |
 | Font | `system-ui, sans-serif` | `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` — both the platform font (decided 2026-12-30) |
 | Accent | indigo `#5a67d8` (soft `#eef2ff`) | violet `#7c3aed` (soft `#ede9fe`; text-size accent `#6d28d9`) |
 | Text | slate (§2) | plum / ink / dusk — `staffTheme.ts` `STAFF` (§2 "The staff app's colours") |
@@ -38,24 +38,57 @@
 Arial. Every staff page uses the stack above (*being replaced across the staff pages, 2026-12-30*); never add a web font.
 Staff pages show their title at desktop width too (Home included, from 2026-12-30), at the size in the row below.
 
-**The staff app on a computer** (*agreed 2026-12-31, not built*; BR-VIEW-4, 13, 19; design:
-`staff-app-views.md` with the designer's spec):
-- **Who gets it:** from 768 px wide, every staff-app page (`isTeacherSurface`) — a linked person's own app and View
-  Staff App made wide.
-- **The column:** a **430 px column** centred, full height, with no frame, no rounded corners and no margins. A 1 px
-  hairline `rgba(46,16,101,0.08)` runs down both sides.
-- **The surround:** `#E9E5F5` (`STAFF.surround`). Nothing goes in it.
-- **Inside the column:** everything renders exactly as on a 430 px phone. `useIsMobile()` reports phone and
-  `useIsWide()` false inside it.
-- **Pinned to the column, not the window:** the staff top bar, the tab capsule (16 in), the + button and full-screen
-  phone layers (the bell's list, the View only sheet).
-- **Centred in the window:** pop-up cards, dialogs and toasts (≤ 398). Their backdrop dims the whole window.
-- **The photo / file viewer** fills the window.
-- **The ⋯ menu** anchors under ⋯ as on a phone.
-- **No admin Navbar, footer or idle sign-out** in this look.
-- **Below 768:** nothing changes.
+**A staff page at computer width** (audit 2026-12-31; most pages already do this):
+- **Column:** one centred column, **640** wide. Home is 760 (its tile grid). A form is up to 960, two columns from 1200
+  (§3 "A form fits a 13-inch laptop").
+- **Padding:** 28 top, 32 sides.
+- **Title:** `STAFF_H1` at 24.
+- **Same look as the phone:** STAFF tokens, `STAFF_CARD` groups, the staff `SegmentedControl`, `StaffStateCard`. Never
+  the admin look because the window is wide.
+- **Pages still off** (*to fix*):
+  - Onboarding: the title is staff, the progress card and period cards still the admin look (`MyOnboardingPanel.tsx`,
+    `components/onboarding/PeriodCards.tsx`).
+- *Fixed on dev 2026-12-31, not released:* Guides and the guide page at every width; My profile, Report a bug, Request a
+  feature (staff tokens, 640); `STAFF_H1` 30 → 24 from 768 in one place; 640 columns; the violet wash at every width;
+  28 px content top (`App.tsx`); no footer in the staff view. Then (reviewed 2026-12-31): the staff search field
+  (`StaffSearchField`, §5 "Fields and pickers") on Guides, How to earn, Nominate, Find a colleague and a notice's read list; the Mission
+  board (`career/StaffMissionBoard.tsx` — rows open `MissionDetailPopup`; HR's `?view=hr` keeps the old board); Skill badges
+  (`SkillBadgeTile`, below); Grow my pay (the `GrowStaffLook` context — HR's `/teachers/:id/compensation` keeps the admin
+  look); Notifications (switch rows); Career journey (the winding trail at every width, `layout="trail"` — HR's page keeps
+  its framed timeline, the user's choice).
 
-**Admin desktop → staff app:** "Staff view" in the account menu (§5, the "Staff tab bar" bullet).
+**Two views on one bar, on a computer** (*built on dev 2026-12-31, reviewed, not released* — `components/common/ViewSwitch.tsx`, `Navbar.tsx`; BR-VIEW-2, 4, 5, 7, 12, 13, 17;
+replaces the phone-width column agreed earlier that day). For a **linked account**, from 768 px wide:
+- **The page decides the view** (`isTeacherSurface`).
+  - A staff page is the **staff view**: the bar shows only the staff links (`STAFF_LINKS`, as built).
+  - Any other page is the **manager view**: only the admin menus, exactly as an unlinked account with the same access
+    roles gets them (no `teacherId` special cases).
+  - Staff pages keep their full-width desktop layout.
+- **The right cluster** is `[bell] [view ▾] [avatar chip]` in every tier. The account menu is unchanged. **It is the
+  same width in both views and every tier**, so switching never moves the bell or the switch (review 2026-12-31: the
+  manager view stepping down to compact moved the bell 81 px): for a linked account the avatar chip is the circle only
+  (the name is in its menu), and the switch keeps its icon in every tier. Only the left-hand links react to the fit.
+- **The view switch:**
+  - A bordered pill: 32 high, radius 999, `1px rgba(255,255,255,0.32)`, 13 / 600 white.
+  - It shows `faIdBadge` **"Staff view ▾"** or `faBriefcase` **"Manager view ▾"**, the icon in every tier.
+  - Its width is fixed to the wider label, so the bell never moves.
+  - Hover `rgba(255,255,255,0.12)`, open `0.18`, a white focus ring. **Every control on the bar keeps a white ring in
+    the staff view too**: the staff violet ring (`main.tsx` `.kc-staff :focus-visible`) is about 1.6:1 on the bar's
+    `#5a79c8`; the white panels under it keep the violet.
+- **Its menu:**
+  - The bar's `profileMenu` panel, right-aligned, 208 wide.
+  - Two `menuitemradio` rows in a fixed order, Staff view then Manager view, 34 high (44 on a coarse pointer).
+  - A `faCheck` `#5a67d8` on the current view.
+  - Keyboard as `RowMenu`: opening focuses the checked row; Escape returns focus to the trigger.
+  - Choosing the current view only closes it.
+  - Staff view goes to `/teachers/:id/home`; Manager view goes to the admin start page, not `/manage`.
+- **Where the switch shows:**
+  - On own staff pages: only when the person has something to manage.
+  - On an admin page: always (the way back for someone with nothing to manage).
+  - Never for unlinked accounts or on View Staff App.
+- **☰ tier (768–1023):** the switch stays on the bar after the bell. The drawer holds only the current view's links,
+  then the account part.
+- **Below 768:** unchanged (⋯ → "Manager view"; the Manager view header).
 
 Pay surfaces may add gold accents — and show **real money only** (no points or scores on salary screens; no estimate shown
 as RM — §5 "Team pools on Pay").
@@ -222,7 +255,7 @@ as RM — §5 "Team pools on Pay").
 | Several filters on at once | toggle pills (`FilterPill`) with a ✓ when on | Options that can grow to many → a dropdown / `SearchSelect`, never pills |
 | A list page's toolbar controls (year, month, view, a filter that's on / off) | `components/common/FilterPill.tsx` — `PillSelect` (a styled native select, optional icon), `PillToggle` (2–3 views), `PILL_HEIGHT` 36; include `<FilterPillStyles />` once | Operating costs, the Analysis pages, School events. A list of presets plus a list that grows (the Talent matrix's period) is one `PillSelect` with an `<optgroup>` for the growing part (built: `PillOption.group` — consecutive options with the same `group` share one `<optgroup>`), never a toggle + a second pill. One height, border and radius for every control in a toolbar — never a bare checkbox or native select beside them. Hover = background `#f8fafc` + border `#cbd5e1` only — **no shadow growth** (house rule); focus = border `#5a67d8` + 3 px soft ring. **Disabled** (`disabled`; built 2026-12-06 — no fade, as opacity would take a shown value under 4.5:1): background `#f8fafc`, border `#e2e8f0`, no shadow, no opacity; text `#64748b` 13 px 600 (still readable — it may show a value, e.g. the one form); icon and chevron `#94a3b8`; no hover, no focus ring, `cursor: default`, not a tab stop; same size and place as when on. `title` / `describedBy` props carry the reason (§6 "0–1 choices"). In a filter bar (built): `prefix`, `clearValue` (applied look + ✕) and `PillOption.short` (the closed text, "All") — "A filter bar" below |
 | Search a list | `SearchBar`; pick from many → `SearchSelect` | On a phone pass `size="phone"` (built 2026-12-18, Staff points): 44 high, `padding: 0 16px`, input text 16 px (a 44 px target, and iOS zooms into smaller text). Older phone searches adopt it when touched |
-| Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips. A form field only (Clear is 44 px on a phone). A row's hint drops whole under the name, never wrapping beside it. A qualifier lives in the label *or* the hint, never both ("Old form (retired)", not "Old form (retired) retired"). In a filter bar use `FilterMultiPill` (next row). **A person who can't be picked** (built 2026-12-18 — the Grant points pop-up, §5; `SearchOption.disabled` in `SearchSelect.tsx`, honoured by `MultiSearchSelect`): the row stays, after the pickable ones (each group in the order given), name and hint both `#64748b` (still readable), the tick's 16 px slot left blank — the missing box and the reason say it can't be picked, not the colour — the reason as its hint ("Left 30 Nov"), `aria-disabled`, `cursor: default`, no hover highlight, a click does nothing; "Select all shown (n)" counts and ticks only pickable rows and shows with 2+ of them. `SearchOption.searchOnly`: the row shows only while the search box has text (leavers). **The viewer themselves** is one such row, always last: "Nur (you)" · "You can’t grant to yourself" (revised 2026-12-16). People who have left show **only while a search matches them** (the list never fills up with years of leavers, and "where's Mei?" is answered when it's asked). A rule that leaves a kind of person out is the **last disabled row**, no full stop ("Only staff who report to you"); the people it leaves out who'd be looked for by name show as `searchOnly` disabled rows, the reason as the hint (built 2026-12-18 — the Grant points pop-up: "Junior EI · Not in your reporting line" for every such row; *open: BR-PTS-122 wants "Not in your team" / "Nobody set above them: admin only", one per reason*) |
+| Pick several from a list that can grow (staff, branches, departments) | `pages/appraisals/StaffMultiSelect.tsx` | A `SearchSelect` you tick in: ✓ per row, stays open while picking, "Select all shown"; closed it reads "Amelia", "Amelia and James", "Amelia and 4 others" (`pickedLabel`). Now `components/common/MultiSearchSelect.tsx` with an `accent` prop (violet in the staff app) — also the notice form's audience. *Designed 2026-12-31 (FB-163), not built:* `allLabel` — a first row, under a hairline, that is an explicit "all" value (Settings → Training & qualification's "All positions"): ticking it clears the picks, picking one unticks it, and the closed field reads it; nothing ticked is then a real problem ("Choose positions", `aria-invalid`), unlike `FilterMultiPill`'s `allLabel`, where empty means all. Placeholder says what to do ("Choose branches") until another filter makes empty mean "any" ("Any branch"). Never chips. A form field only (Clear is 44 px on a phone). A row's hint drops whole under the name, never wrapping beside it. A qualifier lives in the label *or* the hint, never both ("Old form (retired)", not "Old form (retired) retired"). In a filter bar use `FilterMultiPill` (next row). **A person who can't be picked** (built 2026-12-18 — the Grant points pop-up, §5; `SearchOption.disabled` in `SearchSelect.tsx`, honoured by `MultiSearchSelect`): the row stays, after the pickable ones (each group in the order given), name and hint both `#64748b` (still readable), the tick's 16 px slot left blank — the missing box and the reason say it can't be picked, not the colour — the reason as its hint ("Left 30 Nov"), `aria-disabled`, `cursor: default`, no hover highlight, a click does nothing; "Select all shown (n)" counts and ticks only pickable rows and shows with 2+ of them. `SearchOption.searchOnly`: the row shows only while the search box has text (leavers). **The viewer themselves** is one such row, always last: "Nur (you)" · "You can’t grant to yourself" (revised 2026-12-16). People who have left show **only while a search matches them** (the list never fills up with years of leavers, and "where's Mei?" is answered when it's asked). A rule that leaves a kind of person out is the **last disabled row**, no full stop ("Only staff who report to you"); the people it leaves out who'd be looked for by name show as `searchOnly` disabled rows, the reason as the hint (built 2026-12-18 — the Grant points pop-up: "Junior EI · Not in your reporting line" for every such row; *open: BR-PTS-122 wants "Not in your team" / "Nobody set above them: admin only", one per reason*) |
 | Pick several in a filter bar | `components/common/FilterMultiPill.tsx` (built 2026-12-06: the Talent matrix's Forms and Staff) | A button trigger with the `PillSelect` filter-bar look ("Staff  All" / "Staff  Aisyah" / "Staff  3 selected" — `selectedLabel`; names as the trigger's tooltip) and a popover under it (§4 "A filter bar"). Props: `prefix`, `emptyText` (closed text with nothing ticked: "All", "None"), `allLabel` (a first row meaning no filter — "All staff", ticked while nothing is picked, clicking it clears), `clearable` (applied look + ✕; filters only — never Forms), `closedLabel`, `searchPlaceholder`, `noMatches`, `disabled` + `title` + `describedBy`. A search field from 8 options; "Select all shown (n)" only while searching. Nothing is `required` — every tick can come off |
 | Who something is for (staff audience) | `pages/staffNotices/AudienceField.tsx` — the notice form and the school-event form | "Who it’s for": Everyone / Some staff `SegmentedControl`, then Branches (only with more than one — *breaks the 0–1 choices rule (§6); fix when touched*) and Departments as `MultiSearchSelect`s, then the live count (`faUsers` + "3 staff", dimmed while it recounts). The caller runs the count query. Zero staff: notices red, blocking ("No staff match. Choose another branch or department."); `emptyAllowed` (events, BR-EV-8) grey `faCircleInfo`, not blocking ("No staff match yet, so nobody would be told. You can still save."). On a pop-up tab already named "Who it’s for" (the event pop-ups) the visible heading is left out — the segmented control keeps it as its `ariaLabel` (`heading={false}`) |
 | Who a staff member reports to | `pages/settings/ReportsToField.tsx` (*agreed 2026-12-04; built in v1.232.0 — details not yet re-audited against the code* — lifted from `EditTeacherPage`'s Reporting card) — the staff record, `/teachers/new`, `candidates/HireDetailsModal` (Confirm & hire, Approve & add to staff); rules in `orgStructure.ts` (`personReportsToProblem`, `suggestedManagers`; `staff-records.md` BR-STAFF-4..17) | Three values: **unanswered** (`''`), a person, **`NOBODY`** — never the empty option standing for Nobody. Label "Reports to" ("Reports to *" in the hire pop-up). Select (`SearchSelect` past ~15): a disabled placeholder **"Choose who they report to"** it starts on (never pre-filled) · "Nobody — top of the organisation" (only for a Management position) · the allowed current staff A–Z · a last disabled option naming the rule ("Only people above Junior EI in its line: Supervisor, Principal"; no position: "Only Management staff, until a position is chosen"). Under it the **suggestions**: "Their position reports to Supervisor: [Use Aisyah] [Use Siti]" (`#eef2ff`, `1px #c7d2fe`, `#5a67d8` 13 px 600, 32 px / 44 phone; one click, never applied by themselves; hidden once one is chosen). A choice the rules no longer allow stays chosen — "Aisyah (needs changing)" — with the reason in red 13 px under it; a manager who has left reads "Siti (has left)" + "**Needs changing — Siti has left.** Choose a current manager." No department marked Management and nobody to choose → the amber note "No department is marked Management, so nobody can be at the top." + "Mark one in Departments" (`faArrowUpRightFromSquare`, new tab, refetch on return, only for people who may open it). The form's add / save button stays off until it's answered and allowed, the reason as its tooltip **and** in words |
@@ -299,7 +332,9 @@ page, so pop-ups in portals get it too). The admin box above is 1.2:1 on white �
 - the placeholder in dusk `#57506B`, **kept while focused** until they type (iOS; the admin rule hides it on focus).
 
 Left out of the staff rule, so they keep their own: checkbox, radio, range and file inputs, `[aria-invalid="true"]`
-(stays red), `.bare-input`, `.in-frame` and `.stepper-input` (borderless — without these exclusions the staff rule would
+(stays red), `.bare-input`, `.in-frame` and `.stepper-input` (`.in-frame` = the control draws no box of its own because
+something around it shows the look: a `.frame`, a `kc-select-pill`, an invisible select over a pill, the borderless staff
+search capsule. Any staff input styled `border: none` needs it. Borderless — without these exclusions the staff rule would
 put a box back inside a frame or stepper, e.g. on the Timetable). **Frames** on staff pages: hover `#57506B` (a quiet
 frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet frame only for keyboard focus,
 `:has(:focus-visible)`, in its own rule); the resting border stays the component's own. A staff field still sets
@@ -888,9 +923,12 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     its open count). An old `?tab=onboarding` opens Trainee.
     - **The Onboarding row**, first on Trainee, only while they're onboarding with tasks of their own (`showsOnboarding`: `status`
       "onboarding" and at least one task — a deliberate exception to "never hide a control", §6: it's content that exists
-      only for new joiners): one link card, `#f5f3ff` + `1px #ddd6fe`, radius 14, padding 14 · tile 40 `faRocket` white on
-      violet · "Onboarding" 15/800 · "4 of 6 done" 13/700 violet (all ticked: "Done" green) · a 6 px bar · "2 tasks to do"
-      13 `#64748b` ("All tasks ticked") · `›`; `aria-label` "Onboarding, 4 of 6 done". Opens the Onboarding page.
+      only for new joiners): one link card (as built, `TeacherMyTrainingPage.tsx` `OnboardingRow`), white, radius 20
+      (`STAFF_RADIUS.banner`), padding 16, no border · a 44 circle `faRocket` white on violet · "Onboarding" 15/800 · "4 of 6
+      done" 13/700 `violetText` (all ticked: "Done" green) · an 8 px track (`STAFF.track`, violet fill, `#16A34A` when done)
+      · "2 tasks to do" 13 dusk ("All tasks ticked") · `›`; `aria-label` "Onboarding, 4 of 6 done". Opens the Onboarding
+      page. *Designed 2026-12-31 (FB-163), not built:* the **External training** card uses the same card (the row becomes a
+      local `SummaryCard`, used twice, after Onboarding in one `<ul>`, gap 12) — §5 "External training".
     - **The Onboarding page** `/teachers/:id/my-training/onboarding` (title "Onboarding" 30/800, top bar "Onboarding",
       `GO_BACK`; `/my-onboarding` redirects here with `FIRST_ENTRY_STATE`, so Back from a bookmark falls back to Home):
       ```
@@ -990,6 +1028,29 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     reason at the field and beside Save, FB-141 above) · Before start shows on the
     staff's own list only for a step that already has it, labelled "Before start (HR’s list only)" so it reads as one to
     move off · the settings page's title is sentence case, "Staff onboarding", as its menu item and breadcrumb.
+- **External training** (*designed 2026-12-31, not built* — FB-163; rules `external-training.md` BR-TRN-1 to 29, ADR 0095).
+  The shape to reuse for **anything staff must do outside, prove with a file, and someone else decides**:
+  - *Staff list* (`/teachers/:id/my-training/external`, the Onboarding page's frame): a white-capsule period picker under
+    the title (stays white whatever is chosen — a lilac fill vanishes on the wash; `?semester=`, `replace`), then
+    `STAFF_H3` groups by **how often** ("This semester" · "This year" · "Once only"; a past period names its groups
+    "Jul – Dec 2026" · "2026"), mandatory rows first. A row is a `StaffRow` whose **lead is a 44 status circle** —
+    To do `lilac` + `faGraduationCap` violet · Waiting `amberBg` + `faClock` · Not approved `tileFill` + `faRotateLeft`
+    dusk (+ `StaffNote` "Why: …") · Done `#DCFCE7` + `faCheck` `#166534` · Not done `tileFill` + `faMinus` — and the word
+    under the meta in its tone; no `StaffStatusLine` dots (the circle is the step). Every row opens its page.
+  - *Item page*: the name as `STAFF_H1`, its kind in words under it ("Mandatory, once a year"), a status card (radius
+    20: circle + word 17/800 + facts — "By 31 Dec 2027", "Sent 3 Mar", "From your proof", "Recorded by the school on
+    3 Feb"; **never who decided**), the one filled action ("Send proof") only while there's something to send, then the
+    proofs sent for this period (files, note, reason). Withdraw = a text button → `ConfirmDialog` "Keep proof" /
+    "Withdraw".
+  - *Send proof*: a page (files + fields), the staff report form's look; files by `AttachmentPicker` (medical's rules),
+    the date required, a note optional; `StaffSendArea` off until valid. A must-know line under the date only when it
+    counts for another period than the one on screen ("Counts for Jul – Dec 2026.").
+  - *The deciders' side* (staff record → **Training**, `?tab=training`): the **waiting queue first** (every waiting
+    proof, whatever period is picked: files, note, **Reject…** quiet text + **Approve** outline), then the record
+    (period picker, groups, ticks, **Save training** — the page's one filled button). Reject = `ConfirmDialog` with a
+    required reason ("Aisyah sees it."). A tick that also decides something says so under its row before Save
+    ("Saving approves Aisyah’s proof."). Own record: a band, every control off in place.
+  - Mock-ups and the full spec are the designer's working files (`external-training/SPEC.md`), not kept in the repo.
 - **Settings → Earning rules and Settings → Rewards** (*built 2026-12-20, not yet released* — user: "separate into different
   pages"; `settings/points/`: `EarningRulesPage` and `RewardsSettingsPage` on one `PointsItemList`). Two items side by side in Compensation & Benefits,
   after Payroll; no tabs, no hub page:
@@ -2176,6 +2237,12 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   is a reason before the press**, e.g. removing a tier someone holds (*open 2026-12-25:* `tiersProblem` doesn't check
   `holders` yet). A save that changes other people's pay says so above Save (`faCircleInfo` + "Saving changes the
   Qualification Allowance of 3 staff members.").
+  *Designed 2026-12-31 (FB-163), not built:* when a row has four or more values (the External training course list:
+  For · How often · Kind · Allowance), its fixed short sets are **compact native selects** (36, radius 8), not
+  `Segmented` — ten rows each showing both options is noise, and one shape per value reads as a table. The card then
+  goes up to 960; below 1024 a row stacks (name · For · How often + Kind side by side · the tick as a 44 label row ·
+  ↑ ↓ 🗑). Fields some holders may not change stay in place, read-only, with one 12 px line under the card's title
+  saying why — never hidden.
 - **An ordered settings list saved item by item** (built: Settings → Operations → Task categories, Settings → Employee
   Relations → Notice categories (*that page goes — notice kinds are fixed, designed 2026-12-30, not built*); shared parts in `pages/settings/orderedList/` — `useListReorder`, `DragHandle`,
   `ReorderArrows`, `ListLoading`, `ReorderAnnouncer`, `openRowProps`, `listRow` / `listCard`; How-to guide categories
@@ -2404,7 +2471,7 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   forms, detail pages, Guides and appraisals opened with `?app=teacher`) gets it **from the layout, with no per-page code**:
   `ProtectedLayout` (`App.tsx`) puts `.teacher-wash` on the page wrapper while the staff chrome shows, and paints
   `teacherWash('title')` on the page's root element (so it scrolls with the page). A page with a taller hero marks its root
-  `data-own-wash` and sets `teacherPageBg(isMobile, 'hero')` itself (Home, My Pay, the Mission board). A new staff page must
+  `data-own-wash` and sets `teacherPageBg(isMobile, 'hero')` itself (Home, My Pay; the Mission board did until its 2026-12-31 redesign — now the layout's wash, under `RewardsFrame`). A new staff page must
   render **one root element** (not a fragment whose first child is a `<style>`), or the wash lands on the wrong element.
   One copy, `components/common/teacherPageBg.ts` (`PAGE_BG`, `TEACHER_WASH`, `TEACHER_PALE`, `teacherWash`,
   `TEACHER_WASH_FULL`, `teacherPageBg`): `#ede9fe` held to 120 px (+ safe top), easing to the pale violet `#f5f3ff` by
@@ -2414,8 +2481,9 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   and fills the screen — the Leaderboard, Timetable): held to 120, pale by 420. One colour, violet, on every page — My Pay and the Mission board lose their blue (gold stays
   inside Pay's cards). Desktop width: flat `#f8fafc`, unchanged. The wash is fixed to the top of the page, never sized from the
   title, so a page whose heading is its content (a notice) gets the same depth. Never inside a sheet, card or pop-up.
-  **Desktop width (≥ 768) stays the flat grey `#f8fafc`** under the admin chrome (confirmed 2026-12-31): the white cards
-  carry the staff look there; "never grey" is a phone rule.
+  **At computer width the staff view has the same wash** (ADR 0094, built on dev 2026-12-31, not released; it replaces
+  "desktop stays grey"): a staff page is a view of its own, so "never grey" holds at every width. The manager view stays
+  flat `#f8fafc`.
 - **The staff look (v4)** (decided 2026-12-31 — Home's pass b, then the Timetable, Notices, Ranking and Guides tabs and
   the Rewards pages; designed with the `frontend-design` skill, feel from apple-design). Every staff page follows it;
   older staff pages move to it when touched (the Pay & growth pages next). Tokens: §2 "The staff app's colours", §3
@@ -2442,10 +2510,19 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
       place, the reason in words under it. Shows on the lilac wash as well as on white (user, 2026-12-30: a paler grey
       "all but disappeared").
   - **Fields and pickers:** a search field is a white capsule, 48 high, no border, `faMagnifyingGlass` 16 dusk at 16 from
-    the left, text 16 plum (no iOS zoom). A pill select (Timetable's whose pill, a guide's section
+    the left, text 16 plum (no iOS zoom). The magnifier is what makes it findable without an edge (never drop it).
+    The input takes `in-frame`, or the staff field rule puts its `#8B84A0` edge back (it did, until 2026-12-31). Focus:
+    2 px `#7C3AED` outline, offset 2, as the pill selects. Placeholder dusk (7.6:1). Inside a white card or pop-up, the
+    capsule is `lilacSoft`, 44 high, still no edge (user's question, designer 2026-12-31). *Agreed, not built:* one
+    `StaffSearchField` (× clear while there is text, Escape clears) for Guides, How to earn, Nominate's activity search, the
+    Read list and Find a colleague. Today only Guides has the look. A pill select (Timetable's whose pill, a guide's section
     picker) is a white capsule, 44–48 high, its value 15 / 700–800, `faChevronDown` 11 dusk, `kc-select-pill` for its focus;
     chosen, a filter takes the lilac fill and `violetText`. An icon-only filter button is a 48 white circle (lilac when a
     filter is on).
+  - **Signing out** (My profile, built on dev 2026-12-31): the last thing on the page, one row in a `STAFF_CARD` of its
+    own (16 below the settings card), `faRightFromBracket` + the words in `STAFF.errorText` (6.5:1), no fill, no
+    confirm, as iOS Settings. The words should be "Sign out" (as the sign-in page's "Sign out"); "Logout" is a noun
+    (to fix there and in the admin account menu, `Navbar.tsx:998`).
   - **Chips and status pills:** radius 999, 12 / 700–800, 20–24 high, `padding: 0 8–10px`, colours from `categoryTone`
     or a status pair (amber `amberText` on `amberBg`, green `#166534` on `#DCFCE7`); with a word or an icon, never colour
     alone.
@@ -2482,6 +2559,14 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   - *States*: `LoadingSpinner delay={250}`; failed → `StaffStateCard tone="error"` "Couldn’t load your reports." (your
     requests / your guide ideas) + Retry (`useFailedLoad`); nothing yet → `StaffStateCard` with the page's glyph, a line, and the create action as the outline pill; filtered to
     nothing → the title alone ("Nothing ongoing.", "Nothing resolved yet.").
+  - *One item's page* (*designed 2026-12-31, not built* — first: one guide idea, `operations/MySuggestionPage.tsx`
+    `?app=teacher`; the user: "this also need redesign"): `RewardsFrame` with the item's name as the H1; under it, 12
+    below, one row: the status pill + its facts in 13 / 600 dusk ("Sent 13 Nov 2026", "Sent back by Rina · 14 Nov 2026",
+    "By Rina · 5 Nov 2026"). No eyebrow above the title, no paragraph explaining the status. Then sections as `STAFF_H3`
+    on the wash, each over one `STAFF_CARD`, 24 apart, in the order of what needs the person first (feedback → its one
+    primary action → the content). Text the person wrote keeps its own case (never caps). The way out to a linked record
+    is a `StaffRowList` row with a chevron, never a bare link. States: `LoadingSpinner delay={250}`; failed →
+    `StaffStateCard tone="error"` + Retry; gone → `StaffStateCard` + an outline pill back to the list.
 - **A staff report form** (*built 2026-12-31* — Report an incident, Report a facility issue, Request an item /
   Edit request; the field components are shared with the admin pop-ups, which keep their look through their themes):
   - *Frame*: `RewardsFrame` with the title only — **no line under it** ("Your name is added automatically." and Request
@@ -2866,7 +2951,11 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     on the built Shadowing cards: "instead of showing here, add a filter for shadowing is better I think"). **This
     replaces the columns and cards below** (struck): Mine is your day alone again, at every width.
     - *The dropdown* (`WhoseSelect`, the same pill: 44 high, radius 999, 15/800 accent, `faChevronDown` 11): options
-      **Mine · By class · My team** (as now), then, only when you shadow someone, an `<optgroup label="Shadowing">` with
+      **Mine · By class**, then **`<optgroup label="My team">`** (one option per team member, A–Z, value `team:<id>`;
+      *agreed 2026-12-31, not built* — the user asked to merge the separate "Team member" picker into this dropdown, so
+      that picker goes; the trigger shows the person's name alone; someone in both groups is listed in both, as the two
+      views differ; `view=team` with no or a stale `who` opens the first member, replaced; while the team loads the pill
+      reads "My team" busy, as Shadowing does), then, only when you shadow someone, an `<optgroup label="Shadowing">` with
       each person's `name` in the read's order (A–Z). Native `<select>`, so the phone's own picker opens (iOS and Android
       show the group heading) — never a sheet. The closed pill **hugs the chosen name** (§4 "A select that must hug the
       chosen text" — the name as text + the chevron 8 after it, the real select laid invisibly over the pill; review
@@ -3542,9 +3631,9 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   `STAFF_LINKS`: Home · Timetable · Notices · Ranking · Guides — the tab's label too, because with every admin menu
   plus the staff links the compact "Leaderboard" (100 px) tipped a 1440 window into ☰, checked 2026-12-16). Every staff
   link adds to the Navbar's measured fit (`fit`: full → compact → ☰) — check a new link against the real accounts that
-  have both. *Agreed 2026-12-31, not built (BR-VIEW-17):* the staff links leave the admin bar and drawer; a linked
-  account reaches its staff app by **"Staff view"**, the first item of the account menu and of the ☰ drawer's account
-  part (`faMobileScreen`, the menu's own row style, a divider under it in the menu) — §1 "The staff app on a computer".
+  have both. *Agreed 2026-12-31, not built (BR-VIEW-17):* the staff links show **only in the staff view** (on a staff page)
+  and the admin menus only in the manager view, never both; a linked person switches with the "Staff view ▾ /
+  Manager view ▾" dropdown beside the avatar — §1 "Two views on one bar".
   *Someone else's Leaderboard* (a viewer or `?preview=1`, §5 "A staff-app page seen by someone who isn't its owner") is
   not their tab root: it keeps the back chevron (`GO_BACK`) and lights no tab.
   Pay is a Home tile ("My pay"), not a tab: it's looked at monthly, not daily; the Pay hub and its pages are spokes that
@@ -3967,6 +4056,11 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   badges → Active quests. The only excitement is the stones, the rings and one pulse — no confetti, XP or streaks.
   **Hero: the badge in the centre** (user, 2026-12-31: "showing the badge in the center… i want the user feel proud
   with the title"; *built on dev, reviewed 2026-12-31* — replaces the 1.271.0 trail across the cover). Every width.
+  **Split into two cards** (user, 2026-12-31: "the badge, title, stars and level can be in its own card"; *agreed, not
+  built* — the sketch below is today's): **card 1** = cover, spotlight, badge, title, stars, level, padding bottom 24;
+  **card 2**, 12 below = the Next block as a white `STAFF_CARD` of its own (radius 24, padding 16, no lilac inset; all met
+  → it stays white, only the stones, run, bar and line go green), then "View career map" under the stones, auto width,
+  left-aligned. No next step → card 1 alone. Skill badges stay 32 below the last card.
   ```
   ┌──────────────────────────────────────────┐  STAFF_CARD, radius 28, overflow hidden, padding 0 0 20
   │ ▓▓▓▓▓▓▓▓▓▓▓  StaffCoverColour 184  ▓▓▓▓▓▓ │
@@ -3998,7 +4092,10 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     set: "No missions set yet" (dusk 600, no stones). **No next step** (top role, not on the ladder, no position): the
     badge, spotlight, title and level only — no strip, no "View career map".
   - *Skill badges*: up to 3 medals (`RingTile` 64; earned = green ring + tick pip, locked = grey tile + lock pip), a
-    contact shadow, name, "2 of 14". "View all" only when there are more than 3.
+    contact shadow, name, "2 of 14". "View all" only when there are more than 3. **One tile everywhere:**
+    `SkillBadgeTile` (`career/AchievementStrip.tsx`) — the teaser (button → the badge's sheet, `width` 104 / 116) and the
+    Skill badges page (`TeacherSkillBadgesPage.tsx`: one white card, 3 across on a phone, 4 wider, `size` 72, `fullName`,
+    a Link to the Mission board on that category). Earned = "Earned" with a tick in `#047857` (never colour alone).
   - *Active quests*: the top pinned mission on its own card (`RingTile` 64, category chip 24, title 17/800 up to 3
     lines, "1 of 1 step" / "0 of 3 steps"), the rest as rows in one card (`RingTile` 48, title 15/700, "1 of 2"; a
     hairline from x 78). Arc violet; in review `#D97706` + "In review"; done green. Tap → the read-only quest pop-up.

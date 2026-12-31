@@ -74,8 +74,8 @@ export default function TeacherRewardDetailsPage() {
   const redeemReason = isOwner ? reason : null;
   const redeemDescribedBy = !isOwner ? VIEW_ONLY_BAND_ID : redeemReason ? REASON_ID : undefined;
 
-  // Phone: full width. Wider: 320, left-aligned (as the Rewards hub).
-  const width: CSSProperties = isMobile ? {} : { width: 320 };
+  // Phone: full width. Wider: its own width, left-aligned, 40 high (as the other staff primaries, StaffSendArea).
+  const width: CSSProperties = isMobile ? {} : { width: 'auto', alignSelf: 'flex-start', minHeight: 40, padding: '0 24px' };
   // A receipt reward says the most it pays back, under its points.
   const upTo = upToText(item);
   const cost = (

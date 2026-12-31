@@ -303,15 +303,32 @@ describe('Nominate, step 1 — core values, then their activities', () => {
     await ready();
     fireEvent.click(tile('Kindness'));
     fireEvent.click(screen.getByRole('button', { name: 'Search activities' }));
-    const box = screen.getByRole('textbox', { name: 'Search activities' });
+    const box = screen.getByRole('searchbox', { name: 'Search activities' });
     expect(box).toHaveFocus();
     fireEvent.change(box, { target: { value: 'WORK' } });
     expect(rowLabels()).toEqual(['Led a parent workshop']);
     fireEvent.change(box, { target: { value: 'zzz' } });
     expect(screen.getByText('No activities match “zzz”.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
-    expect(screen.queryByRole('textbox', { name: 'Search activities' })).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: 'Search activities' })).toBeNull();
     expect(rowLabels()).toEqual(['Led a parent workshop', 'Love children']);
+  });
+
+  it('clears and closes the activity search with its × “Clear and close the search” or with Escape, bringing every activity back', async () => {
+    api.options.rules = [LOVE, { ...WORKSHOP, forSelf: false }];
+    openNominate();
+    await ready();
+    fireEvent.click(tile('Kindness'));
+    for (const close of ['x', 'Escape']) {
+      fireEvent.click(screen.getByRole('button', { name: 'Search activities' }));
+      const box = screen.getByRole('searchbox', { name: 'Search activities' });
+      fireEvent.change(box, { target: { value: 'WORK' } });
+      expect(rowLabels()).toEqual(['Led a parent workshop']);
+      if (close === 'x') fireEvent.click(screen.getByRole('button', { name: 'Clear and close the search' }));
+      else fireEvent.keyDown(box, { key: 'Escape' });
+      expect(screen.queryByRole('searchbox', { name: 'Search activities' })).toBeNull();
+      expect(rowLabels()).toEqual(['Led a parent workshop', 'Love children']);
+    }
   });
 
   it('offers only the values and activities for the Who chosen, and drops a picked value that Who doesn’t have (AC-PTS-287)', async () => {

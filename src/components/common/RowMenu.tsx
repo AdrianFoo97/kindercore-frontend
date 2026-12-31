@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faEllipsis, faSpinner } from '@fortawesome/free-solid-svg-icons';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { moveMenuFocus } from '../../utils/menuKeys.js';
 import { PHONE_POPUP_BACKDROP_CLASS, PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_POPUP_MAX_HEIGHT, phonePopupBackdrop } from './phonePopup.js';
 
 // A row's ⋯ menu (UI-CONVENTIONS §4): icon + label items, separators, a red last item for the destructive one. A disabled
@@ -97,14 +98,8 @@ export default function RowMenu({ label, items, title, busy = false }: {
   // One foot line per distinct reason, with its linked version when there is one.
   const reasons = new Map<string, ReactNode>();
   for (const i of items) if (i !== 'separator' && i.disabledReason && !reasons.has(i.disabledReason)) reasons.set(i.disabledReason, i.disabledNote ?? i.disabledReason);
-  // ↑ / ↓ move between items (Tab works too).
-  const arrows = (e: React.KeyboardEvent) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault();
-    const all = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
-    const at = all.indexOf(document.activeElement as HTMLButtonElement);
-    all[(at + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus();
-  };
+  // ↑ / ↓ move between items, Home / End to the ends (Tab works too).
+  const arrows = (e: React.KeyboardEvent) => { moveMenuFocus(e, menu.current, '[role="menuitem"]'); };
   const list = (
     <div role="menu" aria-label={label} onKeyDown={arrows}>
       {isMobile && title && <p style={{ margin: 0, padding: '4px 24px 8px', fontSize: 13, color: C.muted, overflowWrap: 'anywhere' }}>{title}</p>}

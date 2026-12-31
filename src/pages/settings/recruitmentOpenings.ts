@@ -8,7 +8,11 @@ export type Opening =
   | { kind: 'linked'; positionId: string; publicName: string }
   | { kind: 'unlinked'; name: string; minSalary: number | null; maxSalary: number | null };
 
-export interface PositionLite { positionId: string; name: string; payRangeMin: number | null; payRangeMax: number | null }
+export interface PositionLite {
+  positionId: string; name: string; payRangeMin: number | null; payRangeMax: number | null;
+  /** The reader can't see pay, so the server left the range out — not "not set in Payroll". */
+  payHidden?: boolean;
+}
 
 /** What a brand-new install offers until positions are picked (the server falls back to the same names). */
 const DEFAULT_NAMES = ['Assistant Teacher', 'Junior Teacher', 'Senior Teacher', 'Kindergarten Helper'];

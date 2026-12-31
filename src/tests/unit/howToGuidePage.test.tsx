@@ -100,6 +100,8 @@ function open(search = '?app=teacher', client = newClient()) {
   );
 }
 const where = () => screen.getByTestId('where').textContent;
+/** The staff app's words for a guide that is gone or hidden from them (staff-desktop AUDIT, 2026-12-31). */
+const GONE = 'This guide isn’t available.';
 const title = () => screen.findByRole('heading', { level: 1, name: 'Morning drop-off' });
 /** Opens the ⋯ and gives the names of its items. */
 async function menuItems() {
@@ -264,52 +266,63 @@ describe('How-To Guide page — reading a guide on a phone', () => {
     expect(screen.queryByText('Couldn’t load this guide.')).toBeNull();
   });
 
-  it('says “How-To Guide not found” when the steps answer 404 — the guide is gone or hidden — with a way back to the guides', async () => {
+  it('says “This guide isn’t available.” in the staff app when the steps answer 404 — the guide is gone or hidden — and “Show all guides” opens the whole library', async () => {
     api.steps = new ApiError('How-To Guide not found', 404);
     open();
-    expect(await screen.findByRole('heading', { name: 'How-To Guide not found' })).toBeTruthy();
+    expect(await screen.findByText(GONE)).toBeTruthy();
     expect(screen.queryByText('Couldn’t load the steps.')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'How-To Guide not found' })).toBeNull();
     // A 404 isn't retried.
     expect(api.fetchSteps).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: /Back to How-To Guides/ }));
-    expect(where()).toBe('/operations/sops?app=teacher');
+    fireEvent.click(screen.getByRole('button', { name: 'Show all guides' }));
+    expect(where()).toBe('/operations/sops?view=all&app=teacher');
   });
 
-  it('keeps saying “How-To Guide not found” on coming back to a guide that answered 404 — never “Couldn’t load this guide.” or “Trying again…” while it reads it again', async () => {
+  it('keeps the admin page’s “How-To Guide not found” and “Back to How-To Guides” outside the staff app', async () => {
+    api.mobile = false;
+    api.steps = new ApiError('How-To Guide not found', 404);
+    open('');
+    expect(await screen.findByRole('heading', { name: 'How-To Guide not found' })).toBeTruthy();
+    expect(screen.queryByText(GONE)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Back to How-To Guides/ }));
+    expect(where()).toBe('/operations/sops');
+  });
+
+  it('keeps saying “This guide isn’t available.” on coming back to a guide that answered 404 — never “Couldn’t load this guide.” or “Trying again…” while it reads it again', async () => {
     const client = newClient();
     api.template = new ApiError('How-To Guide not found', 404);
     const first = open('?app=teacher', client);
-    expect(await screen.findByRole('heading', { name: 'How-To Guide not found' }, { timeout: SLOW })).toBeTruthy();
+    expect(await screen.findByText(GONE, {}, { timeout: SLOW })).toBeTruthy();
     first.unmount();
 
     api.template = new Promise(() => {}); // the read on coming back, still on its way
     open('?app=teacher', client);
-    expect(await screen.findByRole('heading', { name: 'How-To Guide not found' }, { timeout: SLOW })).toBeTruthy();
+    expect(await screen.findByText(GONE, {}, { timeout: SLOW })).toBeTruthy();
     await act(() => new Promise(res => setTimeout(res, 300))); // past any spinner's delay
     expect(screen.queryByText('Couldn’t load this guide.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Trying again…' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('keeps saying “How-To Guide not found” on coming back when the steps answered 404 — never “Couldn’t load the steps.” or “Trying again…” meanwhile', async () => {
+  it('keeps saying “This guide isn’t available.” on coming back when the steps answered 404 — never “Couldn’t load the steps.” or “Trying again…” meanwhile', async () => {
     const client = newClient();
     api.steps = new ApiError('How-To Guide not found', 404);
     const first = open('?app=teacher', client);
-    expect(await screen.findByRole('heading', { name: 'How-To Guide not found' }, { timeout: SLOW })).toBeTruthy();
+    expect(await screen.findByText(GONE, {}, { timeout: SLOW })).toBeTruthy();
     first.unmount();
 
     api.steps = null; // the read on coming back, still on its way
     open('?app=teacher', client);
-    expect(await screen.findByRole('heading', { name: 'How-To Guide not found' }, { timeout: SLOW })).toBeTruthy();
+    expect(await screen.findByText(GONE, {}, { timeout: SLOW })).toBeTruthy();
     await act(() => new Promise(res => setTimeout(res, 300)));
     expect(screen.queryByText('Couldn’t load the steps.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Trying again…' })).toBeNull();
   });
 
-  it('says “How-To Guide not found” when the guide itself answers 404', async () => {
+  it('says “This guide isn’t available.” in the staff app when the guide itself answers 404', async () => {
     api.template = new ApiError('How-To Guide not found', 404);
     open();
-    expect(await screen.findByRole('heading', { name: 'How-To Guide not found' })).toBeTruthy();
+    expect(await screen.findByText(GONE)).toBeTruthy();
   });
 
   it('lists every section with its count in the dropdown, and picking one shows only that section', async () => {

@@ -28,6 +28,7 @@ import FavoriteStarButton from './FavoriteStarButton.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { teacherPageBg } from '../../components/common/teacherPageBg.js';
 import StaffStateCard from '../../components/common/StaffStateCard.js';
+import StaffSearchField from '../../components/common/StaffSearchField.js';
 import { categoryToneStyle } from '../../components/common/categoryTone.js';
 import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { STAFF, STAFF_H1 } from '../../components/common/staffTheme.js';
@@ -52,8 +53,8 @@ const C = {
   primaryBorder: '#c7d2fe',
   danger: '#dc2626',
 };
-// The teacher app's own accent + font, applied instead of C's indigo/
-// system-ui when this page is reached from its Guides tab on mobile (see
+// The staff app's own accent + font, applied instead of C's indigo/
+// system-ui when this page is reached from its Guides tab (see
 // themeIsTeacher below) — matches TeacherHomePage.tsx / TeacherTopBar.tsx.
 const TEACHER_ACCENT = { accent: STAFF.violet, soft: STAFF.lilac, border: STAFF.lilac };
 /** A staff guide card's hover: a tint (it has no border to colour). */
@@ -68,6 +69,8 @@ const TEACHER_FONT =
 const RADIUS = 14;
 const SHADOW = '0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.06)';
 const PAGE_SIZE = 10;
+/** The staff app's page column at every width (UI-CONVENTIONS §1). */
+const STAFF_COLUMN: React.CSSProperties = { maxWidth: 640, margin: '0 auto' };
 
 
 function fmtDate(iso: string) {
@@ -211,15 +214,13 @@ export default function SopLibraryPage() {
   useEffect(() => { setPage(1); }, [search, effectiveLabel, sort, view]);
   const pageCount = Math.max(1, Math.ceil(sortedTemplates.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
-  // A phone reveals 10 more as you reach the end; a computer gets page buttons.
-  const pagingMode = isMobile ? 'scroll' : 'pages';
-  const pagedTemplates = visibleGuides(sortedTemplates, safePage, PAGE_SIZE, pagingMode);
 
-  // Reached from the teacher app's Guides tab, on the phone-sized surface
-  // where that app's own chrome is showing (see App.tsx's isTeacherSurface)
-  // — the only case where this shared page should also pick up the teacher
-  // app's violet look instead of its own admin indigo one.
-  const themeIsTeacher = fromTeacherApp && isMobile;
+  // Reached from the staff app's Guides tab (?app=teacher): the staff app's violet look at every width, in the staff
+  // page column (UI-CONVENTIONS §1 "A staff page at computer width") — never the admin library because the window is wide.
+  const themeIsTeacher = fromTeacherApp;
+  // A phone and the staff app reveal 10 more as you reach the end; the admin library on a computer gets page buttons.
+  const pagingMode = isMobile || themeIsTeacher ? 'scroll' : 'pages';
+  const pagedTemplates = visibleGuides(sortedTemplates, safePage, PAGE_SIZE, pagingMode);
   const sopAccentVars = {
     '--sop-accent': themeIsTeacher ? TEACHER_ACCENT.accent : C.primary,
     '--sop-accent-soft': themeIsTeacher ? TEACHER_ACCENT.soft : C.primarySoft,
@@ -261,9 +262,7 @@ export default function SopLibraryPage() {
     // The search takes the row; the label filter is a square button beside it. Sort sits on the count line below.
     ? { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }
     : { ...s.toolbar, ...(isMobile ? sMobile.toolbar : null) };
-  const searchWrapStyle: React.CSSProperties = themeIsTeacher
-    ? { position: 'relative', flex: 1, minWidth: 0 }
-    : { ...s.searchWrap, ...(isMobile ? sMobile.searchWrap : null) };
+  const searchWrapStyle: React.CSSProperties = { ...s.searchWrap, ...(isMobile ? sMobile.searchWrap : null) };
   // The search names what it searches: "Search favourites", "Search all guides", "Search labels", "Search Health".
   const searchScope = showLabelsList ? 'categories' : openLabel ? openLabelInfo?.name ?? 'this category' : view === 'favorites' ? 'favourites' : 'all guides';
   // The count line shows only over a list of guides (not the labels, loading or "No favourites yet").
@@ -286,9 +285,8 @@ export default function SopLibraryPage() {
 
   // Longhand only when mobile — never mix the `padding` shorthand with a
   // `paddingTop` override in the same style object (React can drop the
-  // longhand on re-render). Desktop keeps s.page's shorthand untouched;
-  // fromTeacherApp only matters on mobile, since desktop always shows the
-  // normal admin chrome regardless (see App.tsx's isTeacherSurface).
+  // longhand on re-render). Desktop keeps s.page's shorthand; in the staff
+  // app its background is the layout's (the staff view's wash).
   const openGuide = (id: string) => navigate(`/operations/sops/${id}${detailPathSuffix}`);
 
   const pageStyle: React.CSSProperties = isMobile
@@ -308,7 +306,7 @@ export default function SopLibraryPage() {
         minHeight: '100vh', color: C.text,
         ...sopAccentVars,
       }
-    : { ...s.page, ...sopAccentVars };
+    : { ...s.page, ...(themeIsTeacher ? { fontFamily: TEACHER_FONT, background: 'transparent', padding: '28px 32px 40px' } : null), ...sopAccentVars };
 
   return (
     <div ref={pageRootRef} style={pageStyle}>
@@ -328,13 +326,9 @@ export default function SopLibraryPage() {
         ${themeIsTeacher ? `
         /* The staff card dims a touch while pressed — not while its star is (the star has its own press). */
         .sop-tpl-row { transition: filter 100ms ease-out, background 100ms ease-out; }
-        .sop-tpl-row:active:not(:has(button:active)) { filter: brightness(0.97); transition: none; }
-        /* The white search capsule: no box of its own (doubled class outranks main.tsx's input rules); a violet ring on focus. */
-        .sop-search-staff.sop-search-staff { border-color: transparent !important; }
-        .sop-search-staff.sop-search-staff:focus { outline: 2px solid ${STAFF.violet} !important; outline-offset: 2px; box-shadow: none !important; }
-        .sop-search-staff::placeholder { color: ${STAFF.dusk}; opacity: 1; }` : ''}
+        .sop-tpl-row:active:not(:has(button:active)) { filter: brightness(0.97); transition: none; }` : ''}
       `}</style>
-      <div style={s.inner}>
+      <div style={themeIsTeacher ? STAFF_COLUMN : s.inner}>
         {themeIsTeacher ? (
           // Page title lives here as plain content (same left margin as
           // every card below it), not in the shared floating bar.
@@ -353,7 +347,7 @@ export default function SopLibraryPage() {
 
         {/* All guides ↔ Labels (iOS segmented control: one-of view switch). */}
         {templates.length > 0 && (
-          <div style={{ marginBottom: 16, maxWidth: isMobile ? undefined : 420 }}>
+          <div style={{ marginBottom: 16, maxWidth: isMobile || themeIsTeacher ? undefined : 420 }}>
             <SegmentedControl<LibraryView>
               ariaLabel="Show guides" value={view} accent={C.primary} tone={themeIsTeacher ? 'staff' : 'default'}
               onChange={v => setLibraryParams({ view: v })}
@@ -364,18 +358,22 @@ export default function SopLibraryPage() {
 
         <div style={filterRowStyle}>
           {/* One toolbar for both views — it searches / sorts guides or labels. */}
-          {templates.length > 0 && (
+          {/* The staff app: the shared white capsule beside the round filter button (AUDIT S1). */}
+          {templates.length > 0 && themeIsTeacher && (
+            <StaffSearchField value={showLabelsList ? labelQuery : search} onChange={showLabelsList ? setLabelQuery : setSearch}
+              placeholder={`Search ${searchScope}`} />
+          )}
+          {templates.length > 0 && !themeIsTeacher && (
             <div style={searchWrapStyle}>
-              <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden style={{ position: 'absolute', left: themeIsTeacher ? 16 : 14, top: '50%', transform: 'translateY(-50%)', fontSize: themeIsTeacher ? 16 : 12.5, color: themeIsTeacher ? STAFF.dusk : C.mutedSoft }} />
+              <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 12.5, color: C.mutedSoft }} />
               <input
                 type="search"
                 value={showLabelsList ? labelQuery : search}
                 onChange={e => (showLabelsList ? setLabelQuery : setSearch)(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Escape') (showLabelsList ? setLabelQuery : setSearch)(''); }}
-                placeholder={themeIsTeacher ? `Search ${searchScope}` : showLabelsList ? 'Search categories…' : 'Search guides…'}
-                aria-label={themeIsTeacher ? `Search ${searchScope}` : showLabelsList ? 'Search categories' : 'Search guides'}
-                className={themeIsTeacher ? 'sop-search-staff' : undefined}
-                style={themeIsTeacher ? T.search : s.searchInput}
+                placeholder={showLabelsList ? 'Search categories…' : 'Search guides…'}
+                aria-label={showLabelsList ? 'Search categories' : 'Search guides'}
+                style={s.searchInput}
               />
             </div>
           )}
@@ -690,11 +688,6 @@ const T: Record<string, React.CSSProperties> = {
   star: {
     width: 44, height: 44, margin: '-12px 0 0', flexShrink: 0, border: 'none', background: 'transparent', borderRadius: 999,
     display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
-  },
-  // A white capsule; its focus ring is in the page's <style> (.sop-search-staff), so no inline outline.
-  search: {
-    width: '100%', height: 48, padding: '0 16px 0 44px', fontSize: 16, fontFamily: 'inherit',
-    border: 'none', borderRadius: 999, color: STAFF.plum, boxSizing: 'border-box', background: STAFF.card,
   },
   countLine: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, marginBottom: 8, padding: '0 4px', fontSize: 14, color: STAFF.dusk },
   labelsCount: { fontSize: 14, color: STAFF.dusk, padding: '0 4px' },

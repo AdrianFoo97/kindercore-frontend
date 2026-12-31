@@ -3,7 +3,7 @@ import {
   faBug, faBullhorn, faCalendarCheck, faCartShopping, faChalkboardUser, faChartLine, faChartPie, faClipboardCheck,
   faCalendarWeek, faClipboardList, faCoins, faFileLines, faGears, faGift, faIdCard, faInbox, faLightbulb, faListCheck,
   faMoneyBillTrendUp, faReceipt, faScrewdriverWrench, faStar, faTableCells, faTriangleExclamation, faUserPlus, faUsers,
-  faAward, faBoxOpen, faNotesMedical,
+  faAward, faBoxOpen, faNotesMedical, faCalendarDays,
 } from '@fortawesome/free-solid-svg-icons';
 import { MODULES, type ModuleKey, type ViewKey } from '../../constants/authModules.js';
 
@@ -77,6 +77,9 @@ export const MANAGER_AREA_GROUPS: ManagerAreaGroup[] = [
   ] },
   { heading: 'Planning', areas: [
     { label: 'Planner', path: '/tools/operations-planner', icon: faCalendarWeek, module: MODULES.OPERATION, view: 'OPERATION_TIMETABLE_PLAN' },
+    // School events (ADR 0026; BR-VIEW-20): planners hold the track function too (FUNCTION_INCLUDES), so one gate each.
+    { label: 'Event Planning', path: '/operations/school-events/planning', icon: faCalendarDays, module: MODULES.OPERATION, view: 'OPERATION_EVENTS_MANAGE' },
+    { label: 'Upcoming Events', path: '/operations/school-events', icon: faCalendarCheck, module: MODULES.OPERATION, view: 'OPERATION_EVENTS_TRACK' },
   ] },
   { heading: 'Analysis', areas: [
     { label: 'Marketing', path: '/analysis/sales-marketing', icon: faBullhorn, module: MODULES.ANALYSIS },

@@ -26,7 +26,7 @@ import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { useScrollSpySection } from '../../hooks/useScrollSpySection.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
-import StaffStateCard from '../../components/common/StaffStateCard.js';
+import StaffStateCard, { StaffStatePill } from '../../components/common/StaffStateCard.js';
 import SegmentedControl from '../../components/common/SegmentedControl.js';
 import { FilterPillStyles } from '../../components/common/FilterPill.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
@@ -373,11 +373,10 @@ export default function SopTemplateStepsPage() {
     }
   };
 
-  // Reached from the teacher app's Guides tab, on the phone-sized surface
-  // where that app's own chrome is showing (see App.tsx's isTeacherSurface)
-  // — the only case where this shared page should also pick up the teacher
-  // app's violet look instead of its own admin indigo one.
-  const themeIsTeacher = fromTeacherApp && isMobile;
+  // Reached from the staff app's Guides tab (?app=teacher): the staff reading view at every width (UI-CONVENTIONS §1
+  // "A staff page at computer width"). Its floating top bar — where the ⋯ and the section title go — is the phone's only.
+  const themeIsTeacher = fromTeacherApp;
+  const teacherTopBar = themeIsTeacher && isMobile;
   // The teacher app's "⋯" menu for this page lives inside the floating
   // TeacherTopBar (mounted once in ProtectedLayout, outside this page's
   // own tree) so it sits on the same row as the back chevron instead of
@@ -388,14 +387,14 @@ export default function SopTemplateStepsPage() {
   // while this component is still rendering.
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    if (themeIsTeacher) setTopbarSlot(document.getElementById('teacher-topbar-right-slot'));
-  }, [themeIsTeacher]);
+    if (teacherTopBar) setTopbarSlot(document.getElementById('teacher-topbar-right-slot'));
+  }, [teacherTopBar]);
   // Anchored to this page's own root div (rather than the portaled "⋯"
   // button itself) — attached below on BOTH the "template not found"
   // early return and the real page below, since which one mounts first
   // is exactly the timing useScrolledPast's callback ref is built to
   // not care about.
-  const { ref: pageRootRef } = useScrolledPast(4, themeIsTeacher);
+  const { ref: pageRootRef } = useScrolledPast(4, teacherTopBar);
   // Scroll-position-aware title — as the teacher scrolls through a
   // long guide, the shared bar shows whichever section they're
   // currently reading (e.g. "Pre-shift Preparation", then "Main
@@ -411,7 +410,7 @@ export default function SopTemplateStepsPage() {
     sectionSpyAnchorRef(el);
   }, [pageRootRef, sectionSpyAnchorRef]);
   useEffect(() => {
-    if (!themeIsTeacher) return;
+    if (!teacherTopBar) return;
     // Guide name synced alongside the section — teacherSopTopBar reads
     // both to build "Picking - Main Process", not just the section
     // alone, so the teacher always knows which guide they're in, not
@@ -426,7 +425,7 @@ export default function SopTemplateStepsPage() {
     if (guideName) params.set('guide', guideName);
     else params.delete('guide');
     navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
-  }, [themeIsTeacher, currentSection, template?.title, searchParams, location.pathname, navigate]);
+  }, [teacherTopBar, currentSection, template?.title, searchParams, location.pathname, navigate]);
   const sopAccentVars = {
     '--sop-accent': themeIsTeacher ? TEACHER_ACCENT.accent : C.primary,
     '--sop-accent-soft': themeIsTeacher ? TEACHER_ACCENT.soft : C.primarySoft,
@@ -435,9 +434,8 @@ export default function SopTemplateStepsPage() {
 
   // Longhand only when mobile — never mix the `padding` shorthand with a
   // `paddingTop` override in the same style object (React can drop the
-  // longhand on re-render). Desktop keeps s.page's shorthand untouched;
-  // fromTeacherApp only matters on mobile, since desktop always shows the
-  // normal admin chrome regardless (see App.tsx's isTeacherSurface).
+  // longhand on re-render). Desktop keeps s.page's shorthand; in the staff
+  // app its background is the layout's (the staff view's wash).
   const pageStyle: React.CSSProperties = isMobile
     ? {
         paddingTop: fromTeacherApp ? TEACHER_CONTENT_TOP : 16,
@@ -448,7 +446,9 @@ export default function SopTemplateStepsPage() {
         background: C.bg, minHeight: '100vh', color: C.text,
         ...sopAccentVars,
       }
-    : { ...s.page, ...sopAccentVars };
+    : { ...s.page, ...(themeIsTeacher ? { fontFamily: TEACHER_FONT, background: 'transparent', padding: '28px 32px 40px' } : null), ...sopAccentVars };
+  // The staff app's page column at every width (UI-CONVENTIONS §1); the manager view's wide document.
+  const innerStyle: React.CSSProperties = themeIsTeacher ? { maxWidth: 640, margin: '0 auto' } : s.inner;
 
   // The manager view and desktop read the guide as one document card: header, Purpose, then the steps.
   const outerWrapStyle: React.CSSProperties = { ...s.card, ...(isMobile ? sMobile.card : null) };
@@ -458,7 +458,7 @@ export default function SopTemplateStepsPage() {
   if (!template && guideFailed) {
     return (
       <div ref={pageRootRef} style={pageStyle}>
-        <div style={s.inner}>
+        <div style={innerStyle}>
           {themeIsTeacher ? (
             <StaffStateCard tone="error" title="Couldn’t load this guide." action={{ label: 'Retry', onClick: guideLoad.retry, busy: guideLoad.retrying }} />
           ) : (
@@ -477,7 +477,7 @@ export default function SopTemplateStepsPage() {
   if (!template && one.isPending && !!templateId) {
     return (
       <div ref={pageRootRef} style={pageStyle}>
-        <div style={s.inner}>{slowGuide && <p style={{ padding: 32, textAlign: 'center', color: C.mutedSoft }}><LoadingSpinner /></p>}</div>
+        <div style={innerStyle}>{slowGuide && <p style={{ padding: 32, textAlign: 'center', color: C.mutedSoft }}><LoadingSpinner /></p>}</div>
       </div>
     );
   }
@@ -485,7 +485,12 @@ export default function SopTemplateStepsPage() {
   if (!template || guideNotFound || stepsNotFound) {
     return (
       <div ref={pageRootRef} style={pageStyle}>
-        <div style={s.inner}>
+        <div style={innerStyle}>
+          {themeIsTeacher ? (
+            <StaffStateCard icon={faCircleExclamation} title="This guide isn’t available.">
+              <StaffStatePill variant="outline" onClick={() => navigate(`/operations/sops?view=all&app=teacher`)}>Show all guides</StaffStatePill>
+            </StaffStateCard>
+          ) : (
           <div style={{ ...s.card, textAlign: 'center', padding: '64px 32px' }}>
             <FontAwesomeIcon icon={faCircleExclamation} style={{ fontSize: 28, color: C.mutedSoft, marginBottom: 14 }} />
             <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, color: C.text }}>How-To Guide not found</h3>
@@ -494,6 +499,7 @@ export default function SopTemplateStepsPage() {
               Back to How-To Guides
             </button>
           </div>
+          )}
         </div>
       </div>
     );
@@ -518,7 +524,7 @@ export default function SopTemplateStepsPage() {
       disabledReason: stepsLoading ? 'Wait for the steps to load.' : stepsFailed ? 'The steps didn’t load — retry them first.' : undefined,
     },
     { label: 'Poster', icon: faTableCells, onClick: () => navigate(`/operations/sops/${templateId}/poster${contextSuffix}`) },
-    ...(showSuggestButton && isMobile ? ['separator' as const, { label: 'Suggest an improvement', icon: faPenToSquare, onClick: suggest }] : []),
+    ...(showSuggestButton && (isMobile || themeIsTeacher) ? ['separator' as const, { label: 'Suggest an improvement', icon: faPenToSquare, onClick: suggest }] : []),
     ...(isAdmin ? [
       'separator' as const,
       { label: editMode ? 'Done editing' : 'Edit', icon: faPen, onClick: () => setEditMode(m => !m) },
@@ -528,7 +534,7 @@ export default function SopTemplateStepsPage() {
     ] : []),
   ];
 
-  // The staff app on a phone: the reading view (no editing there — that's the manager view's).
+  // The staff app, at every width: the reading view (no editing there — that's the manager view's).
   if (themeIsTeacher) {
     return (
       <GuideReader rootRef={combinedRootRef} template={template} steps={steps} sections={sections}

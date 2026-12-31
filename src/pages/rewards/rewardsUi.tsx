@@ -125,14 +125,14 @@ export function RewardsFrame({ title, action, fullWash = false, maxWidth = 640, 
   const full = fullWash && isMobile;
   return (
     <div data-own-wash={full || undefined} style={{
-      paddingTop: isMobile ? TEACHER_CONTENT_TOP : 32, paddingLeft: isMobile ? 16 : 32,
+      paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingLeft: isMobile ? 16 : 32,
       paddingRight: isMobile ? 16 : 32, paddingBottom: 24, fontFamily: STAFF_FONT,
       ...(full ? { background: TEACHER_WASH_FULL, flex: 1 } : null),
     }}>
       <div style={{ maxWidth, margin: '0 auto' }}>
         {title && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, margin: '0 0 16px' }}>
-            <h1 tabIndex={-1} style={{ ...STAFF_H1, outline: 'none', paddingLeft: 2, fontSize: isMobile ? 30 : 24 }}>
+            <h1 tabIndex={-1} style={{ ...STAFF_H1, outline: 'none', paddingLeft: 2 }}>
               {title}
             </h1>
             {action}

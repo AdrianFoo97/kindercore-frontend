@@ -40,7 +40,8 @@ export default function ReaderSection({ name, first, steps, open, onFold, header
       }}>
         <span style={{ minWidth: 0, fontSize: 20, fontWeight: 800, lineHeight: 1.25, letterSpacing: '-0.01em' }}>{name}</span>
         <span style={{ fontSize: 15, fontWeight: 700, color: READER.muted, fontVariantNumeric: 'tabular-nums' }}>{steps.length}</span>
-        <span aria-hidden style={{ marginLeft: 'auto', width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {/* Its 44 box overhangs by 12, so the glyph lines up with the cards' right edge. */}
+        <span aria-hidden style={{ marginLeft: 'auto', marginRight: -12, width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <FontAwesomeIcon icon={faChevronUp} className="guide-chevron" style={{ fontSize: 14, color: READER.muted, transform: open ? 'none' : 'rotate(180deg)' }} />
         </span>
       </button>

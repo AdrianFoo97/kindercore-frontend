@@ -1,13 +1,13 @@
 import { useLocation } from 'react-router-dom';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { useIsTestServer } from '../../hooks/useIsTestServer.js';
-import type { ModuleKey } from '../../constants/authModules.js';
+import { settingsViewer } from '../../utils/access.js';
 import { SETTINGS_GROUPS, canOpenSetting, itemForPath, visibleGroups, type SettingsViewer } from './settingsNav.js';
 
 /** The person viewing Settings, for settingsNav's access rules. */
 function useViewer(): { viewer: SettingsViewer; loading: boolean } {
-  const { isAdmin, hasAnyModule, hasModule, hasView, loading } = usePermissions();
-  return { viewer: { isAdmin, hasAnyModule, hasModule: m => hasModule(m as ModuleKey), hasView }, loading };
+  const { loading, ...access } = usePermissions();
+  return { viewer: settingsViewer(access), loading };
 }
 
 /** The settings groups this person may see (their pages only). */

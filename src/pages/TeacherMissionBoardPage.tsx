@@ -12,10 +12,10 @@ import {
 } from '../api/career-missions.js';
 import { useCategoryMeta } from '../utils/missionCategoryIcons.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
-import { useMissionTargets } from '../hooks/useMissionTargets.js';
-import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import MissionDetailPopup from './career/MissionDetailPopup.js';
+import StaffMissionBoard from './career/StaffMissionBoard.js';
+import { groupMissions, sortMissions } from './career/missionBoardGroups.js';
 import { teacherWash } from '../components/common/teacherPageBg.js';
 
 const C = {
@@ -57,22 +57,20 @@ type FilterKey = 'ALL' | MissionCategory;
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
+/** The staff app's board (StaffMissionBoard); HR's read-only browse of a person's missions (?view=hr) keeps this page's layout. */
 export default function TeacherMissionBoardPage() {
+  const [searchParams] = useSearchParams();
+  return searchParams.get('view') === 'hr' ? <HrMissionBoard /> : <StaffMissionBoard />;
+}
+
+function HrMissionBoard() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  // Reached from the HR Career Path page (?view=hr) — keeps the admin
-  // chrome (breadcrumb, Navbar, footer; see App.tsx's isTeacherSurface)
-  // and so renders its own header below. Reached from the teacher's own
-  // gamified My Career hub, this page renders its own left-aligned title
-  // further down instead (see the `!isHrView` block near the top of the
-  // return) — TeacherTopBar.tsx suppresses the
-  // shared bar's own at-rest title on every teacher route, so relying on
-  // the bar alone (as this used to) left the screen with no title at all
-  // until scrolled.
-  const isHrView = searchParams.get('view') === 'hr';
-  // Back goes to wherever the teacher actually came from. `location.key`
+  // Reached from the HR Career Path page (?view=hr): the admin chrome (breadcrumb, Navbar, footer; see App.tsx's
+  // isTeacherSurface), and this page's own back button and title below.
+  // Back goes to wherever HR actually came from. `location.key`
   // is 'default' only when this is the first in-app entry (deep link /
   // refresh) — in that case there's no history to pop, so fall back to
   // the career page rather than leaving the app.
@@ -82,7 +80,6 @@ export default function TeacherMissionBoardPage() {
   };
   const { categories: missionCategories, getMeta } = useCategoryMeta();
   const { isMobile } = useIsMobile();
-  const { isTargeted, toggle: toggleTarget, canPinMore } = useMissionTargets(id);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['teacher-career', id],
@@ -113,20 +110,8 @@ export default function TeacherMissionBoardPage() {
 
   const currentPositionId = data?.currentPosition?.positionId ?? null;
 
-  // Stable sort — high-priority required first, then required, then optional;
-  // completed sink to the bottom.
-  const sortedMissions = useMemo(() => {
-    const ms = data?.missions ?? [];
-    return [...ms].sort((a, b) => {
-      const aDone = a.progress?.status === 'COMPLETED' ? 1 : 0;
-      const bDone = b.progress?.status === 'COMPLETED' ? 1 : 0;
-      if (aDone !== bDone) return aDone - bDone;
-      const aPri = (a.highPriority ? 0 : 1) + (a.required ? 0 : 2);
-      const bPri = (b.highPriority ? 0 : 1) + (b.required ? 0 : 2);
-      if (aPri !== bPri) return aPri - bPri;
-      return a.displayOrder - b.displayOrder;
-    });
-  }, [data?.missions]);
+  // High-priority required first, then required, then optional; completed sink to the bottom (missionBoardGroups).
+  const sortedMissions = useMemo(() => sortMissions(data?.missions ?? []), [data?.missions]);
 
   // Per-category {completed, total} for the achievement summary +
   // filter pills. Scoped to CURRENT-position missions only — achievements
@@ -159,38 +144,10 @@ export default function TeacherMissionBoardPage() {
     return sortedMissions.filter(m => m.category === filter);
   }, [sortedMissions, filter]);
 
-  // Three-group split — Required / Optional / Completed.
-  //   Required = current-position required missions, not completed
-  //   Optional = current-position optional missions
-  //              + ALL future-position missions (treated as optional
-  //                head-start work, regardless of their `required` flag
-  //                at that position) — completing one now counts toward
-  //                that future position when the teacher reaches it.
-  //   Completed = anything completed, sorted alphabetically by title so
-  //               the trophy case reads as a clean roster.
-  const requiredMissions = useMemo(
-    () => filtered.filter(m =>
-      m.positionId === currentPositionId
-      && m.required
-      && m.progress?.status !== 'COMPLETED'
-    ),
+  // Required / Optional / Completed (missionBoardGroups.groupMissions says which goes where).
+  const { required: requiredMissions, optional: optionalMissions, done: completedMissions } = useMemo(
+    () => groupMissions(filtered, currentPositionId),
     [filtered, currentPositionId],
-  );
-  const optionalMissions = useMemo(
-    () => filtered.filter(m => {
-      if (m.progress?.status === 'COMPLETED') return false;
-      // Current-position optional, OR any future-position mission.
-      const isCurrent = m.positionId === currentPositionId;
-      if (isCurrent) return !m.required;
-      return true;
-    }),
-    [filtered, currentPositionId],
-  );
-  const completedMissions = useMemo(
-    () => filtered
-      .filter(m => m.progress?.status === 'COMPLETED')
-      .sort((a, b) => a.title.localeCompare(b.title)),
-    [filtered],
   );
 
   // Mobile gets a soft sky-blue hero zone at the top. Instead of a
@@ -201,13 +158,9 @@ export default function TeacherMissionBoardPage() {
   // card without competing with it.
   // Longhand paddingTop only — never mix the `padding` shorthand with a
   // paddingTop longhand override in the same style object (React can drop
-  // the longhand on a later re-render, collapsing the top inset). In HR
-  // view the page keeps its own header above, so top padding stays the
-  // original fixed value; in the teacher gamified view that header is
-  // suppressed in favour of the shared floating TeacherTopBar, so content
-  // must instead clear TEACHER_CONTENT_TOP.
+  // the longhand on a later re-render, collapsing the top inset).
   const pageStyle: React.CSSProperties = isMobile ? {
-    paddingTop: isHrView ? SP.lg : TEACHER_CONTENT_TOP,
+    paddingTop: SP.lg,
     paddingRight: SP.md,
     paddingBottom: SP.xxl,
     paddingLeft: SP.md,
@@ -215,7 +168,7 @@ export default function TeacherMissionBoardPage() {
     background: teacherWash('hero'),
     minHeight: '100vh', color: C.text,
   } : {
-    paddingTop: isHrView ? 28 : TEACHER_CONTENT_TOP,
+    paddingTop: 28,
     paddingRight: 32,
     paddingBottom: 28,
     paddingLeft: 32,
@@ -324,61 +277,45 @@ export default function TeacherMissionBoardPage() {
             lines on phone widths without giving teachers useful
             navigation context. Back button + title is the iOS-native
             pattern and reclaims valuable vertical space. */}
-        {isHrView && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: isMobile ? 18 : SP.lg, minWidth: 0 }}>
-            <button className="back-btn"
-              onClick={goBack}
-              style={isMobile ? s.backBtnMobile : s.backBtn}
-              aria-label="Back" title="Back"
-            >
-              <FontAwesomeIcon icon={isMobile ? faChevronLeft : faArrowLeft} />
-            </button>
-            {!isMobile && (
-              <div style={{ ...s.breadcrumb, flexWrap: 'wrap', rowGap: 4, minWidth: 0 }}>
-                <Link to="/teachers" style={s.crumbLink}>Teachers</Link>
-                <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 9, color: C.mutedSoft }} />
-                <Link to={`/teachers/${id}`} style={s.crumbLink}>{teacher.name}</Link>
-                <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 9, color: C.mutedSoft }} />
-                <Link to={`/teachers/${id}/career`} style={s.crumbLink}>Career</Link>
-                <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 9, color: C.mutedSoft }} />
-                <span style={s.crumbCurrent}>Mission Board</span>
-              </div>
-            )}
-            {isMobile && (
-              <>
-                {/* Title sits right next to the back chevron — the
-                    compact phone-app pattern (chevron + label inline). */}
-                <h1 style={{
-                  ...s.heading, fontSize: 20, margin: 0, flex: 1, minWidth: 0,
-                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                }}>Mission Board</h1>
-              </>
-            )}
-          </div>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: isMobile ? 18 : SP.lg, minWidth: 0 }}>
+          <button className="back-btn"
+            onClick={goBack}
+            style={isMobile ? s.backBtnMobile : s.backBtn}
+            aria-label="Back" title="Back"
+          >
+            <FontAwesomeIcon icon={isMobile ? faChevronLeft : faArrowLeft} />
+          </button>
+          {!isMobile && (
+            <div style={{ ...s.breadcrumb, flexWrap: 'wrap', rowGap: 4, minWidth: 0 }}>
+              <Link to="/teachers" style={s.crumbLink}>Teachers</Link>
+              <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 9, color: C.mutedSoft }} />
+              <Link to={`/teachers/${id}`} style={s.crumbLink}>{teacher.name}</Link>
+              <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 9, color: C.mutedSoft }} />
+              <Link to={`/teachers/${id}/career`} style={s.crumbLink}>Career</Link>
+              <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 9, color: C.mutedSoft }} />
+              <span style={s.crumbCurrent}>Mission Board</span>
+            </div>
+          )}
+          {isMobile && (
+            <>
+              {/* Title sits right next to the back chevron — the
+                  compact phone-app pattern (chevron + label inline). */}
+              <h1 style={{
+                ...s.heading, fontSize: 20, margin: 0, flex: 1, minWidth: 0,
+                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              }}>Mission Board</h1>
+            </>
+          )}
+        </div>
 
         {/* ── Title block (desktop only — mobile shows the title in
             the back-button row above to save vertical space). ──── */}
-        {isHrView && !isMobile && (
+        {!isMobile && (
           <div style={{ marginBottom: SP.xl }}>
             <h1 style={{ ...s.heading, fontSize: 26 }}>Mission Board</h1>
           </div>
         )}
 
-        {/* Teacher gamified view — plain left-aligned title as real
-            page content, same magazine-style convention every other
-            teacher page uses (Home, My Career, Pay hub, Guides). The
-            shared TeacherTopBar's own back chevron already handles
-            back navigation here, so unlike the isHrView block above
-            this needs no manual back button of its own. */}
-        {!isHrView && (
-          <h1 style={{
-            margin: `0 0 ${isMobile ? 16 : 20}px`, paddingLeft: isMobile ? 4 : 0,
-            fontSize: isMobile ? 30 : 26, fontWeight: 800, color: C.text, letterSpacing: '-0.02em',
-          }}>
-            Mission Board
-          </h1>
-        )}
 
         {/* ── Body ─────────────────────────────────────────────────────── */}
         {!currentPosition ? (
@@ -771,14 +708,7 @@ export default function TeacherMissionBoardPage() {
         <MissionDetailPopup
           mission={editingMission}
           onClose={() => setEditingMission(null)}
-          // Pin-as-focus is the teacher's own call — not offered in
-          // HR's read-only browse of a teacher's missions (?view=hr),
-          // which already has its own pin control elsewhere (the
-          // Career Path page's MissionCard) and shouldn't gain a second,
-          // different-looking one here.
-          isTargeted={isHrView ? undefined : isTargeted(editingMission.id)}
-          onToggleTarget={isHrView ? undefined : () => toggleTarget(editingMission.id)}
-          canPinMore={canPinMore}
+          // No pin-as-focus here: that's the teacher's own call (the staff board), and HR's Career Path page has its own.
         />
       )}
     </div>

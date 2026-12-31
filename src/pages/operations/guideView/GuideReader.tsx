@@ -9,6 +9,7 @@ import LoadingSpinner from '../../../components/common/LoadingSpinner.js';
 import StaffStateCard from '../../../components/common/StaffStateCard.js';
 import { TEACHER_CONTENT_TOP } from '../../../components/common/TeacherTopBar.js';
 import { useDelayedFlag } from '../../../hooks/useDelayedFlag.js';
+import { useIsMobile } from '../../../hooks/useIsMobile.js';
 import { isSafeExternalUrl } from '../../../utils/externalLink.js';
 import GuideMoreMenu, { type MenuItem } from './GuideMoreMenu.js';
 import ReaderSection from './ReaderSection.js';
@@ -16,15 +17,22 @@ import SectionSelect, { ALL_SECTIONS, EMPTY_STEPS_LINE_ID } from './SectionSelec
 import { STEPS_VIEW_SEGMENTS, useStepsCollapsed, type StepsView } from './useStepsCollapsed.js';
 import { READER, READER_CSS } from './readerLook.js';
 
-// The staff app's How-To Guide page on a phone — reading one guide (UI-CONVENTIONS §5 "How-To Guide page — reading one
-// guide"). The title on the wash, Full / Steps only and the section dropdown, Purpose and the video, then each section
-// as a header that folds its card of steps. Editing lives in the manager view, so there is none here.
+// The staff app's How-To Guide page — reading one guide (UI-CONVENTIONS §5 "How-To Guide page — reading one guide"), on a
+// phone and, in the staff page column, on a computer. The title on the wash, Full / Steps only and the section dropdown,
+// Purpose and the video, then each section as a header that folds its card of steps. Editing lives in the manager view,
+// so there is none here. The star and ⋯ sit in the phone's floating top bar; a computer has none, so they sit by the title.
 
 const GLASS: CSSProperties = {
   width: 32, height: 32, borderRadius: '50%', boxSizing: 'border-box', padding: 0, display: 'inline-flex', alignItems: 'center',
   justifyContent: 'center', border: '1px solid rgba(255,255,255,0.32)', background: 'rgba(255,255,255,0.22)',
   backdropFilter: 'blur(22px) saturate(180%)', WebkitBackdropFilter: 'blur(22px) saturate(180%)',
   boxShadow: '0 2px 10px rgba(15,23,42,0.12)', fontSize: 16, color: '#334155', cursor: 'pointer',
+};
+/** A computer's star and ⋯, beside the title: a quiet 36 circle, tinted on hover (UI-CONVENTIONS §1 staff look). */
+const WIDE_BUTTON: CSSProperties = {
+  // -4 above and below: centred on the title's first line (22 × 1.25).
+  width: 36, height: 36, margin: '-4px 0', borderRadius: 999, padding: 0, border: 'none', background: '#fff', display: 'inline-flex',
+  alignItems: 'center', justifyContent: 'center', fontSize: 15, color: READER.muted, cursor: 'pointer', flexShrink: 0,
 };
 /** The top bar's buttons: the 44 × 44 box is the button (transparent), the 32 px glass circle inside it. */
 const BOX: CSSProperties = {
@@ -73,13 +81,20 @@ export default function GuideReader(p: GuideReaderProps) {
     return next;
   });
   const full = view === 'full';
+  const { isMobile } = useIsMobile();
+  const title = (
+    <h1 style={{ margin: isMobile ? '0 0 16px' : 0, fontSize: 22, fontWeight: 800, lineHeight: 1.25, letterSpacing: '-0.01em', color: READER.text, overflowWrap: 'anywhere', ...(isMobile ? null : { flex: 1, minWidth: 0 }) }}>
+      {template.title}
+    </h1>
+  );
 
   return (
     <div ref={p.rootRef} style={{
-      paddingTop: TEACHER_CONTENT_TOP, paddingLeft: 16, paddingRight: 16, paddingBottom: 16, minHeight: '100%',
+      paddingTop: TEACHER_CONTENT_TOP, paddingLeft: isMobile ? 16 : 32, paddingRight: isMobile ? 16 : 32, paddingBottom: isMobile ? 16 : 40, minHeight: '100%',
       fontFamily: READER.font, color: READER.text, '--sop-accent': READER.accent, '--sop-accent-soft': READER.soft,
     } as CSSProperties}>
       <style>{READER_CSS}</style>
+      <div style={{ maxWidth: 640, margin: '0 auto' }}>
       {p.topbarSlot && createPortal(
         <div style={{ display: 'flex', alignItems: 'center' }}>
           {p.star && (
@@ -95,9 +110,19 @@ export default function GuideReader(p: GuideReaderProps) {
         p.topbarSlot,
       )}
 
-      <h1 style={{ margin: '0 0 16px', fontSize: 22, fontWeight: 800, lineHeight: 1.25, letterSpacing: '-0.01em', color: READER.text, overflowWrap: 'anywhere' }}>
-        {template.title}
-      </h1>
+      {isMobile ? title : (
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 16 }}>
+          {title}
+          {p.star && (
+            <button type="button" onClick={p.star.toggle} aria-pressed={p.star.on} aria-label={p.star.label}
+              title={p.star.on ? 'Remove from favourites' : 'Add to favourites'} className="kc-press kc-hover-tint"
+              style={{ ...WIDE_BUTTON, color: p.star.on ? READER.starOn : READER.muted }}>
+              <FontAwesomeIcon icon={faStar} aria-hidden />
+            </button>
+          )}
+          <GuideMoreMenu items={p.menu} buttonStyle={WIDE_BUTTON} phone={false} />
+        </div>
+      )}
 
       {/* The switch takes its natural width; the section list fills the rest, and drops to its own row on a narrow phone. */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
@@ -157,6 +182,7 @@ export default function GuideReader(p: GuideReaderProps) {
           Last updated {fmtUpdated(template.updatedAt)} · v{template.currentVersion}
         </p>
       )}
+      </div>
     </div>
   );
 }

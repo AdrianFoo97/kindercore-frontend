@@ -75,7 +75,7 @@ export default function NoticeFormPage({ admin = false }: { admin?: boolean }) {
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
         <h1 style={admin
           ? { margin: '0 0 20px', fontSize: 24, fontWeight: 800, color: '#334155', letterSpacing: '-0.02em' }
-          : { ...STAFF_H1, margin: '0 0 20px', paddingLeft: 4, fontSize: isMobile ? 30 : 24 }}>
+          : { ...STAFF_H1, margin: '0 0 20px' }}>
           {!noticeId ? 'New notice' : 'Edit notice'}
         </h1>
         {noticeId && existing.isError && !existing.data ? <StateCard t={t} title="This notice isn’t available." body="It may have been deleted." />
@@ -276,8 +276,8 @@ function NoticeForm({ admin, t, base, notice, draftKey, showDays, branches }: {
         count={{ value: count.data?.count ?? null, stale: count.isPlaceholderData, fetching: count.isFetching }} />
 
       <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <FormSwitch accent={t.accent} trailing={isMobile} on={f.pinned} onChange={v => set({ pinned: v })} title="Pin to the top" hint="Above other notices until unpinned or it ends." />
-        <FormSwitch accent={t.accent} trailing={isMobile} on={f.asksConfirm} onChange={v => set({ asksConfirm: v })} title="Ask staff to confirm"
+        <FormSwitch accent={t.accent} trailing={isMobile} look={admin ? undefined : 'staff'} on={f.pinned} onChange={v => set({ pinned: v })} title="Pin to the top" hint="Above other notices until unpinned or it ends." />
+        <FormSwitch accent={t.accent} trailing={isMobile} look={admin ? undefined : 'staff'} on={f.asksConfirm} onChange={v => set({ asksConfirm: v })} title="Ask staff to confirm"
           hint={switchedOff ? `Stops asking. The ${plural(confirmedNow, 'confirmation')} stay in History.` : 'Staff tap “I’ve read this”. You see who hasn’t.'} />
         {/* Optional; any real day, past included (BR-NB-143, 144). Shown to staff only — it moves nothing (147). */}
         <div>

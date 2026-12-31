@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
@@ -8,11 +8,12 @@ import { faBell, faCheckDouble, faChevronLeft, faGear } from '@fortawesome/free-
 import { fetchNotificationSettings, fetchNotifications, markAllNotificationsRead, markNotificationRead, type AppNotification } from '../../api/notifications.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { FRESH, NOTIFICATION_REFRESHES, arrivedKinds } from '../../api/refresh.js';
-import { badgeText, isAppLink } from './notificationDisplay.js';
+import { badgeText, isAppLink, notificationSettingsPath } from './notificationDisplay.js';
+import { isTeacherSurface } from '../../teacherSurface.js';
 import NotificationList from './NotificationList.js';
 import { useToast } from './Toast.js';
 import type { NotificationGroup } from './notificationGroups.js';
-import { appTeacherId, viewedStaffId } from '../../utils/staffAppWindow.js';
+import { viewedStaffId } from '../../utils/staffAppWindow.js';
 import { GLASS_CIRCLE } from './glassCircle.js';
 
 // The bell in the top bar: important things that need someone to act (a new
@@ -21,12 +22,6 @@ import { GLASS_CIRCLE } from './glassCircle.js';
 // Facebook (NotificationList); on a phone the list fills the screen.
 
 const QUERY_KEY = ['notifications'];
-
-/** Where the gear goes: staff (or the person a View Staff App window shows) → their staff-app page; anyone else → My Notifications. */
-function notificationSettingsPath(): string {
-  const teacherId = appTeacherId();
-  return teacherId ? `/teachers/${encodeURIComponent(teacherId)}/settings/notifications` : '/notifications/settings';
-}
 
 /**
  * The bell on someone ELSE's staff app (an admin through View Staff App, a manager looking at a team member): shown but
@@ -72,7 +67,8 @@ export default function NotificationBell({ variant = 'navbar' }: { variant?: 'na
       for (const queryKey of NOTIFICATION_REFRESHES[kind] ?? []) void qc.invalidateQueries({ queryKey }, { cancelRefetch: false });
     }
   }, [data, qc]);
-  const settingsPath = notificationSettingsPath();
+  const { pathname, search } = useLocation();
+  const settingsPath = notificationSettingsPath(isTeacherSurface(pathname, search));
   const teacherLook = variant === 'teacher';
   const unread = data?.unread ?? 0;
   const badge = badgeText(unread);

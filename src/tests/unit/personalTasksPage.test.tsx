@@ -161,8 +161,12 @@ describe('Personal tasks — where Add is (BR-PTASK-4, 21)', () => {
     expect(screen.getAllByRole('button', { name: 'Add task' })).toHaveLength(1);
     fireEvent.change(screen.getByRole('combobox', { name: 'Whose timetable' }), { target: { value: 'class' } });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Add task' })).toBeNull());
-    fireEvent.change(screen.getByRole('combobox', { name: 'Whose timetable' }), { target: { value: 'team' } });
-    expect(await screen.findByRole('combobox', { name: 'Team member' })).toBeTruthy();
+    // A team member is an option of the one dropdown, under “My team” (no second “Team member” box).
+    const whose = screen.getByRole('combobox', { name: 'Whose timetable' }) as HTMLSelectElement;
+    await waitFor(() => expect(whose.querySelector('option[value="team:t-ben"]')).not.toBeNull());
+    fireEvent.change(whose, { target: { value: 'team:t-ben' } });
+    await waitFor(() => expect(whose.value).toBe('team:t-ben'));
+    expect(screen.queryByRole('combobox', { name: 'Team member' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add task' })).toBeNull();
     own.unmount();
     // Ben's timetable, opened by Tina (signed in): never hers to add to.

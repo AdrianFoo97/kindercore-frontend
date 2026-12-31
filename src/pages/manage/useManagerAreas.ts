@@ -2,12 +2,22 @@ import { usePermissions } from '../../hooks/usePermissions.js';
 import { useSettingsGroups } from '../settings/useSettingsAccess.js';
 import { visibleManagerGroups, type ManagerAreaGroup } from './managerAreas.js';
 
-/** The manager-view groups the signed-in person can open (empty while their access is loading). */
-export function useManagerAreas(): { groups: ManagerAreaGroup[]; loading: boolean } {
-  const { hasModule, hasView, loading } = usePermissions();
+export interface ManagerAreas {
+  /** What they may open — empty while loading and when the read failed (never "nothing to manage" then). */
+  groups: ManagerAreaGroup[];
+  loading: boolean;
+  /** Their access couldn't be read: unknown, not "nothing to manage" (BR-VIEW-22). */
+  failed: boolean;
+  retry: () => void;
+}
+
+/** The manager-view groups the signed-in person can open. */
+export function useManagerAreas(): ManagerAreas {
+  const { hasModule, hasView, loading, failed, retry } = usePermissions();
   const { groups: settingsGroups, loading: settingsLoading } = useSettingsGroups();
-  if (loading || settingsLoading) return { groups: [], loading: true };
-  return { groups: visibleManagerGroups({ hasModule, hasView, hasSettings: settingsGroups.length > 0 }), loading: false };
+  if (failed) return { groups: [], loading: false, failed: true, retry };
+  if (loading || settingsLoading) return { groups: [], loading: true, failed: false, retry };
+  return { groups: visibleManagerGroups({ hasModule, hasView, hasSettings: settingsGroups.length > 0 }), loading: false, failed: false, retry };
 }
 
 /** Where the manager view lives. */

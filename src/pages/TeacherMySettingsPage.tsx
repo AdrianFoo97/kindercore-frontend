@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
-  faEnvelope, faBriefcase, faCakeCandles, faIdCard, faPhone, faArrowRightFromBracket, faMobileScreenButton, faBell, faChevronRight,
+  faEnvelope, faBriefcase, faCakeCandles, faIdCard, faPhone, faRightFromBracket, faMobileScreenButton, faBell, faChevronRight,
 } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { fetchTeacherCareer } from '../api/career-missions.js';
@@ -15,6 +15,7 @@ import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import { User } from '../types/index.js';
 import { useInstallApp } from '../hooks/useInstallApp.js';
 import ProfilePhotoButton from './profile/ProfilePhotoButton.js';
+import { STAFF, STAFF_CARD, STAFF_H1 } from '../components/common/staffTheme.js';
 
 import DisplayNameEditor, { DISPLAY_NAME_CHANGED } from './profile/DisplayNameEditor.js';
 import StaffNoteBand from '../components/common/StaffNoteBand.js';
@@ -37,18 +38,16 @@ function fmtBirthday(iso: string) {
 const FONT =
   'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-const C = {
-  bg: '#f8fafc',
-  card: '#ffffff',
-  cardBorder: '#eceef2',
-  text: '#475569',
-  textStrong: '#334155',
-  muted: '#64748b',
-  pAccent: '#7c3aed',
-  danger: '#dc2626',
-  dangerSoft: '#fef2f2',
-  dangerBorder: '#fecaca',
+/** A row in a staff card: an 18 glyph in a 24 slot, then the words; 52 high, 16 in. */
+const ROW: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, minHeight: 52, padding: '12px 16px', boxSizing: 'border-box' };
+/** A tappable row: the whole card width, no box of its own (the card is the box). */
+const ROW_BUTTON: React.CSSProperties = {
+  ...ROW, width: '100%', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
 };
+const ROW_ICON: React.CSSProperties = { width: 18, fontSize: 16, flexShrink: 0 };
+/** The name when it isn't editable here (someone else's profile). */
+const NAME: React.CSSProperties = { fontSize: 22, fontWeight: 800, color: STAFF.plum, letterSpacing: '-0.02em' };
+const ROW_TITLE: React.CSSProperties = { flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: STAFF.plum };
 
 export default function TeacherMySettingsPage() {
   const installApp = useInstallApp();
@@ -98,6 +97,7 @@ export default function TeacherMySettingsPage() {
   // Full reload (not an in-app navigate) so nothing loaded stays in memory for the next person.
   const handleLogout = () => signOut();
 
+  // The layout paints the staff wash behind the page (App.tsx), so the page has no background of its own.
   const pageStyle: React.CSSProperties = {
     paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28,
     paddingRight: isMobile ? 16 : 32,
@@ -105,81 +105,53 @@ export default function TeacherMySettingsPage() {
     paddingLeft: isMobile ? 16 : 32,
     minHeight: '100vh',
     fontFamily: FONT,
-    color: C.text,
-    background: C.bg,
+    color: STAFF.ink,
   };
 
   return (
     <div style={pageStyle}>
-      <div style={{ maxWidth: isMobile ? 640 : 480, margin: '0 auto' }}>
-        {/* Page title — lives here as plain content, not in the shared
-            floating bar (which suppresses its own at-rest title for
-            every teacher page now — see TeacherTopBar.tsx's
-            collapsed-only title). Same treatment as Home/Pay hub/Guides.
-            Gated to mobile only — desktop shows the real admin Navbar
-            instead of this floating chrome, same as Home's own gate. */}
-        {isMobile && (
-          <h1 style={{
-            margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800,
-            color: C.textStrong, letterSpacing: '-0.02em',
-          }}>
-            My profile
-          </h1>
-        )}
+      <div style={{ maxWidth: 640, margin: '0 auto' }}>
+        {/* The page's title, at every width (UI-CONVENTIONS §1): the floating bar on a phone shows its own only once scrolled. */}
+        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 2 }}>My profile</h1>
 
         {others && <ViewOnlyBand name={teacher?.name} preview={false} what="profile" />}
         {/* A kept display name dropped because the saved one changed meanwhile (ADR 0091) — until the pencil is pressed. */}
         {nameChanged && <div style={{ marginBottom: 16 }}><StaffNoteBand onPage>{DISPLAY_NAME_CHANGED}</StaffNoteBand></div>}
 
-        {/* ── Profile ──────────────────────────────────────────── */}
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: 14,
-          background: C.card, border: `1px solid ${C.cardBorder}`,
-          borderRadius: 18, padding: '18px', marginBottom: 16,
-          boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
-        }}>
+        {/* Who they are: photo, name (with the pencil), position. */}
+        <div style={{ ...STAFF_CARD, display: 'flex', alignItems: 'center', gap: 16, padding: 20, marginBottom: 16 }}>
           {others ? (
-            <StaffAvatar teacherId={id!} name={headName ?? '?'} color={teacher?.color ?? C.pAccent} size={56} photo={boardRow?.photo} />
+            <StaffAvatar teacherId={id!} name={headName ?? '?'} color={teacher?.color ?? STAFF.violet} size={56} photo={boardRow?.photo} />
           ) : (
-            <ProfilePhotoButton name={shownName(currentUser) || '?'} accent={C.pAccent} />
+            <ProfilePhotoButton name={shownName(currentUser) || '?'} accent={STAFF.violet} />
           )}
           <div style={{ flex: 1, minWidth: 0 }}>
             {others
-              ? <div style={{ fontSize: 18, fontWeight: 800, color: C.textStrong, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{headName ?? 'Staff member'}</div>
+              ? <div style={{ ...NAME, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{headName ?? 'Staff member'}</div>
               : currentUser
-                ? <DisplayNameEditor user={currentUser} accent={C.pAccent} textColor={C.textStrong}
+                ? <DisplayNameEditor user={currentUser} accent={STAFF.violet} textColor={STAFF.plum}
                   onDraftDropped={() => setNameChanged(true)} onEdit={() => setNameChanged(false)} />
-                : <div style={{ fontSize: 18, fontWeight: 800, color: C.textStrong }}>Account</div>}
+                : <div style={NAME}>Account</div>}
             {positionName && (
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: C.pAccent, marginTop: 2 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: STAFF.violetText, marginTop: 2 }}>
                 {positionName}
               </div>
             )}
             {/* Photos show to colleagues on the Leaderboard and on Nominate, so everyone is told, always (BR-PTS-349; user, 2026-12-30). */}
-            <p style={{ margin: '4px 0 0', fontSize: 13, lineHeight: 1.4, color: C.muted }}>All staff can see {others ? 'their' : 'your'} profile photo.</p>
+            <p style={{ margin: '4px 0 0', fontSize: 13, lineHeight: 1.4, color: STAFF.dusk }}>All staff can see {others ? 'their' : 'your'} profile photo.</p>
           </div>
         </div>
 
-        {/* ── Account details ──────────────────────────────────── */}
+        {/* Their account details: a label over each value, sentence case. */}
         {rows.length > 0 && (
-          <div style={{
-            background: C.card, border: `1px solid ${C.cardBorder}`,
-            borderRadius: 14, marginBottom: 24, overflow: 'hidden',
-            boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
-          }}>
+          <div style={{ ...STAFF_CARD, marginBottom: 16 }}>
             {rows.map((row, i) => (
-              <div key={row.label} style={{
-                display: 'flex', alignItems: 'center', gap: 12,
-                padding: '14px 16px',
-                borderBottom: i < rows.length - 1 ? `1px solid ${C.cardBorder}` : undefined,
-              }}>
-                <FontAwesomeIcon icon={row.icon} style={{ width: 16, color: C.muted }} />
+              <div key={row.label} style={{ ...ROW, borderTop: i > 0 ? `1px solid ${STAFF.hairline}` : undefined }}>
+                <FontAwesomeIcon icon={row.icon} aria-hidden style={{ ...ROW_ICON, color: STAFF.dusk }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 11, fontWeight: 800, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.07em' }}>
-                    {row.label}
-                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: STAFF.dusk }}>{row.label}</div>
                   <div style={{
-                    fontSize: 14, fontWeight: 700, color: C.textStrong, marginTop: 2,
+                    fontSize: 15, fontWeight: 700, color: STAFF.plum, marginTop: 2,
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   }}>
                     {row.value}
@@ -194,50 +166,32 @@ export default function TeacherMySettingsPage() {
 
         {/* The viewer's own settings and account — not in someone else's app. */}
         {!others && <>
-        {/* Their own settings: notifications. */}
-        <div style={{
-          marginBottom: 16, background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 14, overflow: 'hidden',
-          boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
-        }}>
-          <button type="button" onClick={() => navigate(`/teachers/${id}/settings/notifications`)} style={{
-            display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 52, padding: '14px 16px',
-            background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
-          }}>
-            <FontAwesomeIcon icon={faBell} style={{ width: 16, color: C.pAccent }} />
-            <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: C.textStrong }}>Notifications</span>
-            <FontAwesomeIcon icon={faChevronRight} style={{ fontSize: 12, color: C.muted }} />
+        {/* Their own settings: notifications, and (Android, while Chrome offers it) installing the app. */}
+        <div style={{ ...STAFF_CARD, marginBottom: 16 }}>
+          <button type="button" onClick={() => navigate(`/teachers/${id}/settings/notifications`)} className="kc-press-row kc-hover-tint" style={ROW_BUTTON}>
+            <FontAwesomeIcon icon={faBell} aria-hidden style={{ ...ROW_ICON, color: STAFF.violet }} />
+            <span style={ROW_TITLE}>Notifications</span>
+            <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 13, color: STAFF.chevron }} />
           </button>
+          {installApp.canInstall && (
+            <button type="button" onClick={() => { void installApp.install(); }} className="kc-press-row kc-hover-tint"
+              style={{ ...ROW_BUTTON, borderTop: `1px solid ${STAFF.hairline}` }}>
+              <FontAwesomeIcon icon={faMobileScreenButton} aria-hidden style={{ ...ROW_ICON, color: STAFF.violet }} />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 15, fontWeight: 700, color: STAFF.plum }}>Install the app</span>
+                <span style={{ display: 'block', fontSize: 13, color: STAFF.dusk, marginTop: 2 }}>Open KinderTech from your home screen, full screen.</span>
+              </span>
+            </button>
+          )}
         </div>
 
-        {/* Android only, while Chrome says the app can be installed — opens Chrome's install dialog. */}
-        {installApp.canInstall && (
-          <button type="button" onClick={() => { void installApp.install(); }} style={{
-            display: 'flex', alignItems: 'center', gap: 12, width: '100%', marginBottom: 16, padding: '14px 16px',
-            background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 14, cursor: 'pointer',
-            textAlign: 'left', fontFamily: 'inherit', boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
-          }}>
-            <FontAwesomeIcon icon={faMobileScreenButton} style={{ width: 16, color: C.pAccent }} />
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: 14, fontWeight: 700, color: C.textStrong }}>Install the app</span>
-              <span style={{ display: 'block', fontSize: 12, color: C.muted, marginTop: 1 }}>Open KinderTech from your home screen, full screen.</span>
-            </span>
+        {/* Sign out: a row in its own card, in red words — no pink block. */}
+        <div style={STAFF_CARD}>
+          <button type="button" onClick={handleLogout} className="kc-press-row kc-hover-tint" style={ROW_BUTTON}>
+            <FontAwesomeIcon icon={faRightFromBracket} aria-hidden style={{ ...ROW_ICON, color: STAFF.errorText }} />
+            <span style={{ ...ROW_TITLE, color: STAFF.errorText }}>Sign out</span>
           </button>
-        )}
-
-        {/* ── Logout ───────────────────────────────────────────── */}
-        <button
-          type="button"
-          onClick={handleLogout}
-          style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9,
-            width: '100%', padding: '13px', border: `1.5px solid ${C.dangerBorder}`,
-            borderRadius: 12, background: C.dangerSoft, cursor: 'pointer',
-            color: C.danger, fontSize: 14.5, fontWeight: 700, fontFamily: 'inherit',
-          }}
-        >
-          <FontAwesomeIcon icon={faArrowRightFromBracket} />
-          Logout
-        </button>
+        </div>
         </>}
       </div>
     </div>

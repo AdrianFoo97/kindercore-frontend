@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
 import type { RequestColleague } from '../../api/points.js';
 import FormModal from '../../components/common/FormModal.js';
 import { matchesQuery, type SearchOption } from '../../components/common/SearchSelect.js';
@@ -8,6 +7,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { colleagueOptions } from './requestForm.js';
 import { NomineeAvatar } from './nominateUi.js';
 import { RC } from './rewardsUi.js';
+import StaffSearchField from '../../components/common/StaffSearchField.js';
 
 // Nominate → Who? → "Find a colleague" (UI-CONVENTIONS §5 "The form in two steps"): a full-height sheet on a phone, a
 // 440 pop-up on desktop. A search box, then the colleagues in `colleagueOptions` order — Recent, then Everyone, those no
@@ -77,14 +77,10 @@ export default function FindColleagueSheet({ colleagues, recentIds, onPick, onCl
     <FormModal title="Find a colleague" onClose={onClose} width={440} cancelLabel="Cancel" accent={RC.accent}>
       <div style={{ minHeight: isMobile ? 'calc(100dvh - 160px)' : 360, display: 'flex', flexDirection: 'column' }}>
         <div style={{ position: 'sticky', top: 0, zIndex: 1, background: '#fff', paddingBottom: 8 }}>
-          <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden style={{ position: 'absolute', left: 14, top: 22, transform: 'translateY(-50%)', fontSize: 15, color: RC.muted, pointerEvents: 'none' }} />
-          <input ref={box} type="search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onKey}
-            placeholder="Search by name" aria-label="Search by name" role="combobox" aria-expanded aria-controls={listId}
-            aria-activedescendant={activeValue ? `${listId}-${activeValue}` : undefined} autoComplete="off"
-            style={{
-              width: '100%', height: 44, padding: '0 14px 0 40px', fontSize: isMobile ? 16 : 15, fontFamily: 'inherit', boxSizing: 'border-box',
-              border: '1px solid #cbd5e1', borderRadius: 12, outline: 'none', color: RC.heading, background: '#fff',
-            }} />
+          {/* The shared staff search, in-card (lilacSoft on the white pop-up); the list below is its listbox. */}
+          <StaffSearchField ref={box} value={query} onChange={setQuery} onKeyDown={onKey} placeholder="Search by name"
+            role="combobox" aria-expanded aria-controls={listId}
+            aria-activedescendant={activeValue ? `${listId}-${activeValue}` : undefined} inCard />
         </div>
         {shown.length === 0 ? (
           <p style={{ margin: '16px 0 0', fontSize: 15, color: RC.muted }}>No colleagues match.</p>

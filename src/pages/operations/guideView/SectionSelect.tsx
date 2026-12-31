@@ -2,6 +2,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown } from '@fortawesome/free-solid-svg-icons';
 import { PillSelect, type PillOption } from '../../../components/common/FilterPill.js';
 import { STAFF } from '../../../components/common/staffTheme.js';
+import { useIsMobile } from '../../../hooks/useIsMobile.js';
 
 // A guide's steps → which section to show, as a dropdown (sections can be many — never a row of pills). Always shown
 // (UI-CONVENTIONS §5 "How-To Guide page — reading one guide"): one section stays pickable, with a last line saying so;
@@ -30,6 +31,8 @@ interface Props {
 
 export default function SectionSelect({ sections, counts, total, value, onChange, variant, accent = '#7c3aed', describedBy, tone }: Props) {
   const disabled = total === 0;
+  // 48 on a phone, 40 from 768: level with the Full / Steps only switch beside it.
+  const { isMobile } = useIsMobile();
   const options: PillOption[] = [
     { value: ALL_SECTIONS, label: `All sections · ${total}`, short: 'All' },
     ...sections.map(sec => ({ value: sec, label: `${sec} · ${counts.get(sec) ?? 0}`, short: sec })),
@@ -56,7 +59,7 @@ export default function SectionSelect({ sections, counts, total, value, onChange
     : (disabled ? '#64748b' : picked ? accent : '#0f172a');
   return (
     <label className={staff ? 'kc-select-pill' : 'frame'} style={{
-      position: 'relative', flex: 1, minWidth: 0, minHeight: 48, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8,
+      position: 'relative', flex: 1, minWidth: 0, minHeight: isMobile ? 48 : 40, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8,
       cursor: disabled ? 'default' : 'pointer', ...frame,
     }}>
       <span aria-hidden style={{

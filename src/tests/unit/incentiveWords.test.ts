@@ -4,8 +4,9 @@ const sent = vi.hoisted(() => vi.fn(async (_url: string, _init?: RequestInit) =>
 vi.mock('../../api/client.js', async orig => ({ ...(await orig<typeof import('../../api/client.js')>()), apiFetch: sent }));
 
 import {
-  PAY_INCENTIVE_LIMITS, fetchIncentiveSettings, fetchPersonIncentives, saveCompletions, saveRequiredTraining, saveTier, saveTiers,
+  PAY_INCENTIVE_LIMITS, fetchIncentiveSettings, fetchPersonIncentives, saveCompletions, saveTier, saveTiers,
 } from '../../api/payIncentives';
+import { fetchTrainingCourses, saveTrainingCourses } from '../../api/externalTraining';
 import {
   coursesProblem, moneyText, moved, optionalLine, repricedHoldersText, semesterText, senInput, tierPayChangeText, tierRangeText, tiersProblem,
   trainingProgress, type CourseDraft, type TierDraft,
@@ -46,7 +47,10 @@ describe('Pay incentives — the calls to the server', () => {
   it('reads and saves the settings, and a person’s record, at the right addresses with the right bodies', async () => {
     sent.mockClear();
     await fetchIncentiveSettings();
-    await saveRequiredTraining({ allowanceSen: 20000, minOptional: 1, courses: [{ id: 'c1', name: 'First aid', mandatory: true }] });
+    await fetchTrainingCourses();
+    await saveTrainingCourses({ allowanceSen: 20000, minOptional: 1, courses: [{ id: 'c1', name: 'First aid', mandatory: true, frequency: 'YEAR', positionIds: ['P-TCH'], countsToAllowance: true }] });
+    // Without pay the list goes without the amount, the minimum and the ticks (the server never sent them).
+    await saveTrainingCourses({ courses: [{ name: 'Child protection', mandatory: true, frequency: 'ONCE', positionIds: 'ALL' }] });
     await saveTiers([{ name: 'Diploma', condition: '', amountSen: 10000 }]);
     await fetchPersonIncentives('t-ann');
     await fetchPersonIncentives('t/ann', '2026-S1');
@@ -54,7 +58,9 @@ describe('Pay incentives — the calls to the server', () => {
     await saveTier('t-ann', null);
     expect(sent.mock.calls.map(([url, init]) => [url, init?.method ?? 'GET', init?.body ?? null])).toEqual([
       ['/api/pay-incentives/settings', 'GET', null],
-      ['/api/pay-incentives/settings/training', 'PUT', JSON.stringify({ allowanceSen: 20000, minOptional: 1, courses: [{ id: 'c1', name: 'First aid', mandatory: true }] })],
+      ['/api/training/courses', 'GET', null],
+      ['/api/training/courses', 'PUT', JSON.stringify({ allowanceSen: 20000, minOptional: 1, courses: [{ id: 'c1', name: 'First aid', mandatory: true, frequency: 'YEAR', positionIds: ['P-TCH'], countsToAllowance: true }] })],
+      ['/api/training/courses', 'PUT', JSON.stringify({ courses: [{ name: 'Child protection', mandatory: true, frequency: 'ONCE', positionIds: 'ALL' }] })],
       ['/api/pay-incentives/settings/tiers', 'PUT', JSON.stringify({ tiers: [{ name: 'Diploma', condition: '', amountSen: 10000 }] })],
       ['/api/teachers/t-ann/pay-incentives', 'GET', null],
       ['/api/teachers/t%2Fann/pay-incentives?semester=2026-S1', 'GET', null],
@@ -162,6 +168,22 @@ describe('Pay incentives — what stops HR’s settings being saved', () => {
     expect(coursesProblem([draft('First aid', true), draft('Phonics')], '2')).toBe('There’s only 1 optional course, so at most 1 can be needed.');
     expect(coursesProblem([draft('Phonics'), draft('Art')], '3')).toBe('There are only 2 optional courses, so at most 2 can be needed.');
     expect(coursesProblem([draft('Phonics'), draft('Art')], ' 2 ')).toBeNull();
+  });
+
+  it('needs positions on every course — the server’s words, naming the course — and counts only the optional courses that count toward the allowance', () => {
+    expect(coursesProblem([draft('First aid', true), { ...draft('Phonics'), positionIds: [] }], '0')).toBe('Choose the positions for “Phonics”, or All positions.');
+    expect(coursesProblem([{ ...draft('Phonics'), positionIds: ['P-TCH'] }, { ...draft('Art'), positionIds: 'ALL' }], '2')).toBeNull();
+    const oneCounts = [draft('Phonics'), { ...draft('Art'), countsToAllowance: false }];
+    expect(coursesProblem(oneCounts, '1')).toBeNull();
+    expect(coursesProblem(oneCounts, '2')).toBe('There’s only 1 optional course that counts, so at most 1 can be needed.');
+    expect(coursesProblem([{ ...draft('Phonics'), countsToAllowance: false }, { ...draft('Art'), countsToAllowance: false }], '1'))
+      .toBe('There are only 0 optional courses that count, so at most 0 can be needed.');
+  });
+
+  it('checks no minimum for someone without pay — it isn’t theirs to set — but still checks the courses', () => {
+    expect(coursesProblem([draft('Phonics')], null)).toBeNull();
+    expect(coursesProblem([{ ...draft('Phonics'), positionIds: [] }], null)).toBe('Choose the positions for “Phonics”, or All positions.');
+    expect(coursesProblem([draft('Phonics'), draft('phonics')], null)).toBe('Two courses are called “phonics”.');
   });
 
   it('lets good tiers through, and needs a name, names and conditions of at most 120, no two the same, and at most 20', () => {

@@ -4,7 +4,7 @@ import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { AccessCard, AccessCheckFailed } from '../components/common/AccessCard.js';
 import { useDelayedFlag } from '../hooks/useDelayedFlag.js';
 import { usePermissions } from '../hooks/usePermissions.js';
-import { NO_ACCESS_PATH, landingPathFor, storedTeacherId } from '../utils/landingPath.js';
+import { NO_ACCESS_PATH, deviceNow, landingPathFor, storedTeacherId } from '../utils/landingPath.js';
 
 const MUTED = '#64748b';
 
@@ -20,7 +20,7 @@ export default function NoAccessPage() {
   const slow = useDelayedFlag(loading);
   if (loading) return slow ? <LoadingSpinner label="Checking your access" /> : null;
   if (failed) return <AccessCheckFailed />;
-  const landing = landingPathFor(permissions!, storedTeacherId());
+  const landing = landingPathFor(permissions!, storedTeacherId(), deviceNow());
   if (landing !== NO_ACCESS_PATH) return <Navigate to={landing} replace />;
   return (
     <AccessCard icon={faUserLock} title="You’re logged in, but nothing’s assigned yet">

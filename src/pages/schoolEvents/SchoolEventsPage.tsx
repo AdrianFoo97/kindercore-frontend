@@ -137,9 +137,12 @@ export default function SchoolEventsPage({ page }: { page: Tab }) {
       {!past && tab === 'upcoming' && (
         <TogglePill on={showCancelled} onChange={setShowCancelled} height={h} icon={faBan} label="Show cancelled" />
       )}
+      {/* Phone: on its own full-width row under the year and Collapse all, its label never cut (order puts it last). */}
       {!past && tab === 'planning' && (
-        <MonthsFilter chosen={chosen} preset={monthsPreset} hasActive={!!activeFrom} counts={monthCounts}
-          onChoose={chooseMonths} onPreset={setMonths} height={h} grow={isMobile} />
+        <div style={isMobile ? { order: 1, flexBasis: '100%', display: 'flex', minWidth: 0 } : { display: 'contents' }}>
+          <MonthsFilter chosen={chosen} preset={monthsPreset} hasActive={!!activeFrom} counts={monthCounts}
+            onChoose={chooseMonths} onPreset={setMonths} height={h} grow={isMobile} />
+        </div>
       )}
       {!past && foldable.length > 1 && (
         // Phone: icon only, so the row fits on one line; the words stay as its name.
@@ -339,6 +342,16 @@ function Starts({ e, today, second = false }: { e: ManagedEventRow; today: strin
  * "countdown first"), then date · time; Planning leads with the date (and start time), then the countdown or "Not
  * confirmed in time"; Past: the date, then the time. A cancelled row's date is struck out.
  */
+/** A row's second line, wrapping only between its parts — the date · time, then "· countdown" — never inside one. */
+function DateLine({ e, today, date, countdown }: { e: ManagedEventRow; today: string; date: { text: string; noDate: boolean }; countdown: boolean }) {
+  return (
+    <span style={muted}>
+      <span style={{ whiteSpace: 'nowrap' }}>{date.noDate ? <NoDate text={date.text} /> : date.text}{timesLabel(e) ? ` · ${timesLabel(e)}` : ''}</span>
+      {countdown && <> <span style={{ whiteSpace: 'nowrap' }}>· <Starts e={e} today={today} second /></span></>}
+    </span>
+  );
+}
+
 function WhenCell({ e, today, lead, yearShown }: { e: ManagedEventRow; today: string; lead: 'countdown' | 'date' | 'past'; yearShown?: number }) {
   const d = dateText(e, today, yearShown);
   const cancelled = e.status === 'CANCELLED';
@@ -513,7 +526,7 @@ function EventTable({ today, year, mobile, onOpen, onStep, canPlan, past = false
                           <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700, color: T.strong }}>{e.title}</span>
                           <span style={{ fontSize: 13, flexShrink: 0 }}>{showStatus ? <EventStatusPill status={e.status} phase={e.phase} lastDay={e.lastDay} today={today} /> : <Starts e={e} today={today} />}</span>
                         </span>
-                        <span style={muted}>{d.noDate ? <NoDate text={d.text} /> : d.text}{timesLabel(e) ? ` · ${timesLabel(e)}` : ''}{mode === 'planning' && e.status !== 'CANCELLED' && <> · <Starts e={e} today={today} second /></>}</span>
+                        <DateLine e={e} today={today} date={d} countdown={mode === 'planning' && e.status !== 'CANCELLED'} />
                         {e.stage && upcoming && <span style={{ ...muted, display: 'flex' }}><StageMeter stage={e.stage} position={e.stagePosition} /></span>}
                         {e.clashes.length > 0 && <span style={muted}><ClashMark clashes={e.clashes} /></span>}
                       </span>

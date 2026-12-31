@@ -42,8 +42,8 @@ import { useFocusNow, type FocusNow } from './focusNow.js';
 // (personal-tasks.md; shown to them and the people above them in the reporting line, never part of the school timetable).
 //  • Mine — only your own lessons and tasks (every branch you work at), and your personal tasks.
 //  • By class — a class's lessons and who teaches them. Opens on the class they're teaching now or next (user, 2026-12-21).
-//  • My team — shown only to someone with people below them in the reporting
-//    line: pick a team member to see theirs.
+//  • My team — shown only to someone with people below them in the reporting line: each team member is a choice in the
+//    same dropdown (its "My team" group), the address `?view=team&who=<id>`.
 //  • Shadowing — each colleague you shadow (ADR 0079), on your own Timetable only: their lessons, read-only.
 // The view, class, person and day are in the address, so Back returns to them.
 
@@ -53,6 +53,8 @@ const C = {
   accent: STAFF.violet, accentText: STAFF.violetText, field: STAFF.lilac,
 };
 type View = 'mine' | 'class' | 'team' | 'shadow';
+/** A team member's choice in the dropdown: `team:<id>` (as Shadowing's `shadow:<id>`). */
+const TEAM_CHOICE = 'team:';
 
 export default function TeacherTimetablePage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -67,16 +69,31 @@ export default function TeacherTimetablePage() {
   const ownDay = isOwn || (!!id && viewedStaffId() === id);
   const shadowing = useShadowing(id, ownDay);
   const asked = params.get('view');
-  const view: View = asked === 'class' || (asked === 'team' && hasTeam) ? asked : shadowing.shown ? 'shadow' : 'mine';
+  // My team: while the team loads, the choice waits ("My team", busy) — never Mine first and then a jump. Failed or
+  // nobody below them: no group, Mine.
+  const teamWaiting = asked === 'team' && team.isPending;
+  const view: View = asked === 'class' || (asked === 'team' && (hasTeam || teamWaiting)) ? asked : shadowing.shown ? 'shadow' : 'mine';
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) { if (v) next.set(k, v); else next.delete(k); }
     setParams(next, { replace: true });
   };
-  const pick = (v: string) => set(v.startsWith(SHADOW_CHOICE)
-    ? { view: 'shadow', who: v.slice(SHADOW_CHOICE.length) }
-    // Leaving a shadow address drops its id (shown or still loading), so My team opens on its own first person.
-    : { view: v === 'mine' ? null : v, ...(params.get('view') === 'shadow' ? { who: null } : {}) });
+  // A team member: their id in the address. Mine and By class carry no person, so it's dropped.
+  const pick = (v: string) => set(v.startsWith(SHADOW_CHOICE) ? { view: 'shadow', who: v.slice(SHADOW_CHOICE.length) }
+    : v.startsWith(TEAM_CHOICE) ? { view: 'team', who: v.slice(TEAM_CHOICE.length) }
+      : { view: v === 'mine' ? null : v, who: null });
+  // The team member shown: the address's, or — no `who`, or one no longer in the team — the first, put in the address
+  // in place (no Back step).
+  const askedWho = params.get('who');
+  const teamWho = view === 'team' && hasTeam
+    ? (team.data!.some(p => p.id === askedWho) ? askedWho! : team.data![0].id)
+    : null;
+  useEffect(() => {
+    if (teamWho && teamWho !== askedWho) setParams(p => { const next = new URLSearchParams(p); next.set('who', teamWho); return next; }, { replace: true });
+  }, [teamWho, askedWho, setParams]);
+  const teamChoices: Choice[] = teamWaiting ? [{ value: TEAM_CHOICE + (askedWho ?? ''), label: 'My team' }]
+    : (team.data ?? []).map(p => ({ value: TEAM_CHOICE + p.id, label: p.name }));
+  const whose = view === 'shadow' ? shadowing.choice : view === 'team' ? TEAM_CHOICE + (teamWho ?? askedWho ?? '') : view;
   // The day is in the address too, so tapping the Timetable tab (its bare address) opens Mine, today.
   const day = dayFromParam(params.get('day'));
   // Opens at now when the page opens or the Timetable tab is tapped (TeacherMobileNav sends focusNow) — never when the
@@ -108,7 +125,8 @@ export default function TeacherTimetablePage() {
   const shadowedBy = view === 'mine' ? shadowing.shadowedBy : null;
   const person = view === 'shadow' ? shadowing.person : undefined;
 
-  const views: Choice[] = [{ value: 'mine', label: 'Mine' }, { value: 'class', label: 'By class' }, ...(hasTeam ? [{ value: 'team', label: 'My team' }] : [])];
+  const views: Choice[] = [{ value: 'mine', label: 'Mine' }, { value: 'class', label: 'By class' }];
+  const groups: ChoiceGroup[] = [{ label: 'My team', choices: teamChoices }, { label: 'Shadowing', choices: shadowing.choices }];
   return (
     <div style={{
       paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingLeft: isMobile ? 16 : 32, paddingRight: isMobile ? 16 : 32, paddingBottom: 40,
@@ -116,23 +134,19 @@ export default function TeacherTimetablePage() {
       // A phone: violet all the way down, as the Leaderboard (user's mock-up, 2026-12-27).
       background: isMobile ? TEACHER_WASH_FULL : C.bg,
     }} data-own-wash={isMobile || undefined}>
-      <div style={{ maxWidth: isMobile ? 640 : 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ maxWidth: 640, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <h1 style={{ ...STAFF_H1, flex: isMobile ? 'none' : 1, paddingLeft: 4, fontSize: isMobile ? 30 : 24 }}>Timetable</h1>
+          <h1 style={{ ...STAFF_H1, flex: isMobile ? 'none' : 1, paddingLeft: 4 }}>Timetable</h1>
           {canAdd && !isMobile && (
             <button type="button" onClick={addTask} className="kc-addtask kc-press" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 16px', border: 'none', borderRadius: 999, background: C.accent, color: '#fff', fontSize: 14, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' }}>
               <FontAwesomeIcon icon={faPlus} aria-hidden />Add task
             </button>
           )}
-          <WhoseSelect plain={isMobile} options={views} shadowing={shadowing.choices} value={view === 'shadow' ? shadowing.choice : view} busy={view === 'shadow' && shadowing.waiting} onChange={pick} />
+          <WhoseSelect plain={isMobile} options={views} groups={groups} value={whose} busy={(view === 'shadow' && shadowing.waiting) || teamWaiting} onChange={pick} />
         </div>
         {shadowedBy && <QuietLine text={shadowedBy} />}
         {person && <QuietLine text={shadowLine(person.name)} />}
         {view === 'class' && <ClassPicker value={classId} loading={own.loading} onChange={c => set({ class: c })} />}
-        {view === 'team' && (
-          <Picker label="Team member" value={params.get('who') ?? team.data?.[0]?.id ?? ''} onChange={w => set({ who: w })}
-            options={(team.data ?? []).map(p => ({ value: p.id, label: p.name }))} />
-        )}
         <DayStrip value={day} onChange={d => set({ day: String(d) })} />
         {/* 12 from the strip and from the day card (the column's 16, less 4 each side). */}
         {isMobile && canAdd && (
@@ -145,10 +159,10 @@ export default function TeacherTimetablePage() {
         {view === 'mine' && shadowing.failed && <LoadFailed what="who you shadow" busy={shadowing.retrying} onRetry={shadowing.retry} />}
         {view === 'mine' && <PersonDay teacherId={id} day={day} whose="your" focus={focus} look={look} onPlan={canAdd ? planTask : undefined}
           onOpen={isOwn ? task => setSheet({ teacherId: id, target: { kind: 'edit', task } }) : undefined} onAdd={canAdd ? addTask : undefined} />}
-        {view === 'team' && hasTeam && (() => {
-          const who = params.get('who') ?? team.data![0].id;
-          return <PersonDay teacherId={who} day={day} whose="their" focus={focus} look={look} onOpen={task => setSheet({ teacherId: who, target: { kind: 'view', task } })} />;
-        })()}
+        {view === 'team' && teamWho && (
+          <PersonDay teacherId={teamWho} day={day} whose="their" focus={focus} look={look} onOpen={task => setSheet({ teacherId: teamWho, target: { kind: 'view', task } })} />
+        )}
+        {view === 'team' && teamWaiting && <LoadingSpinner delay={250} />}
         {view === 'shadow' && (person ? <ShadowDay person={person} teacherId={id} day={day} focus={focus} look={look} /> : <LoadingSpinner delay={250} />)}
         {view === 'class' && !own.loading && <ClassDay classId={classId} day={day} focus={focus} look={look} />}
       </div>
@@ -160,6 +174,8 @@ export default function TeacherTimetablePage() {
 
 /** A choice in the "Whose timetable" dropdown. */
 type Choice = { value: string; label: string };
+/** A named group of people in it (My team, Shadowing) — drawn only when it has someone. */
+type ChoiceGroup = { label: string; choices: Choice[] };
 
 /**
  * The colleagues you shadow (ADR 0079), as the dropdown's choices, and the one the address asks for
@@ -561,11 +577,12 @@ const clockTime = (minute: number) => {
  * be picked (offline the read waits). Pressed, the pill gives (`kc-press`) and deepens its tint at once. It shows the
  * select's keyboard focus (`kc-select-pill`).
  */
-function WhoseSelect({ options, shadowing, value, onChange, plain, busy }: {
-  options: Choice[]; shadowing: Choice[]; value: string; onChange: (v: string) => void; plain: boolean; busy: boolean;
+/** One dropdown for whose timetable: Mine, By class, then each group's people. The pill shows the name alone. */
+function WhoseSelect({ options, groups, value, onChange, plain, busy }: {
+  options: Choice[]; groups: ChoiceGroup[]; value: string; onChange: (v: string) => void; plain: boolean; busy: boolean;
 }) {
   const option = (o: Choice) => <option key={o.value} value={o.value}>{o.label}</option>;
-  const chosen = [...options, ...shadowing].find(o => o.value === value)?.label ?? '';
+  const chosen = [...options, ...groups.flatMap(g => g.choices)].find(o => o.value === value)?.label ?? '';
   const ink = busy ? C.muted : C.accentText;
   return (
     <span className={busy ? 'kc-select-pill' : 'kc-select-pill kc-press kc-whose-pill'} style={{
@@ -578,7 +595,7 @@ function WhoseSelect({ options, shadowing, value, onChange, plain, busy }: {
       <select aria-label="Whose timetable" aria-busy={busy || undefined} value={value} onChange={e => onChange(e.target.value)} className="in-frame kc-whose-select"
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, opacity: 0, appearance: 'none', WebkitAppearance: 'none', fontSize: 16, cursor: 'pointer' }}>
         {options.map(option)}
-        {shadowing.length > 0 && <optgroup label="Shadowing">{shadowing.map(option)}</optgroup>}
+        {groups.map(g => g.choices.length > 0 && <optgroup key={g.label} label={g.label}>{g.choices.map(option)}</optgroup>)}
       </select>
     </span>
   );

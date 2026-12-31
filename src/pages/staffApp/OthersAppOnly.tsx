@@ -5,6 +5,7 @@ import { fetchTeachers } from '../../api/planner.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
+import { STAFF_H1 } from '../../components/common/staffTheme.js';
 import { ViewOnlyBand } from '../rewards/rewardsUi.js';
 
 // Someone else's staff app (View Staff App, or another person's /teachers/:id page) shows the person's own data as they
@@ -39,8 +40,8 @@ export function OwnAppOnly({ title, action, children }: { title: string; action:
       paddingLeft: isMobile ? 16 : 32, minHeight: '100vh', background: '#f8fafc',
       fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: '#475569',
     }}>
-      <div style={{ maxWidth: isMobile ? 640 : 560, margin: '0 auto' }}>
-        <h1 style={{ margin: '0 0 16px', paddingLeft: 4, fontSize: isMobile ? 30 : 24, fontWeight: 800, color: '#334155', letterSpacing: '-0.02em' }}>
+      <div style={{ maxWidth: 640, margin: '0 auto' }}>
+        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4 }}>
           {title}
         </h1>
         {/* No note in the View Staff App window: the floating "View only" pill says it. */}

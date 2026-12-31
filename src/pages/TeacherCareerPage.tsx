@@ -18,6 +18,7 @@ import {
 import { useCategoryMeta } from '../utils/missionCategoryIcons.js';
 import { useMissionTargets } from '../hooks/useMissionTargets.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
+import { STAFF } from '../components/common/staffTheme.js';
 import { uploadUrl } from '../api/upload.js';
 import { useToast } from '../components/common/Toast.js';
 import { AchievementStrip } from '../components/career/AchievementStrip.js';
@@ -972,7 +973,7 @@ function getStageStyle(state: StageState): StageStyleSet {
 export function CareerJourneyVertical({
   ladder, currentPositionId, currentLevel, nextPositionId, isCurrentInLadder,
   missionsCompleted, missionsTotal, missionPct, appraisalRequired, appraisalCurrent, supervisorRequired = true,
-  teacherId,
+  teacherId, layout,
 }: {
   ladder: { positionId: string; name: string; titleWeight: number; maxLevel?: number; badgeUrl?: string | null; roleFocus?: string | null; description?: string | null; basicSalary?: number | null; payRangeMin?: number | null; payRangeMax?: number | null }[];
   currentPositionId: string | null;
@@ -994,8 +995,13 @@ export function CareerJourneyVertical({
   /** Teacher id — drives the "Open Mission Board" footer CTA on the
    *  position detail sheet. */
   teacherId?: string;
+  /** 'trail': the winding trail at every width (the staff app's Career journey). Left out: the trail on a phone, HR's
+   *  framed timeline wider. */
+  layout?: 'trail';
 }) {
   const { isMobile } = useIsMobile();
+  // The winding trail: the phone's layout, or the staff app's at any width; otherwise HR's framed timeline.
+  const trail = isMobile || layout === 'trail';
   if (ladder.length === 0) return null;
   const currentIdx = isCurrentInLadder ? ladder.findIndex(p => p.positionId === currentPositionId) : -1;
 
@@ -1031,7 +1037,7 @@ export function CareerJourneyVertical({
     // full-bleed timeline on the phone (no inner border competing with
     // the page background). Desktop keeps the framed card for the HR
     // sidebar layout.
-    <div style={isMobile ? undefined : { ...s.card }} className="tcp-card">
+    <div style={trail ? undefined : { ...s.card }} className="tcp-card">
       {/* ── Header ─────────────────────────────────────────────────────── */}
       {/* Three-tier composition:
           1. Eyebrow — names the surface
@@ -1043,7 +1049,7 @@ export function CareerJourneyVertical({
           Hidden on mobile — the teacher My Journey page already prints
           its own "Your Career Journey" intro above, so this inner block
           would be duplicate chrome on the phone view. */}
-      {!isMobile && (
+      {!trail && (
       <div style={{ marginBottom: SP.lg }}>
         <div style={{
           fontSize: 10, fontWeight: 700, color: C.muted,
@@ -1091,8 +1097,9 @@ export function CareerJourneyVertical({
           connector (with level beads where applicable) down to the
           next stage. Reads like an RPG progression path rather than a
           sidebar widget. */}
-      {isMobile ? (
+      {trail ? (
         <MobileJourneyStack
+          staff={layout === 'trail'}
           ladder={ladder}
           stateFor={stateFor}
           currentIdx={currentIdx}
@@ -1108,7 +1115,7 @@ export function CareerJourneyVertical({
       ) : null}
 
       {/* ── Desktop timeline (side rail + grid) ─────────────────────── */}
-      {!isMobile && (
+      {!trail && (
       <div style={{ position: 'relative' }}>
         {/* Current-stage card — softly framed background with a blue
             left accent and gentle glow so the active rank reads as the
@@ -1440,8 +1447,10 @@ export function CareerJourneyVertical({
 function MobileJourneyStack({
   ladder, stateFor, currentIdx, currentLevel, nextPositionId,
   missionsCompleted, missionsTotal, appraisalRequired, appraisalCurrent, supervisorRequired = true,
-  teacherId,
+  teacherId, staff = false,
 }: {
+  /** The staff app's Career journey: names plum, the role line dusk, "View details" violet with a real hit area. */
+  staff?: boolean;
   ladder: { positionId: string; name: string; titleWeight: number; maxLevel?: number; badgeUrl?: string | null; roleFocus?: string | null; description?: string | null; basicSalary?: number | null; payRangeMin?: number | null; payRangeMax?: number | null }[];
   stateFor: (i: number, p: any) => StageState;
   currentIdx: number;
@@ -1459,6 +1468,7 @@ function MobileJourneyStack({
   // the full role-focus + description sheet; tapping the backdrop or
   // close button clears it.
   const [openIdx, setOpenIdx] = useState<number | null>(null);
+  const { isMobile: isPhone } = useIsMobile();
   const openPos = openIdx != null ? ladder[openIdx] : null;
   const openState = openIdx != null ? stateFor(openIdx, ladder[openIdx]) : 'locked';
 
@@ -1655,7 +1665,7 @@ function MobileJourneyStack({
               <span style={{
                 fontSize: isCurrent ? 20 : 16,
                 fontWeight: isCurrent ? 800 : 700,
-                color: style.nameColor,
+                color: staff ? STAFF.plum : style.nameColor,
                 letterSpacing: '-0.018em',
                 lineHeight: 1.2,
               }}>
@@ -1670,8 +1680,8 @@ function MobileJourneyStack({
               {p.roleFocus && (
                 <span style={{
                   marginTop: -2,
-                  fontSize: 11, fontWeight: 600,
-                  color: C.muted,
+                  fontSize: staff ? 13 : 11, fontWeight: 600,
+                  color: staff ? STAFF.dusk : C.muted,
                   lineHeight: 1.3,
                   letterSpacing: '-0.005em',
                 }}>
@@ -1696,6 +1706,7 @@ function MobileJourneyStack({
                 <button
                   type="button"
                   onClick={() => setOpenIdx(i)}
+                  className={staff ? 'kc-press-text' : undefined}
                   style={{
                     display: 'inline-flex', alignItems: 'center', gap: 3,
                     padding: '2px 6px',
@@ -1705,6 +1716,11 @@ function MobileJourneyStack({
                     fontSize: 11, fontWeight: 600, color: C.primary,
                     cursor: 'pointer',
                     whiteSpace: 'nowrap' as const,
+                    // Staff: 13/700 violet, its hit area 44 on a phone and 28 wider, the line kept where it was.
+                    ...(staff ? {
+                      fontSize: 13, fontWeight: 700, color: STAFF.violetText, gap: 4,
+                      minHeight: isPhone ? 44 : 28, margin: titleOnLeft ? (isPhone ? '-12px -6px -10px 0' : '-4px -6px -2px 0') : (isPhone ? '-12px 0 -10px -6px' : '-4px 0 -2px -6px'),
+                    } : null),
                   }}
                 >
                   View details

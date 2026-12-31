@@ -94,6 +94,8 @@ import TeacherRequestFeaturePage from './pages/featureRequests/TeacherRequestFea
 import FeatureRequestsPage from './pages/featureRequests/FeatureRequestsPage.js';
 import ManagerHomePage from './pages/manage/ManagerHomePage.js';
 import ManagerTopBar from './pages/manage/ManagerTopBar.js';
+import { managerHeaderTeacherId } from './pages/manage/useManagerHeader.js';
+import { STAFF_PAGE_TOP_ON_COMPUTER } from './constants/layout.js';
 import { useSignedInUser } from './utils/signedInUser.js';
 import TeacherIncidentsPage from './pages/TeacherIncidentsPage.js';
 import TeacherReportIncidentPage from './pages/TeacherReportIncidentPage.js';
@@ -278,10 +280,10 @@ function ProtectedLayout() {
   if (FULL_SCREEN.test(pathname)) return <><Outlet /><IdleSignOut /></>;
   // Staff on a phone, off the staff app = the manager view: a plain header
   // (back + "Staff app") instead of the admin nav bar — its tiles replace the menus.
-  const managerTeacherId = isMobile && !teacherSurface ? user?.teacherId ?? null : null;
+  const managerTeacherId = managerHeaderTeacherId(isMobile, pathname, search, user?.teacherId);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
-      {managerTeacherId ? <ManagerTopBar teacherId={managerTeacherId} /> : !showTeacherChrome && <Navbar />}
+      {managerTeacherId ? <ManagerTopBar teacherId={managerTeacherId} /> : !showTeacherChrome && <Navbar mode={teacherSurface ? 'staff' : 'manager'} />}
       <div
         ref={scrollRef}
         style={{
@@ -290,23 +292,23 @@ function ProtectedLayout() {
           // text): without it, such text is placed against the page itself and makes the whole window scroll too.
           position: 'relative',
           paddingBottom: showBottomNavSpace ? TEACHER_NAV_SPACE : undefined,
-          // Same colour as the page (the staff app's pale violet on a phone), so the space kept free under the floating
-          // bottom nav doesn't show as a strip of another colour.
-          background: showTeacherChrome ? TEACHER_PALE : '#f8fafc',
-          // Collapses TEACHER_CONTENT_TOP to 0 on every teacher page when
-          // the real Navbar (in-flow, not floating) is what's showing —
-          // see TeacherTopBar.tsx's TEACHER_CONTENT_TOP comment.
-          ...(!showTeacherChrome ? { '--teacher-content-top': '0px' } as React.CSSProperties : null),
+          // Same colour as the page (the staff app's pale violet in the staff view, at every width), so the space kept
+          // free under the floating bottom nav doesn't show as a strip of another colour.
+          background: teacherSurface ? TEACHER_PALE : '#f8fafc',
+          // TEACHER_CONTENT_TOP when the real Navbar (in-flow, not floating) shows — see TeacherTopBar.tsx's comment: a
+          // staff page on a computer starts 28 below the bar, as Home does; elsewhere (the phone's Manager view) 0.
+          ...(!showTeacherChrome ? { '--teacher-content-top': teacherSurface && !isMobile ? STAFF_PAGE_TOP_ON_COMPUTER : '0px' } as React.CSSProperties : null),
         }}
       >
         {showTeacherChrome && <TeacherTopBar />}
-        {/* Every staff-app page on a phone gets the violet wash behind its title (teacherPageBg — the one copy); a page
-            with its own taller hero marks its root data-own-wash. Painted on the page's root, so it scrolls with it. */}
-        {showTeacherChrome && <style>{`.teacher-wash > :first-child:not([data-own-wash]) { background-image: ${teacherWash('title')} !important; }`}</style>}
-        <div className={showTeacherChrome ? 'teacher-wash' : undefined} style={{ flex: 1, background: showTeacherChrome ? TEACHER_PALE : '#f8fafc' }}>
+        {/* Every staff-app page gets the violet wash behind its title, on a phone and a computer alike (the user's rule:
+            staff pages keep the violet tint) — teacherPageBg, the one copy; a page with its own taller hero marks its
+            root data-own-wash. Painted on the page's root, so it scrolls with it. */}
+        {teacherSurface && <style>{`.teacher-wash > :first-child:not([data-own-wash]) { background-image: ${teacherWash('title')} !important; }`}</style>}
+        <div className={teacherSurface ? 'teacher-wash' : undefined} style={{ flex: 1, background: teacherSurface ? TEACHER_PALE : '#f8fafc' }}>
           <Outlet />
         </div>
-        <AppFooter />
+        <AppFooter staffView={teacherSurface} />
       </div>
       {showTeacherChrome && <TeacherMobileNav />}
       <ViewOnlyPill />
@@ -320,12 +322,12 @@ function ProtectedLayout() {
 // surface definition TeacherMobileNav/TeacherTopBar already use, kept
 // as one shared helper so this can't drift narrower than the real set
 // of teacher routes again.
-function AppFooter() {
+function AppFooter({ staffView }: { staffView: boolean }) {
   const { isMobile } = useIsMobile();
   // Copyright/version clutter on a narrow screen — hidden on every
-  // mobile view now, not just the teacher-surface routes that already
-  // hid it for their own floating-chrome reasons.
-  if (isMobile) return null;
+  // mobile view, and in the staff view at every width (the version stays
+  // in the manager view).
+  if (isMobile || staffView) return null;
   return (
     <footer style={{
       padding: '12px 24px', borderTop: '1px solid #e2e8f0',

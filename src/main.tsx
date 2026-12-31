@@ -263,6 +263,16 @@ globalStyle.textContent = `
     color: #57506B !important;
   }
 
+  /* The staff search field (StaffSearchField): no edge (it also carries in-frame), a 2px violet ring on focus, as the staff
+     pill selects; the hint stays in dusk while typing starts. Doubled to outrank input:focus and its placeholder rule. */
+  input.kc-search.kc-search:focus { outline: 2px solid #7C3AED !important; outline-offset: 2px !important; box-shadow: none !important; }
+  input.kc-search.kc-search::placeholder, input.kc-search.kc-search:focus::placeholder { color: #57506B !important; opacity: 1; }
+  input.kc-search::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+
+  /* A staff page's title size (STAFF_H1): 30 on a phone, 24 from 768px — one place for every staff page. */
+  :root { --staff-h1-size: 30px; }
+  @media (min-width: 768px) { :root { --staff-h1-size: 24px; } }
+
   /* Phone-width helpers (matches useIsMobile's 768px). Most layout lives in
      inline style objects, so these use !important to override them — tag the
      element with the class instead of threading useIsMobile through. */

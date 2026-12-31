@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => { localStorage.clear(); window.history.pushState({}, '', '/'); });
 
-describe('The layout behind the pages — pale violet down to the bottom in the staff app on a phone', () => {
+describe('The layout behind the pages — pale violet down to the bottom in the staff app, grey on admin pages', () => {
   it('paints the staff app’s page wrapper and scroll area pale violet on a phone — under the bottom tab bar too', async () => {
     open('/teachers/t-1/leaderboard');
     const { wrapper, scroller } = await layoutOf('The staff page');
@@ -70,12 +70,14 @@ describe('The layout behind the pages — pale violet down to the bottom in the 
     expect([wrapper.style.background, scroller.style.background]).toEqual([GREY, GREY]);
   });
 
-  it('keeps the staff app page grey on a computer, where it has the admin bar instead of the tab bar', async () => {
+  // The user's rule (2026-12-30): staff pages keep the violet-tinted background. Since ADR 0094 the staff view on a computer
+  // is the full-width page under the top bar in its staff view, and it keeps that tint too — only admin pages are grey.
+  it('paints the staff app page pale violet on a computer too, under the top bar in its staff view — staff pages keep the violet tint at every width', async () => {
     screenSize.mobile = false;
     open('/teachers/t-1/leaderboard');
     const { wrapper, scroller } = await layoutOf('The staff page');
-    expect(screen.getByText('Admin bar')).toBeTruthy();
+    expect(screen.getByText('Admin bar')).toBeTruthy(); // the computer's one top bar (Navbar), here in its staff view
     expect(screen.queryByText('Staff tab bar')).toBeNull();
-    expect([wrapper.style.background, scroller.style.background]).toEqual([GREY, GREY]);
+    expect([wrapper.style.background, scroller.style.background]).toEqual([PALE, PALE]);
   });
 });

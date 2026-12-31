@@ -1,5 +1,7 @@
 import { useParams } from 'react-router-dom';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
+import { STAFF_H1 } from '../../components/common/staffTheme.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
 import MyOnboardingPanel from './MyOnboardingPanel.js';
 
 /**
@@ -8,10 +10,12 @@ import MyOnboardingPanel from './MyOnboardingPanel.js';
  */
 export default function TeacherMyOnboardingPage() {
   const { id = '' } = useParams<{ id: string }>();
+  const { isMobile } = useIsMobile();
+  const side = isMobile ? 16 : 32;
   return (
-    <div style={{ padding: `${TEACHER_CONTENT_TOP} 16px 32px`, minHeight: '100%', fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
+    <div style={{ padding: `${TEACHER_CONTENT_TOP} ${side}px 32px`, minHeight: '100%', fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
-        <h1 style={{ margin: '0 0 16px', paddingLeft: 4, fontSize: 30, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>Onboarding</h1>
+        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 2 }}>Onboarding</h1>
         <MyOnboardingPanel teacherId={id} />
       </div>
     </div>

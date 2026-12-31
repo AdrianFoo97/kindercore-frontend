@@ -1,5 +1,6 @@
 import { formatMoney } from '../../utils/money.js';
 import { PAY_INCENTIVE_LIMITS, type PersonIncentives, type Semester, type Tier } from '../../api/payIncentives.js';
+import type { CoursePositions } from '../../api/externalTraining.js';
 
 // Pay incentives' words and rules (required training, qualification tiers). Pure: money, semesters, where a person is
 // with this semester's training, and why a settings form can't be saved yet. The server checks the same (payIncentives.logic).
@@ -94,23 +95,43 @@ function duplicateOf(names: string[]): string | null {
   return null;
 }
 
-export interface CourseDraft { key: string; id?: string; name: string; mandatory: boolean }
+export interface CourseDraft {
+  key: string; id?: string; name: string; mandatory: boolean;
+  /** All positions, or the ones chosen — none chosen yet is `[]`. */
+  positionIds?: CoursePositions;
+  /** Counts toward the training allowance (left out: counts, as before the tick). */
+  countsToAllowance?: boolean;
+}
 
-/** Why the course list can't be saved, or null. `min` is what's typed in "At least [N] optional". */
-export function coursesProblem(courses: CourseDraft[], min: string): string | null {
+/** "Choose the positions for “Phonics”, or All positions." — or "for course 4" while it has no name (the server's words). */
+export const positionsMissingText = (name: string, index: number): string =>
+  `Choose the positions for ${name.trim() ? `“${name.trim()}”` : `course ${index + 1}`}, or All positions.`;
+
+/**
+ * Why the course list can't be saved, or null (the server's checks, payIncentives.logic requiredTrainingProblem). `min` is
+ * what's typed in "At least [N] optional" — null when the caller has no pay, so it isn't theirs to check.
+ */
+export function coursesProblem(courses: CourseDraft[], min: string | null): string | null {
   if (courses.length > PAY_INCENTIVE_LIMITS.courses) return `List at most ${PAY_INCENTIVE_LIMITS.courses} courses.`;
   if (courses.some(c => !c.name.trim())) return 'Give every course a name.';
   if (courses.some(c => c.name.trim().length > PAY_INCENTIVE_LIMITS.courseName)) return `Course names can be at most ${PAY_INCENTIVE_LIMITS.courseName} characters.`;
   const twice = duplicateOf(courses.map(c => c.name));
   if (twice) return `Two courses are called “${twice}”.`;
-  const optional = courses.filter(c => !c.mandatory).length;
+  const noPositions = courses.findIndex(c => Array.isArray(c.positionIds) && c.positionIds.length === 0);
+  if (noPositions >= 0) return positionsMissingText(courses[noPositions].name, noPositions);
+  if (min === null) return null;
+  const optional = courses.filter(c => !c.mandatory);
+  const counted = optional.filter(c => c.countsToAllowance !== false).length;
   if (!/^\d+$/.test(min.trim())) return 'Enter how many optional courses are needed, 0 or more.';
-  const n = Number(min.trim());
-  if (n > optional) {
-    return optional === 1 ? 'There’s only 1 optional course, so at most 1 can be needed.'
-      : `There are only ${optional} optional courses, so at most ${optional} can be needed.`;
-  }
+  if (Number(min.trim()) > counted) return tooManyOptionalText(counted, counted < optional.length);
   return null;
+}
+
+/** "There are only 2 optional courses, so at most 2 can be needed." — "…courses that count…" when some optional ones don't. */
+export function tooManyOptionalText(counted: number, someDontCount: boolean): string {
+  const that = someDontCount ? (counted === 1 ? ' that counts' : ' that count') : '';
+  return counted === 1 ? `There’s only 1 optional course${that}, so at most 1 can be needed.`
+    : `There are only ${counted} optional courses${that}, so at most ${counted} can be needed.`;
 }
 
 export interface TierDraft { key: string; id?: string; name: string; condition: string; amount: string }

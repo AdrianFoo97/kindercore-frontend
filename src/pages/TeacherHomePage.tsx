@@ -20,7 +20,7 @@ import { SchoolNewsCard } from './teacherHome/SchoolNewsCard.js';
 import { QuickActions } from './teacherHome/QuickActions.js';
 import { SHOW_TEACHER_POOLS } from '../config/releaseFlags.js';
 import CurrentFocus, { nextStep } from './teacherHome/CurrentFocus.js';
-import { STAFF, STAFF_H2 } from '../components/common/staffTheme.js';
+import { STAFF, STAFF_H1, STAFF_H2 } from '../components/common/staffTheme.js';
 import { greetingAt } from './teacherHome/greeting.js';
 import IdentityHero from './teacherHome/IdentityHero.js';
 import HeroLoading from './teacherHome/HeroLoading.js';
@@ -30,7 +30,7 @@ import { fetchTeacherAppraisals } from '../api/teacher-appraisals.js';
 import { latestScore } from './appraisals/scoreBands.js';
 import { useIsHighPerformer } from './teacherHome/useHighPerformer.js';
 import { useSignedInUser } from '../utils/signedInUser.js';
-import { teacherPageBg } from '../components/common/teacherPageBg.js';
+import { teacherWash } from '../components/common/teacherPageBg.js';
 import { staffAvatarColor } from '../utils/avatarColor.js';
 import { viewedStaffId } from '../utils/staffAppWindow.js';
 import { poolTrackLabel } from './profitSharing/publishState.js';
@@ -204,7 +204,7 @@ export default function TeacherHomePage() {
     fontFamily: FONT,
     color: C.text,
     // The staff app's violet wash (teacherPageBg — the one copy), reaching behind the identity hero on a phone.
-    background: teacherPageBg(isMobile, 'hero'),
+    background: teacherWash('hero'),
   };
 
   return (
@@ -223,12 +223,8 @@ export default function TeacherHomePage() {
             TeacherTopBar suppresses its own at-rest title for this
             route to match; it still shows a small centered version
             once scrolled (TeacherTopBar.tsx draws its title only once collapsed).
-            At every width, as on My Appraisal and My training: 30 on a
-            phone, 24 at desktop width (UI-CONVENTIONS §1's staff page title). */}
-        <h1 style={{
-          margin: '0 0 16px', paddingLeft: 4, fontSize: isMobile ? 30 : 24, fontWeight: 800,
-          color: C.textStrong, letterSpacing: '-0.02em', lineHeight: 1.1,
-        }}>
+            At every width, as on My Appraisal and My training (STAFF_H1). */}
+        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4 }}>
           Home
         </h1>
 

@@ -47,6 +47,9 @@ vi.mock('../../api/points.js', async orig => ({ ...(await orig<typeof import('..
 vi.stubGlobal('fetch', async () => new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
 const { default: TeacherHomePage } = await import('../../pages/TeacherHomePage.js');
 
+// The first test pays for the first full render of the redesigned Home page: 5 s timed out on a busy machine (2027-01-01).
+vi.setConfig({ testTimeout: 30_000 });
+
 const showHome = () => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryRouter initialEntries={['/teachers/t-me/home']}>

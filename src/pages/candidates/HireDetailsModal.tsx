@@ -147,10 +147,14 @@ export function HireDetailsModal(props: {
   const rawHoursPerDay = (workStartMinute !== '' && workEndMinute !== '') ? (Number(workEndMinute) - Number(workStartMinute)) / 60 : 0;
   const hoursPerDay = rawHoursPerDay >= 6 ? rawHoursPerDay - 1 : rawHoursPerDay;
   const monthlyHours = hoursPerDay * workDays.length * 4.33;
+  // A recruiter without pay access gets positions without their basic salary (salary.controller getPositions), so a
+  // Formula total can't be worked out here — say so rather than show a wrong figure.
+  const basicSalary = selectedPosition?.basicSalary;
+  const basicHidden = salaryType === 'formula' && !!selectedPosition && basicSalary == null;
   const totalSalary = salaryType === 'fixed'
     ? fixedSalaryAmount + totalAllowances
     : salaryType === 'formula'
-    ? (selectedPosition ? selectedPosition.basicSalary + levelIncentive + totalAllowances : totalAllowances)
+    ? (!selectedPosition ? totalAllowances : basicSalary == null ? null : basicSalary + levelIncentive + totalAllowances)
     // Hourly needs an actual schedule to turn a rate into a monthly figure —
     // show the honest "not set yet" state until Start/End/Days are filled in.
     : (workStartMinute !== '' && workEndMinute !== '' && workDays.length > 0)
@@ -406,9 +410,9 @@ export function HireDetailsModal(props: {
                     <input {...zeroableNumber(hourlyRate, setHourlyRate)} style={ISM.dateInput} />
                   </label>
                 )}
-                {salaryType === 'formula' && selectedPosition && (
+                {salaryType === 'formula' && basicSalary != null && (
                   <div style={{ fontSize: 11, color: C.mutedSoft, paddingBottom: 8, lineHeight: 1.6 }}>
-                    Basic RM {selectedPosition.basicSalary.toLocaleString()}
+                    Basic RM {basicSalary.toLocaleString()}
                     {levelIncentive > 0 && <> + Level incentive RM {levelIncentive.toLocaleString()}</>}
                   </div>
                 )}
@@ -452,7 +456,7 @@ export function HireDetailsModal(props: {
                   </span>
                 ) : (
                   <span style={{ fontSize: 11, color: '#92400e', textAlign: 'right' as const, maxWidth: 220 }}>
-                    Set the work schedule on Step 1 to see the total
+                    {basicHidden ? 'The position’s basic salary isn’t part of your access' : 'Set the work schedule on Step 1 to see the total'}
                   </span>
                 )}
               </div>

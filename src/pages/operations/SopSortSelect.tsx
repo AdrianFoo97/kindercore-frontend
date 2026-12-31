@@ -19,11 +19,12 @@ export default function SopSortSelect<K extends string>({ options, value, onChan
   if (quiet) {
     const current = options.find(o => o.key === value)?.label ?? '';
     return (
-      <label style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, flexShrink: 0, color: STAFF.ink, fontSize: 14, fontWeight: 700 }}>
+      // kc-select-pill: the violet keyboard ring (main.tsx); in-frame: the select draws no edge of its own.
+      <label className="kc-select-pill" style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, flexShrink: 0, color: STAFF.ink, fontSize: 14, fontWeight: 700 }}>
         <span aria-hidden>{current}</span>
         <FontAwesomeIcon icon={faChevronDown} aria-hidden style={{ fontSize: 11, color: STAFF.dusk }} />
         {/* Over the words, invisible: a tap opens the phone's own picker. */}
-        <select value={value} onChange={e => onChange(e.target.value as K)} aria-label={label} title={label} style={{
+        <select className="in-frame" value={value} onChange={e => onChange(e.target.value as K)} aria-label={label} title={label} style={{
           position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', fontSize: 16, border: 'none',
         }}>
           {options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}

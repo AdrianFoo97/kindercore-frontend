@@ -54,7 +54,6 @@ export default function TeacherMyTrainingPage() {
   // Shares the onboarding panel's copy (same key and options).
   const onboarding = useQuery(myOnboardingQuery(id));
   const onboardingLoad = useFailedLoad(onboarding);
-  const { isMobile } = useIsMobile();
   /** The training a trainer is recording as given (the sheet is open for it). */
   const [recording, setRecording] = useState<TrainingItem | null>(null);
   // Someone else's app (View Staff App): their training, read-only — "Record training given" would record it as the
@@ -80,7 +79,7 @@ export default function TeacherMyTrainingPage() {
   return (
     <div style={{ padding: `${TEACHER_CONTENT_TOP} 16px 32px`, minHeight: '100%', color: C.sub }}>
       <div style={{ maxWidth: CONTENT_MAX, margin: '0 auto' }}>
-        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4, fontSize: isMobile ? 30 : 24 }}>My training</h1>
+        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4 }}>My training</h1>
         <div style={{ marginBottom: 16 }}>
           <SegmentedControl tone="staff" segments={segments} value={tab} onChange={choose} ariaLabel="My training" />
         </div>

@@ -1,7 +1,5 @@
 import { useState, useEffect } from 'react';
-
-const MOBILE = 768;
-const TABLET = 1024;
+import { PHONE_MAX_WIDTH, TABLET_MAX_WIDTH } from '../constants/layout.js';
 
 export function useIsMobile() {
   const [width, setWidth] = useState(window.innerWidth);
@@ -16,5 +14,5 @@ export function useIsMobile() {
     return () => { window.removeEventListener('resize', onResize); cancelAnimationFrame(raf); };
   }, []);
 
-  return { isMobile: width < MOBILE, isTablet: width < TABLET, width };
+  return { isMobile: width < PHONE_MAX_WIDTH, isTablet: width < TABLET_MAX_WIDTH, width };
 }

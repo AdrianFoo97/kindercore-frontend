@@ -17,6 +17,7 @@ import { useToast } from '../../components/common/Toast.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useGoBack } from '../../hooks/useGoBack.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useManagerHeader } from '../manage/useManagerHeader.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { ADMIN_THEME as T, NoticeText, StateCard, cardStyle, eyebrow } from '../staffNotices/NoticeParts.js';
 import { dateTimeLabel, dayLabel } from '../staffNotices/noticeDisplay.js';
@@ -42,12 +43,16 @@ export default function SchoolEventDetailPage() {
   const q = useQuery({ queryKey: eventKey(eventId), queryFn: () => fetchManagedEvent(eventId), retry: false });
   const spinner = useDelayedFlag(q.isPending);
   const { isMobile } = useIsMobile();
+  // Under the phone's Manager view header its ‹ is the Back: never two back rows.
+  const ownBack = !useManagerHeader();
   return (
     <div style={{ padding: isMobile ? '20px 16px 48px' : '24px 32px 48px', minHeight: '100vh', background: '#f8fafc' }}>
       <div style={{ maxWidth: 900, margin: '0 auto' }}>
-        <button type="button" onClick={goBack} style={{ minHeight: 36, padding: 0, border: 'none', background: 'transparent', color: T.accent, fontSize: 13, fontWeight: 700, cursor: 'pointer', marginBottom: 8 }}>
+        {ownBack && (
+        <button type="button" onClick={goBack} style={{ minHeight: isMobile ? 44 : 36, padding: 0, border: 'none', background: 'transparent', color: T.accent, fontSize: 13, fontWeight: 700, cursor: 'pointer', marginBottom: 8 }}>
           <FontAwesomeIcon icon={faArrowLeft} /> Back
         </button>
+        )}
         {q.isPending ? (spinner ? <LoadingSpinner /> : null)
           : q.isError && (q.error as { status?: number }).status === 404
             ? <StateCard t={T} title="This event isn’t available." body="It may have been deleted." action={{ label: 'Back to events', onClick: goBack }} />

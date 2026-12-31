@@ -15,7 +15,7 @@ import {
 } from './TeacherCompensationPage.js';
 import { GrowMyPayLink } from './teacherPay/GrowMyPayLink.js';
 import PoolPreviews from './teacherPay/PoolPreviews.js';
-import { teacherPageBg } from '../components/common/teacherPageBg.js';
+import { teacherWash } from '../components/common/teacherPageBg.js';
 import { SHOW_TEACHER_POOLS_ON_PAY } from '../config/releaseFlags.js';
 import { StaffStateCard } from '../components/common/StaffStateCard.js';
 import { STAFF, STAFF_CARD, STAFF_H1, STAFF_RADIUS } from '../components/common/staffTheme.js';
@@ -50,10 +50,10 @@ export default function TeacherPayPage() {
       minHeight: '100vh',
       color: STAFF.ink,
       // The staff app's violet wash, reaching behind the pay hero on a phone.
-      background: teacherPageBg(isMobile, 'hero'),
+      background: teacherWash('hero'),
     }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
-        <h1 style={{ ...STAFF_H1, paddingLeft: 4, margin: '0 0 16px', fontSize: isMobile ? 30 : 24 }}>My pay</h1>
+        <h1 style={{ ...STAFF_H1, paddingLeft: 4, margin: '0 0 16px' }}>My pay</h1>
         {load.failed ? (
           <div style={{ marginBottom: 24 }}>
             <StaffStateCard

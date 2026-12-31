@@ -159,13 +159,34 @@ describe('My training → Onboarding — the joiner’s own tasks', () => {
     expect(box('Meet your buddy').checked).toBe(false);
   });
 
-  it('shows nothing once onboarding is complete, or they’ve left — My training shows no Onboarding card then', async () => {
+  // An old link can still land here after My training has dropped the card (its own test below): the page says so in the
+  // staff state card (staff-desktop AUDIT §5 S1) — never a blank page, and never a task or a tick box.
+  it('says “Your onboarding is done.” once onboarding is complete — no tasks, no tick boxes and no view-only band', async () => {
+    server.page = page(GROUPS, { status: 'completed' });
+    openPage();
+    expect(await screen.findByText('Your onboarding is done.')).toBeTruthy();
+    expect(screen.queryByText('Nothing for you to tick.')).toBeNull();
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    expect(screen.queryByText(/tasks complete/)).toBeNull();
+    expect(screen.queryByRole('note')).toBeNull(); // their own: no view-only band
+  });
+
+  it('says “Nothing for you to tick.” once they’ve left — never “Your onboarding is done.” — and to HR looking, “Nothing to tick for Tina.” under the view-only band', async () => {
+    server.page = page(GROUPS, { status: 'left' });
+    const own = openPage();
+    expect(await screen.findByText('Nothing for you to tick.')).toBeTruthy();
+    expect(screen.queryByText('Your onboarding is done.')).toBeNull();
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    expect(screen.queryByText(/tasks complete/)).toBeNull();
+    own.unmount();
+    signedInAs('t-hr');
     for (const status of ['completed', 'left'] as const) {
       server.page = page(GROUPS, { status });
       const view = openPage();
-      await waitFor(() => expect(server.fetches).toBeGreaterThan(0));
-      await act(async () => {});
-      expect(view.container.textContent, status).toBe('');
+      expect(await screen.findByText('Nothing to tick for Tina.'), status).toBeTruthy();
+      expect(screen.getByRole('note').textContent, status).toContain('This is Tina’s onboarding.');
+      expect(screen.queryByText('Your onboarding is done.'), status).toBeNull();
+      expect(screen.queryAllByRole('checkbox'), status).toEqual([]);
       view.unmount();
     }
   });

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query';
 import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronRight, faListCheck, faMagnifyingGlass, faPaperclip, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faChevronRight, faListCheck, faMagnifyingGlass, faPaperclip } from '@fortawesome/free-solid-svg-icons';
 import { fetchMyPointsRequests, fetchRequestOptions, fetchTeacherPoints, type MyPointsRequest, type RequestColleague, type RequestOptions, type RequestableRule } from '../../api/points.js';
 import { fetchSettings } from '../../api/settings.js';
 import { MODULES } from '../../constants/authModules.js';
@@ -17,6 +17,7 @@ import {
   whoReasons, type ValueFilter, type Who,
 } from './requestForm.js';
 import FindColleagueSheet from './FindColleagueSheet.js';
+import StaffSearchField from '../../components/common/StaffSearchField.js';
 import { CanGrantLine, NomineeAvatar, PICKED_RING, PickedBadge, sectionLabelStyle, valueColours, valueIcon, type Nominee } from './nominateUi.js';
 import { RC, RewardsFrame, LoadState, EmptyCard, card, fmtPts, onlyOwnerCanUse, useRewardsViewer } from './rewardsUi.js';
 import { STAFF, STAFF_RADIUS } from '../../components/common/staffTheme.js';
@@ -348,25 +349,13 @@ function ValueTileButton({ filter, on, onClick }: { filter: ValueFilter; on: boo
   );
 }
 
+/** The activity search, opened by the magnifier: the shared staff field; × or Escape clears it and closes it. */
 function ActivitySearch({ term, onChange, onClose }: { term: string; onChange: (t: string) => void; onClose: () => void }) {
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => { box.current?.focus(); }, []);
   return (
-    <div style={{ position: 'relative', marginBottom: 12 }}>
-      <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 15, color: RC.muted, pointerEvents: 'none' }} />
-      <input ref={box} type="text" value={term} onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}
-        // The edge's colour comes from main.tsx's staff field rules.
-        placeholder="Search activities" aria-label="Search activities" style={{
-          width: '100%', height: 44, padding: '0 44px 0 40px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box',
-          border: `1px solid ${STAFF.chevron}`, borderRadius: STAFF_RADIUS.pill, outline: 'none', color: RC.heading, background: '#fff',
-        }} />
-      <button type="button" aria-label="Clear and close the search" onClick={onClose} style={{
-        position: 'absolute', right: 0, top: 0, width: 44, height: 44, border: 'none', background: 'none', color: RC.muted, cursor: 'pointer',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15,
-      }}>
-        <FontAwesomeIcon icon={faXmark} />
-      </button>
-    </div>
+    <StaffSearchField ref={box} value={term} onChange={onChange} placeholder="Search activities" marginBottom={12}
+      onClear={onClose} clearLabel="Clear and close the search" alwaysClearable />
   );
 }
 

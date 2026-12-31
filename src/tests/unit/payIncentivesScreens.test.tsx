@@ -7,6 +7,7 @@ import { ToastProvider } from '../../components/common/Toast';
 import { ApiError } from '../../api/client';
 import type { PersonIncentives, RequiredTraining, Tier } from '../../api/payIncentives';
 import type { GrowMyPay } from '../../api/growMyPay';
+import type { TrainingList } from '../../api/externalTraining';
 
 // Pay incentives on screen (1.268.0): Settings → Compensation & Benefits → Training & qualification (two cards, each with
 // its own Save); the staff record's Salary section (HR ticks the courses a person finished in a semester and picks their
@@ -14,7 +15,9 @@ import type { GrowMyPay } from '../../api/growMyPay';
 // when every mandatory course and N optional ones are done, otherwise In progress; Qualification incentive: the tiers
 // with "Your tier"). Since 2026-12-28 the Earn more cards come from Settings → Grow my pay (grow-my-pay.md BR-GMP-3 to 17):
 // which cards show, their words (HR's, else the defaults; a blank note shows none) and numbers, with "See all" courses.
-// Only the server calls are faked.
+// Only the server calls are faked. Since external training (ADR 0095) the settings page's first card is the course list,
+// read and saved at /api/training/courses (api/externalTraining): its positions are names only, from that same reply, and
+// the allowance parts and the tiers are only for someone with pay.
 
 vi.setConfig({ testTimeout: 15_000 });
 
@@ -25,6 +28,22 @@ const TRAINING: RequiredTraining = {
     { id: 'c-monte', name: 'Montessori', mandatory: false, removed: false },
   ],
 };
+/** The course list as the server sends it to someone with the list function and pay. */
+const LIST: TrainingList = {
+  allowanceSen: 20000, minOptional: 1,
+  courses: [
+    { id: 'c-aid', name: 'First aid', mandatory: true, frequency: 'SEMESTER', positionIds: 'ALL', countsToAllowance: true },
+    { id: 'c-phonics', name: 'Phonics', mandatory: false, frequency: 'SEMESTER', positionIds: 'ALL', countsToAllowance: true },
+    { id: 'c-monte', name: 'Montessori', mandatory: false, frequency: 'SEMESTER', positionIds: 'ALL', countsToAllowance: true },
+  ],
+  positions: [{ id: 'P-TCH', name: 'Teacher' }, { id: 'P-COOK', name: 'Cook' }],
+  access: { manageList: true, seePay: true },
+};
+/** The same list as sent to someone without pay: no amount, minimum or ticks. */
+const withoutPay = (): TrainingList => ({
+  courses: LIST.courses.map(({ countsToAllowance: _tick, ...c }) => c), positions: LIST.positions, access: { manageList: true, seePay: false },
+});
+const COUNTS_TOWARD = 'Counts toward the training allowance';
 const TIERS: Tier[] = [
   { id: 'tier-dip', name: 'Diploma', condition: 'CGPA > 3', amountSen: 10000 },
   { id: 'tier-deg', name: 'Degree', condition: '', amountSen: 30000 },
@@ -63,6 +82,7 @@ const growDefaults = (): GrowMyPay => ({
 const api = vi.hoisted(() => ({
   grow: vi.fn(),
   settings: vi.fn(),
+  list: vi.fn(),
   saveTraining: vi.fn(),
   saveTiers: vi.fn(),
   person: vi.fn(),
@@ -72,11 +92,15 @@ const api = vi.hoisted(() => ({
 vi.mock('../../api/payIncentives.js', async orig => ({
   ...(await orig<typeof import('../../api/payIncentives.js')>()),
   fetchIncentiveSettings: () => api.settings(),
-  saveRequiredTraining: (b: unknown) => api.saveTraining(b),
   saveTiers: (t: unknown) => api.saveTiers(t),
   fetchPersonIncentives: (id: string, s: string | null = null) => api.person(id, s),
   saveCompletions: (id: string, s: string, ids: string[]) => api.saveCompletions(id, s, ids),
   saveTier: (id: string, t: string | null) => api.saveTier(id, t),
+}));
+vi.mock('../../api/externalTraining.js', async orig => ({
+  ...(await orig<typeof import('../../api/externalTraining.js')>()),
+  fetchTrainingCourses: () => api.list(),
+  saveTrainingCourses: (b: unknown) => api.saveTraining(b),
 }));
 vi.mock('../../api/growMyPay.js', async orig => ({
   ...(await orig<typeof import('../../api/growMyPay.js')>()),
@@ -123,8 +147,9 @@ const findSection = async (title: string) => (await screen.findByRole('heading',
 beforeEach(() => {
   for (const f of Object.values(api)) f.mockReset();
   api.grow.mockImplementation(async () => growDefaults());
-  api.settings.mockResolvedValue({ training: TRAINING, tiers: TIERS, holders: {} });
-  api.saveTraining.mockImplementation(async (b: RequiredTraining) => ({ training: b }));
+  api.settings.mockResolvedValue({ tiers: TIERS, holders: {} });
+  api.list.mockResolvedValue(LIST);
+  api.saveTraining.mockResolvedValue(LIST);
   api.saveTiers.mockImplementation(async (tiers: Tier[]) => ({ tiers }));
   api.person.mockResolvedValue(record());
   api.saveCompletions.mockResolvedValue(record());
@@ -141,14 +166,16 @@ describe('Settings → Training & qualification', () => {
   it('shows the saved allowance, courses and tiers in two cards, each with its own Save', async () => {
     wrap(<PayIncentivesSettingsPage />);
     expect(await screen.findByRole('heading', { name: 'Training & qualification', level: 1 }, { timeout: 5000 })).toBeInTheDocument();
-    const training = await findForm('Required training');
-    const tiers = formOf('Qualification incentive');
-    expect(within(training).getByLabelText('Allowance per semester')).toHaveValue('200.00');
+    const training = await findForm('External training');
+    const tiers = await findForm('Qualification incentive');
+    expect(within(training).getByLabelText('A semester')).toHaveValue('200.00');
     expect(['Course 1 name', 'Course 2 name', 'Course 3 name'].map(l => (within(training).getByLabelText(l) as HTMLInputElement).value)).toEqual(['First aid', 'Phonics', 'Montessori']);
-    expect(within(within(training).getByRole('radiogroup', { name: 'Course 1 kind' })).getByRole('radio', { name: 'Mandatory' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(within(training).getByRole('radiogroup', { name: 'Course 2 kind' })).getByRole('radio', { name: 'Optional' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(training).getByRole('combobox', { name: 'Kind of First aid' })).toHaveValue('mandatory');
+    expect(within(training).getByRole('combobox', { name: 'Kind of Phonics' })).toHaveValue('optional');
+    expect(within(training).getByRole('combobox', { name: 'How often for Montessori' })).toHaveValue('SEMESTER');
+    expect(within(training).getAllByRole('checkbox', { name: COUNTS_TOWARD }).map(b => (b as HTMLInputElement).checked)).toEqual([true, true, true]);
     expect(within(training).getByLabelText('At least')).toHaveValue('1');
-    expect(within(training).getByText('of the 2 optional courses')).toBeInTheDocument();
+    expect(within(training).getByText('of the 2 optional courses that count')).toBeInTheDocument();
     expect(within(tiers).getByLabelText('Tier 1 qualification')).toHaveValue('Diploma');
     expect(within(tiers).getByLabelText('Tier 1 condition')).toHaveValue('CGPA > 3');
     expect(within(tiers).getByLabelText('Tier 2 amount a month')).toHaveValue('300.00');
@@ -159,24 +186,26 @@ describe('Settings → Training & qualification', () => {
   it('saves the course list on its own — a new course, a kind changed, a course moved and one removed — keeping each saved course’s id', async () => {
     const user = userEvent.setup();
     wrap(<PayIncentivesSettingsPage />);
-    const training = await findForm('Required training');
+    const training = await findForm('External training');
     await user.click(within(training).getByRole('button', { name: 'Add course' }));
     await user.type(within(training).getByLabelText('Course 4 name'), '  Storytelling ');
-    await user.click(within(within(training).getByRole('radiogroup', { name: 'Course 4 kind' })).getByRole('radio', { name: 'Optional' }));
-    // Montessori (3rd) is removed; Phonics moves up above First aid.
+    await user.selectOptions(within(training).getByRole('combobox', { name: 'Kind of Storytelling' }), 'optional');
+    await user.selectOptions(within(training).getByRole('combobox', { name: 'How often for Storytelling' }), 'YEAR');
+    // Montessori (3rd) is removed; Phonics moves up above First aid; First aid stops counting toward the allowance.
     await user.click(within(training).getAllByRole('button', { name: 'Remove course' })[2]);
     await user.click(within(training).getAllByRole('button', { name: 'Move up' })[1]);
-    await user.clear(within(training).getByLabelText('Allowance per semester'));
-    await user.type(within(training).getByLabelText('Allowance per semester'), '250.50');
+    await user.click(within(training).getAllByRole('checkbox', { name: COUNTS_TOWARD })[1]);
+    await user.clear(within(training).getByLabelText('A semester'));
+    await user.type(within(training).getByLabelText('A semester'), '250.50');
     await user.clear(within(training).getByLabelText('At least'));
     await user.type(within(training).getByLabelText('At least'), '2');
     await user.click(within(training).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.saveTraining).toHaveBeenCalledTimes(1));
     expect(api.saveTraining).toHaveBeenCalledWith({
       allowanceSen: 25050, minOptional: 2, courses: [
-        { id: 'c-phonics', name: 'Phonics', mandatory: false },
-        { id: 'c-aid', name: 'First aid', mandatory: true },
-        { name: 'Storytelling', mandatory: false },
+        { id: 'c-phonics', name: 'Phonics', mandatory: false, frequency: 'SEMESTER', positionIds: 'ALL', countsToAllowance: true },
+        { id: 'c-aid', name: 'First aid', mandatory: true, frequency: 'SEMESTER', positionIds: 'ALL', countsToAllowance: false },
+        { name: 'Storytelling', mandatory: false, frequency: 'YEAR', positionIds: 'ALL', countsToAllowance: true },
       ],
     });
     expect(api.saveTiers).not.toHaveBeenCalled();
@@ -186,7 +215,7 @@ describe('Settings → Training & qualification', () => {
   it('keeps Save off with the reason beside it — grey while a name is still to type, red when two courses share a name or too many optional are needed', async () => {
     const user = userEvent.setup();
     wrap(<PayIncentivesSettingsPage />);
-    const training = await findForm('Required training');
+    const training = await findForm('External training');
     const save = within(training).getByRole('button', { name: 'Save' });
     await user.click(within(training).getByRole('button', { name: 'Add course' }));
     expect(save).toHaveAttribute('aria-disabled', 'true');
@@ -199,6 +228,51 @@ describe('Settings → Training & qualification', () => {
     expect(within(training).getByRole('alert')).toHaveTextContent('There are only 2 optional courses, so at most 2 can be needed.');
     await user.click(save);
     expect(api.saveTraining).not.toHaveBeenCalled();
+  });
+
+  it('shows a training list keeper without pay the courses to change but no allowance amount, minimum, ticks or tiers — and saves the list without them', async () => {
+    const user = userEvent.setup();
+    api.list.mockResolvedValue(withoutPay());
+    wrap(<PayIncentivesSettingsPage />);
+    const training = await findForm('External training');
+    expect(within(training).queryByLabelText('A semester')).toBeNull();
+    expect(within(training).queryByLabelText('At least')).toBeNull();
+    expect(within(training).queryByRole('checkbox', { name: COUNTS_TOWARD })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Qualification incentive' })).toBeNull();
+    expect(api.settings).not.toHaveBeenCalled();
+    await user.type(within(training).getByLabelText('Course 1 name'), ' & CPR');
+    await user.click(within(training).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.saveTraining).toHaveBeenCalledTimes(1));
+    expect(api.saveTraining).toHaveBeenCalledWith({
+      courses: [
+        { id: 'c-aid', name: 'First aid & CPR', mandatory: true, frequency: 'SEMESTER', positionIds: 'ALL' },
+        { id: 'c-phonics', name: 'Phonics', mandatory: false, frequency: 'SEMESTER', positionIds: 'ALL' },
+        { id: 'c-monte', name: 'Montessori', mandatory: false, frequency: 'SEMESTER', positionIds: 'ALL' },
+      ],
+    });
+  });
+
+  it('shows someone with pay but not the list function the courses read-only, saying why, and lets them change only the allowance parts', async () => {
+    const user = userEvent.setup();
+    api.list.mockResolvedValue({ ...LIST, access: { manageList: false, seePay: true } });
+    wrap(<PayIncentivesSettingsPage />);
+    const training = await findForm('External training');
+    expect(within(training).getByText('Only someone who manages the training list can change the courses.')).toBeInTheDocument();
+    expect(within(training).getByLabelText('Course 1 name')).toHaveAttribute('readonly');
+    expect(within(training).getByRole('combobox', { name: 'Kind of First aid' })).toBeDisabled();
+    expect(within(training).getByRole('combobox', { name: 'How often for First aid' })).toBeDisabled();
+    expect(within(training).queryByRole('button', { name: 'Add course' })).toBeNull();
+    expect(within(training).queryByRole('button', { name: 'Remove course' })).toBeNull();
+    await user.click(within(training).getAllByRole('checkbox', { name: COUNTS_TOWARD })[2]);
+    await user.click(within(training).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.saveTraining).toHaveBeenCalledTimes(1));
+    expect(api.saveTraining).toHaveBeenCalledWith({
+      allowanceSen: 20000, minOptional: 1, courses: [
+        { id: 'c-aid', name: 'First aid', mandatory: true, frequency: 'SEMESTER', positionIds: 'ALL', countsToAllowance: true },
+        { id: 'c-phonics', name: 'Phonics', mandatory: false, frequency: 'SEMESTER', positionIds: 'ALL', countsToAllowance: true },
+        { id: 'c-monte', name: 'Montessori', mandatory: false, frequency: 'SEMESTER', positionIds: 'ALL', countsToAllowance: false },
+      ],
+    });
   });
 
   it('saves the tiers on their own, with their ids, and shows the server’s refusal of removing a tier someone has', async () => {
@@ -225,7 +299,7 @@ describe('Settings → Training & qualification', () => {
 
   it('warns, before saving, how many people’s Qualification Allowance a price change of their tier rewrites', async () => {
     const user = userEvent.setup();
-    api.settings.mockResolvedValue({ training: TRAINING, tiers: TIERS, holders: { 'tier-dip': 2, 'tier-deg': 1 } });
+    api.settings.mockResolvedValue({ tiers: TIERS, holders: { 'tier-dip': 2, 'tier-deg': 1 } });
     wrap(<PayIncentivesSettingsPage />);
     const tiers = await findForm('Qualification incentive');
     expect(within(tiers).queryByText(/Saving changes the Qualification Allowance/)).toBeNull();
@@ -242,7 +316,7 @@ describe('Settings → Training & qualification', () => {
 
   it('keeps Save off, with the server’s reason beside it, when a tier someone holds is removed', async () => {
     const user = userEvent.setup();
-    api.settings.mockResolvedValue({ training: TRAINING, tiers: TIERS, holders: { 'tier-dip': 2 } });
+    api.settings.mockResolvedValue({ tiers: TIERS, holders: { 'tier-dip': 2 } });
     wrap(<PayIncentivesSettingsPage />);
     const tiers = await findForm('Qualification incentive');
     await user.click(within(tiers).getAllByRole('button', { name: 'Remove tier' })[0]);
@@ -252,17 +326,25 @@ describe('Settings → Training & qualification', () => {
     expect(api.saveTiers).not.toHaveBeenCalled();
   });
 
-  it('shows the optional minimum as 0, off, with “No optional courses” when every course is mandatory', async () => {
+  it('shows the optional minimum as 0, off, with “No optional course counts” when every course is mandatory — or no optional one counts toward the allowance', async () => {
     const user = userEvent.setup();
     wrap(<PayIncentivesSettingsPage />);
-    const training = await findForm('Required training');
-    for (const n of [2, 3]) await user.click(within(within(training).getByRole('radiogroup', { name: `Course ${n} kind` })).getByRole('radio', { name: 'Mandatory' }));
-    const min = within(training).getByLabelText('At least');
-    expect(min).toHaveValue('0');
-    expect(min).toHaveAttribute('aria-disabled', 'true');
-    expect(min).toHaveAttribute('readonly');
-    expect(within(training).getByText('No optional courses')).toBeInTheDocument();
-    expect(within(training).getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled');
+    const training = await findForm('External training');
+    const offWithZero = () => {
+      const min = within(training).getByLabelText('At least');
+      expect(min).toHaveValue('0');
+      expect(min).toHaveAttribute('aria-disabled', 'true');
+      expect(min).toHaveAttribute('readonly');
+      expect(within(training).getByText('No optional course counts')).toBeInTheDocument();
+      expect(within(training).getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled');
+    };
+    // Phonics and Montessori stop counting toward the allowance.
+    for (const n of [1, 2]) await user.click(within(training).getAllByRole('checkbox', { name: COUNTS_TOWARD })[n]);
+    offWithZero();
+    for (const n of [1, 2]) await user.click(within(training).getAllByRole('checkbox', { name: COUNTS_TOWARD })[n]);
+    expect(within(training).getByLabelText('At least')).toHaveValue('1');
+    for (const name of ['Phonics', 'Montessori']) await user.selectOptions(within(training).getByRole('combobox', { name: `Kind of ${name}` }), 'mandatory');
+    offWithZero();
   });
 
   it('names the tier whose amount is wrong and keeps Save off', async () => {
@@ -277,11 +359,11 @@ describe('Settings → Training & qualification', () => {
 
   it('says so when the settings can’t be loaded, and Retry loads them', async () => {
     const user = userEvent.setup();
-    api.settings.mockRejectedValueOnce(new ApiError('Server error', 500));
+    api.list.mockRejectedValueOnce(new ApiError('Server error', 500));
     wrap(<PayIncentivesSettingsPage />);
-    expect(await screen.findByText('Couldn’t load these settings.', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load the training.', {}, { timeout: 5000 })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('heading', { name: 'Required training' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'External training' }, { timeout: 5000 })).toBeInTheDocument();
   });
 });
 

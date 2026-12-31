@@ -6,7 +6,8 @@ import { STAFF_LEFT_CODE, isSignedIn, rememberUser } from '../api/client.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowRight } from '@fortawesome/free-solid-svg-icons';
 import { login } from '../api/auth.js';
-import { resolveLandingPath } from '../utils/landingPath.js';
+import { deviceNow, resolveLandingPath } from '../utils/landingPath.js';
+import { useQueryClient } from '@tanstack/react-query';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { APP_VERSION } from '../version.js';
 
@@ -179,6 +180,8 @@ function SignedInSection({ onLogout }: { onLogout: () => void }) {
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  // Signing in reads access once, into the cache the landing page uses.
+  const queryClient = useQueryClient();
   const { isMobile } = useIsMobile();
 
   // Form state
@@ -204,9 +207,9 @@ export default function LoginPage() {
       const storedTeacherId = rawUser ? (JSON.parse(rawUser) as { teacherId?: string | null }).teacherId : null;
       const back = nextPathFrom(window.location.search);
       if (back) navigate(back, { replace: true });
-      else resolveLandingPath(storedTeacherId).then(path => navigate(path, { replace: true }));
+      else resolveLandingPath(storedTeacherId, deviceNow(), queryClient).then(path => navigate(path, { replace: true }));
     }
-  }, [isLoggedIn, navigate]);
+  }, [isLoggedIn, navigate, queryClient]);
 
   // Derived validation (only shown when touched)
   const emailError = touched.email ? validateEmail(email) : '';
@@ -228,7 +231,7 @@ export default function LoginPage() {
       // The session itself arrived as an httpOnly cookie; keep only who it is.
       rememberUser(data.user);
       // Back to whatever they were opening (e.g. a shared guide), else home.
-      navigate(nextPathFrom(window.location.search) ?? await resolveLandingPath(data.user.teacherId));
+      navigate(nextPathFrom(window.location.search) ?? await resolveLandingPath(data.user.teacherId, deviceNow(), queryClient));
     } catch (err: unknown) {
       const { ApiError } = await import('../api/client.js');
       if (err instanceof ApiError) {

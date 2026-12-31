@@ -41,8 +41,8 @@ export const STAFF = {
 
 export const STAFF_RADIUS = { hero: 28, group: 24, banner: 20, block: 14, tile: 14, pill: 999 } as const;
 
-/** A staff page's title — 30 on a phone; 24 at desktop width. */
-export const STAFF_H1: CSSProperties = { margin: 0, fontSize: 30, fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.1, color: STAFF.plum };
+/** A staff page's title — 30 on a phone, 24 from 768 px: `--staff-h1-size`, set once in main.tsx's global style. */
+export const STAFF_H1: CSSProperties = { margin: 0, fontSize: 'var(--staff-h1-size, 30px)', fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.1, color: STAFF.plum };
 /** A page's sections (Home). */
 export const STAFF_H2: CSSProperties = { margin: '0 2px 12px', fontSize: 20, fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.25, color: STAFF.plum };
 /** A list's groups (Notices). */

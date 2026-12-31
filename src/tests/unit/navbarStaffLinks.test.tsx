@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // The top bar on a computer, for a staff member signed in to their own app: the same places as the phone's tab
@@ -8,10 +8,22 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // from Home (the "My pay" tile, the identity card). Notices carries a red pill with the unread count. Exactly one of them is lit, the same one the phone's tab bar lights (teacherNavMatch), and only
 // on their OWN pages: HR opening a colleague's pages lights none. The Navbar renders for real; what it asks the server
 // for (permissions, settings, the bell) is faked, and jsdom draws nothing, so the bar is given room to show in full.
+// Since ADR 0094 the bar has two views on a computer, which the address decides (ProtectedLayout passes `mode`): on a
+// staff page only the staff links, on any other page only the admin menus, with a "Staff view ▾ / Manager view ▾"
+// dropdown beside the avatar for a linked account (staff-app-views.md BR-VIEW-4, 5, 7, 12, 13, 17).
 
-const perms = vi.hoisted(() => ({ modules: new Set<string>(), views: new Set<string>() }));
+const perms = vi.hoisted(() => ({ isAdmin: false, modules: new Set<string>(), views: new Set<string>(), loading: false, failed: false }));
 vi.mock('../../hooks/usePermissions.js', () => ({
-  usePermissions: () => ({ isAdmin: false, hasAnyModule: perms.modules.size > 0, hasModule: (m: string) => perms.modules.has(m), hasView: (v: string) => perms.views.has(v), loading: false }),
+  usePermissions: () => {
+    const known = !perms.loading && !perms.failed;
+    return {
+      isAdmin: known && perms.isAdmin, hasAnyModule: known && (perms.isAdmin || perms.modules.size > 0),
+      hasModule: (m: string) => known && (perms.isAdmin || perms.modules.has(m)), hasView: (v: string) => known && (perms.isAdmin || perms.views.has(v)),
+      loading: perms.loading, failed: perms.failed, retry: () => {}, retrying: false,
+      /** The read itself, as the server answered it (null until it has). */
+      permissions: known ? { isAdmin: perms.isAdmin, modules: [...perms.modules], views: [...perms.views] } : null,
+    };
+  },
 }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: false, isTablet: false, width: 1400 }) }));
 vi.mock('../../hooks/useIsTestServer.js', () => ({ useIsTestServer: () => false }));
@@ -38,6 +50,7 @@ vi.mock('../../components/common/MyAvatar.js', async importOriginal => ({
   default: () => null,
 }));
 const { default: Navbar } = await import('../../components/common/Navbar.js');
+const { isTeacherSurface } = await import('../../teacherSurface.js');
 
 const ME = 't-me';
 const STAFF = ['Home', 'Timetable', 'Notices', 'Ranking', 'Guides', 'My Career', 'My Pay', 'Leaderboard'];
@@ -53,6 +66,10 @@ afterAll(() => {
   if (savedWidth) Object.defineProperty(Element.prototype, 'clientWidth', savedWidth);
 });
 beforeEach(() => {
+  perms.isAdmin = false;
+  perms.loading = false;
+  perms.failed = false;
+  window.name = '';
   perms.modules = new Set(['OPERATION']);
   perms.views = new Set();
   notices.unread = 0;
@@ -61,15 +78,29 @@ beforeEach(() => {
 });
 afterEach(() => localStorage.removeItem('user'));
 
-const openAt = (address: string) => render(
+/** Where the app is now, path and query. */
+function Where() { const l = useLocation(); return <output data-testid="where">{l.pathname + l.search}</output>; }
+/** The view the address decides, as ProtectedLayout works it out. */
+const modeFor = (address: string): 'staff' | 'manager' => {
+  const [pathname, query] = address.split('?');
+  return isTeacherSurface(pathname, query ? `?${query}` : '') ? 'staff' : 'manager';
+};
+const openAt = (address: string, mode = modeFor(address)) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter initialEntries={[address]}><Navbar /></MemoryRouter>
+    <MemoryRouter initialEntries={[address]}><Navbar mode={mode} /><Where /></MemoryRouter>
   </QueryClientProvider>,
 );
+const where = () => screen.getByTestId('where').textContent;
+/** The admin menus' buttons shown in the bar, by name (their arrow left off). */
+const MENUS = ['Marketing', 'Students', 'HRMS', 'Finance', 'Operation', 'Analysis', 'Tools', 'Developer'];
+const menuButtons = () => screen.queryAllByRole('button').map(b => (b.textContent ?? '').replace(/[▾▼]/g, '').trim()).filter(t => MENUS.includes(t));
+const viewSwitch = () => screen.queryByRole('button', { name: /^View: / });
+/** The view menu's rows, in order, with which one is ticked. */
+const viewRows = () => screen.getAllByRole('menuitemradio').map(r => [r.textContent?.trim(), r.getAttribute('aria-checked')]);
 /** A link's own label — its text, without the unread pill. */
 const labelOf = (el: Element) => [...el.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
 /** The staff links, in the order shown. */
-const staffLinks = () => screen.getAllByRole('link').filter(a => STAFF.includes(labelOf(a)));
+const staffLinks = () => screen.queryAllByRole('link').filter(a => STAFF.includes(labelOf(a)));
 /** Every lit link in the bar, by name. */
 const lit = () => [...document.querySelectorAll('[aria-current="page"]')].map(labelOf);
 
@@ -149,9 +180,10 @@ describe('Top bar — a staff member’s own links', () => {
     }
   });
 
-  it('still lights Guides for a guide opened from the Operation menu, outside the staff app', () => {
+  it('shows no staff links on a guide opened from the Operation menu, outside the staff app — it is an admin page, in the manager view', () => {
     openAt('/operations/sops/g-1');
-    expect(lit()).toEqual(['Guides']);
+    expect(staffLinks()).toEqual([]);
+    expect(menuButtons()).toContain('Operation');
   });
 
   it('lights none of their links on a colleague’s pages (HR opening someone else’s record)', () => {
@@ -316,5 +348,110 @@ describe('Top bar — Analysis → Talent Matrix (AC-AA-63)', () => {
         onHr.unmount();
       }
     }
+  });
+});
+
+describe('Top bar — the two views on a computer (ADR 0094; BR-VIEW-4, 7, 17)', () => {
+  it('shows only Home, Timetable, Notices, Ranking and Guides on a staff page — no admin menus — even for someone with HR, Analysis and Tools', () => {
+    perms.modules = new Set(['OPERATION', 'HR', 'ANALYSIS', 'TOOLS']);
+    openAt(`/teachers/${ME}/home`);
+    expect(staffLinks().map(labelOf)).toEqual(['Home', 'Timetable', 'Notices', 'Ranking', 'Guides']);
+    expect(menuButtons()).toEqual([]);
+  });
+
+  it('shows only the admin menus on an admin page — no staff links, and no Notices count asked for (AC-VIEW-12)', async () => {
+    perms.modules = new Set(['OPERATION', 'HR']);
+    openAt('/hr/appraisals');
+    expect(staffLinks()).toEqual([]);
+    expect(menuButtons()).toEqual(['HRMS', 'Operation', 'Analysis']); // Analysis: HR's Talent Matrix
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(notices.asked).toBe(0);
+  });
+
+  it('gives a linked account in the manager view the same menus as an unlinked account with the same roles — How-To Guides in Operation included (BR-VIEW-7)', () => {
+    perms.modules = new Set(['OPERATION', 'HR', 'ANALYSIS']);
+    perms.views = new Set(['OPERATION_SOP_APPROVE', 'OPERATION_INCIDENT_MANAGE']);
+    /** The bar's menus, and every link in the Operation menu. */
+    const bar = () => {
+      const menus = menuButtons();
+      fireEvent.click(screen.getByRole('button', { name: /^Operation/ }));
+      const operation = [...screen.getByRole('button', { name: /^Operation/ }).parentElement!.querySelectorAll('a')].map(a => a.textContent?.trim());
+      return { menus, operation };
+    };
+    const linked = openAt('/hr/appraisals', 'manager');
+    const asLinked = bar();
+    linked.unmount();
+    localStorage.setItem('user', JSON.stringify({ id: 'u-un', email: 'un@example.test', name: 'Un', role: 'TEACHER', teacherId: null }));
+    openAt('/hr/appraisals', 'manager');
+    expect(asLinked).toEqual(bar());
+    expect(asLinked.operation).toContain('How-To Guides');
+  });
+
+  it('lights only the page they are on — Home on their staff Home, never the HRMS menu with it (bug: HRMS lit on /teachers/:id/home)', () => {
+    perms.modules = new Set(['OPERATION', 'HR']);
+    openAt(`/teachers/${ME}/home`);
+    expect(lit()).toEqual(['Home']);
+    const litMenus = screen.queryAllByRole('button').filter(b => b.style.background.includes('0.18')).map(b => b.textContent?.trim());
+    expect(litMenus).toEqual([]);
+  });
+});
+
+describe('Top bar — the view switch beside the avatar (ADR 0094 §3; BR-VIEW-5, 9, 12, 13)', () => {
+  it('reads “Staff view ▾” on their own staff page when they manage something; its menu offers Staff view then Manager view, ✓ on Staff view, and Manager view opens their admin start page (AC-VIEW-2)', () => {
+    perms.modules = new Set(['OPERATION', 'HR']);
+    openAt(`/teachers/${ME}/home`);
+    const trigger = viewSwitch()!;
+    expect(trigger).toBeTruthy();
+    expect(trigger.textContent).toMatch(/Staff view/);
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menu')).toBeTruthy();
+    expect(viewRows()).toEqual([['Staff view', 'true'], ['Manager view', 'false']]);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Manager view/ }));
+    // HR's start page: what an unlinked account with HR opens, never the Manager view tiles.
+    expect(where()).toBe('/teachers');
+  });
+
+  it('reads “Manager view ▾” on every admin page — No access too — even with nothing to manage, and Staff view opens their staff Home (BR-VIEW-12)', () => {
+    for (const address of ['/operations/incidents', '/no-access']) {
+      const r = openAt(address);
+      const trigger = viewSwitch();
+      expect(trigger?.textContent, address).toMatch(/Manager view/);
+      fireEvent.click(trigger!);
+      expect(viewRows(), address).toEqual([['Staff view', 'false'], ['Manager view', 'true']]);
+      fireEvent.click(screen.getByRole('menuitemradio', { name: /Staff view/ }));
+      expect(where(), address).toBe(`/teachers/${ME}/home`);
+      r.unmount();
+    }
+  });
+
+  it('shows no view switch on their staff pages when they have nothing to manage, nor while their access is loading or couldn’t be read (AC-VIEW-8; Q10)', () => {
+    const r = openAt(`/teachers/${ME}/home`); // the built-in Teacher: the Operation module only
+    expect(viewSwitch()).toBeNull();
+    r.unmount();
+    perms.modules = new Set(['OPERATION', 'HR']);
+    for (const state of ['loading', 'failed'] as const) {
+      perms.loading = state === 'loading';
+      perms.failed = state === 'failed';
+      const u = openAt(`/teachers/${ME}/home`);
+      expect(viewSwitch(), state).toBeNull();
+      u.unmount();
+    }
+  });
+
+  it('shows no view switch on someone else’s staff page, in a View Staff App window, or to an unlinked account (BR-VIEW-11, 13)', () => {
+    perms.modules = new Set(['OPERATION', 'HR']);
+    const other = openAt('/teachers/t-other/home');
+    expect(viewSwitch()).toBeNull();
+    other.unmount();
+    window.name = 'kc-staff-app-t-other';
+    const viewing = openAt('/teachers/t-other/home');
+    expect(viewSwitch()).toBeNull();
+    viewing.unmount();
+    window.name = '';
+    localStorage.setItem('user', JSON.stringify({ id: 'u-un', email: 'un@example.test', name: 'Un', role: 'ADMIN', teacherId: null }));
+    perms.isAdmin = true;
+    openAt('/leads');
+    expect(viewSwitch()).toBeNull();
+    expect(staffLinks()).toEqual([]);
   });
 });

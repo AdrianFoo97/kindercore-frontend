@@ -297,6 +297,13 @@ describe('Staff Guides on a phone — when the list didn’t come, or a search o
     fireEvent.click(within(screen.getByRole('listbox', { name: 'Filter by category' })).getByRole('option', { name }));
   };
 
+  /** The “found nothing” card's own button — not the search field's ✕, which has the same name. */
+  const emptyButton = (line: string, name: string) => {
+    let box: HTMLElement | null = screen.getByText(line);
+    while (box && !within(box).queryByRole('button', { name })) box = box.parentElement;
+    return within(box!).getByRole('button', { name });
+  };
+
   it('says what found nothing, and its one button clears just that — the search, the category, or both', async () => {
     api.templates = GUIDES.filter(g => g.id !== 'g1'); // nothing in Safety
     open('?app=teacher&view=all');
@@ -304,7 +311,9 @@ describe('Staff Guides on a phone — when the list didn’t come, or a search o
 
     typeSearch('zebra');
     expect(await screen.findByText('No guides match “zebra”.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    // The search field has its own ✕ “Clear search” too; this is the card's.
+    expect(emptyButton('No guides match “zebra”.', 'Clear search')).not.toBe(within(search().parentElement!).queryByRole('button', { name: 'Clear search' }));
+    fireEvent.click(emptyButton('No guides match “zebra”.', 'Clear search'));
     expect(await screen.findByText('2 guides')).toBeTruthy();
     expect(search().value).toBe('');
 
@@ -376,8 +385,24 @@ describe('The admin How-To Guides — unchanged', () => {
     expect(arrival.lastElementChild!.tagName.toLowerCase()).toBe('svg');
   }
 
-  it('keeps its own look on a computer: “How-To Guides”, “Search guides…”, the sort box, every chip, the step line and the chevron', async () => {
-    await expectAdminLook(false, '?app=teacher&view=all'); // even reached from the staff app
+  it('keeps its own look on a computer outside the staff app: “How-To Guides”, “Search guides…”, the sort box, every chip, the step line and the chevron', async () => {
+    await expectAdminLook(false, '?view=all');
+  });
+
+  // The staff app is the staff look at every width (staff-desktop AUDIT §2 page 10): inside it (?app=teacher) a computer
+  // gets the phone's Guides — the title, the count line, the quiet sort and three chips then “+n” — not the admin library.
+  it('uses the staff look on a computer inside the staff app (?app=teacher) — “Guides”, the “3 guides” line, the quiet sort and “+2” — never the admin library', async () => {
+    api.mobile = false;
+    open('?app=teacher&view=all');
+    expect(await screen.findByText('3 guides')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Guides');
+    expect(search().placeholder).toBe('Search all guides');
+    expect(screen.queryByText('3 How-To Guides')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'All categories' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Filter by category' })).toBeTruthy();
+    const sort = screen.getByRole('combobox', { name: 'Sort guides' }) as HTMLSelectElement;
+    expect(sort.style.opacity).toBe('0');
+    expect(within(cardOf('Arrival routine')).getByText('+2')).toBeTruthy();
   });
 
   it('keeps its own look on a phone outside the staff app: “How-To Guides”, “Search guides…”, the sort box, every chip, the step line and the chevron', async () => {

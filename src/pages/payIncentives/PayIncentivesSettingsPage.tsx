@@ -1,145 +1,54 @@
-import { useId, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { faArrowDown, faArrowUp, faCircleInfo, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { faArrowDown, faArrowUp, faCircleInfo, faTrash } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
-import Segmented from '../../components/common/Segmented.js';
-import { useToast } from '../../components/common/Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
-import {
-  fetchIncentiveSettings, incentiveSettingsKey, invalidateIncentives, invalidateTierPay, saveRequiredTraining, saveTiers,
-  type RequiredTraining, type Tier,
-} from '../../api/payIncentives.js';
+import { fetchIncentiveSettings, incentiveSettingsKey, invalidateTierPay, saveTiers, type Tier } from '../../api/payIncentives.js';
+import { fetchTrainingCourses, trainingCoursesKey } from '../../api/externalTraining.js';
 import { amountProblem, amountUnfinished, senOf } from '../medicalClaims/claimWords.js';
-import { MoneyBox, failText, fieldStyle } from '../medicalClaims/claimUi.js';
-import { coursesProblem, moved, repricedHoldersText, senInput, tiersProblem, type CourseDraft, type TierDraft } from './incentiveWords.js';
-import { FormCard, HR, IconButton, LoadFailed, SaveRow, labelStyle } from './payIncentivesUi.js';
+import { MoneyBox, fieldStyle } from '../medicalClaims/claimUi.js';
+import { moved, repricedHoldersText, senInput, tiersProblem, type TierDraft } from './incentiveWords.js';
+import { AddButton, FormCard, HR, IconButton, LoadFailed, SaveRow, useSaver } from './payIncentivesUi.js';
+import TrainingListForm from '../externalTraining/TrainingListForm.js';
 
-// Settings → Compensation & Benefits → Training & qualification: the required training behind the per-semester
-// allowance (the courses, mandatory or optional, and how many optional ones are needed) and the qualification incentive
-// tiers (name, condition, RM a month). Each card saves on its own. A removed course keeps the completions recorded for it.
+// Settings → Compensation & Benefits → Training & qualification: the external training course list (each course's
+// positions, how often, kind and — with pay — whether it counts toward the training allowance, the allowance and the
+// minimum of optional courses; ADR 0095), and the qualification incentive tiers (name, condition, RM a month; pay only).
+// Each card saves on its own. A removed course keeps the Done records recorded for it.
 
 const TITLE = 'Training & qualification';
-const KIND_CHOICES: { key: 'mandatory' | 'optional'; text: string }[] = [{ key: 'mandatory', text: 'Mandatory' }, { key: 'optional', text: 'Optional' }];
+/** Below this the course list is a block per course: one line per course with its heads needs a desktop's width. */
+const WIDE_LIST_FROM = 1200;
 
 let nextKey = 0;
 const newKey = () => `row-${++nextKey}`;
 
 export default function PayIncentivesSettingsPage() {
-  const { isMobile } = useIsMobile();
-  const q = useQuery({ queryKey: incentiveSettingsKey, queryFn: fetchIncentiveSettings });
-  const slow = useDelayedFlag(q.isPending);
+  const { isMobile, width } = useIsMobile();
+  const list = useQuery({ queryKey: trainingCoursesKey, queryFn: fetchTrainingCourses });
+  // The tiers are pay: asked for only when the list says the reader has it.
+  const seePay = list.data?.access.seePay ?? false;
+  const tiers = useQuery({ queryKey: incentiveSettingsKey, queryFn: fetchIncentiveSettings, enabled: seePay });
+  const slow = useDelayedFlag(list.isPending);
   return (
     <div className="m-pad">
       <h1>{TITLE}</h1>
-      {q.data ? (
+      {list.data ? (
         <>
           {/* Keyed by what's saved, so a fresh copy from the server starts the form again. */}
-          <TrainingForm key={JSON.stringify(q.data.training)} saved={q.data.training} isMobile={isMobile} />
-          <TiersForm key={JSON.stringify(q.data.tiers)} saved={q.data.tiers} holders={q.data.holders} isMobile={isMobile} />
+          <TrainingListForm key={JSON.stringify(list.data)} saved={list.data} isMobile={isMobile} wide={!isMobile && width >= WIDE_LIST_FROM} />
+          {seePay && (tiers.data ? (
+            <TiersForm key={JSON.stringify(tiers.data.tiers)} saved={tiers.data.tiers} holders={tiers.data.holders} isMobile={isMobile} />
+          ) : tiers.isError && (
+            <LoadFailed text="Couldn’t load the qualification tiers." onRetry={() => void tiers.refetch()} isMobile={isMobile} />
+          ))}
         </>
-      ) : q.isError ? (
-        <LoadFailed text="Couldn’t load these settings." onRetry={() => void q.refetch()} isMobile={isMobile} />
+      ) : list.isError ? (
+        <LoadFailed text="Couldn’t load the training." onRetry={() => void list.refetch()} isMobile={isMobile} />
       ) : slow && <LoadingSpinner />}
     </div>
-  );
-}
-
-function useSaver(fallback: string, refresh: (qc: ReturnType<typeof useQueryClient>) => Promise<unknown> = invalidateIncentives) {
-  const qc = useQueryClient();
-  const { showToast } = useToast();
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const run = async (save: () => Promise<unknown>) => {
-    if (busy) return;
-    setBusy(true); setFailure(null);
-    try {
-      await save();
-      showToast('Saved');
-      await refresh(qc);
-    } catch (e) {
-      setFailure(failText(e, fallback));
-    }
-    setBusy(false);
-  };
-  return { busy, failure, clearFailure: () => setFailure(null), run };
-}
-
-function TrainingForm({ saved, isMobile }: { saved: RequiredTraining; isMobile: boolean }) {
-  const ids = useId();
-  const [amount, setAmount] = useState(senInput(saved.allowanceSen));
-  const [min, setMin] = useState(String(saved.minOptional));
-  const [courses, setCourses] = useState<CourseDraft[]>(() => saved.courses.map(c => ({ key: c.id, id: c.id, name: c.name, mandatory: c.mandatory })));
-  const saver = useSaver('Couldn’t save the training. Check it before trying again.');
-
-  const edit = (next: CourseDraft[]) => { setCourses(next); saver.clearFailure(); };
-  const optionalCount = courses.filter(c => !c.mandatory).length;
-  // No optional courses: none can be needed, and the box shows 0 (off).
-  const minUsed = optionalCount === 0 ? '0' : min;
-  const amountWrong = amountProblem(amount, 0, 'Enter the allowance.');
-  const problem = amountWrong ?? coursesProblem(courses, minUsed);
-  const missing = !!problem && (amount.trim() === '' || amountUnfinished(amount) || minUsed.trim() === '' || courses.some(c => !c.name.trim()));
-
-  const save = () => {
-    const sen = senOf(amount);
-    if (problem || sen === null) return;
-    void saver.run(() => saveRequiredTraining({
-      allowanceSen: sen, minOptional: Number(minUsed.trim()),
-      courses: courses.map(c => ({ ...(c.id ? { id: c.id } : {}), name: c.name.trim(), mandatory: c.mandatory })),
-    }));
-  };
-
-  return (
-    <FormCard title="Required training" isMobile={isMobile} onSubmit={save}>
-      <div>
-        <label htmlFor={`${ids}-amount`} style={labelStyle}>Allowance per semester</label>
-        <MoneyBox id={`${ids}-amount`} value={amount} onChange={v => { setAmount(v); saver.clearFailure(); }} isMobile={isMobile}
-          width={isMobile ? undefined : 160} invalid={!!amountWrong && !amountUnfinished(amount) && amount.trim() !== ''} />
-      </div>
-
-      <div>
-        <span style={labelStyle}>Courses</span>
-        {courses.length === 0 ? (
-          <p style={{ margin: '0 0 8px', fontSize: 13, color: HR.muted }}>No courses yet.</p>
-        ) : (
-          <ul style={{ listStyle: 'none', margin: '0 0 8px', padding: 0, display: 'grid', gap: 8 }}>
-            {courses.map((c, i) => (
-              <li key={c.key} style={isMobile ? { display: 'grid', gap: 4 } : { display: 'flex', alignItems: 'center', gap: 8 }}>
-                <input aria-label={`Course ${i + 1} name`} value={c.name} placeholder="Course name" autoComplete="off"
-                  onChange={e => edit(courses.map(x => (x.key === c.key ? { ...x, name: e.target.value } : x)))}
-                  style={{ ...fieldStyle(isMobile), flex: '1 1 auto', minWidth: 0 }} />
-                {/* Kind and the row's buttons: one line under the name on a phone, beside it on a desktop. */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: '0 0 auto' }}>
-                  <div style={{ flex: isMobile ? '1 1 auto' : '0 0 auto', minWidth: 0, marginRight: 4 }}>
-                    <Segmented label={`Course ${i + 1} kind`} fit={!isMobile} height={isMobile ? 44 : 32} options={KIND_CHOICES}
-                      isOn={k => (k === 'mandatory') === c.mandatory}
-                      onPick={k => edit(courses.map(x => (x.key === c.key ? { ...x, mandatory: k === 'mandatory' } : x)))} />
-                  </div>
-                  <IconButton icon={faArrowUp} label="Move up" disabled={i === 0} isMobile={isMobile} onClick={() => edit(moved(courses, i, -1))} />
-                  <IconButton icon={faArrowDown} label="Move down" disabled={i === courses.length - 1} isMobile={isMobile} onClick={() => edit(moved(courses, i, 1))} />
-                  <IconButton icon={faTrash} label="Remove course" danger isMobile={isMobile} onClick={() => edit(courses.filter(x => x.key !== c.key))} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <AddButton text="Add course" isMobile={isMobile} onClick={() => edit([...courses, { key: newKey(), name: '', mandatory: true }])} />
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: HR.strong }}>
-        <label htmlFor={`${ids}-min`} style={{ fontWeight: 600 }}>At least</label>
-        <input id={`${ids}-min`} inputMode="numeric" autoComplete="off" value={minUsed} readOnly={optionalCount === 0}
-          aria-disabled={optionalCount === 0 || undefined} onChange={e => { if (optionalCount === 0) return; setMin(e.target.value); saver.clearFailure(); }}
-          style={{
-            ...fieldStyle(isMobile), width: 72, textAlign: 'center', fontVariantNumeric: 'tabular-nums',
-            ...(optionalCount === 0 ? { background: '#f1f5f9', color: HR.muted, cursor: 'default' } : {}),
-          }} />
-        <span>{optionalCount === 0 ? 'No optional courses' : optionalCount === 1 ? 'of the 1 optional course' : `of the ${optionalCount} optional courses`}</span>
-      </div>
-
-      <SaveRow problem={problem} missing={missing} failure={saver.failure} busy={saver.busy} isMobile={isMobile} />
-    </FormCard>
   );
 }
 
@@ -216,16 +125,5 @@ function TiersForm({ saved, holders, isMobile }: { saved: Tier[]; holders: Recor
       )}
       <SaveRow problem={problem} missing={missing} failure={saver.failure} busy={saver.busy} isMobile={isMobile} />
     </FormCard>
-  );
-}
-
-function AddButton({ text, onClick, isMobile }: { text: string; onClick: () => void; isMobile: boolean }) {
-  return (
-    <button type="button" onClick={onClick} style={{
-      display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: isMobile ? 44 : 32, padding: 0, border: 'none', background: 'none',
-      color: HR.accent, fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', justifySelf: 'start',
-    }}>
-      <FontAwesomeIcon icon={faPlus} style={{ fontSize: 11 }} />{text}
-    </button>
   );
 }

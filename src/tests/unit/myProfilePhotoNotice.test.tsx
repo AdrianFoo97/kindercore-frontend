@@ -96,7 +96,7 @@ describe('My Profile — “All staff can see your profile photo.”', () => {
     await waitFor(() => expect(client.getQueryState(['points-standings', 't-1', 'current'])?.status).toBe('error'));
     await loaded();
     expect(screen.getByText(NOTICE)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Logout' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
   });
 });
 
@@ -142,16 +142,16 @@ describe('My Profile — someone else’s, read-only (View Staff App, or a manag
     expect(document.body.textContent).not.toContain('tina@kindertech.test');
   });
 
-  it('offers none of the viewer’s own settings there: no photo change, no name change, no Notifications and no Logout', async () => {
+  it('offers none of the viewer’s own settings there: no photo change, no name change, no Notifications and no Sign out', async () => {
     server.teachers = [{ id: 't-amy', name: 'Amirah Binti Ali', color: '#16a34a' }];
     server.board = async () => ({ onBoard: true, rows: [AMY_ROW], me: null });
     openAmy();
     await screen.findByText('Amirah Binti Ali');
-    for (const name of [/photo/i, /Notifications/, /Logout/, /name/i]) expect(screen.queryByRole('button', { name }), String(name)).toBeNull();
+    for (const name of [/photo/i, /Notifications/, /Sign out/, /name/i]) expect(screen.queryByRole('button', { name }), String(name)).toBeNull();
     // Their own profile still has them.
     cleanup();
     openProfile();
     expect(await screen.findByRole('button', { name: 'Add a photo' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Logout/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Sign out/ })).toBeTruthy();
   });
 });

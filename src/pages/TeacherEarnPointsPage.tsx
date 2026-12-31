@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useFailedLoad } from '../hooks/useFailedLoad.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCalendarCheck, faChevronDown, faChevronRight, faMagnifyingGlass, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faCalendarCheck, faChevronDown, faChevronRight, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { fetchEarningRules, type PointsEarningRule } from '../api/points.js';
 import { fetchSettings } from '../api/settings.js';
@@ -13,6 +13,7 @@ import { resolveRuleIcon } from '../constants/pointsMeta.js';
 import { byMostPoints } from '../utils/pointsOrder.js';
 import { readCoreValues } from '../utils/coreValues.js';
 import { RC, RewardsFrame, LoadState, EmptyCard, SectionLabel, card, fmtPts } from './rewards/rewardsUi.js';
+import StaffSearchField from '../components/common/StaffSearchField.js';
 
 // How to earn points (FB-102; UI-CONVENTIONS §5), opened from Rewards. Layout from the user's mock-up (2026-12-29):
 // the core values as cards ("Collaborative · 7 activities"), each opening its activities as rows that expand to show
@@ -81,17 +82,7 @@ export default function TeacherEarnPointsPage() {
     <RewardsFrame title="How to earn happiness points">
       {groups.length === 0 ? <EmptyCard>No ways to earn happiness points yet.</EmptyCard> : (
         <>
-          <div style={{ position: 'relative', marginBottom: 24 }}>
-            <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden style={{
-              position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 15, color: RC.muted, pointerEvents: 'none',
-            }} />
-            <input type="search" value={search} onChange={e => setSearch(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Escape') setSearch(''); }}
-              placeholder="Search activities" aria-label="Search activities" style={{
-                width: '100%', height: 44, padding: '0 14px 0 40px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box',
-                border: `1px solid ${RC.border}`, borderRadius: 12, outline: 'none', color: RC.heading, background: '#fff',
-              }} />
-          </div>
+          <StaffSearchField value={search} onChange={setSearch} placeholder="Search activities" marginBottom={24} />
           {term ? (
             found.length === 0 ? <EmptyCard>No activities match “{search.trim()}”.</EmptyCard>
               : <RuleList rules={found} showValues />

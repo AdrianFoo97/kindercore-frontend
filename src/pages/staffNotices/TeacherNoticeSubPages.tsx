@@ -29,7 +29,7 @@ function Page({ title, children }: { title: string; children: React.ReactNode })
       minHeight: '100vh', fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: T.text, background: '#f8fafc',
     }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
-        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4, fontSize: isMobile ? 30 : 24 }}>{title}</h1>
+        <h1 style={{ ...STAFF_H1, margin: '0 0 16px', paddingLeft: 4 }}>{title}</h1>
         {children}
       </div>
     </div>

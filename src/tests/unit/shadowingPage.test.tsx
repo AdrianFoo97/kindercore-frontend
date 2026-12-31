@@ -223,15 +223,31 @@ describe('Shadowing — the review’s cases (2026-12-30)', () => {
     expect(whose().value).toBe('shadow:t-ben');
   });
 
-  it('drops the colleague from the address when My team is picked after the shadowing read failed', async () => {
+  it('drops the shadowed colleague from the address when a team member is picked after the shadowing read failed — the address names the team member instead', async () => {
     fake.shadowing = new Error('Server error');
     fake.team = [{ id: 't-zed', name: 'Zed' }];
     show('/teachers/t-tina/timetable?view=shadow&who=t-ali&day=0');
     expect(await screen.findByText(/Couldn’t load who you shadow/)).toBeTruthy();
     expect(whose().value).toBe('mine'); // the failed read shows Mine
-    await waitFor(() => expect([...whose().options].map(o => o.value)).toContain('team'));
-    fireEvent.change(whose(), { target: { value: 'team' } });
-    await waitFor(() => expect(params()).toEqual({ view: 'team', day: '0' }));
+    await waitFor(() => expect([...whose().options].map(o => o.value)).toContain('team:t-zed'));
+    fireEvent.change(whose(), { target: { value: 'team:t-zed' } });
+    await waitFor(() => expect(params()).toEqual({ view: 'team', who: 't-zed', day: '0' }));
+  });
+
+  // My team's people are options of the one “Whose timetable” dropdown, under a “My team” group (staff-desktop AUDIT
+  // §5 Q1/Q2) — no second “Team member” box. The address keeps view=team&who=<id>.
+  it('lists the team under “My team” in the one Whose timetable dropdown — no Team member box — and opens the first member when the address names none, or one no longer in the team', async () => {
+    fake.team = [{ id: 't-zed', name: 'Zed' }, { id: 't-amy', name: 'Amy' }];
+    const first = show('/teachers/t-tina/timetable?view=team&day=0');
+    await waitFor(() => expect(whose().value).toBe('team:t-zed'));
+    const team = [...whose().querySelectorAll('optgroup')].find(g => g.label === 'My team');
+    expect([...team!.querySelectorAll('option')].map(o => [o.value, o.textContent])).toEqual([['team:t-zed', 'Zed'], ['team:t-amy', 'Amy']]);
+    expect(screen.queryByRole('combobox', { name: 'Team member' })).toBeNull();
+    fireEvent.change(whose(), { target: { value: 'team:t-amy' } });
+    await waitFor(() => expect(params()).toMatchObject({ view: 'team', who: 't-amy' }));
+    first.unmount();
+    show('/teachers/t-tina/timetable?view=team&who=t-gone&day=0');
+    await waitFor(() => expect(whose().value).toBe('team:t-zed'));
   });
 
   it('keeps the dropdown usable while who they shadow is still loading, so Mine can always be picked — offline the read just waits', async () => {

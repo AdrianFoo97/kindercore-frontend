@@ -22,7 +22,7 @@ import { snapshotKey, snapshotOf } from '../undoHistory.js';
 import { ago, blocksText, statusByText, weekHealth, type WeekHealth } from './plannerHome.js';
 import { plannerBackPath } from './plannerBack.js';
 import { useIsMobile } from '../../../hooks/useIsMobile.js';
-import { resolveLandingPath, storedTeacherId } from '../../../utils/landingPath.js';
+import { resolveLandingPath, storedTeacherId, type Device } from '../../../utils/landingPath.js';
 import PublishDialog from '../PublishDialog.js';
 import { MAX_DRAFTS, draftLimitProblem, publishesOn } from '../publishing.js';
 
@@ -53,10 +53,12 @@ export default function PlannerHomePage() {
   const [busy, setBusy] = useState(false);
   // "Back" = the page they came from (e.g. the phone's Manager view), else the first page after login. Hidden when that's
   // the Planner itself.
-  const { data: startPath } = useQuery({ queryKey: ['landing-path', storedTeacherId()], queryFn: () => resolveLandingPath(storedTeacherId()), staleTime: Infinity });
+  const { isMobile, btn } = useRowButton();
+  // The start page depends on the width, as signing in does (BR-VIEW-19).
+  const device: Device = isMobile ? 'phone' : 'computer';
+  const { data: startPath } = useQuery({ queryKey: ['landing-path', storedTeacherId(), device], queryFn: () => resolveLandingPath(storedTeacherId(), device), staleTime: Infinity });
   const backPath = plannerBackPath(startPath);
   const showBack = !!backPath && !backPath.startsWith('/tools/operations-planner');
-  const { isMobile, btn } = useRowButton();
   useEffect(() => { document.title = `Planner${branchName ? ` · ${branchName}` : ''} — KinderTech`; }, [branchName]);
 
   const published = data.savedTimetables.find(t => t.status === 'published') ?? null;

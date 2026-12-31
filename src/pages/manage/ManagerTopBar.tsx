@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronLeft, faMobileScreen } from '@fortawesome/free-solid-svg-icons';
+import { faChevronLeft, faIdBadge } from '@fortawesome/free-solid-svg-icons';
 import { useGoBack } from '../../hooks/useGoBack.js';
 import NotificationBell from '../../components/common/NotificationBell.js';
 import StaffMoreMenu from '../../components/common/StaffMoreMenu.js';
@@ -42,7 +42,7 @@ export default function ManagerTopBar({ teacherId }: { teacherId: string }) {
       </span>
       <NotificationBell variant="teacher" />
       <StaffMoreMenu teacherId={teacherId}
-        viewSwitch={{ to: `/teachers/${teacherId}/home`, label: 'Staff view', icon: faMobileScreen }} />
+        viewSwitch={{ to: `/teachers/${teacherId}/home`, label: 'Staff view', icon: faIdBadge }} />
     </header>
   );
 }

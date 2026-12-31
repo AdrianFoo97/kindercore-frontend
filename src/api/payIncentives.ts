@@ -43,12 +43,8 @@ export const invalidateTierPay = (qc: QueryClient) => Promise.all(
     .map(queryKey => qc.invalidateQueries({ queryKey })),
 );
 
-/** `holders`: how many people hold each tier (by tier id). */
-export const fetchIncentiveSettings = () => apiFetch<{ training: RequiredTraining; tiers: Tier[]; holders: Record<string, number> }>('/api/pay-incentives/settings');
-
-export type CourseInput = { id?: string; name: string; mandatory: boolean };
-export const saveRequiredTraining = (next: { allowanceSen: number; minOptional: number; courses: CourseInput[] }) =>
-  apiFetch<{ training: RequiredTraining }>('/api/pay-incentives/settings/training', { method: 'PUT', body: JSON.stringify(next) });
+/** `holders`: how many people hold each tier (by tier id). The course list is read and saved through api/externalTraining. */
+export const fetchIncentiveSettings = () => apiFetch<{ tiers: Tier[]; holders: Record<string, number> }>('/api/pay-incentives/settings');
 
 export type TierInput = { id?: string; name: string; condition: string; amountSen: number };
 export const saveTiers = (tiers: TierInput[]) =>

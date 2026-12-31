@@ -20,10 +20,15 @@ import { teacherNavMatch } from './TeacherMobileNav.js';
 import { fetchUnread, noticeUnreadKey } from '../../api/staffNotices.js';
 import { PLAN_EVENTS_VIEW, TRACK_EVENTS_VIEW } from '../../api/schoolEvents.js';
 import { PLAN_TIMETABLE_VIEW } from '../../api/planner.js';
-import { badgeText } from './notificationDisplay.js';
+import { badgeText, notificationSettingsPath } from './notificationDisplay.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { useSettingsGroups } from '../../pages/settings/useSettingsAccess.js';
 import MyAvatar from './MyAvatar.js';
+import ViewSwitch, { type BarView } from './ViewSwitch.js';
+import { isTeacherSurface } from '../../teacherSurface.js';
+import { isOthersStaffApp, viewedStaffId } from '../../utils/staffAppWindow.js';
+import { MANAGER_HOME, useManagerAreas } from '../../pages/manage/useManagerAreas.js';
+import { managerStartPath } from '../../utils/landingPath.js';
 
 import { shownName, useSignedInUser } from '../../utils/signedInUser.js';
 import { FRESH } from '../../api/refresh.js';
@@ -52,7 +57,12 @@ function NavSectionDivider() {
   return <div style={{ height: 1, background: '#f0f0f0', margin: '6px 8px' }} />;
 }
 
-export default function Navbar() {
+/**
+ * The computer's top bar (phones get the staff app's own bars). One bar, two views for a linked account (ADR 0094): on a
+ * staff app page only the staff links, on any other page only the admin menus, with the view dropdown beside the avatar.
+ * `mode` is the view the address decides (ProtectedLayout passes it); left out, it is worked out here the same way.
+ */
+export default function Navbar({ mode }: { mode?: BarView } = {}) {
   const { isMobile, isTablet, width } = useIsMobile();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -61,6 +71,13 @@ export default function Navbar() {
   const user = signedIn ? { ...signedIn, name: shownName(signedIn) } : null;
   // The bell shows for anyone signed in; it hides itself when their roles come with no notifications.
   const showBell = !!user;
+  const { pathname, search } = useLocation();
+  const view: BarView = mode ?? (isTeacherSurface(pathname, search) ? 'staff' : 'manager');
+  // Whose staff links: the person a View Staff App window shows (BR-VIEW-13), else the signed-in person (null: unlinked).
+  const staffAppOwner = viewedStaffId() ?? user?.teacherId ?? null;
+  // Each view shows only its own links (BR-VIEW-17); an unlinked account keeps the admin menus everywhere, as before.
+  const showStaffLinks = view === 'staff' && !!staffAppOwner;
+  const showAdminMenus = !showStaffLinks;
   // How much room the row needs depends on which modules this account
   // has, the teacher-linked flat links, browser zoom and OS display
   // scaling (a 1920px laptop at 150% is a ~1280px CSS viewport) — no
@@ -87,11 +104,24 @@ export default function Navbar() {
   // the nav empty then populating it — matches today's behaviour (every
   // authenticated user sees all 7) for the common case where the request
   // resolves in a moment anyway.
-  const { hasModule, hasView, loading: permLoading } = usePermissions();
+  const { hasModule, hasView, loading: permLoading, permissions } = usePermissions();
   // Nothing shows until permissions have loaded — never a flash of menus someone doesn't have.
-  const allowModule = (m: string) => !permLoading && hasModule(m as any);
+  const holdsModule = (m: string) => !permLoading && hasModule(m as any);
+  // An admin menu: only in the manager view (or for an unlinked account).
+  const allowModule = (m: string) => showAdminMenus && holdsModule(m);
   // Settings only when this person has something there (no access role → no Settings link).
   const { groups: settingsGroups } = useSettingsGroups();
+
+  // The view dropdown (BR-VIEW-5, 12, 13): a linked person's own pages only — never View Staff App or someone else's
+  // staff page. On a staff page only when they manage something (not while that's loading or unknown); on an admin page
+  // always, so "Staff view" is the way back.
+  const { groups: managerGroups } = useManagerAreas();
+  const pageStaffId = pathname.match(/^\/teachers\/([^/]+)\//)?.[1] ?? null;
+  const ownPages = !!user?.teacherId && !viewedStaffId() && !(view === 'staff' && isOthersStaffApp(pageStaffId, user.teacherId));
+  const showViewSwitch = ownPages && (view === 'manager' || managerGroups.length > 0);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  // The same page as the bell's gear, in this view.
+  const myNotificationsPath = notificationSettingsPath(view === 'staff');
 
   // Measures before paint, so stepping a tier down never flashes the
   // overflowing row. "Fits" = the right-hand profile cluster (last flex
@@ -100,7 +130,7 @@ export default function Navbar() {
   // hanging past the edge. The set of rendered items changes when
   // permissions finish loading (all modules → just the granted ones), so
   // that resets the ladder to "full" and re-measures from the top.
-  const navItemsKey = `${permLoading}|${user?.role ?? ''}|${user?.teacherId ?? ''}`;
+  const navItemsKey = `${permLoading}|${user?.role ?? ''}|${user?.teacherId ?? ''}|${view}|${showViewSwitch}`;
   useLayoutEffect(() => {
     if (fitKey.current !== navItemsKey) {
       fitKey.current = navItemsKey;
@@ -184,7 +214,7 @@ export default function Navbar() {
   const schoolEventsMatch = useMatch('/operations/school-events/*');
   // One appraisal being scored / read — it belongs to HRMS → Appraisals.
   const appraisalsMatch = useMatch('/appraisals/*');
-  const onOperationRoute = (!!useMatch('/operations/sops/*') && !onGuidesRoute) || !!sopRevisionsMatch || !!incidentsMatch || !!plannerMatch || !!facilitiesMatch || !!shoppingMatch || !!schoolEventsMatch;
+  const onOperationRoute = (!!useMatch('/operations/sops/*') && !(showStaffLinks && onGuidesRoute)) || !!sopRevisionsMatch || !!incidentsMatch || !!plannerMatch || !!facilitiesMatch || !!shoppingMatch || !!schoolEventsMatch;
   const onToolsRoute = !!useMatch('/tools/*') && !plannerMatch;
   // Both useMatch calls must run every render, unconditionally — `||`
   // short-circuits, which would skip the second call whenever the first
@@ -202,17 +232,16 @@ export default function Navbar() {
   const onTalentMatrix = !!useMatch('/hr/appraisal-analysis');
   const onAnalysisRoute = !!useMatch('/analysis/*') || onTalentMatrix;
   // Settings is lit anywhere in the Settings area — including Team & access pages under /admin/*.
-  const { pathname, search } = useLocation();
   // Which staff link is lit — the phone tabs' one copy (teacherNavMatch): Home on everything opened from Home (My Pay
   // and its pages, Incidents, My guide ideas…), Career on its missions too. A guide opened without ?app=teacher (e.g.
   // from the Operation menu) still lights Guides, as before.
   // Only on their OWN app — HR opening a colleague's /teachers/<other>/… lights none of these.
   const staffMatch = teacherNavMatch(pathname, search);
   // The Notices link's unread count (the phone tab's badge, from the same query).
-  const notices = useQuery({ queryKey: noticeUnreadKey, queryFn: fetchUnread, enabled: !!user?.teacherId, ...FRESH });
+  const notices = useQuery({ queryKey: noticeUnreadKey, queryFn: fetchUnread, enabled: showStaffLinks, ...FRESH });
   const unreadNotices = notices.data?.unread ?? 0;
   const noticesBadge = badgeText(unreadNotices);
-  const staffSeg = (staffMatch && staffMatch.teacherId === user?.teacherId ? staffMatch.activeSeg : null) ?? (onGuidesRoute ? 'sop' : null);
+  const staffSeg = (staffMatch && staffMatch.teacherId === staffAppOwner ? staffMatch.activeSeg : null) ?? (onGuidesRoute ? 'sop' : null);
   const onSettingsRoute = isSettingsArea(pathname) && !onDevRoute;
   const studentsMatch = useMatch('/students');
   const onboardingMatch = useMatch('/onboarding');
@@ -228,7 +257,8 @@ export default function Navbar() {
   const onMarketingRoute = !!(leadsRouteMatch || leadsWildcardMatch || marketingWildcardMatch);
   const teachersRouteMatch = useMatch('/teachers/*');
   const hrRouteMatch = useMatch('/hr/*');
-  const onHrRoute = !!(teachersRouteMatch || hrRouteMatch || appraisalsMatch) && !sopRevisionsMatch && !onTalentMatrix;
+  // Not a staff app page (/teachers/:id/home…): only the page's own item is ever lit.
+  const onHrRoute = !!(teachersRouteMatch || hrRouteMatch || appraisalsMatch) && !sopRevisionsMatch && !onTalentMatrix && !isTeacherSurface(pathname, search);
 
   // Templates for WhatsApp modal
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
@@ -281,7 +311,18 @@ export default function Navbar() {
   // Close mobile menu on navigate
   useEffect(() => { setMobileMenuOpen(false); }, [navCollapsed]);
 
-  const closeAll = () => { setMobileMenuOpen(false); setAnalysisOpen(false); setStudentsOpen(false); setMarketingOpen(false); setHrOpen(false); setFinanceOpen(false); setOperationOpen(false); setToolsOpen(false); setDevOpen(false); setDeveloperOpen(false); setProfileOpen(false); };
+  const closeAll = () => { setViewMenuOpen(false); setMobileMenuOpen(false); setAnalysisOpen(false); setStudentsOpen(false); setMarketingOpen(false); setHrOpen(false); setFinanceOpen(false); setOperationOpen(false); setToolsOpen(false); setDevOpen(false); setDeveloperOpen(false); setProfileOpen(false); };
+
+  // With the switch beside it the avatar is a circle in every tier (the name is in its menu), so the right-hand cluster
+  // never changes width between views — only the links react to the space.
+  const avatarOnly = navCompact || showViewSwitch;
+  // Opening it closes any other bar menu (closeAll), so only one is ever open.
+  const viewSwitch = showViewSwitch && user?.teacherId && (
+    <ViewSwitch view={view} staffPath={`/teachers/${user.teacherId}/home`}
+      managerPath={permissions ? managerStartPath(permissions, managerGroups) : MANAGER_HOME}
+      open={viewMenuOpen} panelStyle={styles.profileMenu}
+      onOpenChange={o => { if (o) closeAll(); setViewMenuOpen(o); }} />
+  );
 
   // Shared nav items renderer (used for both desktop and mobile drawer)
   const renderNavItems = (mobile = false) => {
@@ -321,7 +362,7 @@ export default function Navbar() {
     // Analysis: the Analysis module's pages, and the Talent matrix for anyone with HR (a team lead may have only HR).
     const showAnalysis = allowModule(MODULES.ANALYSIS) || allowModule(MODULES.HR);
     const hasPeoplePipelineCluster = allowModule(MODULES.MARKETING) || allowModule(MODULES.STUDENTS) || allowModule(MODULES.HR) || allowModule(MODULES.FINANCE);
-    const hasOpsInsightsCluster = (allowModule(MODULES.OPERATION) && (!user?.teacherId || hasView('OPERATION_SOP_APPROVE'))) || showAnalysis;
+    const hasOpsInsightsCluster = allowModule(MODULES.OPERATION) || showAnalysis;
     const hasConfigAdminCluster = allowModule(MODULES.TOOLS) || isAdminRole;
     const showDivider1 = hasPeoplePipelineCluster && (hasOpsInsightsCluster || hasConfigAdminCluster);
     const showDivider2 = hasOpsInsightsCluster && hasConfigAdminCluster;
@@ -341,13 +382,13 @@ export default function Navbar() {
             isn't here, as it isn't a tab: it opens from Home's "My pay"
             tile (UI-CONVENTIONS §5). Which one is lit comes from the
             tabs' one copy (staffSeg), so exactly one link is lit. */}
-        {user?.teacherId && STAFF_LINKS
-          .filter(l => l.seg !== 'sop' || allowModule(MODULES.OPERATION))
+        {showStaffLinks && STAFF_LINKS
+          .filter(l => l.seg !== 'sop' || holdsModule(MODULES.OPERATION))
           .map(l => {
             const lit = staffSeg === l.seg;
             return (
-              <Link key={l.seg} to={l.seg === 'sop' ? '/operations/sops?app=teacher' : `/teachers/${user.teacherId}/${l.seg}`} onClick={closeAll}
-                className={mobile ? '' : 'nav-link'} aria-current={lit ? 'page' : undefined}
+              <Link key={l.seg} to={l.seg === 'sop' ? '/operations/sops?app=teacher' : `/teachers/${staffAppOwner}/${l.seg}`} onClick={closeAll}
+                className={mobile ? '' : 'nav-link nav-bar-control'} aria-current={lit ? 'page' : undefined}
                 style={mobile
                   ? { ...mLink, ...(lit ? mLinkActive : {}) }
                   : { ...styles.link, ...(lit ? styles.activeLink : {}) }
@@ -358,6 +399,8 @@ export default function Navbar() {
             );
           })}
 
+        {/* The manager view's (or an unlinked account's) admin menus — never beside the staff links (BR-VIEW-17). */}
+        {showAdminMenus && (<>
         {/* Marketing dropdown — Leads (the pipeline) + Campaigns (promo
             codes tied to a marketing push), grouped the same way Students
             groups "All Students" + "Onboarding" under one umbrella. */}
@@ -545,14 +588,9 @@ export default function Navbar() {
             currently do each task). Separate from Finance/HR since it isn't
             scoped to a person or a cost line, and separate from Settings
             since it's a working library staff add to and improve regularly,
-            not config set once.
-            "How-To Guides" itself is skipped for a teacherId-linked account
-            — the flat "Guides" link above (same destination) already covers
-            it, so this stayed pointless-only duplicate for exactly that
-            account. If that leaves nothing else granted inside (no
-            OPERATION_SOP_APPROVE for Improvement Inbox either), the whole
-            trigger is hidden rather than opening onto an empty panel —
-            though Incidents now always gives the Operation module an entry. */}
+            not config set once. The menus are an unlinked account's with the
+            same access roles: a linked account sees them only in the manager
+            view, never beside the staff "Guides" link (ADR 0094). */}
         {allowModule(MODULES.OPERATION) && (
         <div ref={mobile ? undefined : operationRef} style={mobile ? {} : { position: 'relative' }}>
           <button onClick={() => setOperationOpen(o => !o)} className={mobile ? '' : 'nav-link'}
@@ -561,14 +599,9 @@ export default function Navbar() {
             {mobile ? (operationOpen ? '−' : '+') : '▾'}
           </button>
           {operationOpen && (() => {
-            // Grouped by job: the guides library (read / write / review)
-            // and incident follow-up. Headings only appear when both
-            // groups are on show — a teacher who only sees Incidents
-            // gets a plain one-item menu.
+            // Grouped by job: the guides library (read / write / review),
+            // incidents, facilities and planning.
             const canReviewGuides = hasView('OPERATION_SOP_APPROVE');
-            // Staff read guides from the flat "Guides" link (the staff app); editors also need the library itself.
-            const showLibrary = !user?.teacherId || canReviewGuides;
-            const showGuides = showLibrary || canReviewGuides;
             // Planning the timetable is an Operation function (BR-PLAN-47; ADR 0034), not the Tools module.
             const showPlanner = hasView(PLAN_TIMETABLE_VIEW);
             const canManagePurchases = hasView('OPERATION_PURCHASE_MANAGE');
@@ -578,13 +611,11 @@ export default function Navbar() {
             const linkStyle = ({ isActive }: { isActive: boolean }) => ({ ...mPanelItem, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, ...(isActive ? (mobile ? mLinkActive : styles.panelItemActive) : {}) });
             return (
               <div style={mPanel}>
-                {showGuides && <NavSectionLabel label="Guides" first mobile={mobile} />}
-                {showLibrary && (
-                  <NavLink to="/operations/sops" end className={mobile ? '' : 'nav-drop-item'} style={linkStyle} onClick={closeAll}>
-                    <FontAwesomeIcon icon={faClipboardCheck} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
-                    How-To Guides
-                  </NavLink>
-                )}
+                <NavSectionLabel label="Guides" first mobile={mobile} />
+                <NavLink to="/operations/sops" end className={mobile ? '' : 'nav-drop-item'} style={linkStyle} onClick={closeAll}>
+                  <FontAwesomeIcon icon={faClipboardCheck} style={{ fontSize: 12, color: '#64748b', width: 16 }} />
+                  How-To Guides
+                </NavLink>
                 {/* Own unpublished work — kept apart from the Improvement
                     Inbox, which reviews OTHER people's submissions. */}
                 {canReviewGuides && (
@@ -602,8 +633,8 @@ export default function Navbar() {
                   </NavLink>
                 )}
 
-                {showGuides && <NavSectionDivider />}
-                <NavSectionLabel label="Incidents" first={!showGuides} mobile={mobile} />
+                <NavSectionDivider />
+                <NavSectionLabel label="Incidents" mobile={mobile} />
                 {/* Follow-up queue for incident reports staff file (teachers
                     from their mobile app) — replaces the Google Form. */}
                 <NavLink to="/operations/incidents" onClick={closeAll} className={mobile ? '' : 'nav-drop-item'} style={linkStyle}>
@@ -868,6 +899,7 @@ export default function Navbar() {
             )}
           </div>
         )}
+        </>)}
       </>
     );
   };
@@ -880,11 +912,16 @@ export default function Navbar() {
       .incident-row:hover { background: #f8fafc !important; }
       .nav-link { transition: all 0.15s ease; }
       .nav-link:hover { color: #fff !important; background: rgba(255,255,255,0.12); }
+      /* The bar's own controls keep a white ring on its indigo in the staff view too (main.tsx turns rings violet there,
+         about 1.6:1 on the bar); its menu panels keep the violet. */
+      .kc-staff .nav-bar-control:focus-visible, .kc-staff .nav-bar-bell > div > button:focus-visible { outline-color: #fff !important; }
     `}</style>
-    <nav ref={navRef} style={{ ...styles.nav, padding: navCollapsed ? '0 12px' : navCompact ? '0 16px' : '0 24px', gap: navCompact ? 12 : styles.nav.gap }}>
+    {/* The compact tier tightens only the left padding: the right-hand cluster stays put between views. */}
+    <nav ref={navRef} style={{ ...styles.nav,
+      padding: navCollapsed ? '0 12px' : navCompact ? '0 24px 0 16px' : '0 24px', gap: navCompact ? 12 : styles.nav.gap }}>
       {/* ── Mobile/Tablet/overflow: hamburger on left ── */}
       {navCollapsed && (
-        <button onClick={() => setMobileMenuOpen(o => !o)} aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'} title={mobileMenuOpen ? 'Close menu' : 'Open menu'} style={{
+        <button onClick={() => setMobileMenuOpen(o => !o)} className="nav-bar-control" aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'} title={mobileMenuOpen ? 'Close menu' : 'Open menu'} style={{
           width: 36, height: 36, borderRadius: '50%', flexShrink: 0,
           // Frosted-glass circle on the navbar's own solid colour —
           // same round, translucent language as the teacher app's other
@@ -906,26 +943,30 @@ export default function Navbar() {
         KinderTech
       </span>
 
-      {navCollapsed && showBell && <div style={{ marginLeft: 'auto' }}><NotificationBell /></div>}
+      {/* Collapsed: the bell, then the view dropdown — never in the drawer, so it's one tap at every width. */}
+      {navCollapsed && (showBell || viewSwitch) && (
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>{showBell && <span className="nav-bar-bell"><NotificationBell /></span>}{viewSwitch}</div>
+      )}
 
       {/* ── Desktop nav ── */}
       {!navCollapsed && (
         <>
           <div style={styles.divider} />
           <div style={styles.links}>{renderNavItems(false)}</div>
-          {/* Profile chip opens a small account menu holding Logout,
-              rather than Logout sitting as its own always-visible
-              button — Logout is a rare action, and that button plus its
+          {/* Profile chip opens a small account menu holding Sign out,
+              rather than Sign out sitting as its own always-visible
+              button — signing out is a rare action, and that button plus its
               divider was ~90px of the row the menus need. */}
           <div ref={rightRef} style={styles.right}>
-            {showBell && <NotificationBell />}
+            {showBell && <span className="nav-bar-bell"><NotificationBell /></span>}
+            {viewSwitch}
             {user ? (
               <div ref={profileRef} style={{ position: 'relative' }}>
-                <button onClick={() => setProfileOpen(o => !o)} className="nav-link" title={user.name}
+                <button onClick={() => setProfileOpen(o => !o)} className="nav-link nav-bar-control" title={user.name}
                   aria-label="Account menu" aria-expanded={profileOpen}
-                  style={{ ...styles.profileChip, ...(navCompact ? { padding: 4 } : {}), border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>
+                  style={{ ...styles.profileChip, ...(avatarOnly ? { padding: 4 } : {}), border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>
                   <MyAvatar name={user.name} size={26} style={styles.avatar} />
-                  {!navCompact && <span style={styles.userName}>{user.name}</span>}
+                  {!avatarOnly && <span style={styles.userName}>{user.name}</span>}
                 </button>
                 {profileOpen && (
                   <div style={styles.profileMenu}>
@@ -934,7 +975,7 @@ export default function Navbar() {
                       <div style={{ fontSize: 11, color: '#64748b', marginTop: 2, textTransform: 'capitalize' as const }}>{user.role.toLowerCase()}</div>
                     </div>
                     {/* Your own choices — personal, so here rather than in Settings. */}
-                    <Link to="/notifications/settings" onClick={() => { setProfileOpen(false); closeAll(); }} className="nav-drop-item"
+                    <Link to={myNotificationsPath} onClick={() => { setProfileOpen(false); closeAll(); }} className="nav-drop-item"
                       style={{ ...styles.panelItem, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10 }}>
                       <FontAwesomeIcon icon={faBell} style={{ fontSize: 12, width: 16, color: '#64748b' }} />
                       My Notifications
@@ -956,13 +997,13 @@ export default function Navbar() {
                     <button onClick={handleLogout} className="nav-drop-item"
                       style={{ ...styles.panelItem, width: '100%', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' as const, display: 'flex', alignItems: 'center', gap: 10, color: '#c53030' }}>
                       <FontAwesomeIcon icon={faRightFromBracket} style={{ fontSize: 12, width: 16 }} />
-                      Logout
+                      Sign out
                     </button>
                   </div>
                 )}
               </div>
             ) : (
-              <button onClick={handleLogout} style={styles.logoutBtn}>Logout</button>
+              <button onClick={handleLogout} style={styles.logoutBtn}>Sign out</button>
             )}
           </div>
         </>
@@ -975,8 +1016,8 @@ export default function Navbar() {
         <div onClick={closeAll} style={{ position: 'fixed', inset: 0, top: 50, background: 'rgba(0,0,0,0.3)', zIndex: 99 }} />
         <div style={{ position: 'fixed', top: 50, left: 0, right: 0, bottom: 0, background: '#fff', zIndex: 100, overflowY: 'auto', boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}>
           {renderNavItems(true)}
-          {/* Account: My Notifications, Bug Reports, Feature Requests, then user info + logout at bottom (same as the desktop account menu) */}
-          <Link to="/notifications/settings" onClick={closeAll}
+          {/* Account: My Notifications, Bug Reports, Feature Requests, then user info + Sign out at bottom (same as the desktop account menu) */}
+          <Link to={myNotificationsPath} onClick={closeAll}
             style={{ padding: '14px 20px', minHeight: 44, boxSizing: 'border-box', fontSize: 15, fontWeight: 500, color: '#374151', borderTop: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
             <FontAwesomeIcon icon={faBell} style={{ fontSize: 13, width: 16, color: '#64748b' }} />
             My Notifications
@@ -1003,7 +1044,7 @@ export default function Navbar() {
               </div>
             )}
             <button onClick={handleLogout} style={{ padding: '6px 14px', background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
-              Logout
+              Sign out
             </button>
           </div>
         </div>

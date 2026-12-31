@@ -13,6 +13,7 @@ import { malaysiaDay, todayInMalaysia } from '../../utils/malaysiaDate.js';
 import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { FRESH } from '../../api/refresh.js';
+import StaffSearchField from '../../components/common/StaffSearchField.js';
 
 // A notice's read list (design spec C) — Not yet / Seen / Confirmed with counts, and Remind (once a day) to everyone not
 // yet confirmed. The staff app's Read list page and HRMS → Staff notices share it.
@@ -86,10 +87,12 @@ export default function NoticeReadList({ noticeId, title, t, embedded = false }:
         <SegmentedControl<ReadState> ariaLabel="Who has read it" accent={t.accent} value={shown} onChange={setPane}
           segments={states.map(s => ({ key: s, label: label[s], count: count(s) }))} />
       </div>
-      {list.total > SEARCH_FROM && (
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px', minHeight: 40, borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff' }}>
+      {/* The staff app's page: the shared staff search on the wash; HRMS keeps its framed field (the input draws no box of its own). */}
+      {list.total > SEARCH_FROM && !embedded && <StaffSearchField value={query} onChange={setQuery} placeholder="Search staff" />}
+      {list.total > SEARCH_FROM && embedded && (
+        <label className="frame" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px', minHeight: 40, borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff' }}>
           <FontAwesomeIcon icon={faMagnifyingGlass} style={{ color: t.muted, fontSize: 13 }} />
-          <input aria-label="Search staff" placeholder="Search staff" value={query} onChange={e => setQuery(e.target.value)}
+          <input className="in-frame" aria-label="Search staff" placeholder="Search staff" value={query} onChange={e => setQuery(e.target.value)}
             style={{ flex: 1, border: 'none', outline: 'none', fontSize: 15, fontFamily: 'inherit', background: 'transparent' }} />
         </label>
       )}

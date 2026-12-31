@@ -6,6 +6,7 @@ import { groupId, longDay, opensOpen, periodCount, periodDates, periodName } fro
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { TICK_CSS, TaskRow, usePeriodTicks } from './PeriodList.js';
 import { TEACHER_CONTENT_TOP, TEACHER_TOPBAR_HEIGHT } from '../common/TeacherTopBar.js';
+import { STAFF, STAFF_CARD, STAFF_RADIUS, STAFF_STATUS } from '../common/staffTheme.js';
 
 // The staff app's onboarding list (layout from the user's mock-up, 2026-12-30): "Remaining tasks" — one card per period
 // still to finish, folding open to its tasks — then "Completed", one card with a row per finished period that opens to
@@ -14,7 +15,11 @@ import { TEACHER_CONTENT_TOP, TEACHER_TOPBAR_HEIGHT } from '../common/TeacherTop
 // rest (user, 2026-12-30); the first that opens by default (overdue, open now, Any time) starts open. Ticking is
 // PeriodList's (usePeriodTicks).
 
-const C = { border: '#eceef2', text: '#0f172a', sub: '#334155', muted: '#64748b', violet: '#7c3aed', violetSoft: '#f5f3ff', green: '#047857', greenSoft: '#ecfdf5', red: '#b91c1c', redSoft: '#fef2f2' };
+// The staff look (staffTheme): plum / ink / dusk words, violet accents, the done green and the problem red.
+const C = {
+  border: STAFF.hairline, text: STAFF.plum, sub: STAFF.ink, muted: STAFF.dusk, violet: STAFF.violet, violetSoft: STAFF.lilac,
+  green: STAFF_STATUS.done.fg, greenSoft: STAFF_STATUS.done.bg, red: STAFF.errorText, redSoft: STAFF.errorBg,
+};
 // Opening and folding (designer's motion spec, 2026-12-30): the panel's height moves by the grid-rows trick (0fr ↔ 1fr,
 // 240 ms); the tasks fade in with a 4 px slide once there's room (200 ms after 60 ms), and fade out faster (120 ms) with
 // no slide; the chevron turns. Swapping periods runs both at once, so they settle on the same frame. Reduced motion: none.
@@ -29,7 +34,8 @@ const FOLD_CSS = `
 `;
 const reducedMotion = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-const CARD = { background: '#fff', border: `1px solid ${C.border}`, borderRadius: 18, boxShadow: '0 1px 2px rgba(15,23,42,0.04)' } as const;
+/** A period's card: the staff group card (white, radius 24, no edge, no shadow). */
+const CARD = STAFF_CARD;
 
 export default function PeriodCards({ groups, today, onTick, onReload, readOnly = false }: {
   groups: OnboardingGroup[];
@@ -93,7 +99,7 @@ function SectionTitle({ id, title, count, countLabel, tone }: { id: string; titl
       {title}
       <span aria-label={countLabel} style={{
         minWidth: 24, padding: '2px 8px', borderRadius: 999, fontSize: 13, fontWeight: 800, textAlign: 'center', fontVariantNumeric: 'tabular-nums',
-        background: tone === 'green' ? C.greenSoft : C.violetSoft, color: tone === 'green' ? C.green : C.violet,
+        background: tone === 'green' ? C.greenSoft : C.violetSoft, color: tone === 'green' ? C.green : STAFF.violetText,
       }}>{count}</span>
     </h2>
   );
@@ -101,7 +107,7 @@ function SectionTitle({ id, title, count, countLabel, tone }: { id: string; titl
 
 /** "2 of 3 done" in a pill: violet while open, green once all ticked, red while any is overdue. */
 function CountPill({ g }: { g: OnboardingGroup }) {
-  const [bg, fg] = g.state === 'done' ? [C.greenSoft, C.green] : g.state === 'overdue' ? [C.redSoft, C.red] : [C.violetSoft, '#6d28d9'];
+  const [bg, fg] = g.state === 'done' ? [C.greenSoft, C.green] : g.state === 'overdue' ? [C.redSoft, C.red] : [C.violetSoft, STAFF.violetText];
   return (
     <span style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, background: bg, color: fg, fontSize: 13, fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
       {g.state === 'done' && <FontAwesomeIcon icon={faCircleCheck} />}
@@ -149,7 +155,7 @@ function PeriodCard({ raw, today, ticks, fold, readOnly }: { raw: OnboardingGrou
         <button type="button" id={`${id}-head`} aria-expanded={isOpen} aria-controls={`${id}-tasks`}
           onClick={() => fold.toggle(id)}
           style={{ width: '100%', scrollMarginTop: TEACHER_CONTENT_TOP, minHeight: 64, display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', border: 'none', background: 'none', cursor: 'pointer', font: 'inherit', textAlign: 'left' }}>
-          <span aria-hidden style={{ width: 44, height: 44, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: C.violetSoft, color: C.violet, fontSize: 18 }}>
+          <span aria-hidden style={{ width: 44, height: 44, borderRadius: STAFF_RADIUS.pill, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: C.violetSoft, color: C.violet, fontSize: 18 }}>
             <FontAwesomeIcon icon={faCalendarDays} />
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
@@ -180,7 +186,7 @@ function CompletedRow({ raw, today, ticks, fold, readOnly, first }: { raw: Onboa
         <button type="button" id={`${id}-head`} aria-expanded={isOpen} aria-controls={`${id}-tasks`}
           onClick={() => fold.toggle(id)}
           style={{ width: '100%', scrollMarginTop: TEACHER_CONTENT_TOP, minHeight: 52, display: 'flex', alignItems: 'center', gap: 12, padding: '8px 16px', border: 'none', background: 'none', cursor: 'pointer', font: 'inherit', textAlign: 'left' }}>
-          <FontAwesomeIcon icon={stillDone ? faCircleCheck : faCircleExclamation} style={{ fontSize: 20, color: stillDone ? '#16a34a' : C.muted, width: 20 }} />
+          <FontAwesomeIcon icon={stillDone ? faCircleCheck : faCircleExclamation} style={{ fontSize: 20, color: stillDone ? C.green : C.muted, width: 20 }} />
           <span style={{ fontSize: 16, fontWeight: 800, color: C.text }}>{periodName(g.key)}</span>
           <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 400, color: C.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{periodDates(raw, today)}</span>
           <span style={{ fontSize: 14, fontWeight: 700, color: stillDone ? C.green : C.sub, whiteSpace: 'nowrap' }}>{stillDone ? 'Done' : periodCount(g)}</span>

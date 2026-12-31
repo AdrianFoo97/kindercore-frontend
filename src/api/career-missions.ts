@@ -70,7 +70,8 @@ export interface TeacherCareerData {
     positionId: string | null;
     level: number | null;
   };
-  positions: Position[];
+  /** No longer sent (every position with its pay was more than a staff member may see) — `ladder` replaces it. */
+  positions?: Position[];
   ladder: Position[];
   currentPosition: Position | null;
   nextPosition: Position | null;

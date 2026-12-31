@@ -11,6 +11,8 @@ import { formName, openingProblem, readOpenings, toStored, type Opening, type Po
 import { payRangeLabel } from './payRange.js';
 
 const PAYROLL_PATH = '/settings/hr';
+/** In place of a pay range the reader may not see. */
+const PAY_HIDDEN = 'Not part of your access';
 const AMBER = '#b45309';
 const SAVED_FLASH_MS = 1500;
 
@@ -26,7 +28,11 @@ export default function RecruitmentPositionsEditor({ stored, isAdmin }: { stored
   const qc = useQueryClient();
   const { showToast } = useToast();
   const positionsQ = useQuery({ queryKey: ['salary-positions'], queryFn: fetchPositions });
-  const positions: PositionLite[] = (positionsQ.data ?? []).map(p => ({ positionId: p.positionId, name: p.name, payRangeMin: p.payRangeMin ?? null, payRangeMax: p.payRangeMax ?? null }));
+  const positions: PositionLite[] = (positionsQ.data ?? []).map(p => ({
+    positionId: p.positionId, name: p.name, payRangeMin: p.payRangeMin ?? null, payRangeMax: p.payRangeMax ?? null,
+    // Without pay access the positions read leaves the pay fields out (salary.controller getPositions).
+    payHidden: !('basicSalary' in p),
+  }));
   const initial = readOpenings(stored);
   const [items, setItems] = useState<Opening[]>(initial);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -169,6 +175,7 @@ function RangeCell({ o, positions }: { o: Opening; positions: PositionLite[] }) 
       : <span style={{ fontSize: 13, color: C.muted }}>No band</span>;
   }
   const pos = positions.find(p => p.positionId === o.positionId);
+  if (pos?.payHidden) return <span style={{ fontSize: 13, color: C.muted }}>{PAY_HIDDEN}</span>;
   const label = pos ? payRangeLabel(pos.payRangeMin, pos.payRangeMax) : null;
   return label
     ? <span style={{ fontSize: 13, color: C.text }}>{label}</span>
@@ -197,7 +204,7 @@ function DraftRow({ draft, problem, items, positions, onChange, onConfirm, onCan
           placeholder={picked ? `Same as position (${picked.name})` : 'Same as position'} style={{ ...S.cellInput, width: '100%' }} />
       </td>
       <td style={S.td}>
-        <span style={{ fontSize: 13, color: C.muted }}>{picked ? payRangeLabel(picked.payRangeMin, picked.payRangeMax) ?? 'Not set in Payroll' : '—'}</span>
+        <span style={{ fontSize: 13, color: C.muted }}>{!picked ? '—' : picked.payHidden ? PAY_HIDDEN : payRangeLabel(picked.payRangeMin, picked.payRangeMax) ?? 'Not set in Payroll'}</span>
         {problem && draft.positionId && <div role="alert" style={{ fontSize: 11, color: '#b91c1c', marginTop: 2 }}>{problem}</div>}
       </td>
       <td style={{ ...S.td, textAlign: 'right' }}>

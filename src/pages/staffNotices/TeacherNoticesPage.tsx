@@ -295,7 +295,7 @@ export default function TeacherNoticesPage() {
       `}</style>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '0 0 16px' }}>
-          <h1 ref={titleRef} tabIndex={-1} style={{ ...STAFF_H1, paddingLeft: 4, fontSize: isMobile ? 30 : 24 }}>Notices</h1>
+          <h1 ref={titleRef} tabIndex={-1} style={{ ...STAFF_H1, paddingLeft: 4 }}>Notices</h1>
           {poster && !isMobile && (
             <button type="button" onClick={newNotice} className="kc-press" style={{
               ...STAFF_PRIMARY_PILL, display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 40, padding: '0 16px',
