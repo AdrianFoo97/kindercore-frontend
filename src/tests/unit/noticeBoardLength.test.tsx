@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vites
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useRef, type ReactNode } from 'react';
+import { useScrollMemory } from '../../hooks/useScrollMemory.js';
 import type { BoardItem, PastItem } from '../../api/staffNotices.js';
 import type { NoticeCategoryTag } from '../../api/staffNoticeCategories.js';
 
@@ -95,12 +97,25 @@ const poolRow = (n: number): BoardItem => ({
   type: 'TEAM_POOL', id: `p${n}`, title: `Row ${n}`, body: 'See My Pay.', at: '2026-12-01T02:00:00Z', year: 2026, month: 10, quarter: '2026-Q4',
   category: POOL, pinned: false, waiting: false, seen: true,
 });
+/** An upcoming school event on `day`, one of the pinned next 2 when `rank` is given. */
+const eventRow = (title: string, day: string, rank?: number): BoardItem => ({
+  type: 'EVENT', id: `e-${title}`, title, at: '2026-11-25T02:00:00Z', pinned: rank !== undefined, ...(rank !== undefined ? { upcomingRank: rank } : {}),
+  latest: false, waiting: false, seen: true, category: tag('EVENTS', 'Events'), status: 'CONFIRMED', phase: 'UPCOMING',
+  firstDay: day, lastDay: day, startMinute: null, endMinute: null, place: null, changed: false, changedFrom: null, reason: null,
+});
+const THREE_EVENTS = [eventRow('Sports day', '2027-02-12', 0), eventRow('Concert', '2027-02-15', 1), eventRow('Fair', '2027-02-20')];
 const rows = (n: number, from = 1) => Array.from({ length: n }, (_, i) => row(from + i));
 /** The Latest rows drawn, top to bottom, by number. */
 const drawn = () => screen.queryAllByText(/^Row \d+$/).map(el => Number(el.textContent!.slice(4)));
 const upTo = (n: number, from = 1) => Array.from({ length: n - from + 1 }, (_, i) => from + i);
 /** What the page's status regions say (the waiting banner, and the “New notices” region that's always there). */
 const said = () => screen.getAllByRole('status').map(r => r.textContent).join(' | ');
+/** The line naming a one-kind view (BR-NB-150): what holds its Show all notices and says "Showing only …" — or null. */
+const viewLine = (): HTMLElement | null => {
+  let el = screen.queryAllByRole('button', { name: 'Show all notices' })[0]?.parentElement ?? null;
+  while (el && !el.textContent?.includes('Showing only')) el = el.parentElement;
+  return el;
+};
 
 // ── The app around the page ───────────────────────────────────────────────────────────────────────────────────────────
 /** Where the app is, and how it got there (PUSH a new entry, REPLACE the same one, POP Back). */
@@ -115,27 +130,56 @@ function NoticeStandIn() {
   const navigate = useNavigate();
   return <div>NOTICE {noticeId} <button type="button" onClick={() => navigate(-1)}>Back</button></div>;
 }
+function EventStandIn() {
+  const { eventId } = useParams();
+  const navigate = useNavigate();
+  return <div>EVENT {eventId} <button type="button" onClick={() => navigate(-1)}>Back</button></div>;
+}
+/** The browser's (or the phone's) own Back, wherever the app is. */
+function BrowserBack() {
+  const navigate = useNavigate();
+  return <button type="button" onClick={() => navigate(-1)}>Browser back</button>;
+}
+/** The layout's box that scrolls (pages scroll inside it, not the window). */
+function PlainBox({ children }: { children: ReactNode }) {
+  return <div data-testid="scroller" style={{ overflowY: 'auto', height: 600 }}>{children}</div>;
+}
+/** The same box with the app's own scroll memory, as the layout has it (useScrollMemory in ProtectedLayout, App.tsx). */
+function MemoryBox({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useScrollMemory(box);
+  return <div ref={box} data-testid="scroller" style={{ overflowY: 'auto', height: 600 }}>{children}</div>;
+}
 let scroller: HTMLElement;
-function show(address: string, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+/** The person scrolls the box to `top` (a browser fires a scroll event, which the scroll memory hears; jsdom doesn't by itself). */
+const scrollBoxTo = (top: number) => { scroller.scrollTop = top; fireEvent.scroll(scroller); };
+/** Long enough for any late restore to have pulled the page away, had it tried. */
+const aMomentLater = () => act(() => new Promise(r => setTimeout(r, 200)));
+/** `address`: where the app opens — or the history up to it (e.g. Home, then the board), last entry current. */
+function show(address: string | string[], qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }), { memory = false } = {}) {
+  const Box = memory ? MemoryBox : PlainBox;
+  const entries = Array.isArray(address) ? address : [address];
   const r = render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[address]}>
+      <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
         {/* The layout's box that scrolls (pages scroll inside it, not the window), with the tab bar and a bell. */}
-        <div data-testid="scroller" style={{ overflowY: 'auto', height: 600 }}>
+        <Box>
           <Routes>
             <Route path="/teachers/:id/notices" element={<TeacherNoticesPage />} />
             <Route path="/teachers/:id/notices/past" element={<PastNoticesPage />} />
             <Route path="/teachers/:id/notices/drafts" element={<div>DRAFTS</div>} />
             <Route path="/teachers/:id/notices/:noticeId" element={<NoticeStandIn />} />
+            <Route path="/teachers/:id/notices/events/:eventId" element={<EventStandIn />} />
             <Route path="/teachers/:id/home" element={<div>HOME</div>} />
           </Routes>
           <nav>
             <Link to="/teachers/t-me/home">Home tab</Link>
             <Link to="/teachers/t-me/notices">Notices tab</Link>
             <Link to="/teachers/t-me/notices?news=news-20">School news bell</Link>
+            <BrowserBack />
           </nav>
           <Address />
-        </div>
+        </Box>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -206,19 +250,14 @@ describe('Staff notices — the board shows 15 Latest rows at a time', () => {
     expect(liveSentinels()).toHaveLength(0);
   });
 
-  it('counts after the filter: 15 of 20 New students then the other 5; Team pool shows its 5 at the top; All notices starts again at 15 — the banner unchanged throughout (AC-NB-62)', async () => {
+  it('counts in a one-kind view: 15 of 20 New students, then the other 5; Show all notices starts the whole board again at 15, at the top — the banner there until then (AC-NB-62)', async () => {
     fake.fetchBoard.mockResolvedValue([
       row(900, { title: 'Medication policy', waiting: true, asksConfirm: true }),
       ...Array.from({ length: 20 }, (_, i) => newsRow(i + 1, true)),
       ...Array.from({ length: 5 }, (_, i) => poolRow(21 + i)),
     ]);
-    openBoard();
+    openBoard('?category=NEW_STUDENTS');
     await screen.findByText('Row 1');
-    expect(drawn()).toEqual(upTo(15));
-    const filter = screen.getByRole('combobox', { name: 'Show' });
-
-    fireEvent.change(filter, { target: { value: 'NEW_STUDENTS' } });
-    await waitFor(() => expect(at.search).toBe('?category=NEW_STUDENTS'));
     expect(drawn()).toEqual(upTo(15));
     expect(said()).toContain('1 notice is waiting for your confirmation.');
     reachEnd();
@@ -227,17 +266,79 @@ describe('Staff notices — the board shows 15 Latest rows at a time', () => {
     expect(liveSentinels()).toHaveLength(0);
 
     scroller.scrollTop = 800;
-    fireEvent.change(filter, { target: { value: 'TEAM_POOL' } });
-    await waitFor(() => expect(drawn()).toEqual(upTo(25, 21)));
-    // A new filter starts again: the count is dropped from the address, and the list is back at the top.
-    expect(at.search).toBe('?category=TEAM_POOL');
-    expect(scroller.scrollTop).toBe(0);
-    expect(said()).toContain('1 notice is waiting for your confirmation.');
-
-    fireEvent.change(filter, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Show all notices' }));
     await waitFor(() => expect(screen.getByText('Medication policy')).toBeTruthy());
+    // The whole board starts again: the count is dropped from the address, and the list is back at the top.
     expect(drawn()).toEqual(upTo(15));
     expect(at.search).toBe('');
+    expect(scroller.scrollTop).toBe(0);
+    expect(said()).not.toContain('waiting for your confirmation');
+  });
+
+  it('goes back one step with Show all notices after See all 3 events — the whole board again at 15, at the top though it was left part-way down, focus on the title — so Back then leaves Notices, never showing the whole board twice (AC-NB-57, 147; BR-NB-60, 65)', async () => {
+    fake.fetchBoard.mockResolvedValue([...THREE_EVENTS, ...rows(40)]);
+    // With the layout's scroll memory, which would otherwise put the board back where it was left (300).
+    show(['/teachers/t-me/home', '/teachers/t-me/notices'], undefined, { memory: true });
+    await screen.findByText('Row 1');
+    reachEnd();
+    await waitFor(() => expect(drawn()).toEqual(upTo(30)));
+    scrollBoxTo(300);
+
+    fireEvent.click(screen.getByRole('button', { name: 'See all 3 events' }));
+    await waitFor(() => expect(at.search).toBe('?category=EVENTS'));
+    expect(at.how).toBe('PUSH');
+    expect(await screen.findByText('Fair')).toBeTruthy();
+    expect(drawn()).toEqual([]);
+    // Focus goes to the line naming the view.
+    const line = viewLine();
+    expect(line, 'a line naming the Events view').not.toBeNull();
+    expect(line!.textContent).toContain('Showing only Events');
+    await waitFor(() => expect(line!.contains(document.activeElement)).toBe(true));
+
+    scrollBoxTo(200);
+    fireEvent.click(within(line!).getByRole('button', { name: 'Show all notices' }));
+    await waitFor(() => expect(at.search).toBe(''));
+    await waitFor(() => expect(drawn()).toEqual(upTo(15)));
+    expect(scroller.scrollTop).toBe(0);
+    await aMomentLater();
+    expect(scroller.scrollTop, 'still at the top a moment later — not pulled back to where the board was left').toBe(0);
+    expect(drawn()).toEqual(upTo(15));
+    expect(viewLine()).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Notices' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+    expect(await screen.findByText('HOME')).toBeTruthy();
+    expect(at.pathname).toBe('/teachers/t-me/home');
+  });
+
+  it('stays on the same step with Show all notices in a view opened from Home’s School news card — Back then goes Home (AC-NB-57, 147)', async () => {
+    fake.fetchBoard.mockResolvedValue([...Array.from({ length: 3 }, (_, i) => newsRow(i + 1, true)), row(50, { title: 'Staff meeting' })]);
+    show(['/teachers/t-me/home', '/teachers/t-me/notices?category=NEW_STUDENTS']);
+    await screen.findByText('Row 1');
+    expect(screen.queryByText('Staff meeting')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all notices' }));
+    expect(await screen.findByText('Staff meeting')).toBeTruthy();
+    expect(at.search).toBe('');
+    expect(at.how).toBe('REPLACE');
+    fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+    expect(await screen.findByText('HOME')).toBeTruthy();
+  });
+
+  it('keeps the way back after opening an event from the Events view and coming back — Show all notices still steps back to the board, so Back then goes Home (AC-NB-57; BR-NB-60)', async () => {
+    fake.fetchBoard.mockResolvedValue([...THREE_EVENTS, ...rows(20)]);
+    show(['/teachers/t-me/home', '/teachers/t-me/notices']);
+    await screen.findByText('Row 1');
+    fireEvent.click(screen.getByRole('button', { name: 'See all 3 events' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Fair/ }));
+    expect(await screen.findByText('EVENT e-Fair')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByText('Fair');
+    expect(at.search).toBe('?category=EVENTS');
+    fireEvent.click(screen.getByRole('button', { name: 'Show all notices' }));
+    await waitFor(() => expect(at.search).toBe(''));
+    expect(await screen.findByText('Row 1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+    expect(await screen.findByText('HOME')).toBeTruthy();
   });
 
   it('keeps every row already shown when a refresh brings new rows above them — none is pulled off the screen (BR-NB-64)', async () => {
@@ -353,25 +454,51 @@ describe('Staff notices — a School news bell shows its post', () => {
 describe('Staff notices — Back keeps the place; entering afresh starts at the top', () => {
   it('goes back from the 27th row to the same 30 rows and the same place; tapping the Notices tab then starts again at 15, at the top (AC-NB-65)', async () => {
     fake.fetchBoard.mockResolvedValue(rows(40));
-    openBoard();
+    // The place is the layout's scroll memory's (useScrollMemory), so it's here as in the app.
+    show('/teachers/t-me/notices', undefined, { memory: true });
     await screen.findByText('Row 1');
     reachEnd();
     await waitFor(() => expect(drawn()).toEqual(upTo(30)));
-    scroller.scrollTop = 1234;
+    scrollBoxTo(1234);
     fireEvent.click(screen.getByRole('button', { name: /Row 27/ }));
     expect(await screen.findByText(/NOTICE l27/)).toBeTruthy();
-    scroller.scrollTop = 0; // the layout puts every new page at the top
+    expect(scroller.scrollTop, 'the notice opens at the top').toBe(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     await waitFor(() => expect(drawn()).toEqual(upTo(30)));
     expect(at.how).toBe('POP');
     await waitFor(() => expect(scroller.scrollTop).toBe(1234));
+    await aMomentLater();
+    expect(scroller.scrollTop, 'still at Row 27 a moment later').toBe(1234);
 
     // The tab tapped while the board is open: the same page stays — it starts again by itself.
     fireEvent.click(screen.getByRole('link', { name: 'Notices tab' }));
     await waitFor(() => expect(drawn()).toEqual(upTo(15)));
     expect(at.search).toBe('');
     expect(scroller.scrollTop).toBe(0);
+  });
+
+  it('goes back to where the board was last left — after Back from a notice and scrolling on, Home then Back lands at the new place, not the one before the notice (BR-NB-68)', async () => {
+    fake.fetchBoard.mockResolvedValue(rows(40));
+    show('/teachers/t-me/notices', undefined, { memory: true });
+    await screen.findByText('Row 1');
+    reachEnd();
+    await waitFor(() => expect(drawn()).toEqual(upTo(30)));
+    scrollBoxTo(800);
+    fireEvent.click(screen.getByRole('button', { name: /Row 20/ }));
+    await screen.findByText(/NOTICE l20/);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(scroller.scrollTop).toBe(800));
+
+    scrollBoxTo(1600);
+    fireEvent.click(screen.getByRole('link', { name: 'Home tab' }));
+    await screen.findByText('HOME');
+    expect(scroller.scrollTop, 'Home opens at the top').toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+    await waitFor(() => expect(drawn()).toEqual(upTo(30)));
+    await waitFor(() => expect(scroller.scrollTop).toBe(1600));
+    await aMomentLater();
+    expect(scroller.scrollTop, 'still where it was last left a moment later — never the 800 from before the notice').toBe(1600);
   });
 
   it('shows 15 rows when Notices is entered from Home after 30 were showing, and puts back no old place (AC-NB-65)', async () => {
@@ -500,17 +627,20 @@ describe('Staff notices — Past notices 15 at a time', () => {
 
   it('goes back from a past notice to the same rows and place (BR-NB-68, 69)', async () => {
     fake.fetchPastNotices.mockResolvedValue(past(60));
-    show('/teachers/t-me/notices/past');
+    // The place is the layout's scroll memory's (useScrollMemory), so it's here as in the app.
+    show('/teachers/t-me/notices/past', undefined, { memory: true });
     await screen.findByText('Row 1');
     reachEnd();
     await waitFor(() => expect(drawn()).toEqual(upTo(30)));
-    scroller.scrollTop = 900;
+    scrollBoxTo(900);
     fireEvent.click(screen.getByRole('button', { name: /Row 22/ }));
     await screen.findByText(/NOTICE l22/);
-    scroller.scrollTop = 0;
+    expect(scroller.scrollTop, 'the notice opens at the top').toBe(0);
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     await waitFor(() => expect(drawn()).toEqual(upTo(30)));
     await waitFor(() => expect(scroller.scrollTop).toBe(900));
+    await aMomentLater();
+    expect(scroller.scrollTop, 'still at Row 22 a moment later').toBe(900);
   });
 
   it('puts nothing to load more under the “Couldn’t load past notices.” card on a first load — and on a failed refresh keeps the rows, with “Couldn’t refresh past notices.” and Retry under them', async () => {

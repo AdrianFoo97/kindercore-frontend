@@ -1,5 +1,6 @@
 import type React from 'react';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
+import type { StaffStatusTone } from '../../components/common/staffTheme.js';
 import type { StatusTone } from './mySuggestions.js';
 
 // Look of the "My guide ideas" pages — violet + Segoe in the teacher app
@@ -32,3 +33,6 @@ export const TONE: Record<StatusTone, { fg: string; bg: string }> = {
 
 export const card: React.CSSProperties = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: 16 };
 export const sectionLabel: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 8px' };
+
+/** The teacher app's status tones (STAFF_STATUS) for each tone above; the admin pages keep TONE. */
+export const STAFF_TONE: Record<StatusTone, StaffStatusTone> = { review: 'moving', action: 'waiting', good: 'done', no: 'off' };

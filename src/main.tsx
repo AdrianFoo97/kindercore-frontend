@@ -224,8 +224,43 @@ globalStyle.textContent = `
   }
   /* A quiet frame shows the focus box only for keyboard focus — after a mouse pick it goes back to plain text. */
   .frame.frame-quiet:focus-within:not(:has(:focus-visible)) { border-color: transparent !important; }
+  /* Staff pages: a frame (a pill that draws the box for a control inside it) gets the staff hover and violet focus,
+     like staff fields (designer, 2026-12-31). The resting border stays the component's own. */
+  @media (hover: hover) {
+    body.kc-staff .frame:not(.frame-quiet):hover { border-color: #57506B !important; }
+    body.kc-staff .frame.frame-quiet:hover:not(:focus-within) { background: #F5F3FF !important; }
+  }
+  body.kc-staff .frame:not(.frame-quiet):focus-within {
+    border-color: #7C3AED !important;
+    box-shadow: 0 0 0 3px rgba(124,58,237,0.18) !important;
+  }
+  /* Its own rule: a browser without :has() drops a whole selector list that contains it. */
+  body.kc-staff .frame.frame-quiet:has(:focus-visible) {
+    border-color: #7C3AED !important;
+    box-shadow: 0 0 0 3px rgba(124,58,237,0.18) !important;
+  }
   input:focus::placeholder, textarea:focus::placeholder {
     color: transparent !important;
+  }
+  /* Staff fields (designer, 2026-12-31): an edge that reads (STAFF.chevron, 3.6:1), dusk on hover, violet on focus.
+     Red for a problem, the bare fields and the borderless ones inside a frame or a stepper keep their own rules. */
+  body.kc-staff :is(input, textarea, select):not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [aria-invalid="true"], .bare-input, .in-frame, .stepper-input) {
+    border-color: #8B84A0 !important;
+  }
+  @media (hover: hover) {
+    body.kc-staff :is(input, textarea, select):not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [aria-invalid="true"], .bare-input, .in-frame, .stepper-input):not(:disabled):not([readonly]):hover {
+      border-color: #57506B !important;
+    }
+  }
+  body.kc-staff :is(input, textarea, select):not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [aria-invalid="true"], .bare-input, .in-frame, .stepper-input):focus {
+    outline: none !important;
+    border-color: #7C3AED !important;
+    box-shadow: 0 0 0 3px rgba(124,58,237,0.18) !important;
+  }
+  /* The hint stays until they type (iOS), in dusk. The global rule hides it on focus, so the auto-focused activity search showed an empty box. */
+  body.kc-staff :is(input, textarea)::placeholder,
+  body.kc-staff :is(input, textarea):focus::placeholder {
+    color: #57506B !important;
   }
 
   /* Phone-width helpers (matches useIsMobile's 768px). Most layout lives in

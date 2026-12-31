@@ -19,9 +19,10 @@ describe('Notice kinds — drawing them', () => {
     expect(noticeIcon('faSkull')).toBe(faTag);
   });
 
-  it('lists the four switches in Settings → Staff notices in order — New enrolments, Team pool published, Booked school visits, Upcoming events — each on unless saved off (AC-NB-112, 113)', () => {
+  it('lists the five switches in Settings → Staff notices in order — New enrolments, Team pool published, Annual bonus published, Booked school visits, Upcoming events — each on unless saved off (AC-NB-112, 113; BR-NB-151)', () => {
     expect(BOARD_SWITCHES.map(s => [s.label, s.key])).toEqual([
       ['New enrolments', 'school_news_enrolments'], ['Team pool published', 'notice_board_profit_sharing'],
+      ['Annual bonus published', 'notice_board_annual_bonus'],
       ['Booked school visits', 'notice_board_visits'], ['Upcoming events', 'notice_board_events'],
     ]);
     expect([switchOn(undefined), switchOn(true), switchOn(false), switchOn('false')]).toEqual([true, true, false, false]);

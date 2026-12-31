@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, type CSSProperties } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faLock, faXmark, faCheck, faCircle, faStar } from '@fortawesome/free-solid-svg-icons';
 import { MissionWithProgress, MissionCategory } from '../../api/career-missions.js';
@@ -6,6 +6,8 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { useCategoryMeta } from '../../utils/missionCategoryIcons.js';
 import { PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_POPUP_MAX_HEIGHT, PHONE_POPUP_PADDING } from '../common/phonePopup.js';
 import { STAFF } from '../common/staffTheme.js';
+import { categoryToneStyle } from '../common/categoryTone.js';
+import RingTile, { RING_TILE_CSS } from './RingTile.js';
 
 // Skill Badges — capability identities the teacher earns by completing
 // real missions, not decorative points. Shared between the HR career
@@ -26,11 +28,9 @@ const C = {
   divider:   '#eef0f3',
   slateSoft: '#f1f5f9',
 };
-/**
- * A badge's name in the staff app's strip (compact: My career's hero) — plum, a locked one dusk; never faded (a faded
- * name falls below contrast). The HR career view (full mode) keeps its own colours and fade.
- */
-const STAFF_NAME = { on: STAFF.plum, locked: STAFF.dusk };
+/** The staff app's "done" green: an earned medal's ring and tick. */
+const EARNED_FILL = '#16A34A';
+const PIP_SHADOW = '0 1px 3px rgba(46,16,101,.15)';
 const SP = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 };
 const TRANSITION = 'all 160ms cubic-bezier(0.4, 0, 0.2, 1)';
 
@@ -169,17 +169,16 @@ export function AchievementStrip({ missions, compact = false, limit }: {
         <style>{`
           .kc-skill-strip::-webkit-scrollbar { display: none; }
           .kc-skill-strip { scrollbar-width: none; }
-          .kc-badge-card:active { transform: scale(0.97); }
+          @media (prefers-reduced-motion: no-preference) {
+            .kc-badge-card:active { transform: scale(0.97); }
+          }
+          ${compact ? RING_TILE_CSS : ''}
         `}</style>
-        {visibleBadges.map(b => (
-          <BadgeCard
-            key={b.category}
-            badge={b}
-            onTap={() => setOpenCategory(b.category)}
-            isMobile={isMobile}
-            compact={compact}
-          />
-        ))}
+        {visibleBadges.map(b => (compact ? (
+          <MedalCard key={b.category} badge={b} onTap={() => setOpenCategory(b.category)} isMobile={isMobile} />
+        ) : (
+          <BadgeCard key={b.category} badge={b} onTap={() => setOpenCategory(b.category)} isMobile={isMobile} />
+        )))}
       </div>
 
       {openBadge && (
@@ -198,15 +197,14 @@ export function AchievementStrip({ missions, compact = false, limit }: {
 // Compact tappable tile. Three visual states keep status legible
 // without dense text inside the card itself.
 
-function BadgeCard({ badge, onTap, isMobile, compact = false }: {
+function BadgeCard({ badge, onTap, isMobile }: {
   badge: BadgeView;
   onTap: () => void;
   isMobile: boolean;
-  compact?: boolean;
 }) {
   const { meta, total, completed, state } = badge;
-  const cardWidth = compact ? (isMobile ? 104 : 116) : (isMobile ? 130 : 144);
-  const iconSize = compact ? (isMobile ? 48 : 56) : (isMobile ? 56 : 64);
+  const cardWidth = isMobile ? 130 : 144;
+  const iconSize = isMobile ? 56 : 64;
   const pct = total > 0 ? completed / total : 0;
   const ringDeg = Math.max(0.001, pct * 360);
 
@@ -258,23 +256,17 @@ function BadgeCard({ badge, onTap, isMobile, compact = false }: {
         flexShrink: 0,
         width: cardWidth,
         scrollSnapAlign: 'start' as any,
-        // Compact mode drops the card chrome (border/background/
-        // shadow) so the medallions sit flat on the hero card's
-        // surface. Full mode keeps the framed card for the
-        // standalone Skill Badges section.
-        padding: compact ? '6px 4px' : '14px 10px 12px',
-        background: compact ? 'transparent' : C.card,
-        border: compact
-          ? 'none'
-          : `1px solid ${isUnlocked
-              ? `color-mix(in srgb, ${meta.color} 30%, ${C.cardBorder})`
-              : C.cardBorder}`,
-        borderRadius: compact ? 0 : 14,
-        boxShadow: compact ? 'none' : cardShadow,
+        padding: '14px 10px 12px',
+        background: C.card,
+        border: `1px solid ${isUnlocked
+          ? `color-mix(in srgb, ${meta.color} 30%, ${C.cardBorder})`
+          : C.cardBorder}`,
+        borderRadius: 14,
+        boxShadow: cardShadow,
         cursor: 'pointer',
         fontFamily: 'inherit',
         textAlign: 'center' as const,
-        opacity: isLocked && !compact ? 0.78 : 1,
+        opacity: isLocked ? 0.78 : 1,
         transition: TRANSITION,
       }}
     >
@@ -327,16 +319,13 @@ function BadgeCard({ badge, onTap, isMobile, compact = false }: {
       </div>
 
       {/* Identity — fixed min-height so 2-line and 3-line names land
-          on the same baseline across the strip. In compact mode the
-          name is clamped to 2 lines + ellipsis so long titles
-          ("Parent Communication Ready") don't break the row's
-          visual rhythm. */}
+          on the same baseline across the strip. */}
       <div style={{
-        fontSize: compact ? 13 : 12, fontWeight: 700,
-        color: compact ? (isLocked ? STAFF_NAME.locked : STAFF_NAME.on) : (isLocked ? C.muted : C.text),
+        fontSize: 12, fontWeight: 700,
+        color: isLocked ? C.muted : C.text,
         lineHeight: 1.3,
         letterSpacing: '-0.005em',
-        minHeight: compact ? 34 : 32,
+        minHeight: 32,
         textAlign: 'center' as const,
         display: '-webkit-box' as any,
         WebkitLineClamp: 2 as any,
@@ -344,30 +333,88 @@ function BadgeCard({ badge, onTap, isMobile, compact = false }: {
         overflow: 'hidden',
         wordBreak: 'normal' as const,
       }}>
-        {compact ? shortenLabel(meta.achievementName) : meta.achievementName}
+        {meta.achievementName}
       </div>
 
-      {/* Status pill — colour-coded. Hidden in compact mode where the
-          conic ring around the medallion already carries the state. */}
-      {!compact && (
-        <span style={{
-          marginTop: 6,
-          display: 'inline-flex', alignItems: 'center', gap: 4,
-          padding: '2px 8px', borderRadius: 999,
-          background: statusBg, color: statusColor,
-          fontSize: 10, fontWeight: 800,
-          textTransform: 'uppercase' as const, letterSpacing: '0.05em',
-          fontVariantNumeric: 'tabular-nums',
-        }}>
-          {statusLabel}
-          {isInProgress && (
-            <>
-              <span aria-hidden style={{ opacity: 0.5 }}>·</span>
-              <span>{completed}/{total}</span>
-            </>
-          )}
-        </span>
-      )}
+      {/* Status pill — colour-coded. */}
+      <span style={{
+        marginTop: 6,
+        display: 'inline-flex', alignItems: 'center', gap: 4,
+        padding: '2px 8px', borderRadius: 999,
+        background: statusBg, color: statusColor,
+        fontSize: 10, fontWeight: 800,
+        textTransform: 'uppercase' as const, letterSpacing: '0.05em',
+        fontVariantNumeric: 'tabular-nums',
+      }}>
+        {statusLabel}
+        {isInProgress && (
+          <>
+            <span aria-hidden style={{ opacity: 0.5 }}>·</span>
+            <span>{completed}/{total}</span>
+          </>
+        )}
+      </span>
+    </button>
+  );
+}
+
+// ── Medal (compact: My career) ───────────────────────────────────────────────
+// A quiet medal: the category's tile inside a ring of progress, a soft contact shadow under it, the name, then how far.
+// Earned: a green ring and a tick; locked (none done yet): a grey tile and a lock.
+
+const MEDAL_SIZE = 64;
+const PIP: CSSProperties = {
+  position: 'absolute', width: 22, height: 22, borderRadius: '50%', boxSizing: 'border-box',
+  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10,
+};
+
+function MedalCard({ badge, onTap, isMobile }: { badge: BadgeView; onTap: () => void; isMobile: boolean }) {
+  const { meta, total, completed, state } = badge;
+  const earned = state === 'unlocked';
+  const locked = state === 'locked';
+  return (
+    <button
+      type="button"
+      onClick={onTap}
+      aria-label={`${meta.achievementName}, ${earned ? 'earned' : `${completed} of ${total}`}`}
+      className="kc-badge-card"
+      style={{
+        display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: isMobile ? 104 : 116,
+        scrollSnapAlign: 'start', padding: '6px 4px', background: 'transparent', border: 'none',
+        cursor: 'pointer', fontFamily: 'inherit', textAlign: 'center', transition: TRANSITION,
+      }}
+    >
+      <RingTile
+        size={MEDAL_SIZE}
+        icon={meta.icon}
+        pct={total > 0 ? (completed / total) * 100 : 0}
+        arcColour={earned ? EARNED_FILL : meta.color}
+        tile={locked ? { background: STAFF.tileFill, color: STAFF.chevron } : categoryToneStyle(meta.color)}
+      >
+        {earned && (
+          <span style={{ ...PIP, right: -2, bottom: -2, background: EARNED_FILL, border: '2px solid #fff', color: '#fff' }}>
+            <FontAwesomeIcon icon={faCheck} />
+          </span>
+        )}
+        {locked && (
+          <span style={{ ...PIP, right: -2, top: -2, background: '#fff', boxShadow: PIP_SHADOW, color: STAFF.chevron }}>
+            <FontAwesomeIcon icon={faLock} />
+          </span>
+        )}
+      </RingTile>
+      <span aria-hidden style={{
+        width: 56, height: 8, marginTop: -4, borderRadius: '50%',
+        background: 'radial-gradient(closest-side, rgba(76,29,149,.12), transparent)',
+      }} />
+      <span style={{
+        marginTop: SP.sm, fontSize: 13, fontWeight: 700, lineHeight: 1.3, color: STAFF.ink,
+        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+      }}>
+        {shortenLabel(meta.achievementName)}
+      </span>
+      <span style={{ marginTop: 2, fontSize: 12, fontWeight: 700, color: STAFF.dusk, fontVariantNumeric: 'tabular-nums' }}>
+        {earned ? 'Earned' : `${completed} of ${total}`}
+      </span>
     </button>
   );
 }

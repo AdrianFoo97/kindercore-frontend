@@ -3,18 +3,17 @@ import { useMutation } from '@tanstack/react-query';
 import FormModal from '../../components/common/FormModal.js';
 import Segmented from '../../components/common/Segmented.js';
 import { ApiError } from '../../api/client.js';
-import {
-  SUGGESTION_CHANGED, publishMonth, type PublicationMonth, type PublicationOverview, type PublishSuggestion,
-} from '../../api/profitSharePublish.js';
+import { SUGGESTION_CHANGED, type PublishFigures, type PublishMonth, type PublishOverview } from '../../api/profitSharePublish.js';
 import { MoneyBox } from '../medicalClaims/claimUi.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import {
-  MAX_PUBLISH_REASON, MONTH_NAMES, amountProblem, hitAmounts, liveSuggestion, outcomesDiffer, reasonProblem, typedAmount,
+  MAX_PUBLISH_REASON, MONTH_NAMES, amountProblem, hitAmount, liveSuggestion, outcomesDiffer, reasonProblem, typedAmount,
 } from './publishState.js';
+import { PUBLISH_KINDS, type PublishKindId } from './publishKinds.js';
 
-// Analysis → Profit Sharing → Publish (ADR 0069; UI-CONVENTIONS "Publishing a month's pools"): Finance picks Hit or Missed
-// and may change the suggested amounts — with a reason whenever anything differs from the suggestion. Missed puts RM 0 in
-// both, locked; what was typed comes back on Hit.
+// Analysis → Profit Sharing / Annual Bonus → Publish (ADR 0069, 0090; UI-CONVENTIONS "Publishing a month's pools"): one
+// kind at a time — the team pool or the annual bonus. Finance picks Hit or Missed and may change the suggested amount —
+// with a reason whenever anything differs from the suggestion. Missed puts RM 0 in, locked; what was typed comes back on Hit.
 
 const C = { label: '#334155', muted: '#64748b', accent: '#5a67d8', red: '#b91c1c' };
 
@@ -23,50 +22,48 @@ const boxText = (n: number) => n.toFixed(2);
 
 type Target = 'hit' | 'missed';
 
-export default function PublishMonthDialog({ year, month, onRefetch, onPublished, onClose }: {
+export default function PublishMonthDialog({ kind, year, month, onRefetch, onPublished, onClose }: {
+  kind: PublishKindId;
   year: number;
-  month: PublicationMonth;
+  month: PublishMonth;
   /** Loads the months again and gives this one back — after the server says its suggestion moved. */
-  onRefetch: () => Promise<PublicationMonth | undefined>;
-  onPublished: (next: PublicationOverview) => void;
+  onRefetch: () => Promise<PublishMonth | undefined>;
+  onPublished: (next: PublishOverview) => void;
   onClose: () => void;
 }) {
   const { isMobile } = useIsMobile();
+  const k = PUBLISH_KINDS[kind];
+  const amountId = `${k.idPrefix}-amount`;
   // The month the prefill came from: its suggestion is what the server is told was seen.
   const [basis, setBasis] = useState(month);
   const suggestion = liveSuggestion(basis);
-  const ifHit = hitAmounts(basis);
+  const ifHit = hitAmount(basis);
   const [target, setTarget] = useState<Target>(basis.liveHit ? 'hit' : 'missed');
-  const [poolText, setPoolText] = useState(boxText(ifHit.pool));
-  const [bonusText, setBonusText] = useState(boxText(ifHit.bonus));
+  const [amountText, setAmountText] = useState(boxText(ifHit));
   const [reason, setReason] = useState('');
   const [serverProblem, setServerProblem] = useState<string | null>(null);
   const hit = target === 'hit';
 
-  const poolProblem = hit ? amountProblem(poolText, 'pool') : null;
-  const bonusProblem = hit ? amountProblem(bonusText, 'bonus') : null;
-  const chosen: PublishSuggestion | null = poolProblem || bonusProblem ? null
-    : hit ? { hit: true, pool: typedAmount(poolText), bonus: typedAmount(bonusText) } : { hit: false, pool: 0, bonus: 0 };
+  const amountWrong = hit ? amountProblem(amountText, kind) : null;
+  const chosen: PublishFigures | null = amountWrong ? null : hit ? { hit: true, amount: typedAmount(amountText) } : { hit: false, amount: 0 };
   // A blank or wrong amount differs from the suggestion too — the reason box stays put while it's being fixed. Missed
   // differs only when the suggestion is Hit (both are RM 0 then).
   const differs = !chosen || (chosen.hit || suggestion.hit ? outcomesDiffer(chosen, suggestion) : false);
-  const problem = poolProblem ?? bonusProblem ?? (differs ? reasonProblem(reason) : null);
+  const problem = amountWrong ?? (differs ? reasonProblem(reason) : null);
 
   const edited = <T,>(set: (v: T) => void) => (v: T) => { set(v); setServerProblem(null); };
 
   const publish = useMutation({
-    mutationFn: (c: PublishSuggestion) => publishMonth(year, basis.monthIdx, { ...c, reason: differs ? reason.trim() : null, seen: suggestion }),
+    mutationFn: (c: PublishFigures) => k.publish(year, basis.monthIdx, { hit: c.hit, amount: c.amount, reason: differs ? reason.trim() : null, seen: suggestion }),
     onSuccess: onPublished,
     onError: async (e: Error) => {
       if (e instanceof ApiError && e.code === SUGGESTION_CHANGED) {
         // The figures moved while this was open: start again from the new suggestion, keeping the reason.
         const fresh = await onRefetch();
         if (fresh) {
-          const amounts = hitAmounts(fresh);
           setBasis(fresh);
           setTarget(fresh.liveHit ? 'hit' : 'missed');
-          setPoolText(boxText(amounts.pool));
-          setBonusText(boxText(amounts.bonus));
+          setAmountText(boxText(hitAmount(fresh)));
         }
       }
       setServerProblem(e.message || 'Couldn’t publish it.');
@@ -81,13 +78,16 @@ export default function PublishMonthDialog({ year, month, onRefetch, onPublished
   );
   const suggested = (text: string) => <span style={{ fontSize: 12, color: C.muted, fontVariantNumeric: 'tabular-nums' }}>{text}</span>;
   /** Right of an amount's label: the suggestion while the box holds it, else a button that puts it back. */
-  const amountSideFor = (text: string, amount: number, set: (v: string) => void) => {
-    const same = amountProblem(text, 'pool') === null && Math.round(typedAmount(text) * 100) === Math.round(amount * 100);
-    return same ? suggested(`Suggested ${rm(amount)}`) : putBack(`Use ${rm(amount)}`, () => set(boxText(amount)));
+  const amountSide = () => {
+    const same = amountWrong === null && Math.round(typedAmount(amountText) * 100) === Math.round(ifHit * 100);
+    return same ? suggested(`Suggested ${rm(ifHit)}`) : putBack(`Use ${rm(ifHit)}`, () => setAmountText(boxText(ifHit)));
   };
 
   return (
-    <FormModal title={`Publish ${MONTH_NAMES[basis.monthIdx]} ${year}`} onClose={onClose} width={480}
+    // The phone title bar cuts off at 55vw, so phones get the short form, e.g. "Sep 2026 team pool".
+    <FormModal title={isMobile
+      ? `${MONTH_NAMES[basis.monthIdx].slice(0, 3)} ${year} ${kind === 'bonus' ? 'bonus' : 'team pool'}`
+      : `Publish ${k.name} for ${MONTH_NAMES[basis.monthIdx]} ${year}`} onClose={onClose} width={480}
       primary={{
         label: publish.isPending ? 'Publishing…' : 'Publish', busy: publish.isPending, disabled: !!problem || !chosen,
         hint: problem ?? undefined, onClick: () => { if (chosen && !problem) publish.mutate(chosen); },
@@ -102,17 +102,13 @@ export default function PublishMonthDialog({ year, month, onRefetch, onPublished
             options={[{ key: 'hit', text: 'Hit target' }, { key: 'missed', text: 'Missed target' }]}
             isOn={k => k === target} onPick={edited(setTarget)} />
         </Field>
-        <Field label="Team pool" htmlFor="ps-pool" side={hit ? amountSideFor(poolText, ifHit.pool, setPoolText) : null}>
-          <MoneyBox id="ps-pool" value={hit ? poolText : '0.00'} onChange={edited(setPoolText)} isMobile={isMobile}
-            width={isMobile ? undefined : 160} invalid={!!poolProblem} readOnly={!hit} />
-        </Field>
-        <Field label="Annual-bonus contribution" htmlFor="ps-bonus" side={hit ? amountSideFor(bonusText, ifHit.bonus, setBonusText) : null}>
-          <MoneyBox id="ps-bonus" value={hit ? bonusText : '0.00'} onChange={edited(setBonusText)} isMobile={isMobile}
-            width={isMobile ? undefined : 160} invalid={!!bonusProblem} readOnly={!hit} />
+        <Field label={k.label} htmlFor={amountId} side={hit ? amountSide() : null}>
+          <MoneyBox id={amountId} value={hit ? amountText : '0.00'} onChange={edited(setAmountText)} isMobile={isMobile}
+            width={isMobile ? undefined : 160} invalid={!!amountWrong} readOnly={!hit} />
         </Field>
         {differs && (
-          <Field label="Reason for the change" htmlFor="ps-publish-reason">
-            <textarea id="ps-publish-reason" value={reason} onChange={e => edited(setReason)(e.target.value)} rows={3}
+          <Field label="Reason for the change" htmlFor={`${k.idPrefix}-publish-reason`}>
+            <textarea id={`${k.idPrefix}-publish-reason`} value={reason} onChange={e => edited(setReason)(e.target.value)} rows={3}
               aria-invalid={reason.trim().length > MAX_PUBLISH_REASON || undefined}
               style={{
                 width: '100%', boxSizing: 'border-box', padding: '8px 12px', fontSize: isMobile ? 16 : 14, fontFamily: 'inherit',

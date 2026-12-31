@@ -24,7 +24,6 @@ vi.mock('../../hooks/useMissionTargets.js', () => ({ useMissionTargets: () => ({
 vi.mock('../../hooks/useTeamPoolSummary.js', () => ({ useTeamPoolSummary: () => ({ monthlyPools: [], hitsCount: 0, elapsedCount: 0, poolAmount: 0 }) }));
 vi.mock('../../hooks/useAnnualBonusSummary.js', () => ({ useAnnualBonusSummary: () => ({ isLoading: true, monthlyPools: [], hitsCount: 0, elapsedCount: 0 }) }));
 vi.mock('../../pages/teacherHome/useHighPerformer.js', () => ({ useIsHighPerformer: () => () => false }));
-vi.mock('../../components/common/MyAvatar.js', async orig => ({ ...(await orig<typeof import('../../components/common/MyAvatar.js')>()), useMyIcon: () => ({ data: undefined }) }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: true, isTablet: false, width: 390 }) }));
 const { default: TeacherHomePage } = await import('../../pages/TeacherHomePage.js');
 

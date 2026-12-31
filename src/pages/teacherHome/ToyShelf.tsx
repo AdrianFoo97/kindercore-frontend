@@ -1,34 +1,42 @@
 import type { CSSProperties } from 'react';
 import { STAFF } from '../../components/common/staffTheme.js';
+import { HERO_PAD, PHOTO_GAP, RING } from './heroLayout.js';
 
-// Staff Home → the identity card's toy shelf (user-approved mock-up, 2026-12-30): a block house, a wooden rainbow arch
-// and a ball on a soft floor, drawn with CSS shapes, to the right of the photo. Decoration only: hidden from screen
-// readers, and nothing moves. On a High Performer's gold card the band, floor and hollow turn gold; every toy keeps its colour.
+// Staff Home → the toys on the identity card's cover (user-approved mock-up, 2026-12-30; on the fade cover 2026-12-31): a
+// block house, a wooden rainbow arch and a ball resting on a soft contact shadow, drawn with CSS shapes, to the right of
+// the photo. They stand on the cover (CardCover) and don't fade with it. No floor strip, no line. The arch's middle is
+// left open, so the cover shows through it at whatever colour it has faded to there. Decoration only: hidden from screen
+// readers, and nothing moves. On a High Performer's gold card only the shadow turns gold; every toy keeps its colour.
 
 const MINT = '#A7E8CF';
 const SUNBEAM = '#FFCE5C';
-/** The band, its floor and the arch's hollow (the band's own colour, so the rainbow reads as a wooden arch). */
-const LOOKS = {
-  violet: { band: 'linear-gradient(to bottom, #f3efff, #faf8ff)', floor: '#ebe4ff', hollow: '#f5f1ff' },
-  gold: { band: 'linear-gradient(to bottom, #FEF7DC, #FFFBEB)', floor: '#FBE9B7', hollow: '#FEF8E1' },
-} as const;
-
-/** The band's height — the photo's ring overlaps its lower part. */
-const SHELF_HEIGHT = 124;
+const BALL = '#c4b5fd';
+/** The toys' baseline, above the cover's foot. */
 const FLOOR = 16;
-/** Where the toys start: just right of the photo (20 in, the 92 ring, 16 apart). */
-const X0 = 128;
+/** Where the toys start: just right of the photo. */
+const X0 = HERO_PAD + RING + PHOTO_GAP;
+/** The arch: its bands from the outside in (each 12 deep), and the open middle's radius. */
+const ARCH_WIDTH = 104;
+const ARCH_BANDS = [STAFF.violet, SUNBEAM, MINT] as const;
+const BAND = 12;
+const HOLLOW = ARCH_WIDTH / 2 - BAND * ARCH_BANDS.length;
+/** The rainbow as rings round the arch's foot, the middle transparent (half a px soft, so its edges don't look jagged). */
+const ARCH_FILL = `radial-gradient(circle at 50% 100%, transparent ${HOLLOW - 0.5}px, `
+  + [...ARCH_BANDS].reverse().map((colour, i) => `${colour} ${HOLLOW + BAND * i}px ${HOLLOW + BAND * (i + 1) - 0.5}px`).join(', ')
+  + `, transparent ${ARCH_WIDTH / 2}px)`;
+
+const SHADOW = { violet: 'rgba(76,29,149,0.12)', gold: 'rgba(161,98,7,0.14)' } as const;
 
 const standing = (left: number, bottom = FLOOR): CSSProperties => ({ position: 'absolute', left, bottom });
-const archBand = (width: number, left: number, background: string): CSSProperties => ({
-  position: 'absolute', bottom: 0, left, width, height: width / 2, borderRadius: '999px 999px 0 0', background,
-});
 
 export default function ToyShelf({ gold = false }: { gold?: boolean }) {
-  const look = LOOKS[gold ? 'gold' : 'violet'];
   return (
-    <div aria-hidden style={{ position: 'relative', height: SHELF_HEIGHT, background: look.band }}>
-      <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: FLOOR, background: look.floor }} />
+    <div aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+      {/* A soft contact shadow under the toys, so they don't float. */}
+      <span style={{
+        position: 'absolute', left: X0 - 10, bottom: 10, width: 202, height: 12,
+        background: `radial-gradient(closest-side, ${gold ? SHADOW.gold : SHADOW.violet}, transparent)`,
+      }} />
       {/* The block house: a mint cube with a door, under a violet roof. */}
       <span style={{ ...standing(X0), width: 34, height: 34, borderRadius: 6, background: MINT }} />
       <span style={{
@@ -36,14 +44,9 @@ export default function ToyShelf({ gold = false }: { gold?: boolean }) {
         borderLeft: '20px solid transparent', borderRight: '20px solid transparent', borderBottom: `24px solid ${STAFF.violet}`,
       }} />
       <span style={{ ...standing(X0 + 12), width: 10, height: 14, borderRadius: '5px 5px 0 0', background: '#ffffff' }} />
-      <span style={{ ...standing(X0 + 48), width: 104, height: 52 }}>
-        <span style={archBand(104, 0, STAFF.violet)} />
-        <span style={archBand(80, 12, SUNBEAM)} />
-        <span style={archBand(56, 24, MINT)} />
-        <span style={archBand(32, 36, look.hollow)} />
-      </span>
+      <span style={{ ...standing(X0 + 48), width: ARCH_WIDTH, height: ARCH_WIDTH / 2, background: ARCH_FILL }} />
       <span style={{
-        ...standing(X0 + 162), width: 20, height: 20, borderRadius: '50%', background: '#c4b5fd',
+        ...standing(X0 + 162), width: 20, height: 20, borderRadius: '50%', background: BALL,
         boxShadow: 'inset -4px -4px 0 rgba(46,16,101,0.10)',
       }} />
     </div>

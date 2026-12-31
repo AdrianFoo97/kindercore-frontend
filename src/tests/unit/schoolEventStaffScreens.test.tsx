@@ -8,7 +8,7 @@ import type { StaffEvent } from '../../api/schoolEvents.js';
 import type { NoticeCategoryTag } from '../../api/staffNoticeCategories.js';
 
 // School events in the staff app (school-events.md BR-EV-22 to 27; AC-EV-17, 19; design spec E–G): an event's row on the
-// Notices board and in Past notices, the board's Events filter, the event's own page (seen for the version on screen),
+// Notices board and in Past notices, the board's Events view, the event's own page (seen for the version on screen),
 // and Home's Upcoming events card. The pages run for real; the server calls, the toast and the screen width are faked. Today is
 // Tuesday 1 December 2026 in Malaysia unless a test moves the clock.
 
@@ -47,7 +47,7 @@ const GENERAL_TAG: NoticeCategoryTag = { id: 'ANNOUNCEMENT', name: 'Announcement
 const CATS = [GENERAL_TAG, EVENTS_TAG];
 /** Sports day on Saturday 12 December, 9 AM to noon, in the Hall — confirmed, unread. */
 const ev = (id: string, over: Partial<BoardEvent> = {}): BoardEvent => ({
-  type: 'EVENT', id, title: id, at: '2026-12-01T01:00:00Z', pinned: false, waiting: false, seen: false, category: EVENTS_TAG,
+  type: 'EVENT', id, title: id, at: '2026-12-01T01:00:00Z', pinned: false, latest: false, waiting: false, seen: false, category: EVENTS_TAG,
   status: 'CONFIRMED', phase: 'UPCOMING', firstDay: '2026-12-12', lastDay: '2026-12-12', startMinute: 540, endMinute: 720, place: 'Hall',
   changed: false, changedFrom: null, reason: null, ...over,
 });
@@ -76,6 +76,12 @@ function show(address: string, page: React.ReactNode, path: string, qc = new Que
 }
 const squash = (s: string | null) => (s ?? '').replace(/\s+/g, ' ');
 const isSrOnly = (el: Element) => (el as HTMLElement).style.position === 'absolute' && (el as HTMLElement).style.width === '1px';
+/** The line naming a one-kind view (BR-NB-150): what holds its Show all notices and says "Showing only …" — or null. */
+const viewLine = (): HTMLElement | null => {
+  let el = screen.queryAllByRole('button', { name: 'Show all notices' })[0]?.parentElement ?? null;
+  while (el && !el.textContent?.includes('Showing only')) el = el.parentElement;
+  return el;
+};
 /** An event's date tile inside a staff board row (hidden from screen readers — the words beside it say the date): what it
  *  reads and its look. The board's tile is 40 × 44 (v4 look, SPEC “EventDateTile”): the day on top, the month under it. */
 const tileIn = (row: Element) => {
@@ -223,7 +229,7 @@ describe('School events — on the board and in Past notices', () => {
     expect(screen.queryByRole('button', { name: /See all/ })).toBeNull();
   });
 
-  it('with 3 or more upcoming, ends Upcoming events with “See all 3 events”, which opens the Events filter (design: Upcoming events)', async () => {
+  it('with 3 or more upcoming, ends Upcoming events with “See all 3 events”, which opens the Events view — named at the top, with its icon, focus on that line (AC-NB-147; design: Upcoming events)', async () => {
     fake.fetchBoard.mockResolvedValue([
       ev('Sports day', { pinned: true, upcomingRank: 0 }), ev('Concert', { pinned: true, upcomingRank: 1, firstDay: '2026-12-15', lastDay: '2026-12-15' }),
       ev('Fair', { firstDay: '2026-12-20', lastDay: '2026-12-20' }), notice('Staff meeting'),
@@ -232,10 +238,15 @@ describe('School events — on the board and in Past notices', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'See all 3 events' }));
     expect(await screen.findByText('Fair')).toBeTruthy();
     expect(screen.queryByText('Staff meeting')).toBeNull();
-    expect((screen.getByRole('combobox', { name: 'Show' }) as HTMLSelectElement).value).toBe('EVENTS');
+    const line = viewLine();
+    expect(line, 'a line naming the Events view, with Show all notices').not.toBeNull();
+    expect(squash(line!.textContent)).toContain('Showing only Events');
+    expect(line!.querySelector('svg[data-icon="star"]'), 'the Events icon').not.toBeNull();
+    expect(screen.queryAllByRole('combobox')).toHaveLength(0);
+    await waitFor(() => expect(line!.contains(document.activeElement)).toBe(true));
   });
 
-  it('under the Events filter shows every upcoming and cancelled event, soonest first — the pinned 2 and further ones — and nothing else (AC-EV-17; AC-NB-134)', async () => {
+  it('under the Events view shows every upcoming and cancelled event, soonest first — the pinned 2 and further ones — and nothing else (AC-EV-17; AC-NB-134)', async () => {
     fake.fetchBoard.mockResolvedValue([
       ev('Sports day', { pinned: true, upcomingRank: 0 }), ev('Fair', { firstDay: '2026-12-20', lastDay: '2026-12-20' }),
       ev('Picnic', { status: 'CANCELLED', phase: 'CANCELLED', reason: 'Rain', firstDay: '2026-12-14', lastDay: '2026-12-14' }), notice('Staff meeting'),
@@ -247,10 +258,30 @@ describe('School events — on the board and in Past notices', () => {
     expect(screen.queryByText('Staff meeting')).toBeNull();
   });
 
-  it('says “No upcoming events.” when the Events filter finds nothing', async () => {
+  it('says “No upcoming events.” under the line naming the Events view when it finds nothing (AC-NB-58, 147)', async () => {
     fake.fetchBoard.mockResolvedValue([notice('Staff meeting')]);
     show('/teachers/t-me/notices?category=EVENTS', <TeacherNoticesPage />, '/teachers/:id/notices');
     expect(await screen.findByText('No upcoming events.')).toBeTruthy();
+    expect(squash(viewLine()?.textContent ?? null)).toContain('Showing only Events');
+  });
+
+  it('with Upcoming events switched off, shows every event as a row in Latest, in the server’s order, with its date tile and countdown — no Upcoming events group and no See all (AC-NB-135)', async () => {
+    fake.fetchBoard.mockResolvedValue([
+      { ...notice('HR pinned'), pinned: true },
+      ev('Picnic', { latest: true, status: 'CANCELLED', phase: 'CANCELLED', reason: 'Rain', firstDay: '2026-12-14', lastDay: '2026-12-14' }),
+      ev('Fair', { latest: true, firstDay: '2026-12-20', lastDay: '2026-12-20' }), notice('Staff meeting'),
+      ev('Concert', { latest: true, firstDay: '2026-12-03', lastDay: '2026-12-03', startMinute: 600 }), ev('Sports day', { latest: true }),
+    ]);
+    show('/teachers/t-me/notices', <TeacherNoticesPage />, '/teachers/:id/notices');
+    const fair = await screen.findByRole('button', { name: /Fair/ });
+    expect(screen.queryByRole('region', { name: 'Upcoming events' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /See all/ })).toBeNull();
+    const latest = screen.getByRole('region', { name: 'Latest' });
+    expect(within(latest).getAllByRole('button').map(b => b.textContent?.match(/Picnic|Fair|Staff meeting|Concert|Sports day/)?.[0]).filter(Boolean))
+      .toEqual(['Picnic', 'Fair', 'Staff meeting', 'Concert', 'Sports day']);
+    expect(tileIn(fair).reads).toBe('20 Dec');
+    expect(fair.textContent).toContain('In 19 days');
+    expect(tileIn(screen.getByRole('button', { name: /Picnic/ })).dayStruck).toBe(true);
   });
 
   it('lists a past event in Past notices with the day it ended, opening its own page', async () => {

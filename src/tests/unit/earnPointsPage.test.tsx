@@ -179,3 +179,69 @@ describe('Rewards → How to earn points (AC-PTS-320)', () => {
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 });
+
+describe('Rewards → How to earn points — an activity’s monthly limit (§6.29; BR-PTS-368 to 370; AC-PTS-419 to 421)', () => {
+  /** Opens the row for `label` and gives what its grey line says, item by item, and the whole opened part. */
+  const openRow = async (label: string) => {
+    const row = await screen.findByRole('button', { name: new RegExp(label) });
+    fireEvent.click(row);
+    const detail = document.getElementById(row.getAttribute('aria-controls')!)!;
+    const line = detail.firstElementChild as HTMLElement;
+    return { items: [...line.children].map(c => c.textContent!.trim()), detail };
+  };
+
+  it('shows the limit as the last of who can put it forward — “Earn it up to 4 times a month” — before “What it takes” (AC-PTS-419)', async () => {
+    api.rules = [rule('r-help', 'Help a colleague', 15, { coreValues: [TEAM], staffCanRequest: true, receiveLimit: 4, description: 'Covered a class at short notice.' })];
+    open('/teachers/t-1/rewards/earn?value=Teamwork');
+    const { items, detail } = await openRow('Help a colleague');
+    expect(items).toEqual(['Colleagues can nominate you', 'Earn it up to 4 times a month']);
+    const limit = within(detail).getByText('Earn it up to 4 times a month');
+    expect(limit.compareDocumentPosition(within(detail).getByText('What it takes')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says “Earn it once a month” at 1, and the number in digits from 2 to 31 (AC-PTS-419)', async () => {
+    api.rules = [1, 2, 31].map(n => rule(`r-${n}`, `Activity ${n}`, 10, { coreValues: [TEAM], staffCanRequestSelf: true, receiveLimit: n }));
+    open('/teachers/t-1/rewards/earn?value=Teamwork');
+    const said: string[] = [];
+    for (const n of [1, 2, 31]) {
+      const { items } = await openRow(`^Activity ${n}\\b`);
+      said.push(items[items.length - 1]);
+    }
+    expect(said).toEqual(['Earn it once a month', 'Earn it up to 2 times a month', 'Earn it up to 31 times a month']);
+  });
+
+  it('shows it on an activity “Given by your manager” too, and on the same activity found by searching (AC-PTS-419)', async () => {
+    api.rules = [rule('r-store', 'Tidied the store room', 10, { receiveLimit: 2 })];
+    const first = open('/teachers/t-1/rewards/earn?value=Other%20activities');
+    expect((await openRow('Tidied the store room')).items).toEqual(['Given by your manager', 'Earn it up to 2 times a month']);
+    first.unmount();
+    open();
+    await valueCards();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search activities' }), { target: { value: 'store' } });
+    expect((await openRow('Tidied the store room')).items).toEqual(['Given by your manager', 'Earn it up to 2 times a month']);
+  });
+
+  it('shows no limit line at all for an activity with No limit — nothing like “No limit” or “Unlimited” (AC-PTS-420)', async () => {
+    api.rules = [
+      rule('r-null', 'No limit set', 10, { coreValues: [TEAM], staffCanRequest: true, receiveLimit: null, description: 'Anything.' }),
+      rule('r-absent', 'Older server', 10, { coreValues: [TEAM], staffCanRequest: true }),
+    ];
+    open('/teachers/t-1/rewards/earn?value=Teamwork');
+    for (const label of ['No limit set', 'Older server']) {
+      const { items, detail } = await openRow(label);
+      expect(items, label).toEqual(['Colleagues can nominate you']);
+      expect(detail.textContent, label).not.toMatch(/a month|limit|unlimited/i);
+      if (label === 'No limit set') expect(within(detail).getByText('What it takes')).toBeInTheDocument();
+    }
+  });
+
+  it('says nothing else about limits — no count, “reached”, request or self-nomination limit or evidence — even if the server sent them (AC-PTS-421)', async () => {
+    api.rules = [rule('r-help', 'Help a colleague', 15, {
+      coreValues: [TEAM], staffCanRequest: true, staffCanRequestSelf: true, receiveLimit: 4, requestLimit: 10, selfRequestLimit: 2, evidenceRequired: true,
+    })];
+    open('/teachers/t-1/rewards/earn?value=Teamwork');
+    const { items, detail } = await openRow('Help a colleague');
+    expect(items).toEqual(['You can nominate yourself', 'Colleagues can nominate you', 'Earn it up to 4 times a month']);
+    expect(detail.textContent).not.toMatch(/10|evidence|reached|used|of 4|left/i);
+  });
+});

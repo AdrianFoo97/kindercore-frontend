@@ -149,7 +149,7 @@ const notice = (id: string, over: Partial<Extract<BoardItem, { type: 'NOTICE' }>
 });
 const news = (id: string, pinned = false): BoardItem => ({ type: 'SCHOOL_NEWS', id, title: id, body: '', at: '2026-12-01T02:00:00Z', pinned, waiting: false, seen: !pinned, category: NEW_STUDENTS });
 const event = (id: string, over: Partial<BoardEvent> = {}): BoardItem => ({
-  type: 'EVENT', id, title: id, at: '2026-12-01T02:00:00Z', pinned: false, waiting: false, seen: false, category: EVENTS, status: 'CONFIRMED', phase: 'UPCOMING',
+  type: 'EVENT', id, title: id, at: '2026-12-01T02:00:00Z', pinned: false, latest: false, waiting: false, seen: false, category: EVENTS, status: 'CONFIRMED', phase: 'UPCOMING',
   firstDay: '2026-12-20', lastDay: '2026-12-20', startMinute: null, endMinute: null, place: null, changed: false, changedFrom: null, reason: null, ...over,
 });
 const visit = (id: string): BoardItem => ({ type: 'VISIT', id, day: '2026-12-05', startMinute: 600, count: 1, pinned: false, waiting: false, seen: true, category: VISITS });
@@ -197,6 +197,24 @@ describe('Staff notices — the board in groups', () => {
     expect(boardGroups([notice('a'), news('b')]).map(g => [g.key, g.label])).toEqual([['latest', '']]);
     expect(boardGroups([notice('a', { pinned: true })]).map(g => [g.key, g.label])).toEqual([['pinned', 'Pinned']]);
     expect(boardGroups([])).toEqual([]);
+  });
+
+  it('puts an event in Latest only when the server sends it as a Latest row — Upcoming events switched off (BR-NB-139)', () => {
+    expect([event('latest-row', { latest: true }), event('further-ahead'), event('pinned', { pinned: true, upcomingRank: 0 })].map(inLatest))
+      .toEqual([true, false, false]);
+  });
+
+  it('with Upcoming events switched off, shows no Upcoming events group — every event a row in Latest, in the server’s order among the other rows (AC-NB-135)', () => {
+    const groups = boardGroups([
+      notice('waiting', { waiting: true, asksConfirm: true }), notice('hr-pinned', { pinned: true }),
+      event('picnic', { latest: true, status: 'CANCELLED', phase: 'CANCELLED' }), notice('staff-meeting'), event('fair', { latest: true, firstDay: '2026-12-28' }),
+      event('concert', { latest: true, firstDay: '2026-12-03' }),
+    ]);
+    expect(groups.map(g => [g.key, g.label, g.items.map(i => i.id)])).toEqual([
+      ['confirm', 'Action required', ['waiting']],
+      ['pinned', 'Pinned', ['hr-pinned']],
+      ['latest', 'Latest', ['picnic', 'staff-meeting', 'fair', 'concert']],
+    ]);
   });
 });
 
@@ -299,7 +317,7 @@ describe('Staff notices — a notice’s history in words', () => {
   });
 });
 
-describe('Staff notices — the board’s filter by kind (BR-NB-57, 58; AC-NB-111, 134)', () => {
+describe('Staff notices — the whole board and the one-kind views (BR-NB-57, 58, 139; AC-NB-111, 134, 135)', () => {
   const board = [
     notice('waiting', { waiting: true, asksConfirm: true }), news('enrolled', true), event('pinned-event', { pinned: true, upcomingRank: 0 }),
     event('further-event'), event('cancelled', { status: 'CANCELLED', phase: 'CANCELLED' }), event('ended', { phase: 'PAST' }), visit('visit'),
@@ -324,6 +342,17 @@ describe('Staff notices — the board’s filter by kind (BR-NB-57, 58; AC-NB-11
     const { shown } = filterBoard(board, 'EVENTS');
     expect(shown.map(i => i.id)).toEqual(['pinned-event', 'further-event', 'cancelled']);
     expect(boardGroups(shown).map(g => [g.key, g.items.map(i => i.id)])).toEqual([['events', ['pinned-event', 'further-event', 'cancelled']]]);
+  });
+
+  it('on the whole board with Upcoming events switched off, keeps every event sent as a Latest row, a cancelled one too (BR-NB-139; AC-NB-135)', () => {
+    const off = [notice('plain'), event('fair', { latest: true }), event('picnic', { latest: true, status: 'CANCELLED', phase: 'CANCELLED' }), news('older-news')];
+    expect(filterBoard(off, null)).toEqual({ shown: off, hiddenWaiting: 0 });
+  });
+
+  it('in the Events view with Upcoming events switched off, still shows every upcoming event in Upcoming events — none in Latest (AC-NB-111, 135)', () => {
+    const off = [notice('plain'), event('concert', { latest: true, firstDay: '2026-12-03' }), event('fair', { latest: true, firstDay: '2026-12-28' })];
+    const { shown } = filterBoard(off, 'EVENTS');
+    expect(boardGroups(shown).map(g => [g.key, g.items.map(i => i.id)])).toEqual([['events', ['concert', 'fair']]]);
   });
 
   it('reads a visit from an older server, with no kind on it, as a School visit', () => {
@@ -376,6 +405,18 @@ describe('Staff notices — the board 15 rows at a time', () => {
     expect(visible.filter(i => !i.waiting && i.pinned)).toHaveLength(20);
     expect(visible.filter(i => !i.waiting && !i.pinned)).toHaveLength(15);
     expect(latestTotal).toBe(20);
+  });
+
+  it('counts events in Latest among its 15 rows at a time, with Upcoming events switched off (BR-NB-139; AC-NB-135)', () => {
+    // 20 notices with an event after every 4th: 25 Latest rows in board order.
+    const latest = Array.from({ length: 20 }, (_, i) => i + 1).flatMap(n => (n % 4 === 0
+      ? [notice(`latest-${n}`), event(`event-${n / 4}`, { latest: true })] : [notice(`latest-${n}`)]));
+    const { visible, latestTotal } = visibleBoard([notice('pinned-1', { pinned: true }), ...latest], 15);
+    expect(visible.map(i => i.id)).toEqual([
+      'pinned-1', 'latest-1', 'latest-2', 'latest-3', 'latest-4', 'event-1', 'latest-5', 'latest-6', 'latest-7', 'latest-8', 'event-2',
+      'latest-9', 'latest-10', 'latest-11', 'latest-12', 'event-3',
+    ]);
+    expect(latestTotal).toBe(25);
   });
 
   it('draws nothing of Latest on an empty board and counts none', () => {

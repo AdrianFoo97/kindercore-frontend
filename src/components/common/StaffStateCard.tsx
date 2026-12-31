@@ -20,6 +20,8 @@ export interface StaffStateCardProps {
   body?: ReactNode;
   /** The circle's glyph (violet on lilac); left out, no circle unless `tone` is 'error'. */
   icon?: IconDefinition;
+  /** Drawn in place of the circle, 56 across (e.g. a notice kind's own tile, in its colours) — `icon` is then not used. */
+  iconSlot?: ReactNode;
   /** 'error': a red circle (a warning glyph unless `icon` names another), and the card is announced. */
   tone?: 'error';
   /** How it's announced: 'alert' by default for an error, nothing otherwise. */
@@ -32,13 +34,15 @@ export interface StaffStateCardProps {
   action?: StaffStateAction;
 }
 
-export function StaffStateCard({ title, body, icon, tone, role, titleId, children, action }: StaffStateCardProps) {
+export function StaffStateCard({ title, body, icon, iconSlot, tone, role, titleId, children, action }: StaffStateCardProps) {
   const error = tone === 'error';
   const glyph = icon ?? (error ? faTriangleExclamation : undefined);
   const actions = children ?? (action && <StaffStatePill busy={action.busy} onClick={action.onClick}>{action.label}</StaffStatePill>);
   return (
     <div role={role ?? (error ? 'alert' : undefined)} style={{ ...STAFF_CARD, padding: '32px 16px', textAlign: 'center' }}>
-      {glyph && (
+      {iconSlot ? (
+        <div aria-hidden style={{ display: 'flex', justifyContent: 'center', margin: '0 0 12px' }}>{iconSlot}</div>
+      ) : glyph && (
         <span aria-hidden style={{
           width: 56, height: 56, margin: '0 auto 12px', borderRadius: STAFF_RADIUS.pill, display: 'flex', alignItems: 'center', justifyContent: 'center',
           background: error ? STAFF.errorBg : STAFF.lilac, color: error ? STAFF.errorText : STAFF.violet, fontSize: 22,

@@ -12,7 +12,8 @@ import { countdownDetail, countdownLabel, isEventDay, longDatesLabel, shortDates
 // the board's row frame — unread dot, the date tile (so an event is told from a notice at a glance), the title, then the
 // countdown and time ("Today · 3:00 PM"). Cancelled says so first, with the reason, then the old date struck
 // out; their tile is outlined with the day struck. Past notices: "Ended <date>". The place stays on the event's page.
-// In the board's Upcoming events group the tile is in the accent (Home's old look), telling those two from Latest's.
+// On the board the tile is in the accent (Home's old look) — in the Upcoming events group, and in Latest with Upcoming
+// events switched off (design).
 
 const AMBER = '#b45309';
 const RED = '#b91c1c';
@@ -21,7 +22,7 @@ export default function EventRow({ e, t, onOpen, divider, endedOn, upcoming = fa
   e: BoardEvent; t: NoticeTheme; onOpen: () => void; divider: boolean;
   /** In Past notices: the day it left the board ("Ended Sat 13 Dec"). */
   endedOn?: string;
-  /** In the board's Upcoming events group: the accent tile. */
+  /** On the board (Upcoming events, or Latest with the switch off): the accent tile. */
   upcoming?: boolean;
 }) {
   const today = todayInMalaysia();

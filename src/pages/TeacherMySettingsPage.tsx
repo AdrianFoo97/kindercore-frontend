@@ -14,7 +14,6 @@ import { TEACHER_CONTENT_TOP } from '../components/common/TeacherTopBar.js';
 import { User } from '../types/index.js';
 import { useInstallApp } from '../hooks/useInstallApp.js';
 import ProfilePhotoButton from './profile/ProfilePhotoButton.js';
-import FavouriteIconRow from './profile/FavouriteIconRow.js';
 
 import DisplayNameEditor from './profile/DisplayNameEditor.js';
 import { shownName, useSignedInUser } from '../utils/signedInUser.js';
@@ -189,13 +188,11 @@ export default function TeacherMySettingsPage() {
 
         {/* The viewer's own settings and account — not in someone else's app. */}
         {!others && <>
-        {/* Their own settings: the favourite icon on their Home card, then notifications — one card, a hairline between. */}
+        {/* Their own settings: notifications. */}
         <div style={{
           marginBottom: 16, background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 14, overflow: 'hidden',
           boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
         }}>
-          <FavouriteIconRow phone={isMobile} />
-          <div aria-hidden style={{ height: 1, background: C.cardBorder }} />
           <button type="button" onClick={() => navigate(`/teachers/${id}/settings/notifications`)} style={{
             display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 52, padding: '14px 16px',
             background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',

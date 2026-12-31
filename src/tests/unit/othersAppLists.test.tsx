@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PurchaseRequest } from '../../api/purchaseRequests.js';
@@ -38,16 +38,25 @@ const openAt = (address: string, path: string, page: React.ReactNode) => render(
   </QueryClientProvider>,
 );
 const buttonNames = () => screen.queryAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent?.trim());
+/** Opens a request's ⋯, reads its items, and closes it again. */
+const menuItemsOf = (item: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `Actions for ${item}` }));
+  const items = within(screen.getByRole('menu')).getAllByRole('menuitem').map(i => i.textContent?.trim());
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  return items;
+};
 
 afterEach(() => { cleanup(); localStorage.clear(); window.name = ''; });
 
 describe('Someone else’s staff app — their lists, read-only', () => {
-  it('shows Amirah’s item requests on her page without Request an item, Edit, Withdraw or Mark as bought — and says who may change them', async () => {
+  it('shows Amirah’s item requests on her page without Request an item, Edit, Withdraw or Mark as bought — its ⋯ offers only Show record — and says who may change them', async () => {
     signInAs('t-me');
     openAt('/teachers/t-amy/purchases', '/teachers/:id/purchases', <TeacherPurchasesPage />);
     expect(await screen.findByText('Item r1')).toBeTruthy();
     expect(await screen.findByText('Viewing Amirah’s requests. Only Amirah can request or change items.')).toBeTruthy();
     for (const name of buttonNames()) expect(name ?? '').not.toMatch(/Request an item|Edit|Withdraw|bought/i);
+    // Edit and Withdraw live in the row's ⋯ since the redesign (2026-12-31): in her app it holds the record only.
+    expect(menuItemsOf('Item r1')).toEqual(['Show record']);
     // An approved one she buys herself: no Mark as bought either.
     fireEvent.click(screen.getByRole('tab', { name: /Approved/ }));
     expect(await screen.findByText('Item r2')).toBeTruthy();
@@ -59,8 +68,7 @@ describe('Someone else’s staff app — their lists, read-only', () => {
     openAt('/teachers/t-amy/purchases', '/teachers/:id/purchases', <TeacherPurchasesPage />);
     expect(await screen.findByText('Item r1')).toBeTruthy();
     await waitFor(() => expect(buttonNames().join(' | ')).toMatch(/Request an item/));
-    expect(buttonNames().join(' | ')).toMatch(/Edit/);
-    expect(buttonNames().join(' | ')).toMatch(/Withdraw/);
+    expect(menuItemsOf('Item r1')).toEqual(['Show record', 'Edit', 'Withdraw']);
     expect(screen.queryByText(/Only Amirah can/)).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /Approved/ }));
     expect(await screen.findByText('Item r2')).toBeTruthy();

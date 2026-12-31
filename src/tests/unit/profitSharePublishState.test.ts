@@ -1,17 +1,20 @@
 import { describe, it, expect } from 'vitest';
+import { poolMonth, type PublicationMonth, type PublishMonth } from '../../api/profitSharePublish';
 import {
-  amountProblem, changedSincePublished, eligibilityLine, hitAmounts, outcomesDiffer, poolTrackLabel, publishRowState, reasonLengthProblem,
+  amountProblem, changedSincePublished, eligibilityLine, hitAmount, liveSuggestion, outcomesDiffer, poolTrackLabel, publishRowState, reasonLengthProblem,
   reasonProblem, STAFF_MONTH_CHIP_WORD, staffMonthState, typedAmount,
 } from '../../pages/profitSharing/publishState';
 
-// Profit sharing — what each month shows: to Finance (publish or not) and to staff (only once published).
+// Profit sharing and the annual bonus — what each month shows: to Finance (publish or not) and to staff (only once
+// published). Since the split (ADR 0090) the rules work on one month of one kind, `PublishMonth` — the annual bonus's
+// month as the server sends it, and the team pool's mapped into it by `poolMonth()`.
 
-const month = (over: Partial<Parameters<typeof publishRowState>[0]> = {}): Parameters<typeof publishRowState>[0] =>
-  ({ monthIdx: 0, finished: true, livePool: 1000, liveBonus: 500, liveHit: true, suggestedIfHit: { pool: 1000, bonus: 500 }, published: null, ...over });
+const month = (over: Partial<PublishMonth> = {}): PublishMonth =>
+  ({ monthIdx: 0, finished: true, liveAmount: 1000, liveHit: true, suggestedIfHit: { amount: 1000 }, published: null, ...over });
 /** Published as suggested then (ADR 0069: the suggestion is stored beside what was published). */
-const published = {
-  poolAmount: 1000, annualBonusAmount: 500, hit: true, publishedAt: '2026-02-02T00:00:00Z', byName: 'Fiona',
-  reason: null, suggested: { hit: true, pool: 1000, bonus: 500 }, overridden: false,
+const published: NonNullable<PublishMonth['published']> = {
+  amount: 1000, hit: true, publishedAt: '2026-02-02T00:00:00Z', byName: 'Fiona',
+  reason: null, suggested: { hit: true, amount: 1000 }, overridden: false,
 };
 
 describe('Profit sharing — publish states', () => {
@@ -21,19 +24,19 @@ describe('Profit sharing — publish states', () => {
     expect(publishRowState(month({ finished: false }))).toBe('not-finished');
   });
 
-  it('flags a published month whose figures have moved since — either pool, to the sen, or the target', () => {
+  it('flags a published month whose figures have moved since — the amount, to the sen, or the target', () => {
+    expect(liveSuggestion(month({ liveAmount: 950, liveHit: false }))).toEqual({ hit: false, amount: 950 });
     expect(changedSincePublished(month({ published }))).toBe(false);
-    expect(changedSincePublished(month({ published, livePool: 1000.004 }))).toBe(false);
-    expect(changedSincePublished(month({ published, livePool: 950 }))).toBe(true);
-    expect(changedSincePublished(month({ published, liveBonus: 480 }))).toBe(true);
+    expect(changedSincePublished(month({ published, liveAmount: 1000.004 }))).toBe(false);
+    expect(changedSincePublished(month({ published, liveAmount: 950 }))).toBe(true);
     expect(changedSincePublished(month({ published, liveHit: false }))).toBe(true);
     expect(changedSincePublished(month())).toBe(false);
   });
 
   it('measures “changed since” against the suggestion stored at publishing, never the amounts Finance chose on purpose (ADR 0069)', () => {
-    const chosen = { ...published, poolAmount: 1500, annualBonusAmount: 300, reason: 'Late invoice', overridden: true };
+    const chosen = { ...published, amount: 1500, reason: 'Late invoice', overridden: true };
     expect(changedSincePublished(month({ published: chosen }))).toBe(false);
-    expect(changedSincePublished(month({ published: chosen, livePool: 1500, liveBonus: 300 }))).toBe(true);
+    expect(changedSincePublished(month({ published: chosen, liveAmount: 1500 }))).toBe(true);
   });
 
   it('shows staff a month’s result only once published — before that, “not published yet” once it has begun (this month too), else upcoming', () => {
@@ -74,24 +77,42 @@ describe('Profit sharing — publish states', () => {
 });
 
 describe('Profit sharing — publishing with a chosen target and amounts (ADR 0069)', () => {
-  it('tells two outcomes apart by the target or either amount to the sen', () => {
-    const a = { hit: true, pool: 1500, bonus: 300 };
+  it('tells two outcomes apart by the target or the amount to the sen — one pool at a time, the team pool or the annual bonus (ADR 0090)', () => {
+    const a = { hit: true, amount: 1500 };
     expect(outcomesDiffer(a, { ...a })).toBe(false);
-    expect(outcomesDiffer(a, { ...a, pool: 1500.004 })).toBe(false);
-    expect(outcomesDiffer(a, { ...a, pool: 1500.01 })).toBe(true);
-    expect(outcomesDiffer(a, { ...a, bonus: 299 })).toBe(true);
+    expect(outcomesDiffer(a, { ...a, amount: 1500.004 })).toBe(false);
+    expect(outcomesDiffer(a, { ...a, amount: 1500.01 })).toBe(true);
     expect(outcomesDiffer(a, { ...a, hit: false })).toBe(true);
   });
 
-  it('suggests the live amounts for Hit on a month that hit, and the server’s if-hit amounts on a month that missed', () => {
-    expect(hitAmounts(month())).toEqual({ pool: 1000, bonus: 500 });
-    expect(hitAmounts(month({ liveHit: false, livePool: 0, liveBonus: 0, suggestedIfHit: { pool: 1800, bonus: 360 } }))).toEqual({ pool: 1800, bonus: 360 });
+  it('suggests the live amount for Hit on a month that hit, and the server’s if-hit amount on a month that missed', () => {
+    expect(hitAmount(month())).toBe(1000);
+    expect(hitAmount(month({ liveHit: false, liveAmount: 0, suggestedIfHit: { amount: 1800 } }))).toBe(1800);
+  });
+
+  it('reads a team-pool month as one month of the pool alone — its pool now, if-hit pool, published pool and suggestion — never its annual bonus', () => {
+    const pool: PublicationMonth = {
+      monthIdx: 3, finished: true, livePool: 1500, liveBonus: 300, liveHit: false, suggestedIfHit: { pool: 1800, bonus: 360 },
+      published: {
+        poolAmount: 1400, annualBonusAmount: null, hit: true, publishedAt: '2026-05-02T00:00:00Z', byName: 'Fiona',
+        reason: 'Late invoice', suggested: { hit: false, pool: 0 }, overridden: true,
+      },
+    } as unknown as PublicationMonth;
+    expect(poolMonth(pool)).toEqual({
+      monthIdx: 3, finished: true, liveHit: false, liveAmount: 1500, suggestedIfHit: { amount: 1800 },
+      published: { amount: 1400, hit: true, publishedAt: '2026-05-02T00:00:00Z', byName: 'Fiona', reason: 'Late invoice', suggested: { hit: false, amount: 0 }, overridden: true },
+    });
+    expect(poolMonth({ ...pool, published: null } as PublicationMonth).published).toBeNull();
+    // A month published together before the split: its suggestion held the bonus too — only the pool's is read.
+    const joint = { ...pool, published: { ...pool.published!, annualBonusAmount: 700, suggested: { hit: true, pool: 1400, bonus: 700 } } } as unknown as PublicationMonth;
+    expect(poolMonth(joint).published).toMatchObject({ amount: 1400, suggested: { hit: true, amount: 1400 } });
+    expect(changedSincePublished(poolMonth(joint))).toBe(true); // live: missed, RM 1,500.00 — not what was suggested
   });
 
   it('takes an amount from 0 to 1,000,000 with up to two decimals, kept as typed — and says what’s wrong otherwise', () => {
     for (const ok of ['0', '0.5', '1500', '1500.25', ' 1500.00 ', '1000000', '1000000.00']) expect(amountProblem(ok, 'pool'), ok).toBeNull();
     expect(amountProblem('', 'pool')).toBe('Enter the team pool.');
-    expect(amountProblem('  ', 'bonus')).toBe('Enter the annual-bonus contribution.');
+    expect(amountProblem('  ', 'bonus')).toBe('Enter the annual bonus.');
     for (const bad of ['-5', '1500.001', 'abc', '1,500', '1e3', '.5']) expect(amountProblem(bad, 'pool'), bad).toBe('Enter an amount like 1500.00.');
     expect(amountProblem('1000000.01', 'pool')).toBe('Up to RM 1,000,000.00.');
     expect(typedAmount(' 1500.25 ')).toBe(1500.25);

@@ -5,7 +5,7 @@ import { apiFetch } from './client.js';
 // fixed order, Announcement (every HR notice) first.
 
 /** The kinds as the server names them (`category.id`). */
-export type NoticeKindId = 'ANNOUNCEMENT' | 'NEW_STUDENTS' | 'EVENTS' | 'SCHOOL_VISITS' | 'TEAM_POOL' | 'COMPETITIONS';
+export type NoticeKindId = 'ANNOUNCEMENT' | 'NEW_STUDENTS' | 'EVENTS' | 'SCHOOL_VISITS' | 'TEAM_POOL' | 'ANNUAL_BONUS' | 'COMPETITIONS';
 
 /** What an item carries of its kind: `id` is the kind id. */
 export interface NoticeCategoryTag { id: string; name: string; icon: string; color: string }

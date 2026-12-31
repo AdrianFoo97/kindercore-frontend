@@ -172,7 +172,7 @@ export const emptyPurchaseDraft = (): PurchaseDraft => ({ buyer: 'SUPERVISOR', i
 /** The first thing stopping the request being sent, or null when it's ready. */
 export function purchaseDraftProblem(d: PurchaseDraft): string | null {
   if (!d.item.trim()) return 'Say what needs to be bought.';
-  if (!d.quantity.trim()) return 'Say how many (e.g. “2 boxes”).';
+  if (!d.quantity.trim()) return 'Say how many.';
   if (!d.purpose.trim()) return 'Say which class, or what it’s for.';
   return shopLinkProblem(d.link);
 }

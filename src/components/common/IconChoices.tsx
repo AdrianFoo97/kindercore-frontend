@@ -9,7 +9,7 @@ import { PHONE_POPUP_BACKDROP_CLASS, PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_P
 // desktop (flips up when there's no room), a centred pop-up on a phone — title, grid, Cancel (never a bottom sheet). A
 // listbox: it opens on the chosen tile; arrows move (left / right 1, up / down one row), Home / End; Return / Space / a
 // click chooses and closes; Escape, Tab or a click outside closes with no change. Used by the earning rule / reward
-// form, Favourite icon and the staff guide's icon. The core values' large set is chosen inline in its pop-up instead
+// form and the staff guide's icon. The core values' large set is chosen inline in its pop-up instead
 // (SearchableIconChoices).
 
 /**
@@ -39,7 +39,7 @@ export interface IconChoicesProps {
   /** A second caption line about the focused icon (core values: "Integrity has this icon too."), read out when it changes. */
   noteFor?: (key: string) => string | null;
   phone: boolean;
-  /** `violet` in the staff app (the Favourite icon); indigo otherwise. */
+  /** `violet` in the staff app (the staff guide's icon); indigo otherwise. */
   accent?: keyof typeof ACCENTS;
   onChoose: (key: string) => void;
   /** `refocus`: put focus back on the button (not after a click elsewhere, which moves it there). */

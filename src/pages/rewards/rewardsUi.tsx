@@ -11,7 +11,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { StaffStateCard, StaffStatePill } from '../../components/common/StaffStateCard.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
 import { TEACHER_WASH_FULL } from '../../components/common/teacherPageBg.js';
-import { STAFF, STAFF_H1, STAFF_H2, STAFF_PRIMARY_PILL, STAFF_RADIUS } from '../../components/common/staffTheme.js';
+import { STAFF, STAFF_H1, STAFF_H2, STAFF_RADIUS } from '../../components/common/staffTheme.js';
 import { isOwnRewardsView, isPreview } from './rewardsViewer.js';
 import { malaysiaDay } from '../../utils/malaysiaDate.js';
 import { switchesOf, type PointsRewardItem, type RewardRedemption } from '../../api/points.js';
@@ -112,11 +112,12 @@ const STAFF_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 /**
  * Page frame: phone gutters 16, title 30/800 (24 on wider screens), max 640. A page about one item leaves the title out
  * and makes the item's name its h1 (the top bar already says what kind of page it is).
- * `fullWash`: on a phone, violet all the way down instead of just behind the title (the Leaderboard).
+ * `fullWash`: on a phone, violet all the way down instead of just behind the title (the Leaderboard). `maxWidth`: wider for a
+ * form in two columns (960 from 1200 px, so it fits a 13-inch laptop).
  */
-export function RewardsFrame({ title, action, fullWash = false, children }: {
+export function RewardsFrame({ title, action, fullWash = false, maxWidth = 640, children }: {
   /** The h1 — words, or an element when they need their own language (Our culture's 我们的文化). */
-  title?: ReactNode; fullWash?: boolean; children: ReactNode;
+  title?: ReactNode; fullWash?: boolean; maxWidth?: number; children: ReactNode;
   /** Beside the title, at its right (wraps under it when there's no room) — e.g. Nominate's My nominations. */
   action?: ReactNode;
 }) {
@@ -128,7 +129,7 @@ export function RewardsFrame({ title, action, fullWash = false, children }: {
       paddingRight: isMobile ? 16 : 32, paddingBottom: 24, fontFamily: STAFF_FONT,
       ...(full ? { background: TEACHER_WASH_FULL, flex: 1 } : null),
     }}>
-      <div style={{ maxWidth: 640, margin: '0 auto' }}>
+      <div style={{ maxWidth, margin: '0 auto' }}>
         {title && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, margin: '0 0 16px' }}>
             <h1 tabIndex={-1} style={{ ...STAFF_H1, outline: 'none', paddingLeft: 2, fontSize: isMobile ? 30 : 24 }}>
@@ -251,19 +252,8 @@ export const secondaryButton: CSSProperties = {
   color: STAFF.violetText, fontSize: 15, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer',
 };
 
-/** Filled primary: the staff primary pill, 48 high, full width. */
-export const primaryButton: CSSProperties = {
-  ...STAFF_PRIMARY_PILL,
-  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', minHeight: 48, textDecoration: 'none',
-};
-
-/** A control the viewer can't use: still there, greyed (not faded — fading fails contrast), with the reason in words under it. */
-// Grey enough to read as a real button on the lilac page wash (user, 2026-12-30: the paler grey all but disappeared).
-// Lilac-grey on the staff look, its words dusk at 5.96:1.
-// Spread over primaryButton's `border: 'none'`, so the edge is a whole border; border-box keeps the button 48 high.
-export const offStyle: CSSProperties = {
-  background: '#E6E2EE', color: STAFF.dusk, border: '1px solid #CFC8DD', boxSizing: 'border-box', cursor: 'default',
-};
+/** The staff primary pill and its off look — one copy in components/common, re-exported for the rewards pages. */
+export { offStyle, primaryButton } from '../../components/common/staffButtons.js';
 
 /** A reward's icon in a 40 lilac circle (a list row's icon, staffTheme). */
 export function Tile({ icon }: { icon: IconDefinition }) {

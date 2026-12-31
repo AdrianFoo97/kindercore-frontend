@@ -2,7 +2,7 @@
 // their tiles and search box.
 
 export const ICON_ACCENT = '#5a67d8';
-/** The staff app's accent (`accent="violet"`, e.g. the Favourite icon on My Profile): the tile, its ring and its focus ring. */
+/** The staff app's accent (`accent="violet"`, the staff guide's icon): the tile, its ring and its focus ring. */
 export const ICON_ACCENT_VIOLET = '#7c3aed';
 export const ICON_BORDER = '#e2e8f0';
 const STYLE_ID = 'icon-choices-css';

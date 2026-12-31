@@ -3,26 +3,35 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faCheck, faClockRotateLeft, faNoteSticky, faPen, faPlus, faReceipt, faTrash, faUser,
+  faCartShopping, faCheck, faClockRotateLeft, faNoteSticky, faPen, faPlus, faReceipt, faTrash, faUser,
 } from '@fortawesome/free-solid-svg-icons';
 import {
-  fetchMyPurchaseRequests, fetchPurchasePhoto, markBoughtMyself, refreshPurchaseLists, withdrawPurchaseRequest, type PurchaseBuyer, type PurchaseRequest,
+  fetchMyPurchaseRequests, fetchPurchasePhoto, markBoughtMyself, refreshPurchaseLists, withdrawPurchaseRequest,
+  type PurchaseBuyer, type PurchaseRequest, type PurchaseStatus,
 } from '../../api/purchaseRequests.js';
 import PrivateAttachments from '../../components/common/PrivateAttachments.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
 import FormModal from '../../components/common/FormModal.js';
+import RowMenu, { type RowMenuEntry } from '../../components/common/RowMenu.js';
 import SegmentedControl from '../../components/common/SegmentedControl.js';
-import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
-import TeacherFab, { TEACHER_FAB_CLEARANCE } from '../../components/common/TeacherFab.js';
+import { TEACHER_FAB_CLEARANCE } from '../../components/common/TeacherFab.js';
 import { useToast } from '../../components/common/Toast.js';
+import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { StaffStateCard, StaffStatePill } from '../../components/common/StaffStateCard.js';
+import { StaffStatusLine, type StaffStep } from '../../components/common/StaffStatusLine.js';
+import { StaffLeadCircle, StaffNote, StaffRow, StaffRowList, STAFF_ROW_META, STAFF_ROW_TITLE } from '../../components/common/StaffRowList.js';
+import { StaffCreateAction } from '../../components/common/StaffCreateAction.js';
+import { STAFF, STAFF_H3, STAFF_RADIUS, type StaffStatusTone } from '../../components/common/staffTheme.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useFailedLoad } from '../../hooks/useFailedLoad.js';
+import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
+import { ON_RETURN } from '../../api/refresh.js';
+import { RewardsFrame } from '../rewards/rewardsUi.js';
+import { OthersAppBand } from '../staffApp/OthersAppOnly.js';
 import BoughtDetailsModal from './BoughtDetailsModal.js';
 import PurchaseHistory from './PurchaseHistory.js';
-import { PURCHASE_STATUS_LABEL, PURCHASE_STATUS_LOOK, fmtMoment, fmtRM, isOpen } from './purchaseDisplay.js';
-import LoadingSpinner from '../../components/common/LoadingSpinner.js';
-import { ON_RETURN } from '../../api/refresh.js';
-import { OthersAppBand } from '../staffApp/OthersAppOnly.js';
-import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
+import { PURCHASE_STATUS_LABEL, fmtRM, isOpen } from './purchaseDisplay.js';
+import { fmtSubmitted } from './staffPurchaseDisplay.js';
 
 // Teacher app → Requests: ask for something to be bought, and see where each
 // request stands — waiting for approval, approved, bought, or not buying
@@ -30,11 +39,6 @@ import { useOthersStaffApp } from '../../hooks/useOthersStaffApp.js';
 // edited or withdrawn; once approved it's locked. Each request keeps a
 // record (submitted, edited, carried over, approved, bought…) with exact
 // times. Reached from Home's quick actions.
-
-const C = {
-  bg: '#f8fafc', card: '#ffffff', cardBorder: '#eceef2', textStrong: '#334155', text: '#475569',
-  muted: '#64748b', mutedSoft: '#64748b', pAccent: '#7c3aed', pSoft: '#f5f3ff',
-};
 
 type Filter = 'REQUESTED' | 'APPROVED' | 'DONE';
 /** Segment labels stay short so three fit across a phone. */
@@ -50,10 +54,19 @@ const EMPTY_FILTER_TITLE: Record<Filter, string> = {
   DONE: 'Nothing bought or turned down yet.',
 };
 /** How the Approved list is split — what the teacher still has to buy first, then what's being bought for them. */
-const APPROVED_GROUPS: { label: string | null; buyer: PurchaseBuyer | null }[] = [
+const APPROVED_GROUPS: { label: string; buyer: PurchaseBuyer }[] = [
   { label: 'You’re buying it yourself', buyer: 'SELF' },
   { label: 'Being bought for you', buyer: 'SUPERVISOR' },
 ];
+/** The staff look of each status: its step (0 = stopped) and tone. Admin keeps PURCHASE_STATUS_LOOK. */
+const STATUS_STEP: Record<PurchaseStatus, { step: StaffStep; tone: StaffStatusTone }> = {
+  REQUESTED: { step: 1, tone: 'waiting' },
+  APPROVED: { step: 2, tone: 'moving' },
+  BOUGHT: { step: 3, tone: 'done' },
+  NOT_BUYING: { step: 0, tone: 'off' },
+  CANCELLED: { step: 0, tone: 'off' },
+};
+const CART = { bg: '#d1fae5', fg: '#047857' };
 /** Done = bought or not buying. */
 const matches = (r: PurchaseRequest, f: Filter) => (f === 'DONE' ? !isOpen(r.status) : r.status === f);
 
@@ -63,7 +76,9 @@ export default function TeacherPurchasesPage() {
   const others = useOthersStaffApp(id);
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
-  const { data: requests = [], isLoading, isError, refetch } = useQuery({ queryKey: ['my-purchase-requests'], queryFn: fetchMyPurchaseRequests, ...ON_RETURN });
+  const query = useQuery({ queryKey: ['my-purchase-requests'], queryFn: fetchMyPurchaseRequests, ...ON_RETURN });
+  const load = useFailedLoad(query);
+  const requests = query.data ?? [];
   const [filter, setFilter] = useState<Filter>('REQUESTED');
   const shown = requests.filter(r => matches(r, filter));
   const qc = useQueryClient();
@@ -72,6 +87,7 @@ export default function TeacherPurchasesPage() {
   const [recordOf, setRecordOf] = useState<PurchaseRequest | null>(null);
   const [buyingSelf, setBuyingSelf] = useState<PurchaseRequest | null>(null);
   const [busy, setBusy] = useState(false);
+  const newRequest = () => navigate(`/teachers/${id}/purchases/new`);
 
   const withdraw = async () => {
     if (!withdrawing || busy) return;
@@ -88,89 +104,65 @@ export default function TeacherPurchasesPage() {
     }
   };
 
+  const rowsOf = (items: PurchaseRequest[]) => (
+    <StaffRowList>
+      {items.map((r, i) => (
+        <RequestRow key={r.id} request={r} divided={i > 0} readOnly={others}
+          onEdit={() => navigate(`/teachers/${id}/purchases/${r.id}/edit`)}
+          onWithdraw={() => setWithdrawing(r)}
+          onRecord={() => setRecordOf(r)}
+          onBoughtMyself={() => setBuyingSelf(r)} />
+      ))}
+    </StaffRowList>
+  );
+
   return (
-    <div style={{
-      paddingTop: isMobile ? TEACHER_CONTENT_TOP : 28, paddingRight: isMobile ? 16 : 32,
-      paddingBottom: isMobile ? 40 + TEACHER_FAB_CLEARANCE : 40, paddingLeft: isMobile ? 16 : 32, minHeight: '100vh',
-      fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: C.text, background: C.bg,
-    }}>
-      <div style={{ maxWidth: isMobile ? 640 : 560, margin: '0 auto' }}>
-        <h1 style={{ margin: '0 0 16px', paddingLeft: 4, fontSize: isMobile ? 30 : 24, fontWeight: 800, color: C.textStrong, letterSpacing: '-0.02em' }}>
-          Requests
-        </h1>
-        {/* Phone: the floating "+" above the nav. Wider screens: a full-width button here. Neither in someone else's app. */}
-        {others ? (
-          <OthersAppBand what="requests" action="request or change items" />
-        ) : isMobile ? (
-          <TeacherFab label="Request an item" onClick={() => navigate(`/teachers/${id}/purchases/new`)} />
-        ) : (
-          <button type="button" onClick={() => navigate(`/teachers/${id}/purchases/new`)} style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', padding: 14,
-            border: 'none', borderRadius: 12, background: C.pAccent, color: '#fff', fontSize: 15, fontWeight: 700,
-            fontFamily: 'inherit', cursor: 'pointer', marginBottom: 22,
-          }}>
-            <FontAwesomeIcon icon={faPlus} style={{ fontSize: 13 }} /> Request an item
-          </button>
-        )}
+    // Phone: the floating "+" above the nav. Wider screens: a pill beside the title. Neither in someone else's app.
+    <RewardsFrame title="Requests" action={others ? undefined : <StaffCreateAction label="Request an item" onClick={newRequest} />}>
+      {others && <OthersAppBand what="requests" action="request or change items" />}
 
-        <div style={{ fontSize: 11, fontWeight: 800, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.09em', margin: '0 2px 8px' }}>
-          My requests
+      {requests.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <SegmentedControl<Filter> tone="staff" ariaLabel="Show requests" value={filter} onChange={setFilter}
+            segments={FILTERS.map(f => ({ ...f, count: requests.filter(r => matches(r, f.key)).length }))} />
         </div>
+      )}
 
-        {requests.length > 0 && (
-          <div style={{ marginBottom: 16 }}>
-            <SegmentedControl<Filter> ariaLabel="Show requests" accent={C.pAccent} value={filter} onChange={setFilter}
-              segments={FILTERS.map(f => ({ ...f, count: requests.filter(r => matches(r, f.key)).length }))} />
-          </div>
-        )}
-
-        {/* States in order: loading → error (retry) → empty → content. */}
-        {isLoading ? (
-          <div style={{ fontSize: 14, color: C.muted, padding: '12px 2px' }}><LoadingSpinner /></div>
-        ) : isError ? (
-          <div style={emptyCard}>
-            <div style={emptyTitle}>Couldn’t load your requests.</div>
-            <button type="button" onClick={() => refetch()} className="tap" style={{ ...pillBtn(C.pAccent, C.pSoft), marginTop: 12 }}>Try again</button>
-          </div>
-        ) : requests.length === 0 ? (
-          <div style={emptyCard}>
-            <div style={emptyTitle}>No requests yet.</div>
-            <div style={emptyBody}>Ask for class supplies and they go on the shopping list.</div>
-          </div>
-        ) : shown.length === 0 ? (
-          <div style={emptyCard}>
-            <div style={emptyTitle}>{EMPTY_FILTER_TITLE[filter]}</div>
-          </div>
-        ) : (
-          // Approved: split by who's buying — the teacher's own to-do first.
-          (filter === 'APPROVED' ? APPROVED_GROUPS : [{ label: null, buyer: null }]).map(g => {
-            const items = g.buyer ? shown.filter(r => r.buyer === g.buyer) : shown;
+      {/* States in order: error (retry) → loading → empty → filtered to nothing → content. */}
+      {load.failed ? (
+        <StaffStateCard tone="error" title="Couldn’t load your requests.">
+          <StaffStatePill busy={load.retrying} onClick={load.retry}>Retry</StaffStatePill>
+        </StaffStateCard>
+      ) : query.isPending ? (
+        <LoadingSpinner delay={250} />
+      ) : requests.length === 0 ? (
+        <StaffStateCard icon={faCartShopping} title="No requests yet." body="Ask for class supplies and they go on the shopping list.">
+          {!others && <StaffStatePill variant="outline" icon={faPlus} onClick={newRequest}>Request an item</StaffStatePill>}
+        </StaffStateCard>
+      ) : shown.length === 0 ? (
+        <StaffStateCard title={EMPTY_FILTER_TITLE[filter]} />
+      ) : filter === 'APPROVED' ? (
+        // Approved: split by who's buying — the teacher's own to-do first.
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          {APPROVED_GROUPS.map(g => {
+            const items = shown.filter(r => r.buyer === g.buyer);
             if (items.length === 0) return null;
             return (
-              <section key={g.label ?? 'all'} style={{ marginBottom: g.label ? 16 : 0 }}>
-                {g.label && (
-                  <div style={{ fontSize: 12.5, fontWeight: 800, color: C.textStrong, margin: '0 2px 8px' }}>
-                    {g.label} <span style={{ color: C.mutedSoft, fontWeight: 700 }}>· {items.length}</span>
-                  </div>
-                )}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {items.map(r => (
-                    <RequestCard key={r.id} request={r} readOnly={others}
-                      onEdit={() => navigate(`/teachers/${id}/purchases/${r.id}/edit`)}
-                      onWithdraw={() => setWithdrawing(r)}
-                      onRecord={() => setRecordOf(r)}
-                      onBoughtMyself={() => setBuyingSelf(r)} />
-                  ))}
-                </div>
+              <section key={g.buyer}>
+                <h2 style={STAFF_H3}>
+                  {g.label} <span style={{ fontSize: 17, fontWeight: 700, color: STAFF.dusk, fontVariantNumeric: 'tabular-nums' }}>{items.length}</span>
+                </h2>
+                {rowsOf(items)}
               </section>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      ) : rowsOf(shown)}
+
+      {isMobile && !others && <div style={{ height: TEACHER_FAB_CLEARANCE + 16 }} />}
 
       {recordOf && (
-        <FormModal title={`${recordOf.item} × ${recordOf.quantity}`} subtitle="Record of your request" onClose={() => setRecordOf(null)} width={460}
->
+        <FormModal title={`${recordOf.item} × ${recordOf.quantity}`} subtitle="Record of your request" onClose={() => setRecordOf(null)} width={460}>
           <PurchaseHistory entries={recordOf.history} />
         </FormModal>
       )}
@@ -189,91 +181,70 @@ export default function TeacherPurchasesPage() {
           onCancel={() => setWithdrawing(null)}
         />
       )}
-    </div>
+    </RewardsFrame>
   );
 }
 
-function RequestCard({ request: r, readOnly, onEdit, onWithdraw, onRecord, onBoughtMyself }: {
-  request: PurchaseRequest; onEdit: () => void; onWithdraw: () => void; onRecord: () => void; onBoughtMyself: () => void;
+function RequestRow({ request: r, divided, readOnly, onEdit, onWithdraw, onRecord, onBoughtMyself }: {
+  request: PurchaseRequest; divided: boolean; onEdit: () => void; onWithdraw: () => void; onRecord: () => void; onBoughtMyself: () => void;
   /** Someone else's app: the record only — no Mark as bought, Edit or Withdraw. */
   readOnly: boolean;
 }) {
-  const look = PURCHASE_STATUS_LOOK[r.status];
+  const { isMobile } = useIsMobile();
+  const { step, tone } = STATUS_STEP[r.status];
   // Only while it's waiting for approval — once approved it's locked.
-  const editable = r.status === 'REQUESTED';
+  const editable = !readOnly && r.status === 'REQUESTED';
   const selfBuy = r.buyer === 'SELF';
+  const costed = r.status === 'BOUGHT' && r.cost != null;
+  // Their own self-buy: mark it bought once approved, or add the cost after — the row's one visible action.
+  const nextStep = readOnly || !selfBuy ? null
+    : r.status === 'APPROVED' ? { icon: faCheck, label: 'Mark as bought' }
+    : r.status === 'BOUGHT' && r.cost == null ? { icon: faReceipt, label: 'Add cost & receipt' }
+    : null;
+  const menu: RowMenuEntry[] = [
+    { icon: faClockRotateLeft, label: 'Show record', onClick: onRecord },
+    ...(editable ? [{ icon: faPen, label: 'Edit', onClick: onEdit }] : []),
+    ...(!readOnly && selfBuy && costed ? [{ icon: faReceipt, label: 'Cost & receipt', onClick: onBoughtMyself }] : []),
+    ...(editable ? ['separator' as const, { icon: faTrash, label: 'Withdraw', onClick: onWithdraw, danger: true }] : []),
+  ];
+  // The ⋯ sits in the row's top right, over the title line; only the title keeps room for it.
+  const menuInset = isMobile ? 6 : 12;
   return (
-    <div style={{ background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 16, padding: '14px 16px' }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 800, color: C.textStrong }}>{r.item} <span style={{ fontWeight: 600, color: C.muted }}>× {r.quantity}</span></div>
-          <div style={{ fontSize: 12.5, fontWeight: 600, color: C.muted, marginTop: 2 }}>{r.purpose}</div>
-          {/* The exact submit time — the record that it was asked for. */}
-          <div style={{ fontSize: 12, color: C.mutedSoft, marginTop: 2 }}>Submitted {fmtMoment(r.createdAt)}</div>
-          {selfBuy && (
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 6, padding: '2px 8px', borderRadius: 6, background: '#f0fdfa', color: '#0f766e', fontSize: 11.5, fontWeight: 700 }}>
-              <FontAwesomeIcon icon={faUser} style={{ fontSize: 9.5 }} /> You’re buying it
-              {r.status === 'BOUGHT' && r.cost != null && <span style={{ fontVariantNumeric: 'tabular-nums' }}> · {fmtRM(r.cost)}</span>}
-            </div>
-          )}
+    <StaffRow divided={divided} lead={<StaffLeadCircle icon={faCartShopping} bg={CART.bg} fg={CART.fg} />}
+      trail={(
+        <div style={{ position: 'absolute', top: menuInset, right: menuInset }}>
+          <RowMenu label={`Actions for ${r.item}`} title={r.item} items={menu} />
         </div>
-        <span style={{ flexShrink: 0, padding: '3px 10px', borderRadius: 999, fontSize: 11.5, fontWeight: 800, color: look.fg, background: look.bg }}>
-          {PURCHASE_STATUS_LABEL[r.status]}
-        </span>
-      </div>
-      {!!r.photos?.length && <PrivateAttachments files={r.photos} cacheKey={['purchase-photo', r.id]} load={fileId => fetchPurchasePhoto(r.id, fileId)} />}
-      {r.status === 'NOT_BUYING' && r.declineReason && (
-        <div style={{ marginTop: 10, padding: '8px 11px', borderRadius: 10, background: '#f8fafc', fontSize: 13, color: C.textStrong, lineHeight: 1.45 }}>
-          {r.declineReason}
-        </div>
+      )}>
+      <p style={{ ...STAFF_ROW_TITLE, paddingRight: isMobile ? 44 : 28 }}>{r.item} <span style={{ fontWeight: 500, color: STAFF.dusk }}>× {r.quantity}</span></p>
+      <p style={{ ...STAFF_ROW_META, fontSize: 14, fontWeight: 400, color: STAFF.ink }}>{r.purpose}</p>
+      {/* The exact submit time — the record that it was asked for. */}
+      <p style={STAFF_ROW_META}>Submitted {fmtSubmitted(r.createdAt)}</p>
+      {selfBuy && (
+        <p style={{ ...STAFF_ROW_META, fontWeight: 600 }}>
+          <FontAwesomeIcon icon={faUser} aria-hidden style={{ fontSize: 11, marginRight: 6 }} />You’re buying it
+          {costed && <span style={{ fontVariantNumeric: 'tabular-nums' }}> · {fmtRM(r.cost)}</span>}
+        </p>
       )}
+      <StaffStatusLine step={step} tone={tone} label={PURCHASE_STATUS_LABEL[r.status]} />
+      {!!r.photos?.length && (
+        <PrivateAttachments files={r.photos} cacheKey={['purchase-photo', r.id]} load={fileId => fetchPurchasePhoto(r.id, fileId)} marginTop={12} />
+      )}
+      {r.status === 'NOT_BUYING' && r.declineReason && <StaffNote>{r.declineReason}</StaffNote>}
       {r.supervisorNote && (
-        <div style={{ marginTop: 10, padding: '8px 11px', borderRadius: 10, background: '#fefce8', border: '1px solid #fef08a', fontSize: 13, color: '#713f12', lineHeight: 1.45 }}>
-          <FontAwesomeIcon icon={faNoteSticky} style={{ fontSize: 11, marginRight: 6, color: '#ca8a04' }} />
-          {r.supervisorNote}{r.supervisorNoteByName && <span style={{ color: '#a16207' }}> — {r.supervisorNoteByName}</span>}
-        </div>
+        <StaffNote icon={faNoteSticky}>
+          {r.supervisorNote}{r.supervisorNoteByName && <span style={{ color: STAFF.dusk }}> — {r.supervisorNoteByName}</span>}
+        </StaffNote>
       )}
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-        <button type="button" onClick={onRecord} className="tap" style={linkBtn(C.muted)}>
-          <FontAwesomeIcon icon={faClockRotateLeft} style={{ fontSize: 11 }} /> Show record
+      {nextStep && (
+        <button type="button" onClick={onBoughtMyself} className="kc-press" style={{
+          display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 12, minHeight: isMobile ? 44 : 36, padding: '0 16px',
+          border: 'none', borderRadius: STAFF_RADIUS.pill, background: STAFF.lilac, color: STAFF.violetText,
+          fontSize: 15, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer',
+        }}>
+          <FontAwesomeIcon icon={nextStep.icon} aria-hidden style={{ fontSize: 13 }} /> {nextStep.label}
         </button>
-        <div style={{ flex: 1 }} />
-        {/* Their own self-buy, once approved: mark it bought (cost + receipt), or update those after. */}
-        {!readOnly && selfBuy && (r.status === 'APPROVED' || r.status === 'BOUGHT') && (
-          <button type="button" onClick={onBoughtMyself} className="tap" style={pillBtn(r.status === 'BOUGHT' ? '#0f766e' : '#fff', r.status === 'BOUGHT' ? '#f0fdfa' : '#0f766e')}>
-            <FontAwesomeIcon icon={r.status === 'BOUGHT' ? faReceipt : faCheck} style={{ fontSize: 10.5 }} />
-            {r.status === 'BOUGHT' ? (r.cost != null ? 'Cost & receipt' : 'Add cost & receipt') : 'Mark as bought'}
-          </button>
-        )}
-        {!readOnly && editable && (
-          <>
-            <button type="button" onClick={onEdit} className="tap" style={pillBtn(C.pAccent, C.pSoft)}>
-              <FontAwesomeIcon icon={faPen} style={{ fontSize: 10.5 }} /> Edit
-            </button>
-            <button type="button" onClick={onWithdraw} className="tap" style={pillBtn('#b91c1c', '#fef2f2')}>
-              <FontAwesomeIcon icon={faTrash} style={{ fontSize: 10.5 }} /> Withdraw
-            </button>
-          </>
-        )}
-      </div>
-    </div>
+      )}
+    </StaffRow>
   );
-}
-
-const emptyCard: React.CSSProperties = { background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 16, padding: 16 };
-const emptyTitle: React.CSSProperties = { fontSize: 15, fontWeight: 700, color: C.textStrong };
-const emptyBody: React.CSSProperties = { fontSize: 14, color: C.muted, marginTop: 4, lineHeight: 1.5 };
-
-function pillBtn(fg: string, bg: string): React.CSSProperties {
-  return {
-    display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 34, padding: '0 14px', borderRadius: 999, border: 'none',
-    background: bg, color: fg, fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
-  };
-}
-function linkBtn(fg: string): React.CSSProperties {
-  return {
-    display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 34, padding: 0, border: 'none', background: 'none',
-    color: fg, fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
-  };
 }

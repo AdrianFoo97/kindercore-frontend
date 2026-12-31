@@ -78,16 +78,15 @@ describe('Our culture — what staff read', () => {
     expect(lang('中文 Chinese').getAttribute('aria-checked')).toBe('true');
   });
 
-  it('with no Chinese anywhere, can’t switch to 中文, says “No Chinese version yet.” and shows English even if Chinese was chosen before', async () => {
+  // The user, 2026-12-31: "if no chinese verions, no need show the toggle butotn" — this overrides "never hide controls".
+  it('with no Chinese anywhere, shows no language switch and no “No Chinese version yet.” — English, even if 中文 was chosen before, and that choice is kept', async () => {
     localStorage.setItem('kc.culture.lang', 'zh');
     show({ company_vision: { text: 'Every child loved.', zh: null }, company_core_values: [{ id: 'v1', name: 'Kindness', nameZh: null, icon: 'heart' }] });
     expect(await screen.findByText('Every child loved.')).toBeTruthy();
-    const zh = lang('中文 Chinese');
-    expect(zh.getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByText('No Chinese version yet.')).toBeTruthy();
-    expect(screen.getByRole('radiogroup', { name: 'Language' }).getAttribute('aria-describedby')).toBeTruthy();
-    fireEvent.click(zh);
-    expect(lang('English').getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText('Kindness')).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: 'Language' })).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByText('No Chinese version yet.')).toBeNull();
     // The earlier choice is kept for when there is Chinese.
     expect(localStorage.getItem('kc.culture.lang')).toBe('zh');
   });

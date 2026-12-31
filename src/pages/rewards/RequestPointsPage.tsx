@@ -19,6 +19,7 @@ import {
 import FindColleagueSheet from './FindColleagueSheet.js';
 import { CanGrantLine, NomineeAvatar, PICKED_RING, PickedBadge, sectionLabelStyle, valueColours, valueIcon, type Nominee } from './nominateUi.js';
 import { RC, RewardsFrame, LoadState, EmptyCard, card, fmtPts, onlyOwnerCanUse, useRewardsViewer } from './rewardsUi.js';
+import { STAFF, STAFF_RADIUS } from '../../components/common/staffTheme.js';
 
 // Nominate, step 1 of 2 — who and what ("Request points" in code; ADR 0045, 0055; UI-CONVENTIONS §5 "The form in two
 // steps", "Step 1, the top"). My nominations beside the title. Who (Myself, up to 3 recent colleagues, then Find, in one
@@ -207,7 +208,7 @@ function StepOne({ teacherId, options, mine }: { teacherId: string; options: Req
       {showActivities && <section aria-labelledby="nominate-activities">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 44, margin: '-12px 0 -4px' }}>
           <h2 id="nominate-activities" style={{ ...sectionLabelStyle, margin: 0 }}>Activities</h2>
-          <span style={{ minWidth: 24, height: 24, padding: '0 8px', boxSizing: 'border-box', borderRadius: 999, background: '#ede9fe', color: RC.accent, fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontVariantNumeric: 'tabular-nums' }}>
+          <span style={{ minWidth: 24, height: 24, padding: '0 8px', boxSizing: 'border-box', borderRadius: 999, background: STAFF.lilac, color: STAFF.violetText, fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontVariantNumeric: 'tabular-nums' }}>
             {list.length}
           </span>
           <span style={{ flex: 1 }} />
@@ -236,7 +237,6 @@ function StepOne({ teacherId, options, mine }: { teacherId: string; options: Req
       </section>}
 
       {finding && <FindColleagueSheet colleagues={options.colleagues} recentIds={recentIds} onPick={found} onClose={() => setFinding(false)} />}
-      <style>{'@media (hover: hover) { .nm-row:not([aria-disabled="true"]):hover { background: #faf8ff; } }'}</style>
     </div>
   );
 }
@@ -307,8 +307,9 @@ function WhoSection({ options, slots, self, colleague, whoWhy, radios, onSelf, o
             ...slot, padding: 0, border: 'none', background: 'none', fontFamily: 'inherit', cursor: colleaguesOff ? 'default' : 'pointer',
           }}>
             <span aria-hidden style={{
-              width: size, height: size, boxSizing: 'border-box', borderRadius: 999, border: '1px dashed #cbd5e1', background: colleaguesOff ? '#f1f5f9' : '#fff',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, color: colleaguesOff ? RC.muted : RC.accent,
+              width: size, height: size, boxSizing: 'border-box', borderRadius: 999, border: `1.5px dashed ${STAFF.chevron}`,
+              background: colleaguesOff ? STAFF.tileFill : STAFF.card,
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, color: colleaguesOff ? STAFF.dusk : RC.accent,
             }}>
               <FontAwesomeIcon icon={faMagnifyingGlass} />
             </span>
@@ -336,7 +337,7 @@ function ValueTileButton({ filter, on, onClick }: { filter: ValueFilter; on: boo
       background: '#fff', border: on ? `2px solid ${c.color}` : `1px solid ${RC.border}`, borderRadius: 14, textAlign: 'left',
       fontFamily: 'inherit', cursor: 'pointer', boxSizing: 'border-box', minWidth: 0,
     }}>
-      <span aria-hidden style={{ width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: c.background, color: c.color, fontSize: 16 }}>
+      <span aria-hidden style={{ width: 36, height: 36, borderRadius: STAFF_RADIUS.pill, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: c.background, color: c.color, fontSize: 16 }}>
         <FontAwesomeIcon icon={valueIcon(filter)} />
       </span>
       <span lang="en" style={{ minWidth: 0, fontSize: 14, fontWeight: 700, color: RC.heading, lineHeight: 1.25, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'break-word', hyphens: 'auto' }}>
@@ -354,9 +355,10 @@ function ActivitySearch({ term, onChange, onClose }: { term: string; onChange: (
     <div style={{ position: 'relative', marginBottom: 12 }}>
       <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 15, color: RC.muted, pointerEvents: 'none' }} />
       <input ref={box} type="text" value={term} onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}
+        // The edge's colour comes from main.tsx's staff field rules.
         placeholder="Search activities" aria-label="Search activities" style={{
           width: '100%', height: 44, padding: '0 44px 0 40px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box',
-          border: '1px solid #cbd5e1', borderRadius: 12, outline: 'none', color: RC.heading, background: '#fff',
+          border: `1px solid ${STAFF.chevron}`, borderRadius: STAFF_RADIUS.pill, outline: 'none', color: RC.heading, background: '#fff',
         }} />
       <button type="button" aria-label="Clear and close the search" onClick={onClose} style={{
         position: 'absolute', right: 0, top: 0, width: 44, height: 44, border: 'none', background: 'none', color: RC.muted, cursor: 'pointer',
@@ -378,13 +380,13 @@ function ActivityRow({ rule, first, off, why, describedBy, onOpen }: {
   const whyId = `nominate-why-${rule.id}`;
   return (
     <li style={{ borderTop: first ? 'none' : `1px solid ${RC.hairline}` }}>
-      <button type="button" className="nm-row" aria-disabled={off || undefined} aria-describedby={why ? whyId : describedBy}
+      <button type="button" className="kc-press-row kc-hover-tint" aria-disabled={off || undefined} aria-describedby={why ? whyId : describedBy}
         onClick={() => { if (!off) onOpen(); }} style={{
           width: 'calc(100% + 32px)', display: 'flex', alignItems: 'center', gap: 12, minHeight: 52, padding: '10px 16px', margin: '0 -16px', boxSizing: 'border-box',
           border: 'none', background: 'none', textAlign: 'left', fontFamily: 'inherit', cursor: off ? 'default' : 'pointer',
         }}>
         <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: off ? RC.muted : '#1e293b', overflowWrap: 'anywhere' }}>{rule.label}</span>
+          <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: off ? RC.muted : STAFF.ink, overflowWrap: 'anywhere' }}>{rule.label}</span>
           {why ? <span id={whyId} style={{ display: 'block', marginTop: 2, fontSize: 13, color: RC.muted }}>{why}</span>
             : rule.evidenceRequired && !off && (
               <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2, fontSize: 13, color: RC.muted }}>

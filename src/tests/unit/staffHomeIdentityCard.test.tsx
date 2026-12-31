@@ -21,9 +21,14 @@ const fake = vi.hoisted(() => ({
   career: 'pending' as unknown,
   careerReads: 0,
   news: [] as unknown[],
+  /** Their latest appraisal makes them a High Performer. */
+  high: false,
+  appraisals: [] as { year: number; month: number; score: number }[],
+  /** Their top value (null: none has reached Starter yet). */
+  top: null as unknown,
 }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: fake.isMobile, isTablet: fake.isMobile, width: fake.isMobile ? 390 : 1280 }) }));
-vi.mock('../../pages/teacherHome/useHighPerformer.js', () => ({ useIsHighPerformer: () => () => false }));
+vi.mock('../../pages/teacherHome/useHighPerformer.js', () => ({ useIsHighPerformer: () => () => fake.high }));
 vi.mock('../../hooks/useMissionTargets.js', () => ({ useMissionTargets: () => ({ isTargeted: () => false, toggle: () => {}, canPinMore: true }) }));
 vi.mock('../../hooks/usePermissions.js', () => ({ usePermissions: () => ({ isAdmin: false, hasAnyModule: true, hasModule: () => false, hasView: () => false, loading: false }) }));
 vi.mock('../../api/planner.js', async orig => ({
@@ -39,8 +44,8 @@ vi.mock('../../api/career-missions.js', async orig => ({
     return fake.career instanceof Error ? Promise.reject(fake.career) : Promise.resolve(fake.career);
   },
 }));
-vi.mock('../../api/profilePhoto.js', async orig => ({ ...(await orig<typeof import('../../api/profilePhoto.js')>()), fetchMyPhoto: async () => null, fetchMyIcon: async () => 'faSeedling' }));
-vi.mock('../../api/teacher-appraisals.js', async orig => ({ ...(await orig<typeof import('../../api/teacher-appraisals.js')>()), fetchTeacherAppraisals: async () => ({ items: [] }) }));
+vi.mock('../../api/profilePhoto.js', async orig => ({ ...(await orig<typeof import('../../api/profilePhoto.js')>()), fetchMyPhoto: async () => null }));
+vi.mock('../../api/teacher-appraisals.js', async orig => ({ ...(await orig<typeof import('../../api/teacher-appraisals.js')>()), fetchTeacherAppraisals: async () => ({ items: fake.appraisals }) }));
 vi.mock('../../api/sop-observations.js', async orig => ({ ...(await orig<typeof import('../../api/sop-observations.js')>()), fetchMyTraining: async () => ({ asTrainer: [], asTrainee: [] }) }));
 vi.mock('../../api/appraisal-runs.js', async orig => ({ ...(await orig<typeof import('../../api/appraisal-runs.js')>()), fetchMyAppraisalTasks: async () => [] }));
 vi.mock('../../api/schoolNews.js', async orig => ({ ...(await orig<typeof import('../../api/schoolNews.js')>()), fetchSchoolNews: async () => fake.news }));
@@ -48,7 +53,7 @@ vi.mock('../../api/staffTimetable.js', async orig => ({
   ...(await orig<typeof import('../../api/staffTimetable.js')>()),
   fetchStaffTimetable: async () => ({ teacherName: 'Tina', workHours: { startMinute: null, endMinute: null, days: [] }, branches: [], blocks: [] }),
 }));
-vi.mock('../../api/strengths.js', async orig => ({ ...(await orig<typeof import('../../api/strengths.js')>()), fetchStrengths: async () => ({ name: 'Tina', coreValuesSetUp: true, top: null, values: [] }) }));
+vi.mock('../../api/strengths.js', async orig => ({ ...(await orig<typeof import('../../api/strengths.js')>()), fetchStrengths: async () => ({ name: 'Tina', coreValuesSetUp: true, top: fake.top, values: fake.top ? [fake.top] : [] }) }));
 vi.mock('../../api/points.js', async orig => ({ ...(await orig<typeof import('../../api/points.js')>()), fetchEarningRules: async () => [] }));
 vi.mock('../../api/settings.js', async orig => ({ ...(await orig<typeof import('../../api/settings.js')>()), fetchSettings: async () => ({}) }));
 const { default: TeacherHomePage } = await import('../../pages/TeacherHomePage.js');
@@ -68,10 +73,10 @@ const CAREER = {
 const loadingCard = () => screen.getByRole('region', { name: 'Your profile' });
 
 beforeEach(() => {
-  fake.isMobile = true; fake.staff = TINA; fake.career = CAREER; fake.careerReads = 0; fake.news = [];
+  fake.isMobile = true; fake.staff = TINA; fake.career = CAREER; fake.careerReads = 0; fake.news = []; fake.high = false; fake.appraisals = []; fake.top = null;
   localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'tina@kindertech.test', name: 'Tina', role: 'USER', teacherId: 't-me' }));
 });
-afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); window.name = ''; });
 
 describe('Staff Home — the identity card while it loads, and when their career can’t be read', () => {
   it('shows an empty card for the first 250 ms, then the ring and two bars — never “Welcome back” or “?”', async () => {
@@ -211,5 +216,68 @@ describe('Staff Home — School news × and where focus goes', () => {
     await dismiss();
     expect(await screen.findByText('A new student has joined Half Day (5Y)')).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Dismiss this news' }));
+  });
+});
+
+describe('Staff Home — no personal icon on the identity card (AC-STAFF-57)', () => {
+  /** The server still holds an icon they picked before the feature was retired (BR-STAFF-73): anything that asked would get it. */
+  const pickedBefore = (icon: string) => vi.stubGlobal('fetch', async (url: string) => (String(url).includes('/api/auth/me/icon')
+    ? new Response(JSON.stringify({ icon }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    : new Response(JSON.stringify({ message: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } })));
+  /** Home, once the card has drawn everything it was sent (a moment for any late answer, such as an icon). */
+  const homeCard = async (name: RegExp) => {
+    const card = await screen.findByRole('region', { name });
+    await screen.findByText('25% of the way to Senior Teacher');
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    return card;
+  };
+  /** The pictures drawn on the card: only ones that say what something is (level stars, the goal flag, the trophy). */
+  const picturesOn = (card: HTMLElement) => [...new Set([...card.querySelectorAll('svg[data-icon]')].map(s => s.getAttribute('data-icon')))].sort();
+
+  it('shows no icon on the card of someone who picked the rocket — on their own Home, in View Staff App, and when someone else opens it', async () => {
+    pickedBefore('rocket');
+    const own = showHome();
+    expect(picturesOn(await homeCard(/^Tina/))).toEqual(['flag', 'star']);
+    // The Around school tiles keep the icons that say what each tile is.
+    expect(screen.getByRole('region', { name: 'Around school' }).querySelectorAll('svg[data-icon]').length).toBeGreaterThan(0);
+    own.unmount();
+
+    // An admin's View Staff App window for Tina.
+    window.name = 'kc-staff-app-t-me';
+    localStorage.setItem('user', JSON.stringify({ id: 'u-admin', email: 'admin@kindertech.test', name: 'Admin', role: 'ADMIN', teacherId: null }));
+    const viewed = showHome();
+    expect(picturesOn(await homeCard(/^Tina/))).toEqual(['flag', 'star']);
+    viewed.unmount();
+
+    // A colleague opening Tina's Home page.
+    window.name = '';
+    localStorage.setItem('user', JSON.stringify({ id: 'u-ben', email: 'ben@kindertech.test', name: 'Ben', role: 'USER', teacherId: 't-ben' }));
+    showHome();
+    expect(picturesOn(await homeCard(/^Tina/))).toEqual(['flag', 'star']);
+  });
+
+  it('shows no icon on a High Performer’s gold card either, though they never picked one — only the trophy on their pill', async () => {
+    pickedBefore('seedling');
+    fake.high = true;
+    fake.appraisals = [{ year: 2026, month: 10, score: 95 }];
+    showHome();
+    expect(picturesOn(await homeCard(/^Tina, High Performer/))).toEqual(['flag', 'star', 'trophy']);
+  });
+});
+
+describe('Staff Home — “Known for” on the identity card (BR-PTS-191)', () => {
+  it('shows “Known for Love” as a chip under the progress line, in the card’s body, opening My strengths', async () => {
+    fake.top = { id: 'cv-love', name: 'Love', icon: 'heart', count: 12, level: 'Role Model', next: { level: 'Champion', more: 3 }, removed: false };
+    showHome();
+    const chip = await screen.findByRole('link', { name: 'Known for Love: recognised 12 times, my values in action' });
+    expect([chip.textContent, chip.getAttribute('href')]).toEqual(['Known for Love', '/teachers/t-me/my-strengths']);
+    const card = screen.getByRole('region', { name: /^Tina/ });
+    const progress = within(card).getByText('25% of the way to Senior Teacher');
+    expect(card.contains(chip)).toBe(true);
+    expect(progress.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // With the progress line, not in a row of its own across the card's foot: the part holding both doesn't hold the name.
+    let body: HTMLElement | null = progress;
+    while (body && !body.contains(chip)) body = body.parentElement;
+    expect(body?.textContent).not.toContain('Tina');
   });
 });

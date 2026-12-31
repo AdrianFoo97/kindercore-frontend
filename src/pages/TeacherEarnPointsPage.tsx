@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useFailedLoad } from '../hooks/useFailedLoad.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronDown, faChevronRight, faMagnifyingGlass, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faCalendarCheck, faChevronDown, faChevronRight, faMagnifyingGlass, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { fetchEarningRules, type PointsEarningRule } from '../api/points.js';
 import { fetchSettings } from '../api/settings.js';
@@ -101,9 +101,9 @@ export default function TeacherEarnPointsPage() {
               <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {groups.map(g => (
                   <li key={g.name}>
-                    <button type="button" onClick={() => pick(g.name)} style={{
-                      ...card, width: '100%', display: 'flex', alignItems: 'center', gap: 14, padding: 14, minHeight: 76,
-                      textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', boxSizing: 'border-box',
+                    <button type="button" className="kc-press-row" onClick={() => pick(g.name)} style={{
+                      ...card, width: '100%', display: 'flex', alignItems: 'center', gap: 14, padding: 16, minHeight: 76,
+                      border: 'none', color: 'inherit', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', boxSizing: 'border-box',
                     }}>
                       <ValueTile group={g} size={48} />
                       <span style={{ flex: 1, minWidth: 0 }}>
@@ -192,16 +192,29 @@ function RuleList({ rules, showValues = false }: { rules: PointsEarningRule[]; s
   );
 }
 
-/** What an open row shows: who can put it forward, then what it asks for (the rule's description). */
+/** How often one person may earn it each month, in words — nothing when there's no limit (ADR 0071). */
+function monthlyLimit(limit: number | null | undefined): string | null {
+  if (typeof limit !== 'number') return null;
+  return limit === 1 ? 'Earn it once a month' : `Earn it up to ${limit} times a month`;
+}
+
+type DetailItem = { icon: IconDefinition; text: string };
+
+/** What an open row shows: who can put it forward and its monthly limit, then what it asks for (the rule's description). */
 function RuleDetail({ id, rule }: { id: string; rule: PointsEarningRule }) {
   const ways = [
     rule.staffCanRequestSelf ? { icon: faUserPlus, text: 'You can nominate yourself' } : null,
     rule.staffCanRequest ? { icon: faUsers, text: 'Colleagues can nominate you' } : null,
-  ].filter((w): w is { icon: IconDefinition; text: string } => w !== null);
+  ].filter((w): w is DetailItem => w !== null);
+  const limit = monthlyLimit(rule.receiveLimit);
+  const items: DetailItem[] = [
+    ...(ways.length ? ways : [{ icon: faUsers, text: 'Given by your manager' }]),
+    ...(limit ? [{ icon: faCalendarCheck, text: limit }] : []),
+  ];
   return (
     <div id={id} style={{ padding: '0 16px 14px' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', fontSize: 13, color: RC.sub }}>
-        {(ways.length ? ways : [{ icon: faUsers, text: 'Given by your manager' }]).map(w => (
+        {items.map(w => (
           <span key={w.text} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <FontAwesomeIcon icon={w.icon} aria-hidden style={{ fontSize: 12, color: RC.muted }} />
             {w.text}

@@ -69,7 +69,7 @@ async function showHome(settled: 'success' | 'error' | 'pending') {
 /** No strengths row of any kind on Home: no link to My strengths, none of its words, no error. */
 function expectNoStrengthsRow() {
   expect(document.querySelector('a[href="/teachers/t-me/my-strengths"]')).toBeNull();
-  expect(screen.queryByRole('link', { name: /My strengths|My values in action/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /My strengths|values in action/i })).toBeNull();
   expect(screen.queryByText(/Your strengths will show here|Known for|Recognised|My strengths/)).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
 }
@@ -101,22 +101,43 @@ describe('Staff Home — the strengths row shows only with a top value', () => {
     expectNoStrengthsRow();
   });
 
-  it('shows “Recognised 3 times for Love” inside the card, opening My strengths, once Love reaches Starter', async () => {
+  it('shows a “Known for Love” chip inside the card, opening My strengths, once Love reaches Starter — the count only for screen readers', async () => {
     server.answer = strengths(LOVE_3, [LOVE_3, KINDNESS_2]);
     await showHome('success');
-    const row = await screen.findByRole('link', { name: 'My values in action: recognised 3 times for Love' });
+    const row = await screen.findByRole('link', { name: 'Known for Love: recognised 3 times, my values in action' });
     expect(row.getAttribute('href')).toBe('/teachers/t-me/my-strengths');
-    expect(row.textContent).toBe('Recognised 3 times for Love');
+    expect(row.textContent).toBe('Known for Love');
     // The row sits inside the identity card, under it — the card's only link; the card itself opens nothing (user, 2026-12-24).
     const card = screen.getByRole('region', { name: /^Aisyah/ });
     expect(card.contains(row)).toBe(true);
     expect(within(card).getAllByRole('link')).toEqual([row]);
   });
 
+  it('shows the same “Known for Love” chip in an admin’s View Staff App window for her', async () => {
+    window.name = 'kc-staff-app-t-me';
+    try {
+      server.answer = strengths(LOVE_3, [LOVE_3, KINDNESS_2]);
+      await showHome('success');
+      const chip = await screen.findByRole('link', { name: 'Known for Love: recognised 3 times, my values in action' });
+      expect([chip.textContent, chip.getAttribute('href')]).toEqual(['Known for Love', '/teachers/t-me/my-strengths']);
+    } finally { window.name = ''; }
+  });
+
+  it('shortens a long value name with “…” inside the chip, on one line, never wrapping', async () => {
+    const LONG = 'Patience with every child, every single day';
+    server.answer = strengths({ ...LOVE_3, name: LONG }, [{ ...LOVE_3, name: LONG }]);
+    await showHome('success');
+    const chip = await screen.findByRole('link', { name: `Known for ${LONG}: recognised 3 times, my values in action` });
+    expect(chip.textContent).toBe(`Known for ${LONG}`);
+    // The part of the chip holding the name is cut with “…” and kept to one line.
+    const holdingName = [...chip.querySelectorAll<HTMLElement>('*')].filter(el => el.textContent?.includes(LONG));
+    expect(holdingName.some(el => getComputedStyle(el).textOverflow === 'ellipsis' && getComputedStyle(el).whiteSpace === 'nowrap')).toBe(true);
+  });
+
   it('draws the top value’s own icon beside its name, hidden from screen readers, and the heart for one no longer in the set (AC-PTS-302, 310)', async () => {
     server.answer = strengths({ ...LOVE_3, icon: 'hand-heart' }, [LOVE_3]);
     await showHome('success');
-    const row = await screen.findByRole('link', { name: 'My values in action: recognised 3 times for Love' });
+    const row = await screen.findByRole('link', { name: 'Known for Love: recognised 3 times, my values in action' });
     const icons = [...row.querySelectorAll('svg')].map(s => [s.getAttribute('data-icon'), s.getAttribute('aria-hidden')]);
     expect(icons[0]).toEqual(['hand-holding-heart', 'true']);
   });

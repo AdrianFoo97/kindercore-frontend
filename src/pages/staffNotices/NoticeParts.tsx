@@ -188,8 +188,8 @@ export function SchoolNewsRow({ n, t, divider, onHide, highlight, endedOn }: {
 }
 
 /**
- * A month's team pool published (design: "A team pool published"): the notice row's frame with the Team pool tile, the
- * title, "See My Pay.", the meta line and a chevron — never unread, so the dot gutter stays empty. Opens My Pay's pools.
+ * A month's team pool or annual bonus published (design: "A team pool published"): the notice row's frame with the kind's
+ * tile, the title, "See My Pay.", the meta line and a chevron — never unread, so the dot gutter stays empty. Opens My Pay.
  */
 export function PoolRow({ p, t, onOpen, divider, endedOn }: {
   p: BoardPool; t: NoticeTheme; onOpen: () => void; divider: boolean;
@@ -299,8 +299,10 @@ function SeeAllEventsRow({ t, count, onOpen }: { t: NoticeTheme; count: number; 
 }
 
 /** The board's groups: Action required (a card per notice), New students, Pinned, Upcoming events, School visits, Latest — each a card of rows. */
-export function NoticeGroups({ items, t, onOpen, onOpenEvent, onOpenPool, onHideNews, highlightNews, headerEnd, allEvents }: {
+export function NoticeGroups({ items, t, onOpen, onOpenEvent, onOpenPool, onHideNews, highlightNews, headerEnd, allEvents, viewKind }: {
   items: BoardItem[]; t: NoticeTheme; onOpen: (id: string) => void; onHideNews?: (n: BoardNews) => void; highlightNews?: string | null;
+  /** A one-kind view's kind (its line names it, so the news group is headed "Pinned"); none on the whole board. */
+  viewKind?: string | null;
   /** Opens a school event (its own page under Notices). */
   onOpenEvent: (id: string) => void;
   /** Opens a published team pool (My Pay's pools, on its quarter). */
@@ -315,7 +317,7 @@ export function NoticeGroups({ items, t, onOpen, onOpenEvent, onOpenPool, onHide
   const headingId = (group: string) => `${idBase}-${group}`;
   return (
     <>
-      {boardGroups(items).map((g, n) => {
+      {boardGroups(items, viewKind).map((g, n) => {
         if (g.key === 'confirm') {
           // Action required: a real heading and a card per notice (only notices ever wait), never one shared card.
           const notices = g.items.filter((i): i is BoardNotice => i.type === 'NOTICE');
@@ -341,10 +343,10 @@ export function NoticeGroups({ items, t, onOpen, onOpenEvent, onOpenPool, onHide
               {g.items.map((i, k) => i.type === 'NOTICE'
                 ? <NoticeRow key={i.id} n={i} t={t} divider={k > 0} onOpen={() => onOpen(i.id)} />
                 : i.type === 'EVENT'
-                  ? <EventRow key={i.id} e={i} t={t} divider={k > 0} upcoming={g.key === 'events'} onOpen={() => onOpenEvent(i.id)} />
+                  ? <EventRow key={i.id} e={i} t={t} divider={k > 0} upcoming onOpen={() => onOpenEvent(i.id)} />
                   : i.type === 'VISIT'
                     ? <VisitRow key={i.id} v={i} t={t} divider={k > 0} />
-                    : i.type === 'TEAM_POOL'
+                    : i.type === 'TEAM_POOL' || i.type === 'ANNUAL_BONUS'
                       ? <PoolRow key={i.id} p={i} t={t} divider={k > 0} onOpen={() => onOpenPool(i)} />
                       : <SchoolNewsRow key={i.id} n={i} t={t} divider={k > 0} highlight={highlightNews === i.id} onHide={onHideNews ? () => onHideNews(i) : undefined} />)}
               {g.key === 'events' && allEvents && allEvents.count >= 3 && <SeeAllEventsRow t={t} count={allEvents.count} onOpen={allEvents.onOpen} />}

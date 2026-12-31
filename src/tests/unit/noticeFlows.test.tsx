@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
 import type { BoardItem, Notice } from '../../api/staffNotices.js';
 import type { NoticeCategoryTag } from '../../api/staffNoticeCategories.js';
+import { categoryTone } from '../../components/common/categoryTone.js';
 
 // Staff noticeboard — the key flows on the screens (requirement staff-noticeboard.md). The pages run for real; only the
 // server calls (and the toast, screen width and permissions) are faked — there's no server in frontend tests:
@@ -14,11 +15,13 @@ import type { NoticeCategoryTag } from '../../api/staffNoticeCategories.js';
 //  - a withdrawn notice's ⋯ menu has no Edit or Pin (BR-NB-21);
 //  - "I've read this" sends the version on screen; opening a notice marks it seen;
 //  - the board marks the school news it shows as seen, after drawing it, and keeps its dots for this visit (BR-NB-39);
-//  - every notice is an Announcement (no category on the form), and the board filters by the fixed kinds (ADR 0075).
+//  - every notice is an Announcement (no category on the form); the board has no kind picker, and a one-kind view (from a
+//    link) names its kind, with Show all notices back to the whole board (ADR 0075; §24).
 
 const fake = vi.hoisted(() => ({
   log: [] as string[],
   poster: false,
+  mobile: false,
   modules: [] as string[],
   showToast: vi.fn(),
   fetchNotice: vi.fn<(id: string) => Promise<Notice>>(),
@@ -57,7 +60,7 @@ vi.mock('../../api/staffNoticeCategories.js', async orig => ({
 vi.mock('../../api/settings.js', async orig => ({ ...(await orig<typeof import('../../api/settings.js')>()), fetchSettings: async () => { if (fake.settingsFail) throw new Error('offline'); return {}; } }));
 vi.mock('../../api/salary.js', async orig => ({ ...(await orig<typeof import('../../api/salary.js')>()), fetchDepartments: async () => [] }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: fake.showToast }) }));
-vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: false, isTablet: false, width: 1280 }) }));
+vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: fake.mobile, isTablet: false, width: fake.mobile ? 390 : 1280 }) }));
 vi.mock('../../hooks/usePermissions.js', () => ({
   usePermissions: () => ({ isAdmin: false, hasAnyModule: true, hasModule: (m: string) => fake.modules.includes(m), hasView: (v: string) => fake.poster && v === 'HR_NOTICES_POST', loading: false }),
 }));
@@ -116,6 +119,7 @@ beforeEach(() => {
   // Signed in as the page's own teacher: posting and seen marks are theirs on their own Notices only (user, 2026-12-28).
   localStorage.setItem('user', JSON.stringify({ id: 'u-me', email: 'me@kindertech.test', name: 'Mei', role: 'USER', teacherId: 't-me' }));
   fake.poster = false;
+  fake.mobile = false;
   fake.modules = [];
   fake.settingsFail = false;
   scrolledTo.length = 0;
@@ -526,7 +530,7 @@ describe('Staff notices — every notice an Announcement (ADR 0075)', () => {
   });
 });
 
-describe('Staff notices — the board’s filter by kind', () => {
+describe('Staff notices — the whole board and the one-kind views (BR-NB-56 to 61, 150; AC-NB-146, 147)', () => {
   const item = (id: string, title: string, over: Partial<Extract<BoardItem, { type: 'NOTICE' }>> = {}): BoardItem => ({
     type: 'NOTICE', id, title, preview: '', at: '2026-12-01T02:00:00Z', postedByName: null, editedAt: null, showUntil: null, effectiveFrom: null, pinned: false,
     asksConfirm: false, seen: true, confirmed: false, waiting: false, attachmentCount: 0, counts: null, category: tagOf('ANNOUNCEMENT'), ...over,
@@ -540,26 +544,104 @@ describe('Staff notices — the board’s filter by kind', () => {
   const ALL_TITLES = ['Medication policy', 'Great news — a new student is joining Full Day (4Y)!', 'Staff meeting', 'November’s team pool is published'];
   const openBoard = (query = '') => show(`/teachers/t-me/notices${query}`, <TeacherNoticesPage />, '/teachers/:id/notices');
   const titlesShown = () => ALL_TITLES.filter(t => screen.queryByText(t));
-  const filter = () => screen.getByRole('combobox', { name: 'Show' }) as HTMLSelectElement;
+  const squash = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
+  const isSrOnly = (el: Element) => (el as HTMLElement).style.position === 'absolute' && (el as HTMLElement).style.width === '1px';
+  /** The line naming a one-kind view: what holds its Show all notices and says "Showing only …" — or null. */
+  const viewLine = (): HTMLElement | null => {
+    let el = screen.queryAllByRole('button', { name: 'Show all notices' })[0]?.parentElement ?? null;
+    while (el && !el.textContent?.includes('Showing only')) el = el.parentElement;
+    return el;
+  };
+  /** What the line says on screen (without what only screen readers hear) and to a screen reader. */
+  const lineWords = (line: HTMLElement) => {
+    const copy = line.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('button').forEach(b => b.remove());
+    const heard = squash(copy.textContent);
+    copy.querySelectorAll('*').forEach(s => { if (isSrOnly(s)) s.remove(); });
+    return { shown: squash(copy.textContent), heard, srOnly: [...line.querySelectorAll('*')].filter(isSrOnly).map(s => squash(s.textContent)) };
+  };
+  /** What the line says to a screen reader — failing plainly when there's no line. */
+  const heardLine = () => {
+    const line = viewLine();
+    expect(line, 'a line naming the view, with Show all notices').not.toBeNull();
+    return lineWords(line!).heard;
+  };
+  /** A colour as the browser reads it back (rgb), to compare with an element's style. */
+  const asRead = (colour: string) => { const probe = document.createElement('span'); probe.style.color = colour; return probe.style.color; };
 
   beforeEach(() => { fake.fetchBoard.mockResolvedValue(BOARD); fake.markNewsSeen.mockResolvedValue(undefined); });
 
-  it('offers All notices and the kinds the server sends, in its order, and filters when one is picked (AC-NB-54, 111)', async () => {
-    openBoard();
-    await screen.findByText('Staff meeting');
-    expect([...filter().options].map(o => o.textContent)).toEqual(['All notices', 'Announcement', 'Events', 'School visits', 'New students', 'Team pool']);
-    fireEvent.change(filter(), { target: { value: 'TEAM_POOL' } });
-    await waitFor(() => expect(titlesShown()).toEqual(['November’s team pool is published']));
-    expect(screen.getAllByRole('status').map(r => r.textContent).join(' | ')).toContain('1 notice is waiting for your confirmation.');
-    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
-    await waitFor(() => expect(titlesShown()).toEqual(ALL_TITLES));
+  it('has no kind picker beside the Notices title or anywhere on the board, at phone and desktop width — the whole board shows every kind, with no line naming one, and New notice where it was (AC-NB-146)', async () => {
+    fake.poster = true;
+    for (const mobile of [false, true]) {
+      fake.mobile = mobile;
+      const r = openBoard();
+      await waitFor(() => expect(titlesShown(), `mobile ${mobile}`).toEqual(ALL_TITLES));
+      expect(screen.queryAllByRole('combobox'), `mobile ${mobile}`).toHaveLength(0);
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(screen.queryByText('All notices')).toBeNull();
+      expect(screen.queryByText(/Showing only/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Show all notices' })).toBeNull();
+      const newNotice = screen.getByRole('button', { name: 'New notice' });
+      // Desktop: in the title row, beside the heading; a phone: the floating button, as before.
+      if (!mobile) expect(screen.getByRole('heading', { level: 1, name: 'Notices' }).parentElement!.contains(newNotice)).toBe(true);
+      r.unmount();
+    }
   });
 
-  it('offers only the kinds switched on — a kind switched off isn’t in the filter (AC-NB-111)', async () => {
-    fake.fetchNoticeCategories.mockResolvedValue({ categories: CATS.filter(c => c.id === 'ANNOUNCEMENT' || c.id === 'EVENTS') });
-    openBoard();
-    await screen.findByText('Staff meeting');
-    expect([...filter().options].map(o => o.textContent)).toEqual(['All notices', 'Announcement', 'Events']);
+  it('names the view at the top — New students, with its icon in its colour, “Showing only” for screen readers — as a label, not a picker; Show all notices shows the whole board with no such line, focus on the title (AC-NB-54, 147; BR-NB-150)', async () => {
+    openBoard('?category=NEW_STUDENTS');
+    await waitFor(() => expect(titlesShown()).toEqual(['Great news — a new student is joining Full Day (4Y)!']));
+    const line = viewLine();
+    expect(line, 'a line naming the view, with Show all notices').not.toBeNull();
+    expect(lineWords(line!)).toEqual({ shown: 'New students', heard: 'Showing only New students', srOnly: ['Showing only'] });
+    // Its icon (faChildren), in New students' own tone — never colour alone: the name is beside it.
+    const glyph = line!.querySelector('svg[data-icon="children"]');
+    expect(glyph, 'the New students icon').not.toBeNull();
+    expect((glyph!.closest('span[aria-hidden]') as HTMLElement).style.color).toBe(asRead(categoryTone(tagOf('NEW_STUDENTS').color).fg));
+    // A label, not a picker: nothing to choose another kind with.
+    expect(screen.queryAllByRole('combobox')).toHaveLength(0);
+    expect(within(line!).getAllByRole('button').map(b => b.textContent)).toEqual(['Show all notices']);
+
+    fireEvent.click(within(line!).getByRole('button', { name: 'Show all notices' }));
+    await waitFor(() => expect(titlesShown()).toEqual(ALL_TITLES));
+    expect(viewLine()).toBeNull();
+    expect(screen.queryByText(/Showing only/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Notices' }));
+  });
+
+  it('keeps the line with the banner for one confirmation of another kind, whose “Show it” shows the whole board and puts focus on the first Action required card (AC-NB-55, 147; BR-NB-58)', async () => {
+    openBoard('?category=TEAM_POOL');
+    await waitFor(() => expect(titlesShown()).toEqual(['November’s team pool is published']));
+    expect(heardLine()).toBe('Showing only Team pool');
+    expect(screen.getAllByRole('status').map(r => r.textContent).join(' | ')).toContain('1 notice is waiting for your confirmation.');
+    expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show them' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show it' }));
+    await waitFor(() => expect(titlesShown()).toEqual(ALL_TITLES));
+    expect(viewLine()).toBeNull();
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('Medication policy'));
+    expect(screen.getByRole('region', { name: 'Action required' }).contains(document.activeElement)).toBe(true);
+  });
+
+  it('says “Show them” on the banner when 2 notices of another kind are waiting for confirmation (BR-NB-58; design)', async () => {
+    fake.fetchBoard.mockResolvedValue([...BOARD, item('n-fire', 'Fire drill plan', { asksConfirm: true, waiting: true })]);
+    openBoard('?category=TEAM_POOL');
+    await waitFor(() => expect(titlesShown()).toEqual(['November’s team pool is published']));
+    expect(screen.getAllByRole('status').map(r => r.textContent).join(' | ')).toContain('2 notices are waiting for your confirmation.');
+    expect(screen.queryByRole('button', { name: 'Show it' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
+    await waitFor(() => expect(screen.getByText('Fire drill plan')).toBeTruthy());
+  });
+
+  it('heads the pinned school news “Pinned” in the New students view — “New students” only on the whole board (design)', async () => {
+    openBoard('?category=NEW_STUDENTS');
+    await waitFor(() => expect(titlesShown()).toEqual(['Great news — a new student is joining Full Day (4Y)!']));
+    expect(within(screen.getByRole('region', { name: 'Pinned' })).getByText('Great news — a new student is joining Full Day (4Y)!')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'New students' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all notices' }));
+    await waitFor(() => expect(titlesShown()).toEqual(ALL_TITLES));
+    expect(within(screen.getByRole('region', { name: 'New students' })).getByText('Great news — a new student is joining Full Day (4Y)!')).toBeTruthy();
   });
 
   it('shows the Team pool row with “See My Pay.”, never as unread, and opens My Pay’s pools on its quarter (AC-NB-118, 122)', async () => {
@@ -571,20 +653,39 @@ describe('Staff notices — the board’s filter by kind', () => {
     expect((await screen.findByTestId('where')).textContent).toBe('/teachers/t-me/my-compensation/pools?quarter=2026-Q4&from=notices');
   });
 
-  it('says a chosen kind is empty in its own words, with a way to show all notices (BR-NB-61)', async () => {
+  it('says an empty view is empty in its own words, on the kind’s own tile, under the line naming it — the card offering Past notices, with no separate Past notices link above it (BR-NB-61; AC-NB-58, 147; design)', async () => {
     fake.fetchBoard.mockResolvedValue(BOARD.filter(i => !i.waiting));
-    openBoard('?category=SCHOOL_VISITS');
-    expect(await screen.findByText('No school visits booked.')).toBeTruthy();
+    const first = openBoard('?category=SCHOOL_VISITS');
+    const empty = await screen.findByText('No school visits booked.');
+    expect(heardLine()).toBe('Showing only School visits');
+    // The card (the nearest box round the words holding a button — never the line above, which has its own tile): the School
+    // visits tile (faDoorOpen in the kind's own tone), not the filter or pin icon; its one button is Past notices.
+    let card = empty.parentElement!;
+    while (!card.querySelector('button') && card.parentElement) card = card.parentElement;
+    expect(card.contains(viewLine()), 'the card alone, not the line above it').toBe(false);
+    const glyph = card.querySelector('svg[data-icon="door-open"]');
+    expect(glyph, 'the School visits tile').not.toBeNull();
+    expect((glyph!.closest('span[aria-hidden]') as HTMLElement).style.color).toBe(asRead(categoryTone(tagOf('SCHOOL_VISITS').color).fg));
+    expect(card.querySelector('svg[data-icon="filter"]')).toBeNull();
+    expect(within(card).getAllByRole('button').map(b => b.textContent?.trim())).toEqual(['Past notices']);
+    expect(screen.getAllByRole('button', { name: 'Past notices' }), 'no second Past notices link above the card').toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Show all notices' })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Show all notices' }));
     await waitFor(() => expect(titlesShown()).toHaveLength(3));
+    expect(viewLine()).toBeNull();
+    first.unmount();
+
+    openBoard('?category=SCHOOL_VISITS');
+    fireEvent.click(await screen.findByRole('button', { name: 'Past notices' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/teachers/t-me/notices/past');
   });
 
-  it('doesn’t mark school news seen while the filter hides it; shown under New students, it’s marked once drawn (AC-NB-56)', async () => {
+  it('doesn’t mark school news seen while a one-kind view leaves it out; once Show all notices shows it, it’s marked once drawn (AC-NB-56)', async () => {
     openBoard('?category=ANNOUNCEMENT');
     await screen.findByText('Staff meeting');
     await new Promise(r => setTimeout(r, 50));
     expect(fake.markNewsSeen).not.toHaveBeenCalled();
-    fireEvent.change(filter(), { target: { value: 'NEW_STUDENTS' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Show all notices' }));
     await waitFor(() => expect(fake.markNewsSeen).toHaveBeenCalledWith(['news-1']));
     expect(fake.markNewsSeen).toHaveBeenCalledTimes(1);
   });
@@ -603,22 +704,25 @@ describe('Staff notices — the board’s filter by kind', () => {
     expect(fake.markNewsSeen).toHaveBeenCalledTimes(1);
   });
 
-  it('drops the filter when the kinds can’t load, the kind was switched off meanwhile, or an old link names a category id — the whole board shows (AC-NB-57)', async () => {
+  it('drops the view when the kinds can’t load, the kind was switched off meanwhile, or an old link names a category id — the whole board shows, with no line naming a kind (AC-NB-57, 108)', async () => {
     fake.fetchNoticeCategories.mockRejectedValue(new Error('Failed to fetch'));
     const first = openBoard('?category=TEAM_POOL');
     await waitFor(() => expect(titlesShown()).toHaveLength(4));
     await waitFor(() => expect(fake.markNewsSeen).toHaveBeenCalledWith(['news-1']));
+    expect(viewLine()).toBeNull();
     first.unmount();
 
     fake.fetchNoticeCategories.mockResolvedValue({ categories: CATS.filter(c => c.id !== 'TEAM_POOL') });
     const second = openBoard('?category=TEAM_POOL');
     await waitFor(() => expect(titlesShown()).toHaveLength(4));
-    expect(filter().value).toBe('');
+    expect(viewLine()).toBeNull();
+    expect(screen.queryByText(/Showing only/)).toBeNull();
     second.unmount();
 
     fake.fetchNoticeCategories.mockResolvedValue({ categories: CATS });
     openBoard('?category=cat-events');
     await waitFor(() => expect(titlesShown()).toHaveLength(4));
-    expect(filter().value).toBe('');
+    expect(viewLine()).toBeNull();
+    expect(screen.queryByText(/Showing only/)).toBeNull();
   });
 });

@@ -33,8 +33,6 @@ import { useSignedInUser } from '../utils/signedInUser.js';
 import { teacherPageBg } from '../components/common/teacherPageBg.js';
 import { staffAvatarColor } from '../utils/avatarColor.js';
 import { viewedStaffId } from '../utils/staffAppWindow.js';
-import { useMyIcon } from '../components/common/MyAvatar.js';
-import { favouriteIconOf } from '../constants/favouriteIcons.js';
 import { poolTrackLabel } from './profitSharing/publishState.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -153,11 +151,8 @@ export default function TeacherHomePage() {
   const { data: appraisalHistory } = useQuery({ queryKey: ['teacher-appraisals', id], queryFn: () => fetchTeacherAppraisals(id!), enabled: !!id });
   const latestAppraisal = latestScore(appraisalHistory?.items ?? []);
   const isHighPerformer = useIsHighPerformer();
-  // Their photo and favourite icon show only on their own Home, or in View Staff App on the viewed person's; any other
-  // Home keeps the seedling (ADR 0078). Nothing while it loads; the seedling if it can't be read.
+  // Their photo shows only on their own Home, or in View Staff App on the viewed person's.
   const showsOwn = isOwnHome(id) || viewedStaffId() === id;
-  const myIcon = useMyIcon(showsOwn);
-  const heroIcon = !showsOwn || myIcon.isError ? favouriteIconOf(null).icon : myIcon.data ? favouriteIconOf(myIcon.data).icon : null;
   const nextRole = career?.nextPosition?.name ?? null;
   const isFinalStage = career?.readiness?.isFinalStage ?? false;
   const mDone = career?.readiness?.missions?.completed ?? 0;
@@ -250,7 +245,7 @@ export default function TeacherHomePage() {
             label: isFinalStage ? 'Top role reached' : mDone >= mTotal ? 'Ready for what’s next' : `${pct}% of the way to ${nextRole ?? 'your next role'}`,
           } : null}
           topPerformer={latestAppraisal != null && isHighPerformer(latestAppraisal)}
-          footer={id && topStrength ? <StrengthsRow teacherId={id} top={topStrength} /> : undefined} icon={heroIcon} />}
+          footer={id && topStrength ? <StrengthsRow teacherId={id} top={topStrength} /> : undefined} />}
 
         {/* A new child joining — a slim banner for 3 days, dismissable */}
         {id && <SchoolNewsCard teacherId={id} noticesHref={`/teachers/${id}/notices`} />}

@@ -74,11 +74,11 @@ describe('The shop link on the request form', () => {
     }
   });
 
-  it('keeps Send Request off in the staff app while the shop link is http, and sends the https one once it’s fixed', async () => {
+  it('keeps Send request off in the staff app while the shop link is http, and sends the https one once it’s fixed', async () => {
     wrap(<TeacherRequestItemPage />, '/teachers/t-mei/purchases/new');
     fillRequired();
     type(/Shop link/, 'http://shop.example/glue');
-    const send = screen.getByRole('button', { name: 'Send Request' }) as HTMLButtonElement;
+    const send = screen.getByRole('button', { name: 'Send request' }) as HTMLButtonElement;
     expect(screen.getByRole('alert').textContent).toBe(SHOP_LINK_PROBLEM);
     expect(send.disabled).toBe(true);
     fireEvent.click(send);
@@ -101,7 +101,7 @@ describe('Shopping list — Add item', () => {
     expect(screen.getByText('Say what needs to be bought.')).toBeTruthy();
     type(/What needs to be bought/, 'Glue sticks');
     expect(add.disabled).toBe(true);
-    expect(screen.getByText('Say how many (e.g. “2 boxes”).')).toBeTruthy();
+    expect(screen.getByText('Say how many.')).toBeTruthy();
     type(/How many/, '2 boxes');
     expect(screen.getByText('Say which class, or what it’s for.')).toBeTruthy();
     fireEvent.click(add);

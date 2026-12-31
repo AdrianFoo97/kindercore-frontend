@@ -57,11 +57,12 @@ export function dateTimeLabel(iso: string, now = new Date()): string {
 }
 
 /**
- * In the Latest group — the feed that's paged (BR-NB-63): not waiting, not pinned, not a booked school visit, and never
- * an event (they have their own group — the user, 2026-12-30). What's older than "Keep in Latest for" the server sends
- * to Past notices instead.
+ * In the Latest group — the feed that's paged (BR-NB-63): not waiting, not pinned, not a booked school visit, and an
+ * event only when the server put it there (`latest`: Upcoming events switched off, BR-NB-139); otherwise events have
+ * their own group (the user, 2026-12-30). What's older than "Keep in Latest for" the server sends to Past notices instead.
  */
-export const inLatest = (i: BoardItem): boolean => !i.waiting && !i.pinned && i.type !== 'VISIT' && i.type !== 'EVENT';
+export const inLatest = (i: BoardItem): boolean =>
+  !i.waiting && !i.pinned && i.type !== 'VISIT' && (i.type !== 'EVENT' || i.latest === true);
 
 /** A Confirmed event that hasn't ended (on now counts) — what "Upcoming events" is made of. */
 export const isUpcomingEvent = (i: BoardItem): i is BoardEvent => i.type === 'EVENT' && i.status === 'CONFIRMED' && (i.phase === 'UPCOMING' || i.phase === 'ON');
@@ -75,8 +76,9 @@ export type BoardGroupKey = 'confirm' | 'news' | 'pinned' | 'events' | 'visits' 
  * The board in groups (BR-NB-11; ADR 0075; the user, 2026-12-30): waiting for my confirmation, New students (enrolment
  * news in its pin period), HR's pinned notices, Upcoming events (the 2 soonest — the server's `pinned` flags), booked
  * school visits (soonest first, as the server sends them), then the rest — Latest headed only when another group is there.
+ * `viewKind`: a one-kind view's kind — the line above already names it, so the news group is headed "Pinned" (design).
  */
-export function boardGroups(items: BoardItem[]): { key: BoardGroupKey; label: string; items: BoardItem[] }[] {
+export function boardGroups(items: BoardItem[], viewKind?: string | null): { key: BoardGroupKey; label: string; items: BoardItem[] }[] {
   const confirm = items.filter(i => i.waiting);
   const pinnedOf = (type: BoardItem['type']) => items.filter(i => !i.waiting && i.pinned && i.type === type);
   const events = (pinnedOf('EVENT') as BoardEvent[]).sort(bySoonest);
@@ -84,7 +86,7 @@ export function boardGroups(items: BoardItem[]): { key: BoardGroupKey; label: st
   const latest = items.filter(inLatest);
   const groups = [
     { key: 'confirm' as const, label: 'Action required', items: confirm },
-    { key: 'news' as const, label: 'New students', items: pinnedOf('SCHOOL_NEWS') },
+    { key: 'news' as const, label: viewKind ? 'Pinned' : 'New students', items: pinnedOf('SCHOOL_NEWS') },
     { key: 'pinned' as const, label: 'Pinned', items: pinnedOf('NOTICE') },
     { key: 'events' as const, label: 'Upcoming events', items: events },
     { key: 'visits' as const, label: 'School visits', items: visits },
@@ -172,17 +174,18 @@ export const noticeAttachmentRules = (keeping: number): AttachmentRules => ({
 /** The kind an item is filed under (`category.id`); a booked visit has none of its own — School visits. */
 const kindOf = (i: BoardItem): string => (i.type === 'VISIT' ? i.category?.id ?? 'SCHOOL_VISITS' : i.category.id);
 
-/** An event the Events filter shows: upcoming, on now, or cancelled before it ended (a struck-out tile) — never a past one. */
+/** An event the Events view shows: upcoming, on now, or cancelled before it ended (a struck-out tile) — never a past one. */
 const isLiveEvent = (i: BoardItem): i is BoardEvent => i.type === 'EVENT' && i.phase !== 'PAST';
 
 /**
- * The board with a kind chosen (BR-NB-57/58): only what's in it, in the same order (the groups re-form from it), and
- * how many waiting for this person's confirmation are left out. No kind = everything but the events outside the 2
- * pinned ones (events never sit in Latest), nothing left out. Under Events, every upcoming event and every cancelled
- * one joins the Upcoming events group, not only the 2 soonest (design: "Upcoming events on the board").
+ * The board in a one-kind view (BR-NB-56 to 58): only that kind, in the same order (the groups re-form from it), and
+ * how many waiting for this person's confirmation are left out. No kind = the whole board: everything but the events
+ * that are neither pinned (the next 2) nor Latest rows (only with Upcoming events off, BR-NB-139), nothing left out.
+ * In the Events view, every upcoming event and every cancelled one joins the Upcoming events group, not only the 2
+ * soonest (design: "Upcoming events on the board").
  */
 export function filterBoard(items: BoardItem[], kind: string | null): { shown: BoardItem[]; hiddenWaiting: number } {
-  if (!kind) return { shown: items.filter(i => i.type !== 'EVENT' || i.pinned), hiddenWaiting: 0 };
+  if (!kind) return { shown: items.filter(i => i.type !== 'EVENT' || i.pinned || i.latest), hiddenWaiting: 0 };
   const inKind = items.filter(i => kindOf(i) === kind);
   const shown = kind === 'EVENTS' ? inKind.filter(isLiveEvent).map(i => ({ ...i, pinned: true })) : inKind;
   return { shown, hiddenWaiting: items.filter(i => i.waiting && kindOf(i) !== kind).length };
@@ -193,7 +196,7 @@ export const BOARD_STEP = 15;
 
 /**
  * What the board draws (BR-NB-63): all of Action required, Pinned and School visits, and the first `latestCount` of Latest —
- * in board order. `latestTotal` is how many Latest rows there are, shown or not. Give it the filtered board (the limit
+ * in board order. `latestTotal` is how many Latest rows there are, shown or not. Give it the board as shown (the limit
  * counts after it).
  */
 export function visibleBoard(items: BoardItem[], latestCount: number): { visible: BoardItem[]; latestTotal: number } {
@@ -205,7 +208,7 @@ export function visibleBoard(items: BoardItem[], latestCount: number): { visible
 /**
  * After the Latest rows changed (a refresh): the count that keeps the last row drawn before still drawn — never a drawn
  * row pulled off the screen when rows arrive above it (BR-NB-64). Only call it when the rows changed, never on a reset of
- * the count (a new filter or a fresh entry), and with `lastDrawn` cleared then.
+ * the count (a new view or a fresh entry), and with `lastDrawn` cleared then.
  */
 export function countKeeping(latestIds: string[], lastDrawn: string | null, count: number): number {
   const at = lastDrawn ? latestIds.indexOf(lastDrawn) : -1;
@@ -223,12 +226,15 @@ export const hiddenWaitingLabel = (n: number): string => (n === 1
   ? '1 notice is waiting for your confirmation.'
   : `${n} notices are waiting for your confirmation.`);
 
+/** The banner's way to them: "Show it" for 1, "Show them" for 2 or more. */
+export const hiddenWaitingAction = (n: number): string => (n === 1 ? 'Show it' : 'Show them');
+
 const EMPTY_KIND: Partial<Record<NoticeKindId, string>> = {
   ANNOUNCEMENT: 'No announcements.', EVENTS: 'No upcoming events.', SCHOOL_VISITS: 'No school visits booked.',
-  NEW_STUDENTS: 'No new students yet.', TEAM_POOL: 'No team pool news.',
+  NEW_STUDENTS: 'No new students yet.', TEAM_POOL: 'No team pool news.', ANNUAL_BONUS: 'No annual bonus news.',
 };
 
-/** The filtered board with nothing in it (BR-NB-61): "No announcements." — a kind added later: "No notices in Competitions." */
+/** A one-kind view with nothing in it (BR-NB-61): "No announcements." — a kind added later: "No notices in Competitions." */
 export const emptyKindLabel = (c: NoticeCategoryTag): string => EMPTY_KIND[c.id as NoticeKindId] ?? `No notices in ${c.name}.`;
 
 type HistoryDetail = Record<string, unknown> | null;

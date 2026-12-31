@@ -48,10 +48,10 @@ describe('Settings → Staff notices — what goes on the board', () => {
     expect(pinField()!.value).toBe('4');
   });
 
-  it('shows the four switches, each on unless saved off — a school that had switched new enrolments off sees it off (AC-NB-112, 113)', async () => {
+  it('shows the five switches — “Annual bonus published” after “Team pool published” — each on unless saved off; a school that had switched new enrolments off sees it off (AC-NB-112, 113; BR-NB-151)', async () => {
     await open();
     expect(switches()).toEqual([
-      ['New enrolments', 'true'], ['Team pool published', 'true'], ['Booked school visits', 'true'], ['Upcoming events', 'true'],
+      ['New enrolments', 'true'], ['Team pool published', 'true'], ['Annual bonus published', 'true'], ['Booked school visits', 'true'], ['Upcoming events', 'true'],
     ]);
     cleanup();
     api.settings = { school_news_enrolments: false };

@@ -123,7 +123,7 @@ export const emptyFacilityDraft = (): FacilityDraft => ({ title: '', category: '
 
 /** The first thing stopping the report being sent, or null when it's ready. */
 export function facilityDraftProblem(d: FacilityDraft): string | null {
-  if (!d.title.trim()) return 'Say what’s wrong (e.g. “Toilet door won’t lock”).';
+  if (!d.title.trim()) return 'Say what’s wrong.';
   if (!d.category) return 'Pick what kind of problem it is.';
   if (!d.location.trim()) return 'Say where it is.';
   if (d.files.length === 0) return 'Add a photo or video of the problem.';

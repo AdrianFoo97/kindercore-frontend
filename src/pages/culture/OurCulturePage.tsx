@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowUpRightFromSquare, faCircleInfo, faSeedling, faSun } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUpRightFromSquare, faSeedling, faSun } from '@fortawesome/free-solid-svg-icons';
 import { fetchSettings } from '../../api/settings.js';
 import { visionBannerIdOf } from '../../api/visionBanner.js';
 import Segmented from '../../components/common/Segmented.js';
@@ -37,9 +37,11 @@ const LONG_VISION = 160;
 const LONG_VISION_ZH = 60;
 /** The page's one hero: deep violet to sky, white words (≥ 4.5 : 1 on every stop). */
 const BANNER_GRADIENT = 'linear-gradient(135deg, #6d28d9 0%, #7c3aed 50%, #0369a1 100%)';
-const INK = '#1e293b';
 /** Where a mission row's hairline starts: past its 40 tile and the gap. */
 const MISSION_RULE_INSET = 68;
+/** A value tile's narrowest width in the grid: phone / wider. */
+const VALUE_TILE_MIN_PHONE = 160;
+const VALUE_TILE_MIN_WIDE = 200;
 /** Chinese type: system CJK fonts after the system font; 700 at most (they have no 800 — the browser would smear a fake one). */
 const ZH: React.CSSProperties = {
   fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", sans-serif',
@@ -61,7 +63,6 @@ export default function OurCulturePage() {
   const load = useFailedLoad(settings);
   const { data } = settings;
   const [stored, setStored] = useState<Lang>(readLang);
-  const noZhId = useId();
   const { isMobile } = useIsMobile();
   if (!data) {
     return (
@@ -84,20 +85,16 @@ export default function OurCulturePage() {
   return (
     <RewardsFrame
       title={lang === 'zh' ? <span lang="zh" style={{ ...ZH, fontWeight: 700, lineHeight: 1.25 }}>{words.title}</span> : words.title}
-      action={(
-        <Segmented<Lang> label="Language" fit height={isMobile ? 44 : 32} describedBy={hasZh ? undefined : noZhId}
+      // No Chinese anywhere: no switch at all (the user's call, 2026-12-31), English shown.
+      action={hasZh ? (
+        <Segmented<Lang> label="Language" fit height={isMobile ? 44 : 32}
           isOn={k => k === lang} onPick={choose}
           options={[
             { key: 'en', text: 'EN', ariaLabel: 'English' },
-            { key: 'zh', text: '中文', ariaLabel: '中文 Chinese', lang: 'zh', disabled: !hasZh },
+            { key: 'zh', text: '中文', ariaLabel: '中文 Chinese', lang: 'zh' },
           ]} />
-      )}
+      ) : undefined}
     >
-      {!hasZh && (
-        <p id={noZhId} style={{ margin: '-8px 0 16px', fontSize: 13, color: '#64748b', textAlign: 'right' }}>
-          <FontAwesomeIcon icon={faCircleInfo} aria-hidden style={{ fontSize: 12, marginRight: 6 }} />No Chinese version yet.
-        </p>
-      )}
       {hasVision && <VisionCard vision={vision} lang={lang} imageId={visionBannerIdOf(data)} />}
       {missions.length > 0 && <Missions missions={missions} lang={lang} />}
       {values.length > 0 && <Values values={values} lang={lang} />}
@@ -153,7 +150,7 @@ function VisionCard({ vision, lang, imageId }: { vision: Vision; lang: Lang; ima
       : { ...ZH, fontSize: isMobile ? 20 : 22, fontWeight: 700, lineHeight: 1.5 })
     : (shown.text.length > LONG_VISION
       ? { fontSize: isMobile ? 17 : 18, fontWeight: 700, lineHeight: 1.45 }
-      : { fontSize: isMobile ? 22 : 24, fontWeight: 800, lineHeight: 1.3 });
+      : { fontSize: isMobile ? 22 : 24, fontWeight: 700, lineHeight: 1.3 });
   const words = (
     <>
       <h2 id={headingId} lang={lang} style={{
@@ -207,9 +204,13 @@ function Missions({ missions, lang }: { missions: Mission[]; lang: Lang }) {
               }}>
                 <FontAwesomeIcon icon={iconFor(m.icon ?? DEFAULT_MISSION_ICON)} style={{ fontSize: 16 }} />
               </span>
-              <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>
+              {/* At least the tile's height, words centred on it: a one-line mission sits level with its icon. */}
+              <div style={{
+                flex: 1, minWidth: 0, minHeight: 40, display: 'flex', flexDirection: 'column', justifyContent: 'center',
+                overflowWrap: 'anywhere', whiteSpace: 'pre-line',
+              }}>
                 {/* The title is English only (the server stores one). */}
-                {m.title && <div lang="en" style={{ fontSize: 16, fontWeight: 800, color: INK, lineHeight: 1.3 }}>{m.title}</div>}
+                {m.title && <div lang="en" style={{ fontSize: 16, fontWeight: 800, color: STAFF.plum, lineHeight: 1.3 }}>{m.title}</div>}
                 <div lang={shown.zh ? 'zh' : 'en'} style={{
                   fontSize: 15, marginTop: m.title ? 2 : 0,
                   ...(shown.zh ? { ...ZH, fontWeight: 400, color: RC.sub, lineHeight: 1.7 } : { color: m.title ? RC.sub : RC.body, lineHeight: 1.45 }),
@@ -225,24 +226,31 @@ function Missions({ missions, lang }: { missions: Mission[]; lang: Lang }) {
 
 function Values({ values, lang }: { values: CoreValue[]; lang: Lang }) {
   const headingId = useId();
+  const { isMobile } = useIsMobile();
   return (
     <section aria-labelledby={headingId} style={sectionGap}>
       <Heading id={headingId} lang={lang}>{WORDS[lang].values}</Heading>
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12 }}>
+      <ul style={{
+        listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 12,
+        gridTemplateColumns: `repeat(auto-fill, minmax(${isMobile ? VALUE_TILE_MIN_PHONE : VALUE_TILE_MIN_WIDE}px, 1fr))`,
+      }}>
         {values.map((v, i) => {
           const tile = valueTile(i);
           const shown = pick(lang, v.name, v.nameZh);
           return (
-            <li key={v.id} style={{ ...card, padding: 16, minHeight: 112, boxSizing: 'border-box' }}>
+            <li key={v.id} style={{
+              background: STAFF.card, borderRadius: STAFF_RADIUS.banner, padding: 16, minHeight: 76, boxSizing: 'border-box',
+              display: 'flex', alignItems: 'center', gap: 12,
+            }}>
               <span aria-hidden style={{
-                width: 44, height: 44, borderRadius: STAFF_RADIUS.pill, background: tile.background, color: tile.color,
+                width: 44, height: 44, borderRadius: STAFF_RADIUS.pill, background: tile.background, color: tile.color, flexShrink: 0,
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               }}>
                 <FontAwesomeIcon icon={iconFor(v.icon)} style={{ fontSize: 20 }} />
               </span>
               <div lang={shown.zh ? 'zh' : 'en'} style={{
-                marginTop: 12, color: STAFF.plum, overflowWrap: 'anywhere',
-                ...(shown.zh ? { ...ZH, fontSize: 16, fontWeight: 700, lineHeight: 1.4 } : { fontSize: 15, fontWeight: 800, lineHeight: 1.3 }),
+                flex: 1, minWidth: 0, color: STAFF.plum, overflowWrap: 'anywhere',
+                ...(shown.zh ? { ...ZH, fontSize: 16, fontWeight: 700, lineHeight: 1.4 } : { fontSize: 16, fontWeight: 800, lineHeight: 1.3 }),
               }}>{shown.text}</div>
             </li>
           );

@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faCircleInfo, faStar, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faCircleInfo, faStar, faUser } from '@fortawesome/free-solid-svg-icons';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import type { RequestColleague } from '../../api/points.js';
 import StaffAvatar from '../../components/common/StaffAvatar.js';
@@ -48,17 +48,8 @@ export function NomineeAvatar({ nominee, size, off = false, lazy = false }: { no
   return <StaffAvatar teacherId={c.teacherId} name={c.name} color={c.color ?? ''} size={size} photo={c.photo ?? null} lazy={lazy} />;
 }
 
-/** The ✓ badge on a picked avatar (18) or tile (20): white check, 2 px white border. */
-export function PickedBadge({ color, style, size = 20 }: { color: string; style: CSSProperties; size?: number }) {
-  return (
-    <span aria-hidden style={{
-      position: 'absolute', width: size, height: size, borderRadius: 999, background: color, color: '#fff', border: '2px solid #fff',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size / 2, boxSizing: 'border-box', ...style,
-    }}>
-      <FontAwesomeIcon icon={faCheck} />
-    </span>
-  );
-}
+/** The ✓ badge — one copy in components/common, re-exported for the Nominate pages. */
+export { PickedBadge } from '../../components/common/PickedBadge.js';
 
 /** A value's tile colours: by its place in the company's list; Other activities grey, as How to earn. */
 export const valueColours = (v: Pick<ValueFilter, 'place'> | null): { background: string; color: string } =>

@@ -328,7 +328,7 @@ export default function ProfitSharingPage() {
         </header>
 
         {/* What staff can see on Pay — and, for the Finance Manager, publishing it. */}
-        <PublishMonthsPanel year={year} />
+        <PublishMonthsPanel kind="pool" year={year} />
 
         {/* ── Pool Hero ─────────────────────────────────────────── */}
         <PoolCard

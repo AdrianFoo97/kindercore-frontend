@@ -28,6 +28,7 @@ import { CanGrantLine, Line, NomineeAvatar, headingStyle, inlineLink, valueColou
 import { firstNameOf } from '../hr/points/pointsHrUi.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { RC, RewardsFrame, LoadState, EmptyCard, card, fmtPts, primaryButton, offStyle, onlyOwnerCanUse, useRewardsViewer } from './rewardsUi.js';
+import { STAFF, STAFF_RADIUS } from '../../components/common/staffTheme.js';
 
 // Nominate for happiness points, step 2 of 2 — Nomination details (UI-CONVENTIONS §5 "The form in two steps"; ADR 0045, 0054,
 // 0055): who and the rule picked on step 1, what they did, the evidence, Send nomination. Opened without a person and a
@@ -216,9 +217,10 @@ function Details({ teacherId, options, reload }: { teacherId: string; options: R
   };
 
   const vc = valueColours(value);
+  // The edge's colour (rest, hover, focus, a problem) comes from main.tsx's staff field rules.
   const box: CSSProperties = {
     width: '100%', boxSizing: 'border-box', minHeight: isMobile ? 44 : 40, padding: '8px 12px', fontSize: isMobile ? 16 : 14,
-    color: RC.heading, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, fontFamily: 'inherit',
+    color: RC.heading, background: STAFF.card, border: `1px solid ${STAFF.chevron}`, borderRadius: STAFF_RADIUS.block, fontFamily: 'inherit',
   };
   const ruleSays: LineState | null = ruleLine
     ?? (rule && atLimit && limit ? { tone: 'info', text: limitReachedText(limitWho, rule.label, limit.limit, options.month, limit.used) }
@@ -298,7 +300,7 @@ function Details({ teacherId, options, reload }: { teacherId: string; options: R
           aria-describedby={filesLine || evidenceLine ? FILES_LINE : evidenceWhy ? EVIDENCE_WHY : undefined}>
           <span id={FILES_LABEL} style={{ ...headingStyle, display: 'block', marginBottom: 8 }}>
             Evidence {rule?.evidenceRequired
-              ? <span style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}>Required</span>
+              ? <span style={{ fontSize: 13, fontWeight: 700, color: STAFF.amberText }}>Required</span>
               : <span style={{ fontSize: 13, fontWeight: 400, color: RC.muted }}>Optional</span>}
           </span>
           {/* No line under it (BR-PTS-261): a limit shows only as the picker's red line when a file breaks it. */}
@@ -328,7 +330,8 @@ function Details({ teacherId, options, reload }: { teacherId: string; options: R
         )}
         <button type="submit" disabled={!canSend} aria-describedby={(sendWhy ? [SEND_WHY] : [noteWhy && NOTE_WHY, evidenceWhy && EVIDENCE_WHY, (evidenceLine || hiddenReason) && FILES_LINE].filter(Boolean)).join(' ') || undefined}
           style={{
-            ...primaryButton, ...(isMobile ? {} : { width: 'auto', minHeight: 36, padding: '0 16px', fontSize: 13 }),
+            // A phone: the full-width 48 pill. Wider: the same pill at its own width, 40 high (STAFF_PRIMARY_PILL's 15/800).
+            ...primaryButton, ...(isMobile ? {} : { width: 'auto', minHeight: 40, padding: '0 24px' }),
             ...(canSend ? {} : sending ? { cursor: 'default' } : offStyle),
           }}>
           {sendingLabel(sending, progress, 'Send nomination')}

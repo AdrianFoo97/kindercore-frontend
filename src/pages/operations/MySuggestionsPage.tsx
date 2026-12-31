@@ -1,15 +1,22 @@
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronRight, faLightbulb, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { faChevronRight, faLightbulb, faPenToSquare, faPlus } from '@fortawesome/free-solid-svg-icons';
 import TeacherFab, { TEACHER_FAB_CLEARANCE } from '../../components/common/TeacherFab.js';
 import { fetchRevisions, type SopTemplateRevision } from '../../api/sop-revisions.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { STATUS_TEXT, fmtDate, kindLabel, parseSuggestionTab, sentSuggestions, suggestionsOn, type SuggestionTab } from './mySuggestions.js';
 import SegmentedControl from '../../components/common/SegmentedControl.js';
-import { C, TONE, card, pageStyle, theme } from './mySuggestionsTheme.js';
+import { C, STAFF_TONE, TONE, card, pageStyle, theme } from './mySuggestionsTheme.js';
 import { feedbackSummary } from './reviewComments.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { StaffStateCard, StaffStatePill } from '../../components/common/StaffStateCard.js';
+import { StaffLeadCircle, StaffNote, StaffRow, StaffRowList, STAFF_ROW_META, STAFF_ROW_TITLE } from '../../components/common/StaffRowList.js';
+import { StaffCreateAction } from '../../components/common/StaffCreateAction.js';
+import { STAFF, STAFF_RADIUS, STAFF_STATUS } from '../../components/common/staffTheme.js';
+import { useFailedLoad, type FailedLoad } from '../../hooks/useFailedLoad.js';
+import { RewardsFrame } from '../rewards/rewardsUi.js';
+import { TEACHER_NAV_TOP } from '../../components/common/TeacherMobileNav.js';
 
 const SUGGEST_NEW_PATH = '/operations/sops/propose';
 
@@ -19,10 +26,12 @@ export default function MySuggestionsPage() {
   const teacher = params.get('app') === 'teacher';
   const { isMobile } = useIsMobile();
   const t = theme(teacher);
-  const { data = [], isLoading, isError, refetch } = useQuery({
+  const query = useQuery({
     queryKey: ['sop-revisions', 'mine'],
     queryFn: () => fetchRevisions(),
   });
+  const { data = [], isLoading, isError, refetch } = query;
+  const load = useFailedLoad(query);
   const mine = sentSuggestions(data);
   // The tab lives in the URL (?tab=done) so Back returns to it.
   const tab = parseSuggestionTab(params.get('tab'));
@@ -36,6 +45,14 @@ export default function MySuggestionsPage() {
   const shown = tab === 'progress' ? inProgress : done;
   const suffix = teacher ? '?app=teacher' : '';
   const navigate = useNavigate();
+  const suggestNew = () => navigate(`${SUGGEST_NEW_PATH}${suffix}`);
+
+  if (teacher) {
+    return (
+      <TeacherSuggestions tab={tab} setTab={setTab} inProgress={inProgress} done={done} pending={query.isPending} load={load}
+        onSuggestNew={suggestNew} />
+    );
+  }
 
   return (
     // Extra room at the bottom on a phone so the floating "+" never covers the last suggestion.
@@ -128,5 +145,85 @@ function SuggestionRow({ r, to }: { r: SopTemplateRevision; to: string }) {
         <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ color: '#94a3b8', fontSize: 13 }} />
       </Link>
     </li>
+  );
+}
+
+const TEACHER_EMPTY_TAB: Record<SuggestionTab, string> = { progress: 'Nothing in progress.', done: 'Nothing decided yet.' };
+const IDEA_LEAD = { bg: '#fef3c7', fg: '#a16207' };
+/**
+ * Room under the list for the floating "+" on a phone. This route has no tab bar (so no shell padding for it), but the
+ * "+" still floats at the bar's height: leave its height above that — its 16 gap, its 54, then 16 clear — less the
+ * frame's own 24.
+ */
+const FAB_ROOM = `calc(${TEACHER_NAV_TOP} + ${16 + 54 + 16 - 24}px)`;
+
+/** The teacher app's look (?app=teacher): the staff frame, one card of rows, the staff states. Admin keeps the page above. */
+function TeacherSuggestions({ tab, setTab, inProgress, done, pending, load, onSuggestNew }: {
+  tab: SuggestionTab; setTab: (next: SuggestionTab) => void; inProgress: SopTemplateRevision[]; done: SopTemplateRevision[];
+  pending: boolean; load: FailedLoad; onSuggestNew: () => void;
+}) {
+  const { isMobile } = useIsMobile();
+  const shown = tab === 'progress' ? inProgress : done;
+  const anySent = inProgress.length + done.length > 0;
+  return (
+    // Phone: the floating "+" above the nav. Wider screens: a pill beside the title.
+    <RewardsFrame title="My guide ideas" action={<StaffCreateAction label="Suggest a new guide" onClick={onSuggestNew} />}>
+      {anySent && (
+        <div style={{ marginBottom: 16 }}>
+          <SegmentedControl<SuggestionTab> tone="staff" ariaLabel="Show guide ideas" value={tab} onChange={setTab}
+            segments={[
+              { key: 'progress', label: 'In progress', count: inProgress.length },
+              { key: 'done', label: 'Done', count: done.length },
+            ]} />
+        </div>
+      )}
+
+      {/* States in order: error (retry) → loading → empty → filtered to nothing → content. */}
+      {load.failed ? (
+        <StaffStateCard tone="error" title="Couldn’t load your guide ideas.">
+          <StaffStatePill busy={load.retrying} onClick={load.retry}>Retry</StaffStatePill>
+        </StaffStateCard>
+      ) : pending ? (
+        <LoadingSpinner delay={250} />
+      ) : !anySent ? (
+        <StaffStateCard icon={faLightbulb} title="No guide ideas yet." body="To improve a guide, open it and choose Suggest an improvement.">
+          <StaffStatePill variant="outline" icon={faPlus} onClick={onSuggestNew}>Suggest a new guide</StaffStatePill>
+        </StaffStateCard>
+      ) : shown.length === 0 ? (
+        <StaffStateCard title={TEACHER_EMPTY_TAB[tab]} />
+      ) : (
+        <StaffRowList>
+          {shown.map((r, i) => <TeacherSuggestionRow key={r.id} r={r} divided={i > 0} to={`/operations/sops/my-suggestions/${r.id}?app=teacher`} />)}
+        </StaffRowList>
+      )}
+
+      {isMobile && <div style={{ height: FAB_ROOM }} />}
+    </RewardsFrame>
+  );
+}
+
+function TeacherSuggestionRow({ r, divided, to }: { r: SopTemplateRevision; divided: boolean; to: string }) {
+  const status = STATUS_TEXT[r.status as keyof typeof STATUS_TEXT];
+  const tone = STAFF_STATUS[STAFF_TONE[status?.tone ?? 'review']];
+  const kind = kindLabel(r);
+  // The overall note, or "2 step comments" when the feedback is all on steps.
+  const summary = feedbackSummary(r.reviewNote, r.reviewCommentsJson);
+  return (
+    <StaffRow divided={divided} to={to}
+      lead={<StaffLeadCircle icon={kind === 'Improvement' ? faPenToSquare : faLightbulb} bg={IDEA_LEAD.bg} fg={IDEA_LEAD.fg} />}
+      trail={<FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ flexShrink: 0, color: STAFF.chevron, fontSize: 13 }} />}>
+      <p style={STAFF_ROW_TITLE}>{r.title}</p>
+      <p style={STAFF_ROW_META}>{kind} · sent {fmtDate(r.createdAt)}</p>
+      {/* The supervisor's feedback, when it's sent back or not approved. */}
+      {(r.status === 'REJECTED' || r.status === 'CHANGES_REQUESTED') && summary && (
+        <StaffNote lines={2}>{r.reviewNote ? `“${summary}”` : summary}</StaffNote>
+      )}
+      {status && (
+        <span style={{
+          display: 'inline-block', marginTop: 8, padding: '4px 10px', borderRadius: STAFF_RADIUS.pill,
+          fontSize: 13, fontWeight: 700, lineHeight: 1.2, color: tone.fg, background: tone.bg,
+        }}>{status.label}</span>
+      )}
+    </StaffRow>
   );
 }

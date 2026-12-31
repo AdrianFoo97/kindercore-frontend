@@ -50,10 +50,11 @@ export interface BoardNotice {
 export interface BoardNews { type: 'SCHOOL_NEWS'; id: string; title: string; body: string; at: string; pinned: boolean; waiting: false; seen: boolean; category: NoticeCategoryTag }
 /**
  * A school event, as itself, in the Events kind (BR-EV-22): what staff were told and its status. `pinned`: one of the 2
- * soonest Confirmed events this person is in (the Upcoming events group, ADR 0075; `upcomingRank` 0 or 1).
+ * soonest Confirmed events this person is in (the Upcoming events group, ADR 0075; `upcomingRank` 0 or 1). `latest`: a
+ * Latest row instead — every live event while Upcoming events is switched off (BR-NB-139).
  */
 export interface BoardEvent {
-  type: 'EVENT'; id: string; title: string; at: string; pinned: boolean; upcomingRank?: number | null; waiting: false; seen: boolean; category: NoticeCategoryTag;
+  type: 'EVENT'; id: string; title: string; at: string; pinned: boolean; upcomingRank?: number | null; latest: boolean; waiting: false; seen: boolean; category: NoticeCategoryTag;
   status: 'CONFIRMED' | 'CANCELLED'; phase: 'UPCOMING' | 'ON' | 'CANCELLED' | 'PAST';
   firstDay: string; lastDay: string; startMinute: number | null; endMinute: number | null; place: string | null;
   changed: boolean; changedFrom: { firstDay: string; lastDay: string; startMinute: number | null; endMinute: number | null; place: string | null } | null;
@@ -71,13 +72,19 @@ export interface BoardVisit {
   category?: NoticeCategoryTag;
 }
 /**
- * A month's team pool published (ADR 0075): "July’s team pool is published" / "See My Pay." — the month only, never an
- * amount. Opens My Pay's pools on `quarter` ('YYYY-Qn'). Never unread (the publish bell already told everyone).
+ * A month's team pool or annual bonus published (ADR 0075, 0090): "July’s team pool is published" / "See My Pay." — the
+ * month only, never an amount. A team pool opens My Pay's pools on `quarter` ('YYYY-Qn'); an annual bonus opens the
+ * Annual Bonus Pool. Never unread (the publish bell already told everyone).
  */
-export interface BoardPool {
-  type: 'TEAM_POOL'; id: string; title: string; body: string; at: string; year: number; month: number; quarter: string;
+export type BoardPool = {
+  id: string; title: string; body: string; at: string; year: number; month: number;
   category: NoticeCategoryTag; pinned: false; waiting: false; seen: boolean;
-}
+} & ({ type: 'TEAM_POOL'; quarter: string } | { type: 'ANNUAL_BONUS' });
+
+/** Where a published-month row opens, from the board (`from=notices` keeps the Notices tab lit). */
+export const boardPoolLink = (staffId: string, p: BoardPool): string => (p.type === 'TEAM_POOL'
+  ? `/teachers/${staffId}/my-compensation/pools?quarter=${encodeURIComponent(p.quarter)}&from=notices`
+  : `/teachers/${staffId}/my-compensation/annual-bonus?from=notices`);
 export type BoardItem = BoardNotice | BoardNews | BoardEvent | BoardVisit | BoardPool;
 
 /** In Past notices every item carries `endedOn` ('YYYY-MM-DD'): the day it left the board (newest first, at most 100). */

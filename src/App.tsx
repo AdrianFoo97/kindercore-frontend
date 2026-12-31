@@ -7,6 +7,7 @@ import { viewedStaffId } from './utils/staffAppWindow.js';
 import TeacherTopBar from './components/common/TeacherTopBar.js';
 import { useIsMobile } from './hooks/useIsMobile.js';
 import { FIRST_ENTRY_STATE } from './hooks/useGoBack.js';
+import { useScrollMemory } from './hooks/useScrollMemory.js';
 import { ToastProvider } from './components/common/Toast.js';
 import { DeleteDialogProvider } from './components/common/DeleteDialog.js';
 import LoginPage from './pages/LoginPage.js';
@@ -251,18 +252,13 @@ function GuidePageRoute() {
 
 function ProtectedLayout() {
   const signedIn = isSignedIn();
-  // The page content scrolls inside this div (the shell is
-  // height:100vh / overflow:hidden), so a route change must reset
-  // *this* element's scroll — window.scrollTo would do nothing.
-  // Keyed on pathname only: navigating to a new page always starts
-  // at the top, while query/hash-only updates leave scroll alone.
+  // The page content scrolls inside this div (the shell is height:100vh / overflow:hidden), so the scroll is this
+  // element's, not the window's: a new page starts at the top, Back returns to where it was left (useScrollMemory).
   const scrollRef = useRef<HTMLDivElement>(null);
   const { pathname, search } = useLocation();
   const { isMobile } = useIsMobile();
   const user = useSignedInUser();
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: 0, left: 0 });
-  }, [pathname]);
+  useScrollMemory(scrollRef);
   useStaffFocusColour();
   // The Planner's ← returns to the page they came from (plannerBack.ts).
   useEffect(() => {

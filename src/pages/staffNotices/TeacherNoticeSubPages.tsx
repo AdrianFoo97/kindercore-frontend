@@ -2,7 +2,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { faClockRotateLeft, faPenToSquare } from '@fortawesome/free-solid-svg-icons';
 import {
-  draftsKey, fetchDrafts, fetchNotice, fetchPastNotices, noticeKey, pastNoticesKey, type PastItem,
+  boardPoolLink, draftsKey, fetchDrafts, fetchNotice, fetchPastNotices, noticeKey, pastNoticesKey, type PastItem,
 } from '../../api/staffNotices.js';
 import EventRow from '../schoolEvents/EventRow.js';
 import { TEACHER_CONTENT_TOP } from '../../components/common/TeacherTopBar.js';
@@ -54,7 +54,7 @@ export function PastNoticesPage() {
   const load = useFailedLoad(q);
   const skeleton = useDelayedFlag(q.isPending);
   // 15 at a time, more as the end comes near; Back from one returns to the same rows and place (BR-NB-69).
-  const rows = useShownRows(!!q.data);
+  const rows = useShownRows();
   const all = q.data ?? [];
   return (
     <Page title="Past notices">
@@ -83,7 +83,8 @@ function PastRow({ n, divider, open, staffId }: { n: PastItem; divider: boolean;
   switch (n.type) {
     case 'EVENT': return <EventRow e={{ ...n, seen: true }} t={T} endedOn={n.endedOn} divider={divider} onOpen={() => open(`/teachers/${staffId}/notices/events/${n.id}`)} />;
     case 'SCHOOL_NEWS': return <SchoolNewsRow n={{ ...n, seen: true }} t={T} endedOn={n.endedOn} divider={divider} />;
-    case 'TEAM_POOL': return <PoolRow p={n} t={T} endedOn={n.endedOn} divider={divider} onOpen={() => open(`/teachers/${staffId}/my-compensation/pools?quarter=${encodeURIComponent(n.quarter)}&from=notices`)} />;
+    case 'TEAM_POOL':
+    case 'ANNUAL_BONUS': return <PoolRow p={n} t={T} endedOn={n.endedOn} divider={divider} onOpen={() => open(boardPoolLink(staffId, n))} />;
     default: return <NoticeRow n={{ ...n, seen: true }} t={T} endedOn={n.endedOn} divider={divider} onOpen={() => open(`/teachers/${staffId}/notices/${n.id}`)} />;
   }
 }

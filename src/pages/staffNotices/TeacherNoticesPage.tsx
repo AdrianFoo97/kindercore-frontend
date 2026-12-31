@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowUp, faChevronDown, faCircleExclamation, faFilter, faPlus, faThumbtack } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUp, faCircleExclamation, faPlus, faThumbtack } from '@fortawesome/free-solid-svg-icons';
 import { fetchNoticeCategories, noticeCategoriesKey, type NoticeCategoryTag } from '../../api/staffNoticeCategories.js';
 import {
   POST_NOTICES_VIEW, fetchBoard, fetchUnread, invalidateStaffNotices, markNewsSeen, noticeBoardKey,
-  noticeUnreadKey, type BoardNews, type BoardPool,
+  noticeUnreadKey, boardPoolLink, type BoardNews, type BoardPool,
 } from '../../api/staffNotices.js';
 import { SCHOOL_NEWS_KEY, hideSchoolNews } from '../../api/schoolNews.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
@@ -18,6 +18,7 @@ import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useFailedLoad } from '../../hooks/useFailedLoad.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
+import { scrollNextBackToTop } from '../../hooks/useScrollMemory.js';
 import { useSignedInUser } from '../../utils/signedInUser.js';
 import CategoryTile from './CategoryTile.js';
 import { STAFF, STAFF_H1, STAFF_PRIMARY_PILL } from '../../components/common/staffTheme.js';
@@ -27,13 +28,15 @@ import { scrollParent } from '../../utils/scrollParent.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { HeadingLine, NoticeGroups, NoticeSkeleton, RefreshFailedLine, STAFF_THEME as T, StateCard, TextLink } from './NoticeParts.js';
 import {
-  BOARD_STEP, countKeeping, countToReach, emptyKindLabel, filterBoard, hiddenWaitingLabel, inLatest, isUpcomingEvent, visibleBoard,
+  BOARD_STEP, countKeeping, countToReach, emptyKindLabel, filterBoard, hiddenWaitingAction, hiddenWaitingLabel, inLatest, isUpcomingEvent,
+  visibleBoard,
 } from './noticeDisplay.js';
 import { useShownRows } from './useShownRows.js';
 
 // Staff app → Notices (a tab): what management has posted for you, and the school news (requirement
 // staff-noticeboard.md; design spec A; ADR 0075). Groups: To confirm, New students, Pinned, Upcoming events, School
-// visits, Latest; a filter by kind (only the kinds switched on in Settings → Staff notices). A
+// visits, Latest. No filter (§24): one-kind views open only from See all N events and Home's School news card, each
+// naming its kind with Show all notices (BR-NB-56, 150). A
 // school-news post counts as seen once it's shown here — its dot shows for this visit (the board answers with the state
 // from before it), the seen call goes after drawing, and only the tab badge refreshes. Posters get "New notice", Drafts
 // and the counts.
@@ -49,27 +52,54 @@ export default function TeacherNoticesPage() {
   const categoryList = useQuery({ queryKey: noticeCategoriesKey, queryFn: fetchNoticeCategories });
   const waitingForList = !!chosen && categoryList.isPending;
   // Latest shows 15 rows, 15 more each time its end is reached (BR-NB-63/64); To confirm and Pinned always in full.
-  const rows = useShownRows(!!board.data && !waitingForList);
+  const rows = useShownRows();
   /** The last Latest row drawn — kept on a refresh (below); cleared whenever the count starts again. */
   const lastDrawn = useRef<string | null>(null);
   const toTop = () => { const box = scrollParent(rows.anchor.current); if (box) box.scrollTop = 0; };
-  // The category filter lives in the address (replace): Back from a notice keeps it; the tab, Home and the bell link to
-  // the bare address, so entering the tab starts on All notices (BR-NB-60). A new filter starts again at 15, at the
-  // top (BR-NB-65). `push`: "See all N events" — Back returns to the whole board.
-  const setChosen = (kind: string | null, push = false) => {
+  /** Focus the board's first row — not the Drafts / Past links above it. False when there's no row. */
+  const focusFirstCard = (): boolean => {
+    const first = rows.anchor.current?.querySelector<HTMLElement>('[data-board-card] > *');
+    if (!first) return false;
+    if (!first.matches('button, a[href]')) first.tabIndex = -1;
+    first.focus({ preventScroll: true });
+    return true;
+  };
+  // A one-kind view lives in the address: Back from a notice keeps it; the tab, Home and the bell link to the bare
+  // address, so entering the tab starts on the whole board (BR-NB-60). A view, or the whole board again, starts at 15, at
+  // the top (BR-NB-65). `fromBoard`: "See all N events" pushes an entry marked so, and Show all notices goes Back to the
+  // board it came from — never a second copy of the board in the history.
+  const setChosen = (kind: string | null, fromBoard = false) => {
     const next = new URLSearchParams(params);
     if (kind) next.set('category', kind); else next.delete('category');
     next.delete('shown');
     lastDrawn.current = null;
-    setParams(next, { replace: !push });
+    setParams(next, fromBoard ? { state: { viewFromBoard: true } } : { replace: true });
     toTop();
   };
+  /** Show all notices / Show them went Back to the board: start it afresh when that Back lands (the effect below). */
+  const resetOnPop = useRef(false);
+  /** What gets focus once the board drawn next has it (the focus effect below). */
+  const focusNext = useRef<'line' | 'title' | 'firstCard' | null>(null);
+  const lineRef = useRef<HTMLParagraphElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   // Entered again while already open (the Notices tab tapped, or a bell): the same page stays mounted, so start afresh by
   // hand — 15 rows, at the top (BR-NB-68). Declared before the effects that keep the count, so they see it cleared.
   const entry = useRef(location.key);
   useEffect(() => {
     if (entry.current === location.key) return;
     entry.current = location.key;
+    if (navType === 'POP' && resetOnPop.current) {
+      // Back on the board from Show all notices: 15 rows (BR-NB-65), whatever that entry kept. The scroll memory puts it
+      // at the top (showAll asked it to).
+      resetOnPop.current = false;
+      lastDrawn.current = null;
+      if (params.has('shown')) {
+        const next = new URLSearchParams(params);
+        next.delete('shown');
+        setParams(next, { replace: true, state: location.state });
+      }
+      return;
+    }
     if (navType !== 'PUSH') return;
     lastDrawn.current = null;
     toTop();
@@ -115,32 +145,28 @@ export default function TeacherNoticesPage() {
     restart.current = false;
     lastDrawn.current = null;
     rows.setCount(BOARD_STEP);
-    // After the new rows are drawn (this effect runs on them) — the first row, not the Drafts / Past links above it.
-    const first = rows.anchor.current?.querySelector<HTMLElement>('[data-board-card] > *');
-    if (first) {
-      if (!first.matches('button, a[href]')) first.tabIndex = -1;
-      first.focus({ preventScroll: true });
-    }
+    // After the new rows are drawn (this effect runs on them).
+    focusFirstCard();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new load is what decides it
   }, [board.dataUpdatedAt]);
   const showSkeleton = useDelayedFlag(board.isPending);
   const categories = categoryList.data?.categories ?? [];
   const category = chosen ? categories.find(c => c.id === chosen) : undefined;
-  // Back to All notices when the chosen kind was switched off meanwhile (or an old link — a category's id), or when the
-  // list can't load — the whole board then shows, openly unfiltered (what's shown may be marked seen; nothing is hidden).
+  // Back to the whole board when the view's kind was switched off meanwhile (or an old link — a category's id), or when
+  // the list can't load — the whole board then shows openly (what's shown may be marked seen; nothing is hidden).
   useEffect(() => {
-    if (chosen && ((categoryList.isSuccess && !category) || categoryList.isError)) setChosen(null);
+    if (chosen && ((categoryList.isSuccess && !category) || categoryList.isError)) { focusNext.current = null; setChosen(null); }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setChosen is rebuilt every render; these decide it
   }, [chosen, categoryList.isSuccess, categoryList.isError, category]);
 
   const items = board.data ?? [];
-  // Filter by the id in the address, never by the looked-up category (still loading on a fresh visit): drawing the
-  // unfiltered board first would mark hidden school news as seen (BR-NB-59). An unknown id empties it until dropped above.
+  // The view by the id in the address, never by the looked-up category (still loading on a fresh visit): drawing the
+  // whole board first would mark hidden school news as seen (BR-NB-59). An unknown id empties it until dropped above.
   const { shown, hiddenWaiting } = filterBoard(items, chosen);
   const { visible, latestTotal } = visibleBoard(shown, rows.count);
 
   // A refresh that adds rows above never pulls a drawn row off the screen: when the rows change, the count grows to keep
-  // the last one drawn. Only on a change of rows — a count put back to 15 (fresh entry, new filter) stays at 15.
+  // the last one drawn. Only on a change of rows — a count put back to 15 (fresh entry, a view opened or left) stays at 15.
   const latestIds = shown.filter(inLatest).map(i => i.id).join(',');
   const prevIds = useRef(latestIds);
   useEffect(() => {
@@ -173,10 +199,10 @@ export default function TeacherNoticesPage() {
     if (flashDrawn && flash) document.getElementById(`news-${flash.id}`)?.scrollIntoView({ block: 'center' });
   }, [flashDrawn, flash]);
 
-  // School news drawn here is now seen (BR-NB-39) — only what's drawn: hidden by the filter or below the shown rows, it
+  // School news drawn here is now seen (BR-NB-39) — only what's drawn: left out of a view or below the shown rows, it
   // stays unread until it's drawn (BR-NB-59/66). Each post is sent once; only the badge refreshes, so the dots stay.
   const sent = useRef(new Set<string>());
-  // Nothing while the skeleton stands in for a filtered board (the rows aren't on screen yet).
+  // Nothing while the skeleton stands in for a one-kind view (the rows aren't on screen yet).
   // Not in someone else's staff app (View Staff App): seeing it there isn't the person seeing it.
   const unseenDrawn = waitingForList || !own ? '' : visible.filter((i): i is BoardNews => i.type === 'SCHOOL_NEWS' && !i.seen && !sent.current.has(i.id)).map(i => i.id).join(',');
   useEffect(() => {
@@ -201,7 +227,7 @@ export default function TeacherNoticesPage() {
   });
 
   const newNotice = () => navigate(`/teachers/${id}/notices/new`);
-  // The prompt: start again as a re-tapped tab does (15 rows, the filter kept, BR-NB-68), at the top, focus on the first row.
+  // The prompt: start again as a re-tapped tab does (15 rows, the view kept, BR-NB-68), at the top, focus on the first row.
   const showNew = () => {
     setNewAvailable(false);
     restart.current = true; // the rows on screen stay until the new ones arrive (no skeleton)
@@ -210,16 +236,43 @@ export default function TeacherNoticesPage() {
     // A failed load changes nothing — drop the restart, so a later load doesn't start the board again unasked.
     void board.refetch().then(r => { if (r.isError) restart.current = false; });
   };
-  const showAll = () => setChosen(null);
-  const openPool = (p: BoardPool) => rows.openKeepingPlace(`/teachers/${id}/my-compensation/pools?quarter=${encodeURIComponent(p.quarter)}&from=notices`);
+  /**
+   * Out of a one-kind view to the whole board (BR-NB-150): Back to the board it was opened from (See all N events), else
+   * in place (Home's School news card — Back still leads Home). `focus`: the title (Show all notices) or the first Action
+   * required card (the banner's Show them).
+   */
+  const showAll = (focus: 'title' | 'firstCard') => {
+    focusNext.current = focus;
+    if ((location.state as { viewFromBoard?: boolean } | null)?.viewFromBoard) {
+      resetOnPop.current = true;
+      scrollNextBackToTop(); // the board starts at the top again (BR-NB-65), not where it was left
+      navigate(-1);
+    } else setChosen(null);
+  };
+  const openPool = (p: BoardPool) => rows.openKeepingPlace(boardPoolLink(id, p));
   // "See all N events" ends the Upcoming events card on the whole board, with 3 or more upcoming (design).
   const upcomingCount = items.filter(isUpcomingEvent).length;
-  const allEvents = !chosen && upcomingCount >= 3 ? { count: upcomingCount, onOpen: () => setChosen('EVENTS', true) } : undefined;
+  const openEvents = () => { focusNext.current = 'line'; setChosen('EVENTS', true); };
+  const allEvents = !chosen && upcomingCount >= 3 ? { count: upcomingCount, onOpen: openEvents } : undefined;
+  // Focus after a view is opened or left, once what it lands on is drawn: the view's line, else (on the whole board) the
+  // title or the first card. Every render, as the line waits for the kinds to load; the whole board's targets wait only
+  // for the address to change (a Back lands a moment later).
+  useEffect(() => {
+    const target = focusNext.current;
+    if (!target || (target === 'line') !== !!chosen) return;
+    if (target === 'line') {
+      if (!lineRef.current) return;
+      lineRef.current.focus({ preventScroll: true });
+    } else if (target === 'title') titleRef.current?.focus({ preventScroll: true });
+    else focusFirstCard();
+    focusNext.current = null;
+  });
   // Drafts and Past notices sit at the top right of the list, reachable without loading every row (BR-NB-64).
+  const openPast = () => navigate(`/teachers/${id}/notices/past`);
   const links = (
     <>
       {poster && draftCount > 0 && <TextLink t={T} isMobile={isMobile} label={`Drafts (${draftCount})`} onClick={() => navigate(`/teachers/${id}/notices/drafts`)} />}
-      <TextLink t={T} isMobile={isMobile} label="Past notices" onClick={() => navigate(`/teachers/${id}/notices/past`)} />
+      <TextLink t={T} isMobile={isMobile} label="Past notices" onClick={openPast} />
     </>
   );
   const linksLine = <HeadingLine t={T} label="" end={links} isMobile={isMobile} />;
@@ -241,11 +294,8 @@ export default function TeacherNoticesPage() {
         @media (prefers-reduced-motion: reduce) { .notice-flash, .notice-new-pill { animation: none; } }
       `}</style>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 16px' }}>
-          <h1 style={{ ...STAFF_H1, paddingLeft: 4, fontSize: isMobile ? 30 : 24 }}>Notices</h1>
-          {/* The filter — always there once the kinds are in, an empty board too. */}
-          {categories.length > 0 && <CategoryFilter categories={categories} value={category ?? null} onChange={setChosen} />}
-          <span style={{ flex: 1 }} />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '0 0 16px' }}>
+          <h1 ref={titleRef} tabIndex={-1} style={{ ...STAFF_H1, paddingLeft: 4, fontSize: isMobile ? 30 : 24 }}>Notices</h1>
           {poster && !isMobile && (
             <button type="button" onClick={newNotice} className="kc-press" style={{
               ...STAFF_PRIMARY_PILL, display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 40, padding: '0 16px',
@@ -253,19 +303,24 @@ export default function TeacherNoticesPage() {
           )}
         </div>
         {poster && isMobile && <TeacherFab label="New notice" onClick={newNotice} />}
+        {/* A one-kind view says which, with the way back (BR-NB-150) — once the kind is known, whatever shows below. */}
+        {category && (
+          <ViewLine category={category} labelRef={lineRef} isMobile={isMobile} bottom={hiddenWaiting > 0 ? 12 : 24}
+            onShowAll={() => showAll('title')} />
+        )}
 
         {/* loading → error (Retry) → empty → content */}
-        {/* A filter never hides a confirmation silently (BR-NB-58). */}
+        {/* A one-kind view never hides a confirmation silently (BR-NB-58). */}
         {hiddenWaiting > 0 && (
           <div role="status" style={{
-            display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '-4px 0 16px', padding: 12, borderRadius: 12,
+            display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 24px', padding: 12, borderRadius: 12,
             background: '#fffbeb', border: '1px solid #fcd34d', color: '#78350f', fontSize: 14, lineHeight: 1.45,
           }}>
             <FontAwesomeIcon icon={faCircleExclamation} style={{ color: '#b45309' }} />
             <span style={{ flex: 1, minWidth: 180 }}>{hiddenWaitingLabel(hiddenWaiting)}</span>
-            <button type="button" onClick={showAll} style={{
+            <button type="button" onClick={() => showAll('firstCard')} style={{
               minHeight: 44, padding: '0 8px', border: 'none', background: 'transparent', color: accentText(T), fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
-            }}>Show all</button>
+            }}>{hiddenWaitingAction(hiddenWaiting)}</button>
           </div>
         )}
 
@@ -283,16 +338,20 @@ export default function TeacherNoticesPage() {
           )}
         </div>
         <div ref={rows.anchor}>
-          {/* The links lead the empty states too; hidden while loading and when the board can't load at all. */}
-          {!board.isPending && !waitingForList && board.data && !drawnBoard && linksLine}
+          {/* The links lead the whole board's empty state too (an empty view has Past notices on its card); hidden while
+              loading and when the board can't load at all. */}
+          {!board.isPending && !waitingForList && board.data && !drawnBoard && !chosen && linksLine}
           {/* Rows already here stay on a failed refresh — a Retry at the end instead (BR-NB-63); the card only with none. */}
           {boardLoad.failed ? <StateCard t={T} tone="error" title="Couldn’t load notices." action={{ label: 'Retry', onClick: boardLoad.retry, busy: boardLoad.retrying }} />
             : board.isPending || waitingForList ? (showSkeleton || waitingForList ? <NoticeSkeleton t={T} /> : null)
-            // With the banner up, its "Show all" is the one way back — no second button here.
-            : shown.length === 0 && category ? <StateCard t={T} icon={faFilter} title={emptyKindLabel(category)} action={hiddenWaiting > 0 ? undefined : { label: 'Show all notices', onClick: showAll }} />
+            // The view's line above has Show all notices — the card offers Past notices instead (design).
+            : shown.length === 0 && category ? (
+              <StateCard t={T} title={emptyKindLabel(category)} action={{ label: 'Past notices', onClick: openPast }}
+                iconSlot={<CategoryTile color={category.color} icon={category.icon} size={56} round />} />
+            )
             : shown.length === 0 && chosen ? null
             : items.length === 0 ? <StateCard t={T} icon={faThumbtack} title="No notices yet." action={poster ? { label: 'New notice', onClick: newNotice } : undefined} />
-            : <NoticeGroups items={visible} t={T} highlightNews={flash?.id} headerEnd={links}
+            : <NoticeGroups items={visible} t={T} highlightNews={flash?.id} headerEnd={links} viewKind={chosen}
                 onOpen={nid => rows.openKeepingPlace(`/teachers/${id}/notices/${nid}`)}
                 onOpenEvent={eid => rows.openKeepingPlace(`/teachers/${id}/notices/events/${eid}`)}
                 onOpenPool={openPool} allEvents={allEvents}
@@ -311,28 +370,27 @@ export default function TeacherNoticesPage() {
 }
 
 /**
- * The board's filter by kind (design: a pill beside the title). The chosen name is plain text so the pill hugs it; the
- * real select lies invisibly over the whole pill (as BranchPicker). Quiet on All notices, accent with the kind's tile
- * when one is chosen. Options are names only — a native option can't show an icon.
+ * A one-kind view's line (BR-NB-150; design): which kind the board shows — its tile and name, a label, not a picker —
+ * and Show all notices at the end. The name wraps rather than cuts off. `bottom`: 24, or 12 above the banner. Its 24
+ * clears the heading links' tap area, which reaches 16 above their line on a phone.
  */
-function CategoryFilter({ categories, value, onChange }: { categories: NoticeCategoryTag[]; value: NoticeCategoryTag | null; onChange: (id: string | null) => void }) {
-  const on = !!value;
+function ViewLine({ category, labelRef, isMobile, bottom, onShowAll }: {
+  category: NoticeCategoryTag; labelRef: Ref<HTMLParagraphElement>; isMobile: boolean; bottom: number; onShowAll: () => void;
+}) {
   return (
-    // Borderless (the v4 look): white on All notices, lilac once a kind is chosen; the ring comes from kc-select-pill.
-    <label className={on ? 'kc-press kc-select-pill' : 'kc-press kc-select-pill kc-hover-tint'} style={{
-      position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0, maxWidth: '60%', minHeight: 44,
-      padding: on ? '0 16px 0 12px' : '0 16px', boxSizing: 'border-box', borderRadius: 999, cursor: 'pointer', border: 'none',
-      background: on ? T.soft : T.card, color: on ? accentText(T) : T.text, fontSize: 15, fontWeight: on ? 800 : 700,
-    }}>
-      {value && <CategoryTile color={value.color} icon={value.icon} size={20} round />}
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value?.name ?? 'All notices'}</span>
-      <FontAwesomeIcon icon={faChevronDown} aria-hidden style={{ fontSize: 11, flexShrink: 0, color: on ? undefined : T.muted }} />
-      {/* fontSize 16: iOS zooms into a focused field under 16 px. */}
-      <select className="in-frame" aria-label="Show" value={value?.id ?? ''} onChange={e => onChange(e.target.value || null)}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, opacity: 0, appearance: 'none', WebkitAppearance: 'none', cursor: 'pointer', fontSize: 16 }}>
-        <option value="">All notices</option>
-        {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </select>
-    </label>
+    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 16, margin: `0 0 ${bottom}px` }}>
+      <p ref={labelRef} tabIndex={-1} style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0, minWidth: 0 }}>
+        <span style={SR_ONLY}>Showing only </span>
+        <CategoryTile color={category.color} icon={category.icon} size={28} round />
+        <span style={{ fontSize: 20, fontWeight: 800, color: STAFF.plum, letterSpacing: '-0.01em', lineHeight: 1.25, overflowWrap: 'anywhere' }}>
+          {category.name}
+        </span>
+      </p>
+      <button type="button" className="kc-press-text" onClick={onShowAll} style={{
+        display: 'inline-flex', alignItems: 'center', minHeight: isMobile ? 44 : 28, padding: '0 4px', margin: '0 -4px 0 auto',
+        border: 'none', background: 'transparent', font: 'inherit', fontSize: 14, fontWeight: 800, color: STAFF.violetText,
+        whiteSpace: 'nowrap', cursor: 'pointer',
+      }}>Show all notices</button>
+    </div>
   );
 }

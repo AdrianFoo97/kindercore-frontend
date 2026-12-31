@@ -1,44 +1,42 @@
-import type { PublicationMonth, PublishSuggestion } from '../../api/profitSharePublish.js';
+import type { PublishFigures, PublishMonth } from '../../api/profitSharePublish.js';
 import type { PoolEligibility } from '../../api/finance.js';
 
-// Profit sharing — what each month shows, on the Analysis page (Finance) and
-// on staff's Pay → Pools. Pure, so it's unit-tested.
+// Profit sharing and the annual bonus — what each month shows, on the Analysis pages (Finance) and on staff's Pay →
+// Pools. One month of one kind at a time (ADR 0090). Pure, so it's unit-tested.
 
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** Analysis → Profit Sharing: a month's state, and what the person may do with it. */
+/** Analysis → Profit Sharing / Annual Bonus: a month's state, and what the person may do with it. */
 export type PublishRowState = 'published' | 'ready' | 'not-finished';
 
-export function publishRowState(m: PublicationMonth): PublishRowState {
+export function publishRowState(m: PublishMonth): PublishRowState {
   if (m.published) return 'published';
   return m.finished ? 'ready' : 'not-finished';
 }
 
 const sen = (n: number) => Math.round(n * 100);
 
-/** Two outcomes differ: the target, or either amount to the sen. */
-export const outcomesDiffer = (a: PublishSuggestion, b: PublishSuggestion): boolean =>
-  a.hit !== b.hit || sen(a.pool) !== sen(b.pool) || sen(a.bonus) !== sen(b.bonus);
+/** Two outcomes differ: the target, or the amount to the sen. */
+export const outcomesDiffer = (a: PublishFigures, b: PublishFigures): boolean => a.hit !== b.hit || sen(a.amount) !== sen(b.amount);
 
-/** A month's suggestion now: its live target and amounts. */
-export const liveSuggestion = (m: PublicationMonth): PublishSuggestion => ({ hit: m.liveHit, pool: m.livePool, bonus: m.liveBonus });
+/** A month's suggestion now: its live target and amount. */
+export const liveSuggestion = (m: PublishMonth): PublishFigures => ({ hit: m.liveHit, amount: m.liveAmount });
 
 /**
  * The figures moved after it was published (e.g. costs corrected): today's suggestion against the suggestion when it was
  * published — never against the published amounts, which may differ on purpose (ADR 0069).
  */
-export function changedSincePublished(m: PublicationMonth): boolean {
+export function changedSincePublished(m: PublishMonth): boolean {
   return !!m.published && outcomesDiffer(liveSuggestion(m), m.published.suggested);
 }
 
-/** The amounts to suggest when Finance picks "Hit target": the live ones on a month that hit, else the server's if-hit. */
-export const hitAmounts = (m: PublicationMonth): { pool: number; bonus: number } =>
-  m.liveHit ? { pool: m.livePool, bonus: m.liveBonus } : m.suggestedIfHit;
+/** The amount to suggest when Finance picks "Hit target": the live one on a month that hit, else the server's if-hit. */
+export const hitAmount = (m: PublishMonth): number => (m.liveHit ? m.liveAmount : m.suggestedIfHit.amount);
 
 /** The longest reason, publish or take back (the server's MAX_REASON). */
 export const MAX_PUBLISH_REASON = 500;
 
-/** The most a month can publish into either pool (RM) — the server's MAX_PUBLISH_AMOUNT, same words when refused. */
+/** The most a month can publish (RM) — the server's MAX_PUBLISH_AMOUNT, same words when refused. */
 export const MAX_PUBLISH_AMOUNT = 1_000_000;
 
 /** RM typed into a box: a number with up to two decimals, 0 or more. */
@@ -47,7 +45,7 @@ const AMOUNT = /^\d+(\.\d{1,2})?$/;
 /** What's wrong with a typed amount, or null. Kept as typed: never rounded or cut. */
 export function amountProblem(text: string, which: 'pool' | 'bonus'): string | null {
   const t = text.trim();
-  if (!t) return which === 'pool' ? 'Enter the team pool.' : 'Enter the annual-bonus contribution.';
+  if (!t) return which === 'pool' ? 'Enter the team pool.' : 'Enter the annual bonus.';
   if (!AMOUNT.test(t)) return 'Enter an amount like 1500.00.';
   return Number(t) > MAX_PUBLISH_AMOUNT ? 'Up to RM 1,000,000.00.' : null;
 }

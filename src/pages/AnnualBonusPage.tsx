@@ -10,6 +10,7 @@ import { monthPool, settingNum, splitPool } from '../utils/poolMath.js';
 import { FilterPillStyles, PillSelect } from '../components/common/FilterPill.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import PublishMonthsPanel from './profitSharing/PublishMonthsPanel.js';
 
 // ── Design tokens ───────────────────────────────────────────────────────
 const C = {
@@ -333,6 +334,9 @@ export default function AnnualBonusPage() {
             </div>
           </div>
         </header>
+
+        {/* What staff can see on Pay — and, for holders of "Publish the annual bonus", publishing it (ADR 0090). */}
+        <PublishMonthsPanel kind="bonus" year={year} />
 
         {/* ── Pool Hero ─────────────────────────────────────────── */}
         <PoolCard

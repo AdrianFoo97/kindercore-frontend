@@ -54,3 +54,19 @@ export const STAFF_PRIMARY_PILL: CSSProperties = {
   border: 'none', borderRadius: STAFF_RADIUS.pill, background: STAFF.violet, color: '#fff',
   fontSize: 15, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer',
 };
+
+/**
+ * Where something a teacher flagged stands, on a staff page (Around school): its text / dot colour and soft fill. Red is
+ * kept for real problems (Urgent), never a status. Admin pages keep their own status colours.
+ */
+export type StaffStatusTone = 'waiting' | 'moving' | 'done' | 'off';
+export const STAFF_STATUS: Record<StaffStatusTone, { fg: string; bg: string }> = {
+  /** Open, Waiting for approval, Needs changes. */
+  waiting: { fg: STAFF.amberText, bg: STAFF.amberBg },
+  /** In progress, Parent informed, Approved, In review, On trial. */
+  moving: { fg: STAFF.violetText, bg: STAFF.lilac },
+  /** Resolved, Bought, an approved guide. */
+  done: { fg: '#047857', bg: '#ECFDF5' },
+  /** Not buying, Withdrawn, Not approved. */
+  off: { fg: STAFF.dusk, bg: STAFF.tileFill },
+};

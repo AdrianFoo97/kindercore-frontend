@@ -241,11 +241,11 @@ describe('My strengths — the person’s own page', () => {
 });
 
 describe('My strengths — the Home row', () => {
-  it('reads “Recognised 12 times for Love” and opens My strengths', () => {
+  it('reads “Known for Love” and opens My strengths — the count is only for screen readers', () => {
     wrap(<StrengthsRow teacherId="t-1" top={LOVE as Strength} />);
-    const link = screen.getByRole('link', { name: 'My values in action: recognised 12 times for Love' });
+    const link = screen.getByRole('link', { name: 'Known for Love: recognised 12 times, my values in action' });
     expect(link.getAttribute('href')).toBe('/teachers/t-1/my-strengths');
-    expect(link.textContent).toBe('Recognised 12 times for Love');
+    expect(link.textContent).toBe('Known for Love');
   });
 });
 
@@ -322,7 +322,7 @@ describe('My strengths — a value’s Chinese name is not shown: English only (
     expect(document.body.textContent).not.toMatch(/爱心|关怀/);
   });
 
-  it('shows only the English name in the moments timeline and on the Home row', async () => {
+  it('shows only the English name in the moments timeline and on the Home “Known for” chip', async () => {
     api.moments = [{ ...MOMENT, values: [{ name: 'Love', icon: 'hand-heart', nameZh: '爱心' }, { name: 'Care', icon: 'child', nameZh: null }] }];
     page('t-1');
     const moments = await screen.findByRole('region', { name: 'Moments' });
@@ -333,7 +333,7 @@ describe('My strengths — a value’s Chinese name is not shown: English only (
     cleanup();
     wrap(<StrengthsRow teacherId="t-1" top={LOVE_ZH as Strength} />);
     const link = screen.getByRole('link');
-    expect([link.textContent, zhIn(link)]).toEqual(['Recognised 12 times for Love', []]);
+    expect([link.textContent, zhIn(link)]).toEqual(['Known for Love', []]);
   });
 
   it('keeps the staff record’s Strengths section, an HR screen, in English only', async () => {

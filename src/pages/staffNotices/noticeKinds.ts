@@ -15,6 +15,7 @@ export interface BoardSwitch {
 export const BOARD_SWITCHES: BoardSwitch[] = [
   { key: ENROLMENT_NEWS_SETTING, label: 'New enrolments', kind: { id: 'NEW_STUDENTS', name: 'New students', icon: 'faChildren', color: '#84cc16' } },
   { key: 'notice_board_profit_sharing', label: 'Team pool published', kind: { id: 'TEAM_POOL', name: 'Team pool', icon: 'faSackDollar', color: '#f59e0b' } },
+  { key: 'notice_board_annual_bonus', label: 'Annual bonus published', kind: { id: 'ANNUAL_BONUS', name: 'Annual bonus', icon: 'faAward', color: '#10b981' } },
   { key: 'notice_board_visits', label: 'Booked school visits', kind: { id: 'SCHOOL_VISITS', name: 'School visits', icon: 'faDoorOpen', color: '#3b82f6' } },
   { key: 'notice_board_events', label: 'Upcoming events', kind: { id: 'EVENTS', name: 'Events', icon: 'faStar', color: '#ec4899' } },
 ];

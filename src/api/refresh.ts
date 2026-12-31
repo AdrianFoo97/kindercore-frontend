@@ -52,6 +52,7 @@ export const NOTIFICATION_REFRESHES: Record<string, QueryKey[]> = {
   STUDENT_WITHDRAWN: [['students']],
   NEW_APPLICATION: [['candidates'], ['candidate-stats']],
   PROFIT_SHARE_PUBLISHED: [['teacher-pay-pools']],
+  ANNUAL_BONUS_PUBLISHED: [['teacher-pay-pools']],
   BUG_REPORTED: [['bug-reports']],
   FEATURE_REQUESTED: [['feature-requests']],
 };

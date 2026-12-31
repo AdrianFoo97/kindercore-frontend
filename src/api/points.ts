@@ -251,7 +251,8 @@ export interface PointsEarningRule {
   staffCanRequest?: boolean;
   /** Staff may nominate themselves under it (ADR 0055). */
   staffCanRequestSelf?: boolean;
-  /** How often one person may be given it each month; null = no limit (ADR 0071). Absent from an older server or a staff reply. */
+  /** How often one person may be given it each month; null = no limit (ADR 0071). Staff get it too (How to earn's "Earn it
+   *  up to 3 times a month"); absent from an older server. */
   receiveLimit?: number | null;
   /** A nomination under it needs a photo, video or PDF (ADR 0081). Absent from an older server or a staff reply = Optional. */
   evidenceRequired?: boolean;

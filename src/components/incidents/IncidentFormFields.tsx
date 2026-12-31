@@ -4,6 +4,9 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faMagnifyingGlass, faXmark, faCheck } from '@fortawesome/free-solid-svg-icons';
 import { fetchIncidentStudentOptions, todayInMalaysia, IncidentInput } from '../../api/incidents.js';
 import LoadingSpinner from '../common/LoadingSpinner.js';
+import { FormColumns, STAFF_FIELD_GAP, staffFormLook } from '../common/staffForm.js';
+import { STAFF, STAFF_RADIUS } from '../common/staffTheme.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 // The incident report fields — shared by the teacher app's "Report an
 // incident" page and the admin Operation → Incidents form, because the two
@@ -22,15 +25,18 @@ export function emptyIncidentDraft(): IncidentDraft {
   };
 }
 
+/** A date (YYYY-MM-DD) after today in Malaysia. */
+const isFutureDate = (date: string) => !!date && date > todayInMalaysia();
+
 /** First thing missing, in form order — or null when the draft can be sent. */
 export function incidentDraftProblem(d: IncidentDraft): string | null {
-  if (d.studentIds.length === 0 && !d.otherChildren?.trim()) return 'Add at least one child involved';
-  if (!d.incidentDate) return 'Pick the date of the incident';
-  if (d.incidentDate > todayInMalaysia()) return 'The date can’t be in the future';
-  if (!d.incidentTime) return 'Add the time of the incident';
-  if (!d.location.trim()) return 'Add where it happened';
-  if (!d.description.trim()) return 'Describe what happened';
-  if (!d.actionsTaken.trim()) return 'Add what was done straight away';
+  if (d.studentIds.length === 0 && !d.otherChildren?.trim()) return 'Add at least one student.';
+  if (!d.incidentDate) return 'Pick the date.';
+  if (isFutureDate(d.incidentDate)) return 'The date can’t be in the future.';
+  if (!d.incidentTime) return 'Add the time.';
+  if (!d.location.trim()) return 'Add where it happened.';
+  if (!d.description.trim()) return 'Describe what happened.';
+  if (!d.actionsTaken.trim()) return 'Add what was done straight away.';
   return null;
 }
 
@@ -55,6 +61,8 @@ export interface IncidentTheme {
   radius: number;
   /** Teacher phones need 16px inputs or iOS zooms in on focus. */
   inputSize: number;
+  /** The staff app's form look (staffForm.tsx): its labels, fields, chips and list. Left out (admin): today's look. */
+  staff?: boolean;
 }
 
 export const ADMIN_INCIDENT_THEME: IncidentTheme = {
@@ -63,8 +71,8 @@ export const ADMIN_INCIDENT_THEME: IncidentTheme = {
 };
 
 export const TEACHER_INCIDENT_THEME: IncidentTheme = {
-  font: 'inherit', accent: '#7c3aed', accentSoft: '#f5f3ff', text: '#334155', label: '#334155',
-  muted: '#64748b', border: '#e5e7eb', fieldBg: '#fff', radius: 12, inputSize: 16,
+  font: 'inherit', accent: STAFF.violet, accentSoft: STAFF.lilacSoft, text: STAFF.plum, label: STAFF.plum,
+  muted: STAFF.dusk, border: STAFF.chevron, fieldBg: STAFF.card, radius: STAFF_RADIUS.block, inputSize: 16, staff: true,
 };
 
 interface Props {
@@ -72,14 +80,16 @@ interface Props {
   onChange: (next: IncidentDraft) => void;
   theme: IncidentTheme;
   disabled?: boolean;
+  /** Two columns (a wide staff screen): who, when and where at the left; what happened and what was done at the right. */
+  split?: boolean;
 }
 
-export default function IncidentFormFields({ value, onChange, theme, disabled }: Props) {
+export default function IncidentFormFields({ value, onChange, theme, disabled, split = false }: Props) {
   const set = <K extends keyof IncidentDraft>(k: K, v: IncidentDraft[K]) => onChange({ ...value, [k]: v });
-  const st = styles(theme);
+  const st = useFieldStyles(theme);
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: theme.font }}>
+  const left = (
+    <>
       <Field label="Students involved" required group theme={theme}>
         <StudentPicker value={value} onChange={onChange} theme={theme} disabled={disabled} />
         <input
@@ -91,10 +101,15 @@ export default function IncidentFormFields({ value, onChange, theme, disabled }:
         />
       </Field>
 
-      {/* Side by side when there's room; stacked on a phone. */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+      {/* Admin: side by side when there's room, stacked on a phone. Staff: one above the other at every width, so the
+          time's three dropdowns never clip their words. */}
+      <div style={theme.staff
+        ? { display: 'flex', flexDirection: 'column', gap: STAFF_FIELD_GAP }
+        : { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
         <Field label="Date" required theme={theme}>
+          {/* Staff: a date after today is marked at the field (the reason line says why); admin keeps its own look. */}
           <input type="date" value={value.incidentDate} max={todayInMalaysia()} disabled={disabled}
+            aria-invalid={theme.staff ? isFutureDate(value.incidentDate) : undefined}
             onChange={e => set('incidentDate', e.target.value)} style={st.input} />
         </Field>
         <Field label="Time" required group theme={theme}>
@@ -107,7 +122,10 @@ export default function IncidentFormFields({ value, onChange, theme, disabled }:
           onChange={e => set('location', e.target.value)}
           placeholder="e.g. Playground, Classroom 2, toilet" style={st.input} />
       </Field>
-
+    </>
+  );
+  const right = (
+    <>
       <Field label="What happened" required theme={theme}>
         <textarea value={value.description} disabled={disabled} maxLength={5000}
           onChange={e => set('description', e.target.value)}
@@ -117,8 +135,15 @@ export default function IncidentFormFields({ value, onChange, theme, disabled }:
       <Field label="Immediate actions taken" required theme={theme}>
         <textarea value={value.actionsTaken} disabled={disabled} maxLength={5000}
           onChange={e => set('actionsTaken', e.target.value)}
-          placeholder="e.g. Cleaned the wound, applied ice, child rested in the office." style={st.textarea} />
+          placeholder={theme.staff ? 'e.g. Cleaned the wound, applied ice' : 'e.g. Cleaned the wound, applied ice, child rested in the office.'}
+          style={st.textarea} />
       </Field>
+    </>
+  );
+
+  return (
+    <div style={{ fontFamily: theme.font }}>
+      <FormColumns split={split} gap={theme.staff ? STAFF_FIELD_GAP : 16} left={left} right={right} />
     </div>
   );
 }
@@ -133,9 +158,11 @@ export default function IncidentFormFields({ value, onChange, theme, disabled }:
 function Field({ label, required, group, theme, children }: {
   label: string; required?: boolean; group?: boolean; theme: IncidentTheme; children: React.ReactNode;
 }) {
+  const st = useFieldStyles(theme);
+  // The staff form marks nothing: every field on it is required (SPEC-forms "no red asterisks").
   const caption = (
-    <span style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: theme.label, marginBottom: 6 }}>
-      {label}{required && <span style={{ color: '#dc2626' }}> *</span>}
+    <span style={st.label}>
+      {label}{required && !theme.staff && <span style={{ color: '#dc2626' }}> *</span>}
     </span>
   );
   if (group) {
@@ -166,7 +193,7 @@ function splitTime(v: string): { hour: string; minute: string; meridiem: Meridie
 function TimeSelect({ value, onChange, theme, disabled }: {
   value: string; onChange: (v: string) => void; theme: IncidentTheme; disabled?: boolean;
 }) {
-  const st = styles(theme);
+  const st = useFieldStyles(theme);
   const [parts, setParts] = useState(() => splitTime(value));
   const minutes = parts.minute && !MINUTES.includes(parts.minute) ? [...MINUTES, parts.minute].sort() : MINUTES;
 
@@ -179,11 +206,11 @@ function TimeSelect({ value, onChange, theme, disabled }: {
   };
 
   const select = (placeholderOn: boolean): React.CSSProperties => ({
-    ...st.input, flex: 1, minWidth: 0, padding: '9px 8px', color: placeholderOn ? theme.muted : theme.text, cursor: disabled ? 'default' : 'pointer',
+    ...st.input, flex: 1, minWidth: 0, padding: st.selectPadding, color: placeholderOn ? theme.muted : theme.text, cursor: disabled ? 'default' : 'pointer',
   });
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: theme.staff ? 8 : 6 }}>
       <select aria-label="Hour" value={parts.hour} disabled={disabled} onChange={e => update({ hour: e.target.value })} style={select(!parts.hour)}>
         <option value="" disabled>Hour</option>
         {HOURS.map(h => <option key={h} value={h}>{h}</option>)}
@@ -203,8 +230,8 @@ function TimeSelect({ value, onChange, theme, disabled }: {
 }
 
 /** Search-and-tick list of current students; picked ones show as chips above. */
-function StudentPicker({ value, onChange, theme, disabled }: Props) {
-  const st = styles(theme);
+function StudentPicker({ value, onChange, theme, disabled }: Omit<Props, 'split'>) {
+  const st = useFieldStyles(theme);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const { data: options = [], isLoading } = useQuery({
@@ -239,7 +266,7 @@ function StudentPicker({ value, onChange, theme, disabled }: Props) {
   return (
     <div>
       {value.studentIds.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: st.chipGap, marginBottom: 8 }}>
           {value.studentIds.map(id => {
             const name = value.studentNames[id] ?? options.find(o => o.id === id)?.childName ?? 'Student';
             return (
@@ -247,7 +274,7 @@ function StudentPicker({ value, onChange, theme, disabled }: Props) {
                 {name}
                 <button type="button" onClick={() => toggle(id, name)} disabled={disabled}
                   aria-label={`Remove ${name}`} style={st.chipX}>
-                  <FontAwesomeIcon icon={faXmark} style={{ fontSize: 10 }} />
+                  <FontAwesomeIcon icon={faXmark} style={{ fontSize: st.chipXGlyph }} />
                 </button>
               </span>
             );
@@ -256,7 +283,7 @@ function StudentPicker({ value, onChange, theme, disabled }: Props) {
       )}
       <div style={{ position: 'relative' }}>
         <FontAwesomeIcon icon={faMagnifyingGlass}
-          style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 12, color: theme.muted }} />
+          style={{ position: 'absolute', left: st.searchGlyphLeft, top: '50%', transform: 'translateY(-50%)', fontSize: 12, color: theme.muted }} />
         <input
           value={query} disabled={disabled}
           onChange={e => { setQuery(e.target.value); setOpen(true); }}
@@ -265,7 +292,7 @@ function StudentPicker({ value, onChange, theme, disabled }: Props) {
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           aria-label="Search students"
           placeholder={isLoading ? 'Loading students…' : 'Search a student’s name'}
-          style={{ ...st.input, paddingLeft: 32 }}
+          style={{ ...st.input, paddingLeft: st.searchPadLeft }}
         />
         {open && !disabled && (
           <div style={st.menu} role="listbox" aria-multiselectable>
@@ -283,7 +310,7 @@ function StudentPicker({ value, onChange, theme, disabled }: Props) {
                       onMouseDown={e => e.preventDefault()}
                       onClick={() => toggle(o.id, o.childName)}
                       style={st.option(on)}>
-                      <span style={st.tick(on)}>{on && <FontAwesomeIcon icon={faCheck} style={{ fontSize: 9 }} />}</span>
+                      <span style={st.tick(on)}>{on && <FontAwesomeIcon icon={faCheck} style={{ fontSize: st.tickGlyph }} />}</span>
                       {o.childName}
                     </button>
                   );
@@ -297,13 +324,28 @@ function StudentPicker({ value, onChange, theme, disabled }: Props) {
   );
 }
 
-function styles(t: IncidentTheme) {
+type FieldStyles = ReturnType<typeof adminStyles>;
+
+/** The theme's look: the staff form's (staffForm.tsx, by screen width) when it says `staff`, else today's admin look. */
+function useFieldStyles(t: IncidentTheme): FieldStyles {
+  const { isMobile } = useIsMobile();
+  return t.staff ? staffStyles(t, isMobile) : adminStyles(t);
+}
+
+function adminStyles(t: IncidentTheme) {
   const input: React.CSSProperties = {
     width: '100%', boxSizing: 'border-box', minHeight: 40, padding: '9px 12px', fontSize: t.inputSize,
     border: `1px solid ${t.border}`, borderRadius: t.radius, background: t.fieldBg, color: t.text,
     fontFamily: 'inherit', outline: 'none',
   };
   return {
+    label: { display: 'block', fontSize: 12.5, fontWeight: 700, color: t.label, marginBottom: 6 } as React.CSSProperties,
+    selectPadding: '9px 8px',
+    searchGlyphLeft: 12,
+    searchPadLeft: 32,
+    chipGap: 6,
+    chipXGlyph: 10,
+    tickGlyph: 9,
     input,
     textarea: { ...input, minHeight: 96, resize: 'vertical', lineHeight: 1.5 } as React.CSSProperties,
     chip: {
@@ -332,6 +374,49 @@ function styles(t: IncidentTheme) {
     tick: (on: boolean): React.CSSProperties => ({
       width: 16, height: 16, flexShrink: 0, borderRadius: 4, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
       border: `1.5px solid ${on ? t.accent : '#cbd5e1'}`, background: on ? t.accent : '#fff', color: '#fff',
+    }),
+  };
+}
+
+/**
+ * The staff app's look (SPEC-forms §1): the staff fields, chips and list rows 44 high on a phone (a real 44 remove button
+ * inside each chip), sentence-case age labels, the violet tick.
+ */
+function staffStyles(t: IncidentTheme, phone: boolean): FieldStyles {
+  const look = staffFormLook(phone);
+  const admin = adminStyles(t);
+  return {
+    label: look.label,
+    selectPadding: phone ? '12px 8px' : '8px 8px',
+    searchGlyphLeft: phone ? 16 : 12,
+    searchPadLeft: phone ? 40 : 34,
+    chipGap: 8,
+    chipXGlyph: 12,
+    tickGlyph: 10,
+    input: look.input,
+    textarea: look.textarea,
+    chip: {
+      display: 'inline-flex', alignItems: 'center', boxSizing: 'border-box', minHeight: phone ? 44 : 32, padding: '0 0 0 16px',
+      borderRadius: STAFF_RADIUS.pill, background: STAFF.lilacSoft, color: STAFF.violetText, fontSize: 15, fontWeight: 600,
+    },
+    chipX: {
+      width: phone ? 44 : 28, height: phone ? 44 : 28, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+      border: 'none', borderRadius: STAFF_RADIUS.pill, background: 'transparent', color: STAFF.violetText, cursor: 'pointer', padding: 0,
+    },
+    // It floats over the form, so it keeps its shadow.
+    menu: { ...admin.menu, borderRadius: STAFF_RADIUS.block, border: `1px solid ${STAFF.hairline}` },
+    groupLabel: {
+      position: 'sticky', top: -4, zIndex: 1, padding: '8px 12px 4px', background: STAFF.card,
+      fontSize: 13, fontWeight: 700, color: STAFF.dusk,
+    },
+    option: (on: boolean): React.CSSProperties => ({
+      display: 'flex', alignItems: 'center', gap: 10, width: '100%', boxSizing: 'border-box', minHeight: phone ? 44 : 36, padding: '8px 10px',
+      border: 'none', borderRadius: 10, background: on ? STAFF.lilacSoft : 'transparent', color: STAFF.ink, fontSize: phone ? 16 : 15,
+      fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer',
+    }),
+    tick: (on: boolean): React.CSSProperties => ({
+      width: 18, height: 18, flexShrink: 0, boxSizing: 'border-box', borderRadius: 6, display: 'inline-flex', alignItems: 'center',
+      justifyContent: 'center', border: `1.5px solid ${on ? STAFF.violet : STAFF.chevron}`, background: on ? STAFF.violet : STAFF.card, color: '#fff',
     }),
   };
 }
