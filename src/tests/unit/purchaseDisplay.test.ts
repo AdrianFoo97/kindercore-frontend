@@ -52,6 +52,12 @@ describe('Shopping list — week picker, money and the request form', () => {
     expect(laterOutcome({ status: 'BOUGHT', handledAt: '2026-11-11T03:00:00Z' })).toBe('Bought Wed 11 Nov');
   });
 
+  it('shows the half hour after midnight as 12:30 am, not 0:30 am — on older browsers too', () => {
+    // 16:30 UTC on 31 December is 12:30 am on 1 January in Malaysia (1 Jan 2027 is a Friday). Node 20, like older
+    // browsers, writes "0:30 am" for a 12-hour en-GB time unless the clock is asked for 1–12.
+    expect(fmtMoment('2026-12-31T16:30:00Z')).toBe('Fri, 1 Jan 2027, 12:30 am');
+  });
+
   it('shows money as RM with two decimals', () => {
     expect(fmtRM(12.5)).toBe('RM 12.50');
     expect(fmtRM('3')).toBe('RM 3.00');

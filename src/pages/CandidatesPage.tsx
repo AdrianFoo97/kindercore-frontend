@@ -2441,7 +2441,7 @@ function CandidateContextPanel(props: {
               {group.items.map(iv => {
                 const s = new Date(iv.interviewStart);
                 const e = iv.interviewEnd ? new Date(iv.interviewEnd) : null;
-                const fmtT = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true });
+                const fmtT = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h12' });
                 return (
                   <div key={iv.id}
                     onClick={() => onSelectInterview(iv.id)}

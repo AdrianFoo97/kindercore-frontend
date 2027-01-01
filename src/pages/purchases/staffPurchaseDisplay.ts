@@ -3,7 +3,7 @@
 
 const MALAYSIA = 'Asia/Kuala_Lumpur';
 const PARTS = new Intl.DateTimeFormat('en-GB', {
-  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: MALAYSIA,
+  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h12', timeZone: MALAYSIA,
 });
 
 /** A moment's date and time pieces on the Malaysian clock. */

@@ -11,8 +11,10 @@ import { HERO_PAD, PHOTO_GAP, RING } from './heroLayout.js';
 const MINT = '#A7E8CF';
 const SUNBEAM = '#FFCE5C';
 const BALL = '#c4b5fd';
-/** The toys' baseline, above the cover's foot. */
+/** The toys' baseline, above the cover's foot. On a High Performer's card they sit 8 px lower, so the High performer pill
+ *  in the top corner has clear space above the roof and the arch. */
 const FLOOR = 16;
+const GOLD_DROP = 8;
 /** Where the toys start: just right of the photo. */
 const X0 = HERO_PAD + RING + PHOTO_GAP;
 /** The arch: its bands from the outside in (each 12 deep), and the open middle's radius. */
@@ -27,20 +29,20 @@ const ARCH_FILL = `radial-gradient(circle at 50% 100%, transparent ${HOLLOW - 0.
 
 const SHADOW = { violet: 'rgba(76,29,149,0.12)', gold: 'rgba(161,98,7,0.14)' } as const;
 
-const standing = (left: number, bottom = FLOOR): CSSProperties => ({ position: 'absolute', left, bottom });
-
 export default function ToyShelf({ gold = false }: { gold?: boolean }) {
+  const floor = gold ? FLOOR - GOLD_DROP : FLOOR;
+  const standing = (left: number, bottom = floor): CSSProperties => ({ position: 'absolute', left, bottom });
   return (
     <div aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
       {/* A soft contact shadow under the toys, so they don't float. */}
       <span style={{
-        position: 'absolute', left: X0 - 10, bottom: 10, width: 202, height: 12,
+        position: 'absolute', left: X0 - 10, bottom: floor - 6, width: 202, height: 12,
         background: `radial-gradient(closest-side, ${gold ? SHADOW.gold : SHADOW.violet}, transparent)`,
       }} />
       {/* The block house: a mint cube with a door, under a violet roof. */}
       <span style={{ ...standing(X0), width: 34, height: 34, borderRadius: 6, background: MINT }} />
       <span style={{
-        ...standing(X0 - 3, FLOOR + 34), width: 0, height: 0,
+        ...standing(X0 - 3, floor + 34), width: 0, height: 0,
         borderLeft: '20px solid transparent', borderRight: '20px solid transparent', borderBottom: `24px solid ${STAFF.violet}`,
       }} />
       <span style={{ ...standing(X0 + 12), width: 10, height: 14, borderRadius: '5px 5px 0 0', background: '#ffffff' }} />

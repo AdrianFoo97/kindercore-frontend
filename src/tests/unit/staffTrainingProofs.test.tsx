@@ -254,9 +254,13 @@ describe('The staff record’s Training section — deciding a proof with unsave
     // Approve First aid: the Done set gains it.
     reads.now = record({ waiting: [], doneCourseIds: ['c-aid'], courses: [AID_DONE, PHONICS_REJECTED, COURSES[2]] });
     fireEvent.click(within(itemOf(findQueueNow(), 'First aid & CPR')).getByRole('button', { name: 'Approve' }));
-    await waitFor(() => expect(screen.queryByRole('heading', { name: /Waiting for approval/ })).toBeNull());
-    expect(checkbox(/Montessori/)).toBeChecked();
-    expect(checkbox(/First aid/)).toBeChecked();
+    // The card goes with the fresh read; the ticks move onto its Done set a moment later (after that render) — so wait
+    // for both together: the screen in between, card gone and ticks not yet moved, must not count.
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: /Waiting for approval/ })).toBeNull();
+      expect(checkbox(/Montessori/)).toBeChecked();
+      expect(checkbox(/First aid/)).toBeChecked();
+    });
     expect(screen.queryByText(/was changed since you left it/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save training' }));
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
@@ -348,10 +352,14 @@ describe('The staff record’s Training section — after one’s own approval, 
     // Meanwhile someone else unticked Montessori; the approval's fresh read has First aid Done and Montessori not.
     reads.now = record({ waiting: [], doneCourseIds: ['c-aid'], courses: [AID_DONE, COURSES[1], COURSES[2]] });
     fireEvent.click(within(itemOf(queue, 'First aid & CPR')).getByRole('button', { name: 'Approve' }));
-    await waitFor(() => expect(screen.queryByRole('heading', { name: /Waiting for approval/ })).toBeNull());
-    expect(checkbox(/Phonics/)).toBeChecked();
-    expect(checkbox(/First aid/)).toBeChecked();
-    expect(checkbox(/Montessori/)).not.toBeChecked();
+    // The card goes with the fresh read; the ticks move onto its Done set a moment later (after that render) — so wait
+    // for both together: the screen in between, card gone and ticks not yet moved, must not count.
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: /Waiting for approval/ })).toBeNull();
+      expect(checkbox(/Phonics/)).toBeChecked();
+      expect(checkbox(/First aid/)).toBeChecked();
+      expect(checkbox(/Montessori/)).not.toBeChecked();
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save training' }));
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
     const [, , courseIds, baseCourseIds] = api.save.mock.calls[0] as [string, string, string[], string[]];
@@ -442,9 +450,13 @@ describe('The staff record’s Training section — a refresh while one’s own 
     await qc.invalidateQueries({ queryKey: ['training-records'] });
     await waitFor(() => expect(api.read.mock.calls.length).toBeGreaterThan(readsBefore));
     answer();
-    await waitFor(() => expect(screen.queryByRole('heading', { name: /Waiting for approval/ })).toBeNull());
-    expect(checkbox(/Montessori/)).toBeChecked();
-    expect(checkbox(/First aid/)).toBeChecked();
+    // The card goes with the fresh read; the ticks move onto its Done set a moment later (after that render) — so wait
+    // for both together: the screen in between, card gone and ticks not yet moved, must not count.
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: /Waiting for approval/ })).toBeNull();
+      expect(checkbox(/Montessori/)).toBeChecked();
+      expect(checkbox(/First aid/)).toBeChecked();
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save training' }));
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
     const [, , courseIds, baseCourseIds] = api.save.mock.calls[0] as [string, string, string[], string[]];

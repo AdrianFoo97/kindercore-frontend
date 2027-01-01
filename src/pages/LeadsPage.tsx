@@ -905,7 +905,7 @@ function ContextPanel({ expanded, activeTab, onToggle, onTabChange, upcomingAppt
               {group.items.map(a => {
                 const s = new Date(a.appointmentStart);
                 const e = a.appointmentEnd ? new Date(a.appointmentEnd) : null;
-                const fmtT = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true });
+                const fmtT = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h12' });
                 return (
                   <div key={a.id} onClick={() => onSelectLead(a as any)}
                     onMouseEnter={e => (e.currentTarget.style.background = '#eff6ff')}
@@ -990,8 +990,8 @@ function applyWaTemplate(template: string, childName: string, relationship: stri
   const end = new Date(d.getTime() + durationMinutes * 60_000);
   const dayStr = isZh ? DAY_ZH[d.getDay()] : d.toLocaleDateString('en-GB', { weekday: 'long' });
   const dateStr = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  const timeStr = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true });
-  const endTimeStr = end.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true });
+  const timeStr = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h12' });
+  const endTimeStr = end.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h12' });
   return template
     .replace(/\{\{childName\}\}/g, childName)
     .replace(/\{\{relationship\}\}/g, isZh ? relationshipZh(relationship) : relationship)
@@ -1054,7 +1054,7 @@ function AppointmentModal({
   const apptEndTime = dateTime ? (() => {
     const start = new Date(dateTime);
     const end = new Date(start.getTime() + durationMinutes * 60_000);
-    const fmt = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true });
+    const fmt = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h12' });
     const fmtDate = start.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
     return `${fmtDate} · ${fmt(start)} – ${fmt(end)}`;
   })() : null;
@@ -1368,8 +1368,8 @@ function applyTemplatePlaceholders(template: string, contact: WhatsAppContact, a
     const end = new Date(d.getTime() + durationMinutes * 60_000);
     const dayStr = isZh ? DAY_ZH[d.getDay()] : d.toLocaleDateString('en-GB', { weekday: 'long' });
     const dateStr = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-    const timeStr = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true });
-    const endTimeStr = end.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true });
+    const timeStr = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h12' });
+    const endTimeStr = end.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h12' });
     return template
       .replace(/\{\{childName\}\}/g, childName).replace(/\{\{relationship\}\}/g, rel)
       .replace(/\{\{appointmentDay\}\}/g, dayStr).replace(/\{\{appointmentDate\}\}/g, dateStr)
@@ -1426,7 +1426,7 @@ function WhatsAppModal({ contact, defaultTemplate = 'none', templates, address, 
     const d = new Date(contact.appointmentStart);
     const { text: rel } = relDays(contact.appointmentStart);
     const dateStr = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-    const timeStr = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true });
+    const timeStr = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h12' });
     return { dateStr, timeStr, rel };
   })() : null;
 
@@ -1960,7 +1960,7 @@ function EditModal({ lead, lostReasons, onClose, onSaved }: {
                   {statusCfg.label}
                 </span>
                 <span
-                  title={new Date(statusDate).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
+                  title={new Date(statusDate).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h12' })}
                   style={{ fontSize: 11, color: '#64748b', cursor: 'default' }}
                 >
                   {lead.relationship && `${lead.relationship} · `}{statusTimeLabel}
@@ -2059,7 +2059,7 @@ function EditModal({ lead, lostReasons, onClose, onSaved }: {
                   <ViewRow label="Visit Preference" value={lead.preferredAppointmentTime || '—'} />
                   <ViewRow
                     label="Applied"
-                    value={new Date(lead.submittedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
+                    value={new Date(lead.submittedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h12' })}
                   />
                   <ViewRow label="Status" value={statusDisplayLabel(lead.status)} />
                   {lead.status === 'FOLLOW_UP' && lead.statusChangedAt && (
@@ -3419,7 +3419,7 @@ export default function LeadsPage() {
                               marginTop: 2,
                               fontSize: 11, color: '#64748b',
                             }}>
-                              <span title={`${STATUS_VERB[lead.status]} ${new Date(lead.status === 'NEW' || !lead.statusChangedAt ? lead.submittedAt : lead.statusChangedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}`} style={{ cursor: 'default' }}>
+                              <span title={`${STATUS_VERB[lead.status]} ${new Date(lead.status === 'NEW' || !lead.statusChangedAt ? lead.submittedAt : lead.statusChangedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h12' })}`} style={{ cursor: 'default' }}>
                                 {STATUS_VERB[lead.status]} {rt.text}
                               </span>
                               {hasVia && (() => {
@@ -3687,7 +3687,7 @@ export default function LeadsPage() {
                                 marginTop: 2,
                                 fontSize: 11, color: '#64748b',
                               }}>
-                                <span title={`${STATUS_VERB[lead.status]} ${new Date(lead.status === 'NEW' || !lead.statusChangedAt ? lead.submittedAt : lead.statusChangedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}`} style={{ cursor: 'default' }}>
+                                <span title={`${STATUS_VERB[lead.status]} ${new Date(lead.status === 'NEW' || !lead.statusChangedAt ? lead.submittedAt : lead.statusChangedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h12' })}`} style={{ cursor: 'default' }}>
                                   {STATUS_VERB[lead.status]} {rt.text}
                                 </span>
                                 {hasVia && (() => {
@@ -3848,7 +3848,7 @@ export default function LeadsPage() {
                                   <span>{displayDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} ({displayDate.toLocaleDateString('en-GB', { weekday: 'short' })})</span>
                                   {!isFollowUp && (
                                     <span style={{ color: '#64748b', fontWeight: 400, fontSize: 12 }}>
-                                      {apptDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                                      {apptDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h12' })}
                                     </span>
                                   )}
                                   {calendarNotSynced && (

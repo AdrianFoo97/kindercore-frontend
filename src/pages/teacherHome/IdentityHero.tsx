@@ -67,7 +67,7 @@ export default function IdentityHero({ name, greeting, ownPhoto, avatarColor, ro
     <section aria-label={who} style={heroFrame(topPerformer)}>
       <CardCover gold={topPerformer} />
       {topPerformer && (
-        // Top 8, not 12: at 320 px the pill passes over the house roof and 12 would touch its tip.
+        // Top 8; the toys sit lower on this card (ToyShelf), so the pill has clear space above the roof and the arch.
         <span style={{
           position: 'absolute', top: 8, right: 12, zIndex: 1,
           display: 'flex', alignItems: 'center', gap: 6, padding: '3px 10px', borderRadius: 999,

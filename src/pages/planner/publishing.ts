@@ -22,8 +22,8 @@ export function publishDateProblem(day: string, now: Date = new Date()): string 
   return startOfDay(day) <= now ? 'Pick a day after today — or choose Now.' : null;
 }
 
-/** "Publishes on 1 Jan 2027". */
-export const publishesOn = (iso: string) => `Publishes on ${new Date(iso).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+/** "Publishes on 1 Jan 2027" — the day on the Malaysian clock, whatever the device's time zone. */
+export const publishesOn = (iso: string) => `Publishes on ${new Date(iso).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })}`;
 
 /** Why a new draft can't be started (the branch is at the limit), or null. */
 export const draftLimitProblem = (drafts: number) => (drafts >= MAX_DRAFTS ? `This branch already has ${MAX_DRAFTS} drafts — delete one to start another.` : null);

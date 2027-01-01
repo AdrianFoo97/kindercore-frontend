@@ -58,7 +58,7 @@ export function weekLabel(weekStart: string): string {
 /** "Thu 5 Nov 2026, 10:10 am" — an exact moment on the Malaysian clock, for the record. */
 export function fmtMoment(iso: string): string {
   return new Date(iso).toLocaleString('en-GB', {
-    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kuala_Lumpur',
+    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h12', timeZone: 'Asia/Kuala_Lumpur',
   }).replace(/ at /, ', ');
 }
 

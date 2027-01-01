@@ -4073,8 +4073,11 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   - *Cover* (`CardCover`): 108 high, `#D4C5FC` (gold `#FDE08A`) fading to nothing — no line, no edge; the colour layer
     runs 156 behind the photo and greeting, masked by an S-curve (solid to 16, then .94 / .77 / .56 / .33 / .14 / .02 at
     32 / 52 / 72 / 92 / 116 / 140, transparent at 156) — never a straight ramp, never a line. Decoration, `aria-hidden`. No icon or pattern on it (the user's "Favourite icon" is gone).
-  - *Toys* (`ToyShelf`): start at `HERO_PAD + RING + PHOTO_GAP` (140), stand 16 above the cover's foot on a contact shadow
-    (`rgba(76,29,149,.12)`, gold `rgba(161,98,7,.14)`); the arch's middle is transparent, so it always matches the cover.
+  - *Toys* (`ToyShelf`): start at `HERO_PAD + RING + PHOTO_GAP` (140), stand 16 above the cover's foot (`FLOOR`) — **8 on
+    a gold card** (`GOLD_DROP`, user 2027-01-01: "add some spacing between the high performer badge and the shapes"), so
+    the pill has room; the toys then end ~14 above the greeting's letters — don't drop them further. They sit on a contact
+    shadow centred on the baseline (`bottom: floor − 6`, 12 high; `rgba(76,29,149,.12)`, gold `rgba(161,98,7,.14)`); the
+    arch's middle is transparent, so it always matches the cover.
     Toys keep their colours on the gold card. Last toy ends at 322 — fits a 328 card at 360.
   - *Photo*: `RING` 104, stroke 5, a 3 white edge; `BADGE` 34 on its corner; reaches 28 (`OVERLAP`) up into the cover.
     Gold: a full gold ring + glow (progress is in the track).
@@ -4084,8 +4087,9 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   - *The "High performer" pill* (user, 2027-01-01: "can put at the top right corner"; *built on dev 2027-01-01, reviewed,
     not released* — it used to sit first in the body): sentence case, `faTrophy` 11 + 6 gap, 12/800 white on `GOLD.deep`
     (4.9:1), padding 3 × 10, radius 999 (22 high). `position: absolute; top: 8; right: 12; z-index: 1` in the card
-    (`heroFrame` is already `relative`), over the cover, never wrapping (`white-space: nowrap`). 8 from the top keeps it
-    ≥ 4 clear of the house roof at a 288 card (320 phone) and 10 clear of the arch at 358 (390). Only on a High
+    (`heroFrame` is already `relative`), over the cover, never wrapping (`white-space: nowrap`). With the gold card's
+    lower toys it is 12 clear of the house roof's tip at a 288 card (320 phone) and 18 clear of the arch at 358 (390) —
+    checked on screen 2027-01-01. Only on a High
     Performer's card — nothing in its place otherwise. In the DOM right after `CardCover`, so it's read first.
   - *Body*: the track, the violet label, then the chip — all left-aligned, one group (track → label 10, label → chip ≈ 11).
 - **Favourite icon — removed** (user, 2026-12-31: "remove the select favourite icon function, and no need this icon").
