@@ -16,6 +16,8 @@ import { hasInAppHistory } from '../../hooks/useGoBack.js';
 import FormModal from './FormModal.js';
 import { GLASS_CIRCLE, GLASS_RIM_TOP, GLASS_SHEEN } from './glassCircle.js';
 import { STAFF } from './staffTheme.js';
+import { SafariEdgeTint } from './SafariEdgeTint.js';
+import { TEACHER_PALE, TEACHER_WASH } from './teacherPageBg.js';
 
 // The staff app is the same for everyone, whatever their position. Anyone who
 // also manages something gets one extra ⋯ item, "Manager view": the tiles
@@ -72,11 +74,13 @@ const TOPBAR_CSS = `
   }
   .kc-topbar[data-collapsed] .kc-glass-circle { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   @media (prefers-reduced-transparency: reduce) {
+    [data-safari-tint="top"][data-collapsed] { background: #f8fafc !important; }
     .kc-topbar-glass { background: #f8fafc !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
     .kc-topbar-glass::before { display: none; }
     .kc-topbar .kc-glass-circle { background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   }
   @media (prefers-contrast: more) {
+    [data-safari-tint="top"][data-collapsed] { background: #f8fafc !important; }
     .kc-topbar-glass {
       background: #f8fafc !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
       -webkit-mask-image: none !important; mask-image: none !important;
@@ -413,6 +417,9 @@ export default function TeacherTopBar() {
       {/* The scroll-edge fade (UI-CONVENTIONS §5 "Staff Home in the merged style" → Chrome): no hard line or shadow under
           the bar — the glass layer is SCROLL_EDGE px taller than the bar and fades out over that strip. It fades in
           (opacity) once the page has scrolled. */}
+      {/* iOS 26 Safari colours its status-bar area from a solid fixed element at the top (the glass is see-through and
+          takes no taps, so it's skipped, and the page showed through): the colour under the bar right now. */}
+      <SafariEdgeTint edge="top" colour={collapsesOnScroll && collapsed ? TEACHER_PALE : TEACHER_WASH} collapsed={collapsesOnScroll && collapsed} />
       {collapsesOnScroll && (
         <div className="kc-topbar-glass" aria-hidden style={{
           // Below 5, not 44: <header> below sets `position: relative` +

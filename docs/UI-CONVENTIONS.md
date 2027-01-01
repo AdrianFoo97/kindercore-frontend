@@ -1228,6 +1228,25 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
                                         [ 3 ]  times a month for each colleague
                                         Staff can nominate themselves    ( )
     ```
+  - **Rule form, v2** (user, 2027-01-01: "improve this ui"; *designed 2027-01-01, not built*; supersedes the sketch above
+    and the two-line limit rows below for **rules**; reward form unchanged but for the icon). The screenshot showed the
+    right column unreadable: three limits all labelled "Limit" and "Nominations" looking like one more field.
+    - *Columns by meaning*: **left = the activity and what it gives** — Activity (icon fused to the name), [Activity in
+      Chinese, FB-165], Description, 32, Points | Core values, 16, **Limit per person** (moved here: it's how often one
+      person gets the points, not a nomination setting). **Right = who it's open to** — Active, 24, [Who can receive it,
+      FB-165, then 32], Nominations. Measured on a mock-up at 1280 × 720 with every field on (FB-165 included): the card
+      ends ≈ 670, Save on screen.
+    - *Limit row = one line, a sentence*: `Segmented` **"Up to · No limit"** (was "A set number · No limit"), the box
+      64 × 36, the unit: "a month" (Limit per person; nominating themselves) · "a month per colleague" (nominating a
+      colleague). "No limit" → box and unit go. No "Limit" label: the nested rows sit 8 under their switch, indented 48;
+      Limit per person keeps its field label above. Problem line 4 under the row, same left edge. Phone: `Segmented` full
+      width 44, then box 64 × 44 + unit 15 on the next line. Names unchanged (radiogroup / box `aria-label`s).
+    - *Icon fused to the name*: one control — the button 48 × 36 (44 tall phone), `#f8fafc`, `1px #e2e8f0` with no right
+      border, radius 8 0 0 8, the icon 14 `#5a67d8` + `faCaretDown` 9 `#64748b`; the input radius 0 8 8 0. Focus as before.
+    - *"Activity in Chinese"* (FB-165, BR-PTS-386) under Activity, full width, `lang="zh"`, optional, ≤ 191, no placeholder.
+      *"Who can receive it"*: "Open to all or some positions" (§4) — on the two-column form the select sits **beside** the
+      `Segmented` (same row, fills the rest), names line under both.
+    - *"Nominations"* label 13/600 `#0f172a` like a field label; "Evidence" stays label-left at the group's left edge.
   - *Icon* — no longer a row of tiles: a **button leading the name's box**, same row, 8 apart; the label ("Activity" /
     "Reward name") above the row, `htmlFor` the box. 36 × 36 (44 phone), radius 8, the list's tile look — `#eef2ff`, icon
     16 `#5a67d8` — plus `1px #e2e8f0`, hover border `#cbd5e1`, focus `2px solid #5a67d8` offset 2; `aria-label` "Icon: Star",
@@ -2570,8 +2589,14 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     (`utils/themeColour.ts`, mounted once as `<ThemeColour />` at the router's top in `App.tsx`) that updates the one
     `<meta>`'s `content` in place, only when the hex changes, in a layout effect — never per page, never remove / re-add
     the tag, never reset on unmount (each of those flashes on route changes). The Navbar's blue is `ADMIN_BAR_BLUE` there
-    (one copy). iOS 26 Safari ignores `theme-color` and tints from the sticky top bar / `html` background itself (the
-    bullets above), so both must agree — they do.
+    (one copy). iOS 26 Safari ignores `theme-color`: it tints its status-bar area and the strip behind its toolbar from
+    a **solid fixed element at that edge**, skipping see-through layers that take no taps (our glass), else it shows the
+    page scrolling through. So the staff chrome carries `SafariEdgeTint` (`components/common/SafariEdgeTint.tsx`, built
+    2027-01-01): a 6 px solid fixed strip, `aria-hidden`, **under** the glass, in the colour already at that edge —
+    top (in `TeacherTopBar`, z 2): `TEACHER_WASH` at rest, `TEACHER_PALE` while the bar is collapsed (the glass's own
+    tint), `#f8fafc` collapsed under Reduce Transparency / Increase Contrast (the solid bar's); bottom (in
+    `TeacherMobileNav`, z 48, under `.tnav-edge`): `TEACHER_PALE`. New glass chrome at a screen edge gets one too; never
+    a strip in a colour that isn't already there (it must stay invisible).
   Page title: `STAFF_H1` (30 / 800 plum on a phone, 24 wider).
   **Background on a phone: the violet wash** (user, 2026-12-01: "all the page should have this kind of color design … for
   mobile view", pointing at Guides) — built: every page under the staff top bar at phone width (tabs, spokes,
@@ -5785,7 +5810,7 @@ Order: **loading → error → empty → content.**
   and **a value that hides something from staff**, said only while it does — Settings → Grow my pay, "Drive bonus a
   trip" blank or RM 0: "Blank or RM 0: staff don’t see this card." 12 `HR.muted` `#64748b`, 4 under the box (built
   2027-01-01; the card is "Drive to approved training", faCar, "RM 60 a trip" to staff, hidden at 0 — no allowance a day). Tie the
-  line to its box with `aria-describedby` (*review 2027-01-01: not wired yet*).
+  line to its box with `aria-describedby` (built: `MoneyBox`'s `describedBy`).
   Distinct from §6's reasons: a control that's *off* still says why. Older forms (Facilities' "At least one, up to 4 —
   photos under 10 MB…", Settings hints) drop theirs when touched. Nor is a placeholder a place for a hint that matters
   while typing: it's hidden the moment the box takes focus (`main.tsx`).

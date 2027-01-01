@@ -8042,6 +8042,18 @@ export const TEST_SUITES: TestSuite[] = [
     ],
   },
   {
+    id: 'fe-safari-edge-tint',
+    project: 'Frontend',
+    kind: 'Unit',
+    category: 'Tools',
+    file: 'src/tests/unit/safariEdgeTint.test.tsx',
+    area: "iPhone Safari: solid strips at the top and bottom edges of the staff app",
+    summary: "The real staff top bar and tab bar on a phone (the user, 2027-01-01): iOS 26 Safari colours its status-bar area and the strip behind its toolbar from a solid element fixed at that edge and ignores theme-color, so each bar puts a thin solid strip at its edge in the colour already there. If this broke, the page would show scrolling through Safari’s top and bottom bars again.",
+    cases: [
+      { name: "puts a solid strip fixed at the top in the top bar’s violet — the paler violet, marked as collapsed, once the bar collapses on scroll — and one at the bottom in the page’s pale violet, hidden from screen readers", explains: "Proves there is exactly one fixed strip at each edge, hidden from screen readers, and that the top one follows the bar: violet wash at the top of the page, the paler violet — marked as collapsed, so the accessibility settings can repaint it with the solid bar — once the page scrolls under the collapsed bar, and back again — so Safari’s top bar always matches what is under it." },
+    ],
+  },
+  {
     id: 'fe-scroll-parent-page',
     project: 'Frontend',
     kind: 'Unit',
