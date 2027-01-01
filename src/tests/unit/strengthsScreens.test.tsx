@@ -165,17 +165,25 @@ describe('My strengths — the person’s own page', () => {
       { ...MOMENT, id: 'g-2', date: '2026-03-04', at: '2026-03-04T09:05:00.000Z', rule: 'Tidied the playroom', suggestedByName: null, selfRequested: true },
       MOMENT,
     ];
-    page('t-1');
-    const moments = await screen.findByRole('region', { name: 'Moments' });
-    const items = await within(moments).findAllByRole('listitem');
-    // Only the day, no time (user, 2026-12-30): it shows once for two moments of the same day, still read out on the second.
-    const times = items.map(li => li.querySelector('time')!);
-    expect(times.map(t => t.getAttribute('dateTime'))).toEqual(['2026-03-04', '2026-03-04']);
-    expect(times.map(t => t.textContent)).toEqual(['4\u00a0Mar', '4\u00a0Mar']);
-    expect(moments.textContent).not.toMatch(/\d:\d\d|AM|PM/);
-    expect(within(items[0]).getByText('Your nomination')).toBeTruthy();
-    expect(within(items[1]).getByText('Nominated by Siti')).toBeTruthy();
-    expect(iconsIn(items[1])).toEqual(['hand-holding-heart', 'hands-holding-child']);
+    // Today is pinned in 2026, the moments' own year, so the day shows without a year whatever the real date (a date in
+    // another year adds it — momentDay). Only Date is faked: the page's reads and findBy still run on real timers.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-30T04:00:00.000Z'));
+    try {
+      page('t-1');
+      const moments = await screen.findByRole('region', { name: 'Moments' });
+      const items = await within(moments).findAllByRole('listitem');
+      // Only the day, no time (user, 2026-12-30): it shows once for two moments of the same day, still read out on the second.
+      const times = items.map(li => li.querySelector('time')!);
+      expect(times.map(t => t.getAttribute('dateTime'))).toEqual(['2026-03-04', '2026-03-04']);
+      expect(times.map(t => t.textContent)).toEqual(['4\u00a0Mar', '4\u00a0Mar']);
+      expect(moments.textContent).not.toMatch(/\d:\d\d|AM|PM/);
+      expect(within(items[0]).getByText('Your nomination')).toBeTruthy();
+      expect(within(items[1]).getByText('Nominated by Siti')).toBeTruthy();
+      expect(iconsIn(items[1])).toEqual(['hand-holding-heart', 'hands-holding-child']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('marks a moment with files by a paperclip after the rule’s name — no count, no › chevron — and a row that doesn’t open tells a screen reader it has attachments (user, 2026-12-30)', async () => {
