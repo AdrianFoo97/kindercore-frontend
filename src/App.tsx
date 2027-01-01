@@ -172,6 +172,9 @@ import AppraisalTasksPage from './pages/appraisals/AppraisalTasksPage.js';
 import AppraisalRunPage from './pages/appraisals/AppraisalRunPage.js';
 import TeacherMyTrainingPage from './pages/TeacherMyTrainingPage.js';
 import TeacherMyOnboardingPage from './pages/staffOnboarding/TeacherMyOnboardingPage.js';
+import TeacherExternalTrainingPage from './pages/externalTraining/TeacherExternalTrainingPage.js';
+import TeacherExternalCoursePage from './pages/externalTraining/TeacherExternalCoursePage.js';
+import TeacherSendProofPage from './pages/externalTraining/TeacherSendProofPage.js';
 import CriterionMarksPage from './pages/appraisals/CriterionMarksPage.js';
 import { loginUrlReturningTo } from './utils/loginReturn.js';
 import { isSignedIn } from './api/client.js';
@@ -542,6 +545,10 @@ export default function App() {
           <Route path="/teachers/:id/home" element={<ErrorBoundary><TeacherHomePage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-training" element={<ErrorBoundary><TeacherMyTrainingPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/my-training/onboarding" element={<ErrorBoundary><TeacherMyOnboardingPage /></ErrorBoundary>} />
+          {/* External training (ADR 0095 §8): the list, a course, and Send proof. */}
+          <Route path="/teachers/:id/my-training/external" element={<ErrorBoundary><TeacherExternalTrainingPage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/my-training/external/:courseId" element={<ErrorBoundary><TeacherExternalCoursePage /></ErrorBoundary>} />
+          <Route path="/teachers/:id/my-training/external/:courseId/proof" element={<ErrorBoundary><TeacherSendProofPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/settings" element={<ErrorBoundary><TeacherMySettingsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/settings/notifications" element={<ErrorBoundary><TeacherNotificationSettingsPage /></ErrorBoundary>} />
           <Route path="/teachers/:id/settings/report-bug" element={<ErrorBoundary><TeacherReportBugPage /></ErrorBoundary>} />

@@ -12,7 +12,9 @@ export type DraftForm =
   | 'incident' | 'facility' | 'purchase' | 'nominate' | 'reward-receipt'
   | 'personal-task' | 'guide' | 'notice' | 'bug' | 'feature' | 'display-name'
   /** A staff record's unsaved training ticks: one draft per person (the record id), for one semester. */
-  | 'training-record';
+  | 'training-record'
+  /** A half-written proof of an external training course: one draft per course (the record id). */
+  | 'training-proof';
 
 export interface DraftKeyParts {
   /** The signed-in user (an admin in View Staff App is a different user). */

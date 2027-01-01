@@ -260,7 +260,7 @@ function FileMedia({ file, cacheKey, load, allowDownload, isMobile, alt }: {
   }
   if (!url) {
     if (!showLoading) return null;
-    return <MiddleState icon={faSpinner} spin text={file.kind === 'image' ? 'Loading photo…' : `Loading ${noun} (${fileSizeLabel(file.size)})…`} />;
+    return <MiddleState icon={faSpinner} spin text={file.kind === 'image' ? 'Loading photo…' : `Loading ${noun}${file.size === undefined ? '' : ` (${fileSizeLabel(file.size)})`}…`} />;
   }
 
   const fit: CSSProperties = isMobile
@@ -312,7 +312,7 @@ function PdfCard({ file, load }: { file: PrivateFile; load: (fileId: string) => 
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', maxWidth: 320, padding: '0 24px', textAlign: 'center' }}>
       <FontAwesomeIcon icon={faFilePdf} style={{ fontSize: 40, color: '#e2e8f0' }} />
       <div style={{ marginTop: 16, fontSize: 15, fontWeight: 600, color: '#fff', lineHeight: 1.35, overflowWrap: 'anywhere' }}>{file.name}</div>
-      <div style={{ marginTop: 4, fontSize: 13, color: '#cbd5e1' }}>PDF · {fileSizeLabel(file.size)}</div>
+      <div style={{ marginTop: 4, fontSize: 13, color: '#cbd5e1' }}>{file.size === undefined ? 'PDF' : `PDF · ${fileSizeLabel(file.size)}`}</div>
       <button type="button" onClick={() => void open()} disabled={opening} style={{
         ...OUTLINE_BUTTON, height: 44, marginTop: 16, cursor: opening ? 'default' : 'pointer',
       }}>

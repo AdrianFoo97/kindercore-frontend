@@ -280,6 +280,11 @@ export function teacherTopBar(pathname: string, search: string = ''): TopBarStat
     // Opened from the Onboarding card in My training — real history back.
     return { title: 'Onboarding', showBack: true, backTo: GO_BACK };
   }
+  if (tail.startsWith('my-training/external')) {
+    // External training: the list (from My training's card), a course (from the list or a bell), Send proof — real
+    // history back. The course page's own h1 names the course.
+    return { title: tail.endsWith('/proof') ? 'Send proof' : /^my-training\/external\/[^/]+$/.test(tail) ? 'Course' : 'External training', showBack: true, backTo: GO_BACK };
+  }
   if (tail === 'my-training') {
     // Opened from Home's quick actions — real history back.
     return { title: 'My training', showBack: true, backTo: GO_BACK };

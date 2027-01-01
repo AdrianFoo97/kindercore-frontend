@@ -76,6 +76,10 @@ export const TABLE_NOTES: Record<string, { domain: Domain; about: string }> = {
   MedicalClaimFile: { domain: 'Pay & allowances', about: 'A receipt (photo or PDF) on a medical claim — up to 3, private, opened only by the staff member and HR with pay access. Removed with the claim.' },
   MedicalClaimLimit: { domain: 'Pay & allowances', about: 'A staff member’s own medical claim limit, replacing the school’s (Settings → Medical claims) with the school’s period. 0 = not covered.' },
   MedicalClaimHistory: { domain: 'Pay & allowances', about: 'Every step of a medical claim (recorded, edited, paid, not paid, deleted) and every change to the school’s or a person’s limit: before, after, reason and who. Never changed; outlives a deleted claim.' },
+  TrainingCompletion: { domain: 'Pay & allowances', about: 'An external training course a staff member has Done, in a semester — ticked by whoever records their training, or from an approved proof (with the date attended). Counted courses decide the training allowance.' },
+  TrainingProof: { domain: 'Pay & allowances', about: 'A staff member’s proof that they attended an external training course: the date attended (which decides the semester), a note, and whether it waits, was approved or was rejected (with the reason), by whom and when. Withdrawn while waiting, it is removed.' },
+  TrainingProofFile: { domain: 'Pay & allowances', about: 'A photo or PDF on a training proof — up to 3, private, opened only by the staff member, whoever records their training and admins. Removed with a withdrawn proof.' },
+  TrainingHistory: { domain: 'Pay & allowances', about: 'Every step of a staff member’s external training: a course ticked or unticked, a proof sent, withdrawn, approved or rejected (with the reason), and who did it. Never changed; outlives a withdrawn proof.' },
 
   // Career & appraisals
   CareerRecord: { domain: 'Career & appraisals', about: 'A teacher\'s position history — each move, promotion or start date.' },

@@ -6,6 +6,7 @@ import type { AppNotification } from '../../api/notifications.js';
 import { NOTIFICATION_REFRESHES, arrivedKinds } from '../../api/refresh.js';
 import { noticeBoardKey } from '../../api/staffNotices.js';
 import { waitingRequestsKey } from '../../api/points.js';
+import { personIncentivesKey } from '../../api/payIncentives.js';
 
 // How fresh a screen keeps itself (ARCHITECTURE §8): when the bell's poll brings a new notification, the screens it's about
 // are refreshed (api/refresh.ts NOTIFICATION_REFRESHES) — never on the first load, never when a notification is only marked
@@ -84,6 +85,16 @@ describe('Notifications — which screens a new one refreshes', () => {
       expect(overlaps(key, noticeBoardKey), `${kind} → ${JSON.stringify(key)} refreshes the Notices board`).toBe(false);
       expect(overlaps(key, ['operating-cost-entries']), `${kind} → ${JSON.stringify(key)} refreshes the Operating costs editor`).toBe(false);
     }
+  });
+});
+
+describe('Notifications — a training proof decided', () => {
+  it('refreshes the person’s own training pages and Grow my pay’s training card when their proof is approved or not', () => {
+    const keys = NOTIFICATION_REFRESHES.MY_TRAINING_PROOF ?? [];
+    expect(keys).toEqual(expect.arrayContaining([['external-training'], ['pay-incentives']]));
+    // Grow my pay (My pay) reads the person's incentives under this key; the refresh must reach it.
+    const growMyPay = personIncentivesKey('t-tina');
+    expect(keys.some(k => JSON.stringify(growMyPay.slice(0, k.length)) === JSON.stringify(k))).toBe(true);
   });
 });
 

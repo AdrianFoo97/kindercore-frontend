@@ -52,7 +52,7 @@ export default function PrivateAttachments({ files, cacheKey, load, size = THUMB
             {f.kind === 'image' ? <ImageThumb file={f} cacheKey={cacheKey} load={load} /> : f.kind === 'pdf' ? <PdfThumb name={f.name} /> : (
               <span style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, color: '#fff' }}>
                 <FontAwesomeIcon icon={faPlay} style={{ fontSize: 16 }} />
-                <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.85 }}>{fileSizeLabel(f.size)}</span>
+                {f.size !== undefined && <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.85 }}>{fileSizeLabel(f.size)}</span>}
               </span>
             )}
           </button>
@@ -80,12 +80,15 @@ function ImageThumb(props: FileProps) {
   return url ? <img src={url} alt={props.file.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : null;
 }
 
-/** A document has no picture: its icon and name. Grey, not red — red means a problem here. */
+/** A document has no picture: its icon and name on one line, without ".pdf" (the tile's label and title keep it whole). Grey, not red — red means a problem here. */
 function PdfThumb({ name }: { name: string }) {
   return (
     <span style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, padding: 4, color: '#475569' }}>
       <FontAwesomeIcon icon={faFilePdf} style={{ fontSize: 18, color: '#475569' }} />
-      <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>{name}</span>
+      <span style={{
+        fontSize: 11, fontWeight: 600, lineHeight: 1.2, maxWidth: '100%', padding: '0 6px', boxSizing: 'border-box',
+        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+      }}>{name.replace(/\.pdf$/i, '')}</span>
     </span>
   );
 }

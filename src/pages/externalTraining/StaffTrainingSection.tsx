@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleCheck, faCircleInfo, faEye } from '@fortawesome/free-solid-svg-icons';
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
+import { faCircleCheck, faCircleInfo, faCircleXmark, faClock, faEye } from '@fortawesome/free-solid-svg-icons';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useToast } from '../../components/common/Toast.js';
@@ -11,23 +13,32 @@ import { useSignedInUser } from '../../utils/signedInUser.js';
 import { keptValue, myDraftKey, readDraft } from '../../utils/formDrafts.js';
 import { useKeptDraft } from '../../hooks/useKeptDraft.js';
 import ConfirmDialog from '../../components/common/ConfirmDialog.js';
+import { PrivateFileViewer } from '../../components/common/PrivateAttachments.js';
 import { ApiError } from '../../api/client.js';
 import {
-  fetchTrainingRecord, invalidateTrainingRecord, saveTrainingRecord, trainingRecordKey, type RecordCourse, type TrainingRecord,
+  fetchProofFile, fetchTrainingRecord, invalidateTrainingRecord, proofFileKey, saveTrainingRecord, trainingRecordKey,
+  type CourseProof, type RecordCourse, type TrainingRecord,
 } from '../../api/externalTraining.js';
 import type { Semester } from '../../api/payIncentives.js';
 import { failText, fieldStyle } from '../medicalClaims/claimUi.js';
 import { moneyText, semesterText, trainingProgress } from '../payIncentives/incentiveWords.js';
 import { EYEBROW, HR, LoadFailed, RecordBand, SaveRow, SetUpLine, recordCard } from '../payIncentives/payIncentivesUi.js';
 import { useStaffAccess } from '../teachers/staffAccess.js';
-import { ONCE_ONLY, OWN_TRAINING, REMOVED_FROM_LIST, recordGroups, recordedText, semesterGroupText, trainingChangedText, yearGroupText } from './trainingWords.js';
+import {
+  ONCE_ONLY, OWN_TRAINING, PROOF_NO_LONGER_WAITING, REMOVED_FROM_LIST, UNTICK_PROOF, proofRejectedText, proofSentText, recordGroups, recordedText, semesterGroupText,
+  tickApprovesText, trainingChangedText, yearGroupText,
+} from './trainingWords.js';
+import { fullDayText } from '../medicalClaims/claimWords.js';
+import WaitingProofsCard from './WaitingProofsCard.js';
 
 // The staff record's Training section (external-training.md BR-TRN-11, 17; ADR 0095 §2, §5; the designer's spec §2):
 // which courses on the list for the person's position they have Done, for a semester (this one, or one of the 5 before
 // it). Whoever records their training ticks and saves (the server checks: trainingRecorder — it never needs pay); on
 // their own record everything is shown but off. The allowance line shows only with pay (the server sends it only then).
+// Above the courses, the proofs waiting for a decision (WaitingProofsCard); each course says what became of its proof.
 
 const GREEN = '#047857';
+const AMBER = '#b45309';
 
 /** The unsaved ticks: for one semester at a time (saving one can change another's Done set — a yearly or once-only
  *  course), with what the page last read as Done for it (`base`, sent with the save so a stale page is refused). */
@@ -41,6 +52,13 @@ const sameIds = (a: string[], b: string[]) => {
   const left = new Set(a), right = new Set(b);
   return left.size === right.size && [...left].every(id => right.has(id));
 };
+
+/** The ticks moved onto a new Done set: what it made Done is added, what it took off is dropped, the rest kept as ticked. */
+function rebasedIds(ticks: Ticks, done: string[]): string[] {
+  const added = done.filter(id => !ticks.base.includes(id));
+  const taken = ticks.base.filter(id => !done.includes(id));
+  return [...new Set([...ticks.ids.filter(id => !taken.includes(id)), ...added])];
+}
 
 export default function StaffTrainingSection({ teacherId }: { teacherId: string }) {
   const { isMobile } = useIsMobile();
@@ -65,15 +83,37 @@ export default function StaffTrainingSection({ teacherId }: { teacherId: string 
   });
   const slow = useDelayedFlag(q.isPending);
 
-  // Whenever the ticks' semester is read (on opening, and after every refetch), ticks kept against another Done set go.
+  /** The record on screen when the recorder's own approval started: the next other one read for that semester shows the
+   *  Done set it moved (set before the approval is sent, so a read before its answer counts too; cleared if it fails). */
+  const approvingOn = useRef<TrainingRecord | null>(null);
+  // Whenever the ticks' semester is read (on opening, and after every refetch), ticks kept against another Done set go —
+  // unless the recorder's own approval moved it: then they stay, on the new Done set, with what it made Done ticked too.
   const fresh = q.data && !q.isPlaceholderData ? q.data : null;
-  const stale = !!fresh && !!ticks && ticks.semester === fresh.semester && !sameIds(ticks.base, fresh.doneCourseIds);
-  const staleFor = stale && ticks ? ticks.semester : null;
   useEffect(() => {
-    if (!staleFor) return;
-    setChangedFor(staleFor);
+    if (!fresh) return;
+    const mark = approvingOn.current;
+    const byOwnApproval = !!mark && fresh !== mark && fresh.semester === mark.semester;
+    if (byOwnApproval) approvingOn.current = null;
+    if (!ticks || ticks.semester !== fresh.semester || sameIds(ticks.base, fresh.doneCourseIds)) return;
+    if (byOwnApproval) {
+      const ids = rebasedIds(ticks, fresh.doneCourseIds);
+      if (sameIds(ids, fresh.doneCourseIds)) { settled(); setTicks(null); } else setTicks({ ...ticks, ids, base: fresh.doneCourseIds });
+      return;
+    }
+    setChangedFor(ticks.semester);
     settled(); setTicks(null);
-  }, [staleFor, settled]);
+  }, [fresh, ticks, settled]);
+
+  // Opened from the bell (?proof=): that proof is highlighted if it still waits, else a line says it doesn't (spec §2 B4).
+  const [params] = useSearchParams();
+  const linked = params.get('proof');
+  // Checked once per link, on the first read after it — so approving the linked proof doesn't then call it gone.
+  const [linkCheck, setLinkCheck] = useState<{ proofId: string; gone: boolean } | null>(null);
+  useEffect(() => {
+    if (!linked || !fresh || linkCheck?.proofId === linked) return;
+    setLinkCheck({ proofId: linked, gone: !(fresh.waiting ?? []).some(p => p.id === linked) });
+  }, [linked, fresh, linkCheck]);
+  const linkGone = !!linked && linkCheck?.proofId === linked && linkCheck.gone;
 
   if (!q.data) {
     return (
@@ -85,10 +125,18 @@ export default function StaffTrainingSection({ teacherId }: { teacherId: string 
   }
   const d = q.data;
   const current = d.semesters[0] ?? d.semester;
+  const ownBandId = `own-training-${teacherId}`;
+  const waiting = d.waiting ?? [];
   return (
     <div>
-      {own && <RecordBand id={`own-training-${teacherId}`} icon={faEye} text={OWN_TRAINING} />}
+      {own && <RecordBand id={ownBandId} icon={faEye} text={OWN_TRAINING} />}
       {changedFor && <RecordBand live icon={faCircleInfo} text={trainingChangedText(changedFor)} />}
+      {linkGone && <RecordBand icon={faCircleInfo} text={PROOF_NO_LONGER_WAITING} />}
+      {waiting.length > 0 && (
+        <WaitingProofsCard teacherId={teacherId} firstName={d.firstName ?? ''} waiting={waiting} current={current} own={own}
+          ownBandId={ownBandId} isMobile={isMobile} highlight={linked && waiting.some(p => p.id === linked) ? linked : null}
+          ownApproval={{ started: () => { approvingOn.current = fresh; }, failed: () => { approvingOn.current = null; } }} />
+      )}
       <CoursesCard teacherId={teacherId} d={d} current={current} picked={semester ?? current} activeKey={trainingRecordKey(teacherId, semester)}
         own={own} isMobile={isMobile} loading={q.isPlaceholderData} canOpenSettings={opensTrainingSettings}
         ticks={ticks} onTicks={next => { setChangedFor(null); if (next) setTicks(next); else dropTicks(); }}
@@ -124,6 +172,8 @@ function CoursesCard({ teacherId, d, current, picked, activeKey, own, isMobile, 
   const [failure, setFailure] = useState<string | null>(null);
   /** The semester picked while ticks were unsaved: the question is open until it's answered. */
   const [leavingFor, setLeavingFor] = useState<Semester | null>(null);
+  /** The proof whose files are open, with the course it is for. */
+  const [viewing, setViewing] = useState<{ proof: CourseProof; courseName: string } | null>(null);
   // Off while a save runs too, so a tick can't land between what's sent and the answer.
   const off = own || loading || busy;
 
@@ -215,7 +265,7 @@ function CoursesCard({ teacherId, d, current, picked, activeKey, own, isMobile, 
                   <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                     {g.courses.map((c, i) => <CourseRow key={c.id} course={c} first={i === 0} ticked={ticked.has(c.id)} done={saved.has(c.id)}
                       off={off || g.history || !!c.done?.tooOld} greyed={g.history} viewed={d.semester} own={own} ownBandId={`own-training-${teacherId}`} isMobile={isMobile}
-                      onToggle={() => toggle(c.id)} />)}
+                      firstName={d.firstName ?? ''} onToggle={() => toggle(c.id)} onViewProof={proof => setViewing({ proof, courseName: c.name })} />)}
                   </ul>
                 </div>
               ))}
@@ -237,28 +287,45 @@ function CoursesCard({ teacherId, d, current, picked, activeKey, own, isMobile, 
           confirmLabel="Save" loading={busy} loadingLabel="Saving…" altLabel="Discard" altDestructive
           onConfirm={() => void answer.save()} onAlt={answer.discard} onCancel={answer.cancel} />
       )}
+      {viewing && (
+        <PrivateFileViewer files={viewing.proof.files} index={0} cacheKey={proofFileKey(viewing.proof.id)}
+          load={fileId => fetchProofFile(teacherId, viewing.proof.id, fileId)}
+          caption={{ title: viewing.courseName, sub: `Attended ${fullDayText(viewing.proof.attendedOn)}` }}
+          onClose={() => setViewing(null)} />
+      )}
     </section>
   );
 }
 
 /**
  * One course: the box (ticked = Done once saved; the row is its label), whether it's mandatory, and its saved status —
- * Done or Not done — with how a Done one was recorded under it. A record too old to change keeps its box ticked and off,
- * so the save sends it as it is (the server refuses unticking it).
+ * Done, Waiting for approval (a proof waits for the period), Not approved (its latest proof was rejected) or Not done —
+ * with how it got there under it. A record too old to change keeps its box ticked and off, so the save sends it as it is
+ * (the server refuses unticking it). A tick or untick that changes a proof says so under the row before Save.
  */
-function CourseRow({ course: c, first, ticked, done, off, greyed, viewed, own, ownBandId, isMobile, onToggle }: {
+function CourseRow({ course: c, first, ticked, done, off, greyed, viewed, own, ownBandId, isMobile, firstName, onToggle, onViewProof }: {
   course: RecordCourse; first: boolean; ticked: boolean; done: boolean; off: boolean; greyed: boolean; viewed: Semester; own: boolean;
-  ownBandId: string; isMobile: boolean; onToggle: () => void;
+  ownBandId: string; isMobile: boolean; firstName: string; onToggle: () => void; onViewProof: (proof: CourseProof) => void;
 }) {
+  const proof = c.proof ?? null;
+  const waiting = !done && proof?.status === 'WAITING';
+  const rejected = !done && proof?.status === 'REJECTED';
   const kind = <span style={{ fontSize: 13, color: HR.muted }}>{c.mandatory ? 'Mandatory' : 'Optional'}</span>;
-  const status = done
-    ? (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color: GREEN }}>
-        <FontAwesomeIcon icon={faCircleCheck} style={{ fontSize: 11 }} />Done
-      </span>
-    )
+  const status = done ? <StatusPill icon={faCircleCheck} color={GREEN} text="Done" />
+    : waiting ? <StatusPill icon={faClock} color={AMBER} text="Waiting for approval" />
+    : rejected ? <StatusPill icon={faCircleXmark} color={HR.muted} text="Not approved" />
     : <span style={{ fontSize: 13, color: HR.muted }}>Not done</span>;
-  const recorded = c.done && <span style={{ display: 'block', marginTop: 2, fontSize: 12, fontWeight: 400, color: HR.muted }}>{recordedText(c.done, viewed)}</span>;
+  // A proof that was decided can be looked at again (a waiting one is in the card above).
+  const viewable = proof && proof.status !== 'WAITING' && ((done && c.done?.source === 'PROOF') || rejected) ? proof : null;
+  const how = c.done ? recordedText(c.done, viewed) : waiting ? proofSentText(proof, viewed) : rejected ? proofRejectedText(proof, viewed) : null;
+  const recorded = how && (
+    <span style={{ display: 'block', marginTop: 2, fontSize: 12, fontWeight: 400, color: HR.muted }}>
+      {how}
+      {viewable && <>{' · '}<ViewProofButton isMobile={isMobile} onPress={() => onViewProof(viewable)} /></>}
+    </span>
+  );
+  const consequence = ticked && !done && proof?.status === 'WAITING' ? tickApprovesText(firstName)
+    : !ticked && done && c.done?.source === 'PROOF' ? UNTICK_PROOF : null;
   return (
     <li style={{ borderTop: first ? undefined : `1px solid ${HR.border}` }}>
       <label style={{
@@ -280,7 +347,31 @@ function CourseRow({ course: c, first, ticked, done, off, greyed, viewed, own, o
         {!isMobile && kind}
         {!isMobile && <span style={{ minWidth: 0, padding: recorded ? '4px 0' : undefined }}>{status}{recorded}</span>}
       </label>
+      {consequence && (
+        <p style={{ display: 'flex', alignItems: 'flex-start', gap: 6, margin: '0 0 8px 26px', fontSize: 12, color: HR.text }}>
+          <FontAwesomeIcon icon={faCircleInfo} style={{ marginTop: 2, fontSize: 11 }} />{consequence}
+        </p>
+      )}
     </li>
+  );
+}
+
+function StatusPill({ icon, color, text }: { icon: IconDefinition; color: string; text: string }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color }}>
+      <FontAwesomeIcon icon={icon} style={{ fontSize: 11 }} />{text}
+    </span>
+  );
+}
+
+/** "View proof": a text button inside the row's label (a press opens the files, never ticks), 28 / 44 px to hit. */
+function ViewProofButton({ isMobile, onPress }: { isMobile: boolean; onPress: () => void }) {
+  const pad = isMobile ? 12 : 4;
+  return (
+    <button type="button" onClick={e => { e.preventDefault(); onPress(); }} style={{
+      display: 'inline', padding: `${pad}px 4px`, margin: `-${pad}px -4px`, border: 'none', background: 'none', cursor: 'pointer',
+      fontSize: 13, fontWeight: 600, color: HR.accentText, fontFamily: 'inherit',
+    }}>View proof</button>
   );
 }
 

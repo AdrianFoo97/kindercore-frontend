@@ -45,6 +45,10 @@ export const NOTIFICATION_REFRESHES: Record<string, QueryKey[]> = {
   MY_REWARD_DELIVERED: [['points-redemptions'], ['points-teacher'], ['points-tx']],
   // Someone redeemed a reward for whole-school HR to deliver (FB-102 F2).
   REWARD_REDEEMED: [['points-hr', 'redemptions'], ['points-hr', 'redemption-summary']],
+  // A proof of training to decide (ADR 0095): the staff record's Training section; its outcome, the person's own pages
+  // and Grow my pay's training card (an approval makes a course Done).
+  TRAINING_PROOF_SENT: [['training-records']],
+  MY_TRAINING_PROOF: [['external-training'], ['pay-incentives']],
   NEW_STAFF_JOIN: [['staff-joins']],
   ONBOARDING_SELF_DONE: [['staff-onboarding']],
   GUIDE_SUGGESTED: [['sop-revisions']],

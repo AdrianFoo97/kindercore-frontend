@@ -125,6 +125,13 @@ describe('Teacher app — the back arrow', () => {
     for (const [tail, title] of cases) expect(teacherTopBar(`/teachers/t/${tail}`), tail).toEqual({ title, showBack: true, backTo: GO_BACK });
   });
 
+  it('titles External training’s pages — the list “External training”, a course “Course”, Send proof “Send proof” — each with a back arrow to wherever it was opened from', () => {
+    expect(teacherTopBar('/teachers/t/my-training/external')).toEqual({ title: 'External training', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/my-training/external/c-first-aid')).toEqual({ title: 'Course', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/my-training/external/c-first-aid', '?semester=2026-S2')).toEqual({ title: 'Course', showBack: true, backTo: GO_BACK });
+    expect(teacherTopBar('/teachers/t/my-training/external/c-first-aid/proof')).toEqual({ title: 'Send proof', showBack: true, backTo: GO_BACK });
+  });
+
   it('gives My pay a back arrow that returns to wherever it was opened from, as it is no longer a tab', () => {
     expect(teacherTopBar('/teachers/t/my-compensation')).toEqual({ title: 'My pay', showBack: true, backTo: GO_BACK });
     expect(teacherTopBar('/teachers/t/my-compensation/')).toEqual({ title: 'My pay', showBack: true, backTo: GO_BACK });

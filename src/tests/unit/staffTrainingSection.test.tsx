@@ -157,7 +157,7 @@ describe('The staff record’s Training section', () => {
     signedInAs('t-ann');
     wrap(<StaffTrainingSection teacherId="t-ann" />);
     const c = await findCard();
-    const band = screen.getByText('This is your own training. Someone else records it.');
+    const band = screen.getByText('This is your own training. Someone else records it and decides your proofs.');
     for (const box of within(c).getAllByRole('checkbox')) {
       expect(box).toBeDisabled();
       expect(box).toHaveAttribute('aria-describedby', band.id);

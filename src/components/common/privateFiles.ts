@@ -9,7 +9,8 @@ import { ApiError } from '../../api/client.js';
 export interface PrivateFile {
   id: string;
   kind: 'image' | 'video' | 'pdf';
-  size: number;
+  /** Bytes. Left out where the read doesn't send it: then no size is shown (never a made-up one). */
+  size?: number;
   name: string;
 }
 

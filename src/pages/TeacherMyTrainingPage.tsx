@@ -2,8 +2,12 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChalkboardUser, faChevronRight, faCircleExclamation, faRocket } from '@fortawesome/free-solid-svg-icons';
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
+import { faChalkboardUser, faChevronRight, faCircleExclamation, faGraduationCap, faRocket } from '@fortawesome/free-solid-svg-icons';
 import { fetchMyTraining, recordTrainingGiven, trainingKey, type TrainingItem } from '../api/sop-observations.js';
+import { externalTrainingKey, fetchExternalTraining } from '../api/externalTraining.js';
+import { ON_RETURN } from '../api/refresh.js';
+import { cardWords } from './externalTraining/staffTrainingWords.js';
 import FormModal from '../components/common/FormModal.js';
 import SegmentedControl, { type Segment } from '../components/common/SegmentedControl.js';
 import { useToast } from '../components/common/Toast.js';
@@ -16,6 +20,7 @@ import { STAFF, STAFF_CARD, STAFF_H1, STAFF_RADIUS } from '../components/common/
 import { RefreshFailedLine, StaffStateCard, StaffStatePill } from '../components/common/StaffStateCard.js';
 import { myOnboardingQuery } from './staffOnboarding/MyOnboardingPanel.js';
 import { useOthersStaffApp } from '../hooks/useOthersStaffApp.js';
+import { viewedStaffId } from '../utils/staffAppWindow.js';
 import { ViewOnlyBand } from './rewards/rewardsUi.js';
 import { useStaffName } from './staffApp/OthersAppOnly.js';
 import {
@@ -54,6 +59,15 @@ export default function TeacherMyTrainingPage() {
   // Shares the onboarding panel's copy (same key and options).
   const onboarding = useQuery(myOnboardingQuery(id));
   const onboardingLoad = useFailedLoad(onboarding);
+  // External training (ADR 0095 §8): this semester's summary for the card; no card without a live course (BR-TRN-25).
+  // Read only as the person: their own app, or a View Staff App window of theirs (the server answers as them). A manager
+  // opening someone else's My training elsewhere gets no card — the server would refuse the read (ADR 0095 §8).
+  const readsAsPerson = !useOthersStaffApp(id) || viewedStaffId() === id;
+  const external = useQuery({ queryKey: externalTrainingKey(id), queryFn: () => fetchExternalTraining(id), enabled: !!id && readsAsPerson, ...ON_RETURN });
+  const externalLoad = useFailedLoad(external);
+  // Both failing say so once, with one Retry for both.
+  const checksLoad = useFailedLoad(onboarding, external);
+  const externalCard = external.data ? cardWords(external.data.summary) : null;
   /** The training a trainer is recording as given (the sheet is open for it). */
   const [recording, setRecording] = useState<TrainingItem | null>(null);
   // Someone else's app (View Staff App): their training, read-only — "Record training given" would record it as the
@@ -65,6 +79,8 @@ export default function TeacherMyTrainingPage() {
   // training (user, 2026-12-28). An old ?tab=onboarding link opens Trainee.
   const tab: TrainingTab = params.get('tab') === 'trainer' ? 'trainer' : 'trainee';
   const withOnboarding = tab === 'trainee' && showsOnboarding(onboarding.data);
+  const withExternal = tab === 'trainee' && !!externalCard;
+  const notChecked = [onboardingLoad.failed && 'onboarding', externalLoad.failed && 'external training'].filter(Boolean).join(' and ');
   const openCount = (list: TrainingItem[] | undefined) => {
     const n = (list ?? []).filter(i => i.status !== 'CERTIFIED').length;
     return n > 0 ? n : undefined;
@@ -85,20 +101,24 @@ export default function TeacherMyTrainingPage() {
         </div>
         {others && <ViewOnlyBand name={name} preview={false} text={`Viewing ${name ? `${name}’s` : 'their'} training. Only ${name ?? 'they'} can record training given.`} />}
         {/* Failed with nothing to show: SOP training works as ever; onboarding waits for a Retry. */}
-        {tab === 'trainee' && onboardingLoad.failed && (
+        {tab === 'trainee' && notChecked && (
           <p role="alert" style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 14, color: C.sub }}>
             <FontAwesomeIcon icon={faCircleExclamation} aria-hidden style={{ fontSize: 13, color: C.amber }} />
-            Couldn’t check your onboarding.
-            <button type="button" aria-disabled={onboardingLoad.retrying || undefined} onClick={onboardingLoad.retrying ? undefined : onboardingLoad.retry}
-              className="kc-press-text" style={onboardingLoad.retrying ? { ...retryButton, color: C.muted, cursor: 'default' } : retryButton}>
-              {onboardingLoad.retrying ? 'Trying again…' : 'Retry'}
+            Couldn’t check your {notChecked}.
+            <button type="button" aria-disabled={checksLoad.retrying || undefined} onClick={checksLoad.retrying ? undefined : checksLoad.retry}
+              className="kc-press-text" style={checksLoad.retrying ? { ...retryButton, color: C.muted, cursor: 'default' } : retryButton}>
+              {checksLoad.retrying ? 'Trying again…' : 'Retry'}
             </button>
           </p>
         )}
-        {/* A new joiner's onboarding is one more card in the list, above their SOP training (user, 2026-12-28). */}
-        {withOnboarding && onboarding.data && (
-          <ul style={{ listStyle: 'none', margin: '0 0 16px', padding: 0 }}>
-            <OnboardingRow teacherId={id} groups={onboarding.data.groups} />
+        {/* A new joiner's onboarding, then their external training: cards above their SOP training (user, 2026-12-28). */}
+        {(withOnboarding || withExternal) && (
+          <ul style={{ listStyle: 'none', margin: '0 0 16px', padding: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {withOnboarding && onboarding.data && <OnboardingRow teacherId={id} groups={onboarding.data.groups} />}
+            {withExternal && externalCard && (
+              <SummaryCard icon={faGraduationCap} title="External training" count={externalCard.count} finished={externalCard.finished}
+                share={externalCard.share} line={externalCard.line} to={`/teachers/${id}/my-training/external`} ariaLabel={externalCard.ariaLabel} />
+            )}
           </ul>
         )}
         <TrainingList asTrainer={tab === 'trainer'} q={training} onRecord={others ? null : setRecording} />
@@ -160,34 +180,53 @@ function OnboardingRow({ teacherId, groups }: { teacherId: string; groups: { tas
   const done = tasks.filter(t => t.done).length;
   const finished = done === tasks.length;
   const left = tasks.length - done;
-  const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+  return (
+    <SummaryCard icon={faRocket} title="Onboarding" count={finished ? 'Done' : `${done} of ${tasks.length} done`} finished={finished}
+      share={tasks.length ? done / tasks.length : 0} line={finished ? 'All tasks ticked' : `${left} ${left === 1 ? 'task' : 'tasks'} to do`}
+      to={`/teachers/${teacherId}/my-training/onboarding`} ariaLabel={`Onboarding, ${done} of ${tasks.length} done`} />
+  );
+}
+
+/**
+ * A programme on Trainee, set apart from the SOP rows (onboarding, external training): white, the one filled violet tile,
+ * its title and count, a bar, and a line. With no count (only optional courses) there is no bar either.
+ */
+function SummaryCard({ icon, title, count, finished, share, line, to, ariaLabel }: {
+  icon: IconDefinition; title: string;
+  /** "1 of 3 done" / "Done"; null: no count and no bar. */
+  count: string | null; finished: boolean;
+  /** The bar's share done, 0–1; null: no bar. */
+  share: number | null;
+  line: string; to: string; ariaLabel: string;
+}) {
   return (
     <li>
-      <Link to={`/teachers/${teacherId}/my-training/onboarding`} aria-label={`Onboarding, ${done} of ${tasks.length} done`} className="kc-press-row kc-focus-in" style={{
+      <Link to={to} aria-label={ariaLabel} className="kc-press-row kc-focus-in" style={{
         display: 'flex', alignItems: 'center', gap: 14, textDecoration: 'none', color: 'inherit', WebkitTapHighlightColor: 'transparent',
         background: C.card, borderRadius: STAFF_RADIUS.banner, padding: 16,
       }}>
-        {/* The one filled tile on the page: onboarding set apart from the SOP training (user, 2026-12-28). */}
         <span aria-hidden style={{
           width: 44, height: 44, borderRadius: STAFF_RADIUS.pill, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
           background: C.accent, color: '#fff', fontSize: 18,
         }}>
-          <FontAwesomeIcon icon={faRocket} />
+          <FontAwesomeIcon icon={icon} />
         </span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-            <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 800, color: C.text }}>Onboarding</span>
-            <span style={{ fontSize: 13, fontWeight: 700, color: finished ? C.green : C.accentText, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-              {finished ? 'Done' : `${done} of ${tasks.length} done`}
-            </span>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 800, color: C.text }}>{title}</span>
+            {count && (
+              <span style={{ fontSize: 13, fontWeight: 700, color: finished ? C.green : C.accentText, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                {count}
+              </span>
+            )}
           </span>
           {/* The shared track: a nub for any progress, empty for none. The count says it, so it's hidden. */}
-          <span aria-hidden style={{ display: 'block', height: 8, borderRadius: STAFF_RADIUS.pill, background: STAFF.track, marginTop: 8, overflow: 'hidden' }}>
-            <span style={{ display: 'block', height: '100%', width: `${pct}%`, minWidth: done > 0 ? 8 : 0, borderRadius: STAFF_RADIUS.pill, background: finished ? DONE_FILL : C.accent }} />
-          </span>
-          <span style={{ display: 'block', fontSize: 13, color: C.muted, marginTop: 6 }}>
-            {finished ? 'All tasks ticked' : `${left} ${left === 1 ? 'task' : 'tasks'} to do`}
-          </span>
+          {share !== null && (
+            <span aria-hidden style={{ display: 'block', height: 8, borderRadius: STAFF_RADIUS.pill, background: STAFF.track, marginTop: 8, overflow: 'hidden' }}>
+              <span style={{ display: 'block', height: '100%', width: `${Math.round(share * 100)}%`, minWidth: share > 0 ? 8 : 0, borderRadius: STAFF_RADIUS.pill, background: finished ? DONE_FILL : C.accent }} />
+            </span>
+          )}
+          <span style={{ display: 'block', fontSize: 13, color: C.muted, marginTop: share !== null ? 6 : 2 }}>{line}</span>
         </span>
         <FontAwesomeIcon icon={faChevronRight} aria-hidden style={{ fontSize: 12, color: STAFF.chevron, flexShrink: 0 }} />
       </Link>

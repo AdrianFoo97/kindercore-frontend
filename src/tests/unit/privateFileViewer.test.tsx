@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.js';
 
@@ -12,6 +12,7 @@ const fake = vi.hoisted(() => ({ mobile: false, toasts: [] as [string, string | 
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: fake.mobile, isTablet: false, width: fake.mobile ? 390 : 1280 }) }));
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: (m: string, t?: string) => { fake.toasts.push([m, t]); } }) }));
 const { PrivateFileViewer } = await import('../../components/common/PrivateFileViewer.js');
+const { default: PrivateAttachments } = await import('../../components/common/PrivateAttachments.js');
 const { openPrivatePdf, POPUP_BLOCKED_TEXT } = await import('../../components/common/privateFiles.js');
 type ShownFile = import('../../components/common/privateFiles.js').ShownFile;
 
@@ -171,5 +172,58 @@ describe('Private files — opening a PDF in a new tab (openPrivatePdf)', () => 
       .toEqual({ outcome: 'failed', reason: 'Couldn’t open this document.' });
     expect(tab.close).toHaveBeenCalledTimes(2);
     opened.mockRestore();
+  });
+});
+
+// The thumbnails (PrivateAttachments): a PDF's tile names it without ".pdf", on one line cut with "…"; its button keeps the
+// full name for screen readers and as a hover title (HR design review, 2027-01-01).
+describe('Private files — a PDF’s thumbnail', () => {
+  it('names a PDF without “.pdf” on one line cut with “…”, and keeps the full name in its label and title', () => {
+    const certificate: ShownFile = { id: 'f-cert', kind: 'pdf', size: 48_000, name: 'First aid certificate 2026.pdf' };
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PrivateAttachments files={[certificate]} cacheKey={['thumb-test']} load={load} />
+      </QueryClientProvider>,
+    );
+    const tile = screen.getByRole('button', { name: 'Open the document “First aid certificate 2026.pdf”' });
+    expect(tile).toHaveAttribute('title', 'First aid certificate 2026.pdf');
+    const shown = within(tile).getByText('First aid certificate 2026');
+    expect(tile).not.toHaveTextContent('.pdf');
+    expect(shown.style.whiteSpace).toBe('nowrap');
+    expect(shown.style.overflow).toBe('hidden');
+    expect(shown.style.textOverflow).toBe('ellipsis');
+  });
+});
+
+// A file whose size isn't known (the staff's own training reads never send one): no size anywhere, never "1 KB" made up
+// from a 0 (frontend code review, 2027-01-01). A known size shows as before (the PDF tests above).
+describe('Private files — a file whose size isn’t known', () => {
+  const SIZE = /(\d|NaN)\s?(KB|MB)/;
+  const UNSIZED_PDF = { id: 'f-nosize', kind: 'pdf', name: 'certificate.pdf' } as unknown as ShownFile;
+  const UNSIZED_VIDEO = { id: 'f-clip', kind: 'video', name: 'clip.mp4' } as unknown as ShownFile;
+
+  it('on a phone names the PDF with no size — “PDF” alone — and Open document', () => {
+    fake.mobile = true;
+    show([UNSIZED_PDF]);
+    expect(screen.getByText('certificate.pdf')).toBeInTheDocument();
+    expect(screen.getByText('PDF')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open document' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(SIZE);
+  });
+
+  it('on a desktop says “Loading document…” with no size while it loads', async () => {
+    load.mockImplementationOnce(() => new Promise<Blob>(() => {}));
+    show([UNSIZED_PDF]);
+    expect(await screen.findByText('Loading document…', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(SIZE);
+  });
+
+  it('shows a video’s tile with no size', () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PrivateAttachments files={[UNSIZED_VIDEO]} cacheKey={['thumb-test']} load={load} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('button', { name: /clip\.mp4/ }).textContent).not.toMatch(SIZE);
   });
 });

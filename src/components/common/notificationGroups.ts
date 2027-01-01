@@ -47,6 +47,8 @@ const NOUN: Record<string, [string, string]> = {
   MY_REWARD_DELIVERED: ['update on your rewards', 'updates on your rewards'],
   REWARD_REDEEMED: ['reward redeemed', 'rewards redeemed'],
   SHADOW_ADDED: ['colleague to shadow', 'colleagues to shadow'],
+  TRAINING_PROOF_SENT: ['training proof to decide', 'training proofs to decide'],
+  MY_TRAINING_PROOF: ['update on your training', 'updates on your training'],
 };
 
 /**
