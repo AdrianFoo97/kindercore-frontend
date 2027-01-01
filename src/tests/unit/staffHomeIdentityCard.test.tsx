@@ -4,8 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { SchoolNewsPost } from '../../api/schoolNews.js';
 
-// Staff Home's redesign (user, 2026-12-30; UI-CONVENTIONS §5 "Inline states"): the identity card's own states — while who
-// they are isn't known, an empty card for the first 250 ms, then the ring's track and two bars, never "Welcome back" or a
+// Staff Home's redesign (user, 2026-12-30; UI-CONVENTIONS §5 "Inline states"): the identity card's own states — while their
+// career (or, with no name yet, who they are) is on its way, an empty card for the first 250 ms, then the ring's track and two bars, never "Welcome back" or a
 // "?" that then swaps; when their career can't be read, one "Couldn’t load your progress." line whose Retry reads it
 // again. The page's own "Home" title at every width. And School news' ×: remembered at once, the banner goes, and focus
 // moves on to the next section's heading — or stays on × when another post takes its place. The real Home page and its
@@ -95,6 +95,22 @@ describe('Staff Home — the identity card while it loads, and when their career
     expect(loadingCard().textContent).toBe('');
     expect(screen.queryByText('Welcome back')).toBeNull();
     expect(screen.queryByText('?')).toBeNull();
+  });
+
+  it('keeps the loading card up while their name is known but their career hasn’t arrived — then shows their card with its progress, so it never grows after it shows', async () => {
+    let answer!: (v: unknown) => void;
+    fake.career = new Promise(r => { answer = r; });
+    showHome();
+    // The staff list (their name) has answered; their career hasn't.
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    expect(loadingCard().getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByRole('region', { name: /^Tina/ })).toBeNull();
+    expect(screen.queryByText('Tina')).toBeNull();
+    // Their career arrives: the real card, with its progress line, in the stand-in's place.
+    await act(async () => { answer(CAREER); });
+    const card = await screen.findByRole('region', { name: /^Tina/ });
+    expect(within(card).getByText('25% of the way to Senior Teacher')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Your profile' })).toBeNull();
   });
 
   it('says “Couldn’t load your progress.” with Retry when their career fails — and Retry reads it again, showing their rank', async () => {
@@ -261,7 +277,7 @@ describe('Staff Home — no personal icon on the identity card (AC-STAFF-57)', (
     fake.high = true;
     fake.appraisals = [{ year: 2026, month: 10, score: 95 }];
     showHome();
-    expect(picturesOn(await homeCard(/^Tina, High Performer/))).toEqual(['flag', 'star', 'trophy']);
+    expect(picturesOn(await homeCard(/^Tina, High performer/))).toEqual(['flag', 'star', 'trophy']);
   });
 });
 

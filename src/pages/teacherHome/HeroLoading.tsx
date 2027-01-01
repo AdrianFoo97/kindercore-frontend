@@ -4,7 +4,7 @@ import { STAFF, STAFF_RADIUS } from '../../components/common/staffTheme.js';
 import { HERO_BODY, HERO_TEXT, HERO_WHO, RING, RING_R, RING_STROKE, heroFrame } from './heroLayout.js';
 import CardCover from './CardCover.js';
 
-// Staff Home → in the identity card's place while who they are isn't known yet (§5 "Inline states"): for a moment the
+// Staff Home → in the identity card's place while their career (or, with no name yet, who they are) is on its way (§5 "Inline states"): for a moment the
 // empty card, then the ring's track and, beside it, two bars (the name, the rank) — no shimmer, no initial, never "Welcome back" or a
 // "?" that then swaps. The height of the card it stands in for, so nothing below jumps when it arrives.
 

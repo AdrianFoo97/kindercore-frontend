@@ -1,0 +1,112 @@
+# The full frontend check, run on GitHub so it needs no one's computer: on every push to `test`
+# (`git push origin dev:test`), or by hand (Actions → Tests → Run workflow).
+#
+# The type-check, the Test Catalog check and 3 test shards run side by side. `full-suite` passes only if all of them
+# passed: a push to production looks for that check on the exact commit (.claude/scripts/guard-git.cjs), so keep its
+# name and this file's name. A failed job runs again on its own with GitHub's "Re-run failed jobs".
+# No secrets and no environment settings: the unit tests need none. Node 20 matches the Dockerfile.
+#
+# The catalog (src/pages/testCatalog.ts) lists the backend's tests too, so the catalog check reads the backend checked
+# out beside this repo, as the two sit locally (plain file reads: no npm install there). `pair` picks the backend commit
+# once — the head of its `test` branch, a minute after the push so a backend pushed just after this is the one picked.
+# On a pass, `full-suite` notes it ("tested-with"): production needs it to be the backend commit going out too.
+name: Tests
+
+on:
+  push:
+    branches: [test]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  type-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit -p .
+
+  pair:
+    name: pair with backend test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - if: github.event_name == 'push'
+        run: sleep 60
+      - id: pick
+        env:
+          BACKEND: ${{ github.server_url }}/${{ github.repository_owner }}/kindercore-backend
+        run: |
+          sha=$(git ls-remote "$BACKEND" refs/heads/test | cut -f1)
+          [ -n "$sha" ]
+          echo "Backend test branch: $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  catalog:
+    needs: pair
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kindercore-frontend
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/kindercore-backend
+          ref: ${{ needs.pair.outputs.sha }}
+          path: kindercore-backend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node kindercore-frontend/.github/scripts/check-test-catalog.cjs
+
+  tests:
+    name: tests ${{ matrix.shard }}/${{ strategy.job-total }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false # every shard finishes, so one run shows every failure
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Unit tests
+        # Verbose: one ✓ line per test in the log. JSON: the ✅/❌ checklist on the run's Summary page (next step).
+        run: >-
+          npx vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          --reporter=verbose --reporter=json --outputFile=test-results.json
+      - name: Test summary
+        if: always()
+        run: node .github/scripts/test-summary.mjs test-results.json
+
+  full-suite:
+    needs: [type-check, pair, catalog, tests]
+    if: always() # runs even when a job failed, so the check is there, red
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Every check passed
+        env:
+          TYPE_CHECK: ${{ needs.type-check.result }}
+          PAIR: ${{ needs.pair.result }}
+          CATALOG: ${{ needs.catalog.result }}
+          TESTS: ${{ needs.tests.result }}
+          BACKEND_SHA: ${{ needs.pair.outputs.sha }}
+        run: |
+          echo "type-check: $TYPE_CHECK   pair: $PAIR   catalog: $CATALOG   tests (all shards): $TESTS"
+          for result in "$TYPE_CHECK" "$PAIR" "$CATALOG" "$TESTS"; do [ "$result" = success ] || exit 1; done
+          echo "::notice title=tested-with::kindercore-backend@$BACKEND_SHA"

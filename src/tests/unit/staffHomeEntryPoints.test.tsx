@@ -338,7 +338,7 @@ describe('Staff Home — the identity card', () => {
   // wears a gold “High performer” pill with a trophy (the words are in the card’s name too).
   it('is just them — a card named for screen readers, with no link, no chevron and no “My career” pill, and a gold “High performer” pill when they are one', () => {
     showAt(<IdentityHero {...mei} topPerformer />);
-    const card = screen.getByRole('region', { name: 'Mei Ling, High Performer, Lead Teacher, 40% to Senior Teacher' });
+    const card = screen.getByRole('region', { name: 'Mei Ling, High performer, Lead Teacher, 40% to Senior Teacher' });
     expect(card.tagName.toLowerCase()).toBe('section');
     expect(screen.queryByRole('link')).toBeNull();
     expect(card.querySelectorAll('a, button')).toHaveLength(0);

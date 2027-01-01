@@ -12,9 +12,9 @@ import CardCover from './CardCover.js';
 // the photo, 2026-12-31). A coloured cover across the top fading into the card (decoration); their photo inside a progress
 // ring (how close they are to the next rank) overlapping the cover, the rank badge worn on its corner; beside it a greeting
 // by the Malaysian clock, their name and their rank with its level stars, the last line level with the photo's foot.
-// Below: a gold "High performer" pill when it applies, a track with a flag at the goal, one violet line ("11% of the way
-// to Shadow Principal") and their strengths chip (Home's link to My strengths); none, no chip. My career is the first Pay &
-// growth tile, so the card is not a link. A High Performer's card is dressed in gold, like the high-performer benefits.
+// A gold "High performer" pill in the card's top-right corner, over the cover, when it applies. Below: a track with a
+// flag at the goal, one violet line ("11% of the way to Shadow Principal") and their strengths chip (Home's link to My
+// strengths); none, no chip. My career is the first Pay & growth tile, so the card is not a link. A High Performer's card is dressed in gold, like the high-performer benefits.
 
 /** The photo inside the ring, with a white edge. */
 const PHOTO = RING - RING_STROKE * 2;
@@ -60,16 +60,26 @@ interface Props {
 export default function IdentityHero({ name, greeting, ownPhoto, avatarColor, role, stars, badgeUrl, progress, topPerformer = false, footer, onRetry, retrying = false }: Props) {
   const look: React.CSSProperties = { background: avatarColor, color: '#fff', fontWeight: 800, fontSize: 32, letterSpacing: '-0.01em' };
   const pct = Math.max(0, Math.min(100, progress?.pct ?? 0));
-  const who = [name || 'You', topPerformer ? 'High Performer' : null, role, progress?.label].filter(Boolean).join(', ');
+  const who = [name || 'You', topPerformer ? 'High performer' : null, role, progress?.label].filter(Boolean).join(', ');
   const showGreeting = Boolean(greeting && name);
 
   return (
     <section aria-label={who} style={heroFrame(topPerformer)}>
       <CardCover gold={topPerformer} />
+      {topPerformer && (
+        // Top 8, not 12: at 320 px the pill passes over the house roof and 12 would touch its tip.
+        <span style={{
+          position: 'absolute', top: 8, right: 12, zIndex: 1,
+          display: 'flex', alignItems: 'center', gap: 6, padding: '3px 10px', borderRadius: 999,
+          background: GOLD.deep, color: '#fff', fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap',
+        }}>
+          <FontAwesomeIcon icon={faTrophy} aria-hidden style={{ fontSize: 11 }} /> High performer
+        </span>
+      )}
 
       <div style={HERO_WHO}>
         {/* Photo in its progress ring, the rank badge worn on its corner like a medal. */}
-        <span title={topPerformer ? 'High Performer on the latest appraisal' : undefined}
+        <span title={topPerformer ? 'High performer on the latest appraisal' : undefined}
           style={{ position: 'relative', width: RING, height: RING, flexShrink: 0, borderRadius: '50%', boxShadow: topPerformer ? GOLD_GLOW : undefined }}>
           <svg width={RING} height={RING} aria-hidden style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
             <circle cx={RING / 2} cy={RING / 2} r={RING_R} fill={C.card} stroke={topPerformer ? GOLD_RING : C.track} strokeWidth={RING_STROKE} />
@@ -111,14 +121,6 @@ export default function IdentityHero({ name, greeting, ownPhoto, avatarColor, ro
       </div>
 
       <div style={HERO_BODY}>
-        {topPerformer && (
-          <span style={{
-            display: 'flex', width: 'fit-content', alignItems: 'center', gap: 6, margin: '12px 0 8px', padding: '3px 10px', borderRadius: 999,
-            background: GOLD.deep, color: '#fff', fontSize: 12, fontWeight: 800,
-          }}>
-            <FontAwesomeIcon icon={faTrophy} aria-hidden style={{ fontSize: 11 }} /> High performer
-          </span>
-        )}
         {!onRetry && progress && (
           <>
             <GoalTrack pct={pct} />

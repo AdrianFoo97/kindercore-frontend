@@ -141,10 +141,11 @@ export default function TeacherHomePage() {
   // On their own Home, the name they chose on My Profile (if any).
   const signedIn = useSignedInUser();
   const heroName = isOwnHome(id) && signedIn?.displayName ? signedIn.displayName : firstName;
-  // The identity card's own states (no page spinner): a placeholder while who they are isn't known yet and something is
-  // still on its way; a Retry line, kept while it tries again, when their career failed with nothing to show.
+  // The identity card's own states (no page spinner): a placeholder while their career (or, with no name yet, who they
+  // are) is still on its way, so the card doesn't grow when its progress arrives; a Retry line, kept while it tries again, when
+  // their career failed with nothing to show.
   const careerLoad = useFailedLoad(careerQuery);
-  const heroLoading = !heroName && !careerLoad.failed && (teachersQuery.isPending || careerQuery.isPending);
+  const heroLoading = !careerLoad.failed && ((!!id && careerQuery.isPending) || (!heroName && teachersQuery.isPending));
   const currentRole = career?.currentPosition?.name ?? null;
   const badgeUrl = career?.currentPosition?.badgeUrl ?? null;
   // Their latest appraisal — a High Performer score (the Pay page's rule) turns the Home ring gold.

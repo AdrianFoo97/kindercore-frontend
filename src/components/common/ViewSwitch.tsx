@@ -5,9 +5,9 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBriefcase, faCheck, faIdBadge } from '@fortawesome/free-solid-svg-icons';
 import { moveMenuFocus } from '../../utils/menuKeys.js';
 
-// The computer's view dropdown, beside the avatar on the top bar (ADR 0094; BR-VIEW-5): "Staff view ▾" or "Manager
+// The computer's view dropdown, before the bell on the top bar (ADR 0094; BR-VIEW-5): "Staff view ▾" or "Manager
 // view ▾", the view the page is in, and a menu of the two. A bordered pill, so it reads as a mode, not another menu. Its
-// width never changes between the views, so the bell beside it never moves. Keyboard as RowMenu.
+// width never changes between the views, so the bell after it never moves. Keyboard as RowMenu.
 
 /** Which view the bar is in: a staff app page is the staff view, any other page the manager view (the address decides). */
 export type BarView = 'staff' | 'manager';

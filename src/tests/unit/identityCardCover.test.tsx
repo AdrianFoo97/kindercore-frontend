@@ -7,8 +7,9 @@ import IdentityHero from '../../pages/teacherHome/IdentityHero.js';
 // violet (#D4C5FC) every day, gold (#FDE08A) on a High Performer's card — with the toys (block house, rainbow arch, ball)
 // standing on it, drawn with CSS shapes, no picture file. No icon anywhere on the card, no circle at the top right. Their
 // role and stars sit right under their name, beside the photo, with the "Couldn’t load your progress." line with Retry in
-// the role's place. On a gold card the "High performer" pill (sentence case) opens the card's body, above the progress —
-// beside the name it ran into the toys (2026-12-31). The cover's colour is a CSS
+// the role's place. On a gold card the "High performer" pill (sentence case) sits on its own in the card's top-right
+// corner, over the cover (2027-01-01; beside the name it ran into the toys, in the body it crowded the progress). The test
+// browser can't measure where things land, so the corner is read from the page's order and the pill's own style. The cover's colour is a CSS
 // background, so the page's own markup is read for it (the test browser drops some backgrounds a real browser draws).
 
 const mei = { name: 'Mei Ling', ownPhoto: false, avatarColor: '#7c3aed', role: 'Lead Teacher', stars: 2, badgeUrl: null, progress: { pct: 40, label: '40% to Senior Teacher' } };
@@ -56,18 +57,31 @@ describe('Staff Home — the identity card’s cover', () => {
     expect(block.textContent).not.toContain('40% to Senior Teacher');
   });
 
-  it('on a High Performer’s card, puts the “High performer” pill in the card’s body above the progress — not beside their name', () => {
-    render(<IdentityHero {...mei} topPerformer />);
+  it('on a High Performer’s card, puts the “High performer” pill on its own in the card’s top-right corner, over the cover — before their photo and name, apart from the progress', () => {
+    const { rerender } = render(<IdentityHero {...mei} topPerformer />);
     const card = screen.getByRole('region');
     const pill = within(card).getByText('High performer');
-    const progress = within(card).getByText('40% to Senior Teacher');
-    // Not with the name, photo and role …
     const who = smallestHolding(within(card).getByText('Mei Ling'), rankLine(card), within(card).getByText('M'));
-    expect(who.textContent).toContain('Lead Teacher');
+    const progress = within(card).getByText('40% to Senior Teacher');
+    // First in the card after the cover: before the photo, name and role, and not among them …
     expect(who.contains(pill)).toBe(false);
-    // … but with the progress, first above it.
-    expect(pill.compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(smallestHolding(pill, progress).textContent).not.toContain('Mei Ling');
+    expect(pill.compareDocumentPosition(who) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // … nor with the progress line: only the whole card holds the pill and either of them.
+    expect(smallestHolding(pill, progress)).toBe(card);
+    expect(smallestHolding(pill, who)).toBe(card);
+    // Lifted out of the card's flow and pinned to a corner (top and right), so it floats over the cover.
+    let pinned: HTMLElement | null = pill;
+    while (pinned && pinned !== card && pinned.style.position !== 'absolute') pinned = pinned.parentElement;
+    expect(pinned).not.toBe(card);
+    expect(pinned!.style.position).toBe('absolute');
+    expect(pinned!.style.top).not.toBe('');
+    expect(pinned!.style.right).not.toBe('');
+    // Screen readers hear it in the card's name and the photo's hover words, in sentence case like the pill.
+    expect(card.getAttribute('aria-label')).toBe('Mei Ling, High performer, Lead Teacher, 40% to Senior Teacher');
+    expect(card.querySelector('[title="High performer on the latest appraisal"]')).not.toBeNull();
+    // Everyone else's card has no pill at all.
+    rerender(<IdentityHero {...mei} />);
+    expect(screen.queryByText('High performer')).toBeNull();
   });
 
   it('when their career couldn’t load, says so with Retry under their name, where the role would be', () => {

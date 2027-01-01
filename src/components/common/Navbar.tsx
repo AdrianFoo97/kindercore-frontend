@@ -943,9 +943,9 @@ export default function Navbar({ mode }: { mode?: BarView } = {}) {
         KinderTech
       </span>
 
-      {/* Collapsed: the bell, then the view dropdown — never in the drawer, so it's one tap at every width. */}
+      {/* Collapsed: the view dropdown, then the bell — never in the drawer, so it's one tap at every width. */}
       {navCollapsed && (showBell || viewSwitch) && (
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>{showBell && <span className="nav-bar-bell"><NotificationBell /></span>}{viewSwitch}</div>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>{viewSwitch}{showBell && <span className="nav-bar-bell"><NotificationBell /></span>}</div>
       )}
 
       {/* ── Desktop nav ── */}
@@ -958,8 +958,8 @@ export default function Navbar({ mode }: { mode?: BarView } = {}) {
               button — signing out is a rare action, and that button plus its
               divider was ~90px of the row the menus need. */}
           <div ref={rightRef} style={styles.right}>
-            {showBell && <span className="nav-bar-bell"><NotificationBell /></span>}
             {viewSwitch}
+            {showBell && <span className="nav-bar-bell"><NotificationBell /></span>}
             {user ? (
               <div ref={profileRef} style={{ position: 'relative' }}>
                 <button onClick={() => setProfileOpen(o => !o)} className="nav-link nav-bar-control" title={user.name}

@@ -64,7 +64,8 @@ replaces the phone-width column agreed earlier that day). For a **linked account
   - Any other page is the **manager view**: only the admin menus, exactly as an unlinked account with the same access
     roles gets them (no `teacherId` special cases).
   - Staff pages keep their full-width desktop layout.
-- **The right cluster** is `[bell] [view ▾] [avatar chip]` in every tier. The account menu is unchanged. **It is the
+- **The right cluster** is `[view ▾] [bell] [avatar chip]` in every tier, 10 apart (`styles.right`; swapped from bell-first
+  by the user, 2027-01-01). The account menu is unchanged. **It is the
   same width in both views and every tier**, so switching never moves the bell or the switch (review 2026-12-31: the
   manager view stepping down to compact moved the bell 81 px): for a linked account the avatar chip is the circle only
   (the name is in its menu), and the switch keeps its icon in every tier. Only the left-hand links react to the fit.
@@ -86,8 +87,8 @@ replaces the phone-width column agreed earlier that day). For a **linked account
   - On own staff pages: only when the person has something to manage.
   - On an admin page: always (the way back for someone with nothing to manage).
   - Never for unlinked accounts or on View Staff App.
-- **☰ tier (768–1023):** the switch stays on the bar after the bell. The drawer holds only the current view's links,
-  then the account part.
+- **☰ tier (768–1023):** the switch stays on the bar, before the bell (the bell is last; the avatar is in the drawer).
+  The drawer holds only the current view's links, then the account part.
 - **Below 768:** unchanged (⋯ → "Manager view"; the Manager view header).
 
 Pay surfaces may add gold accents — and show **real money only** (no points or scores on salary screens; no estimate shown
@@ -3669,7 +3670,7 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   link adds to the Navbar's measured fit (`fit`: full → compact → ☰) — check a new link against the real accounts that
   have both. *Agreed 2026-12-31, not built (BR-VIEW-17):* the staff links show **only in the staff view** (on a staff page)
   and the admin menus only in the manager view, never both; a linked person switches with the "Staff view ▾ /
-  Manager view ▾" dropdown beside the avatar — §1 "Two views on one bar".
+  Manager view ▾" dropdown before the bell — §1 "Two views on one bar".
   *Someone else's Leaderboard* (a viewer or `?preview=1`, §5 "A staff-app page seen by someone who isn't its owner") is
   not their tab root: it keeps the back chevron (`GO_BACK`) and lights no tab.
   Pay is a Home tile ("My pay"), not a tab: it's looked at monthly, not daily; the Pay hub and its pages are spokes that
@@ -4059,20 +4060,19 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   uses the same layout so nothing jumps). Phone 390 / 360; the same in the desktop column.
   ```
   ┌──────────────────────────────────────────┐  radius 28, white, no border / shadow (gold: GOLD.border edge + glow)
-  │ ▓▓▓▓▓▓▓▓▓▓▓▓▓ cover colour ▓▓▓▓▓▓▓▓▓▓▓▓▓▓ │  #D4C5FC (gold #FDE08A), fading to nothing — no line, no edge
+  │ ▓▓▓▓▓ cover ▓▓▓ [trophy High performer] │  gold card only: top-right corner, over the cover (absolute, so no height)
   │                 /\    ╭───╮   o          │  the toys: house, rainbow arch (open middle), ball, on a soft shadow
   │  ((photo))      Good morning,             │  15/600 dusk, line 20
   │  ((ring  ))     Alicia                    │  26/800 plum, line 30, one line "…"
   │  ((   [b]))     Senior EI ★★              │  15/700 ink, line 20, wraps; ends level with the photo's foot
-  │ [trophy High performer]                   │  gold card only, in the body
-  │ [=====--------------------------(flag)]  │  the track
+  │ [=====--------------------------(flag)]  │  the track (16 under the rank row, as on a plain card)
   │ 11% of the way to Shadow Principal        │
   │ (♥ Known for Integrity ›)                 │  only with a top value
   └──────────────────────────────────────────┘
   ```
-  - *Cover* (`CardCover`): 108 high; the colour layer runs 156 behind the photo and greeting, masked by an S-curve
-    (solid to 16, then .94 / .77 / .56 / .33 / .14 / .02 at 32 / 52 / 72 / 92 / 116 / 140, transparent at 156) — never a
-    straight ramp, never a line. Decoration, `aria-hidden`. No icon or pattern on it (the user's "Favourite icon" is gone).
+  - *Cover* (`CardCover`): 108 high, `#D4C5FC` (gold `#FDE08A`) fading to nothing — no line, no edge; the colour layer
+    runs 156 behind the photo and greeting, masked by an S-curve (solid to 16, then .94 / .77 / .56 / .33 / .14 / .02 at
+    32 / 52 / 72 / 92 / 116 / 140, transparent at 156) — never a straight ramp, never a line. Decoration, `aria-hidden`. No icon or pattern on it (the user's "Favourite icon" is gone).
   - *Toys* (`ToyShelf`): start at `HERO_PAD + RING + PHOTO_GAP` (140), stand 16 above the cover's foot on a contact shadow
     (`rgba(76,29,149,.12)`, gold `rgba(161,98,7,.14)`); the arch's middle is transparent, so it always matches the cover.
     Toys keep their colours on the gold card. Last toy ends at 322 — fits a 328 card at 360.
@@ -4081,8 +4081,13 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   - *Text beside it* (`HERO_TEXT`): starts at a fixed spot (`RING − 74`, + 20 with no greeting) just under the cover, so a
     one-line rank ends level with the photo's foot; **a long rank wraps and the column grows down**, never up into the
     cover. The stars are glued to the rank's last word (never alone on a line). Line heights are fixed px (`TEXT_LINES`).
-  - *Body*: the gold pill (sentence case "High performer", 12/800 white on `GOLD.deep`), the track, the violet label, then
-    the chip — all left-aligned, one group (track → label 10, label → chip ≈ 11).
+  - *The "High performer" pill* (user, 2027-01-01: "can put at the top right corner"; *built on dev 2027-01-01, reviewed,
+    not released* — it used to sit first in the body): sentence case, `faTrophy` 11 + 6 gap, 12/800 white on `GOLD.deep`
+    (4.9:1), padding 3 × 10, radius 999 (22 high). `position: absolute; top: 8; right: 12; z-index: 1` in the card
+    (`heroFrame` is already `relative`), over the cover, never wrapping (`white-space: nowrap`). 8 from the top keeps it
+    ≥ 4 clear of the house roof at a 288 card (320 phone) and 10 clear of the arch at 358 (390). Only on a High
+    Performer's card — nothing in its place otherwise. In the DOM right after `CardCover`, so it's read first.
+  - *Body*: the track, the violet label, then the chip — all left-aligned, one group (track → label 10, label → chip ≈ 11).
 - **Favourite icon — removed** (user, 2026-12-31: "remove the select favourite icon function, and no need this icon").
   No picker on My Profile, no icon on the Home card (the top-right circle went too). Don't reintroduce it as decoration
   elsewhere.
