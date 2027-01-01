@@ -708,9 +708,12 @@ export const createReward = (body: RewardBody) =>
  */
 export const updateReward = (id: string, body: Partial<RewardBody> & { expectedFreed?: number }) =>
   apiFetch<ManagedRewardItem>(`/api/points/rewards/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
-/** Give rewards with no RM value one, all together. `kept` had one by then and `gone` no longer exist: those weren't saved. */
+/**
+ * Give rewards with no RM value one, all together. `kept` weren't saved: they had one by then, or (rmValue null) were
+ * marked No money value since (ADR 0098 §5). `gone` no longer exist.
+ */
 export const setMissingRmValues = (values: { id: string; rmValue: string }[]) =>
-  apiFetch<{ set: string[]; kept: { id: string; label: string; rmValue: string }[]; gone: string[] }>('/api/points/manage/rewards/rm-values', {
+  apiFetch<{ set: string[]; kept: { id: string; label: string; rmValue: string | null }[]; gone: string[] }>('/api/points/manage/rewards/rm-values', {
     method: 'POST', body: JSON.stringify({ values }),
   });
 export const deleteReward = (id: string) =>

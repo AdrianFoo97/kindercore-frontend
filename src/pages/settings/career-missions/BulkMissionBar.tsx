@@ -99,7 +99,7 @@ function Pick({ label, value, onChange, options }: { label: string; value: strin
 const s: Record<string, React.CSSProperties> = {
   bar: {
     display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '10px 14px', marginBottom: 12,
-    background: C.primarySoft, border: `1px solid ${C.primary}33`, borderRadius: 10, position: 'sticky', top: 8, zIndex: 2,
+    background: C.primarySoft, border: `1px solid ${C.primary}33`, borderRadius: 10, position: 'sticky', top: 'calc(var(--sticky-top, 0px) + 8px)', zIndex: 2,
   },
   select: { minHeight: 32, padding: '4px 8px', fontSize: 13, fontFamily: 'inherit', color: C.text, border: `1px solid ${C.border}`, borderRadius: 8, background: '#fff' },
   primary: { minHeight: 32, padding: '0 14px', borderRadius: 8, border: 'none', background: C.primary, color: '#fff', fontSize: 13, fontWeight: 600, fontFamily: 'inherit' },

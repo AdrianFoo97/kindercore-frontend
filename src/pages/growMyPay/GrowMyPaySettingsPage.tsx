@@ -31,7 +31,7 @@ const SAVE_FAILED = 'Couldn’t save the card. Try again.';
 const TITLES: Record<GrowCardKey, string> = {
   promotion: 'Get promoted to the next position',
   level: 'Level up within their position',
-  trainingDay: 'Attend approved training',
+  trainingDay: 'Drive to approved training',
   enrolment: 'Enrol new student with full payment',
   requiredTraining: 'Complete all required training',
   qualification: 'Earn a qualification',
@@ -186,26 +186,24 @@ function TrainingDayForm({ data, isMobile }: { data: GrowMyPay; isMobile: boolea
   const saved = data.cards.trainingDay;
   const saver = useCardSaver();
   const base = useBase(saved, data.defaults.trainingDay, saver.clearFailure);
-  const [perDay, setPerDay] = useState(senInput(saved.perDaySen));
   // Blank or 0 = no drive bonus.
   const [bonus, setBonus] = useState(saved.driveBonusSen ? senInput(saved.driveBonusSen) : '');
   const [lines, setLines] = useState<LineDraft[]>(() => linesOf(saved.conditions, data.defaults.trainingDayConditions));
   const edit = <T,>(set: (v: T) => void) => (v: T) => { set(v); saver.clearFailure(); };
 
-  const perDayWrong = amountProblem(perDay, 1, 'Enter the allowance a day.');
   const bonusWrong = bonus.trim() === '' ? null : amountProblem(bonus, 0, '');
   const linesWrong = conditionsProblem(lines);
-  const problem = base.problem ?? perDayWrong ?? bonusWrong ?? linesWrong;
+  // No drive bonus, nothing to offer: staff don't see the card (BR-GMP-24).
+  const noBonus = bonus.trim() === '' || senOf(bonus) === 0;
+  const problem = base.problem ?? bonusWrong ?? linesWrong;
   const missing = base.problem ? base.missing
-    : perDayWrong ? perDay.trim() === '' || amountUnfinished(perDay)
     : bonusWrong ? amountUnfinished(bonus)
     : !!linesWrong && lines.some(l => l.text.trim() === '');
 
   const save = () => {
-    const perDaySen = senOf(perDay);
-    if (problem || perDaySen === null) return;
+    if (problem) return;
     void saver.run('trainingDay', {
-      ...base.body(), perDaySen, driveBonusSen: bonus.trim() === '' ? 0 : senOf(bonus) ?? 0, conditions: lines.map(l => l.text.trim()),
+      ...base.body(), driveBonusSen: bonus.trim() === '' ? 0 : senOf(bonus) ?? 0, conditions: lines.map(l => l.text.trim()),
     });
   };
   return (
@@ -213,14 +211,10 @@ function TrainingDayForm({ data, isMobile }: { data: GrowMyPay; isMobile: boolea
       <WordsFields value={base.words} defaults={data.defaults.trainingDay} onChange={base.setWords} isMobile={isMobile} />
       <div style={{ display: 'flex', gap: isMobile ? 16 : 32, flexWrap: 'wrap' }}>
         <div>
-          <label htmlFor={`${ids}-day`} style={labelStyle}>Allowance a day</label>
-          <MoneyBox id={`${ids}-day`} value={perDay} onChange={edit(setPerDay)} isMobile={isMobile} width={160}
-            invalid={!!perDayWrong && perDay.trim() !== '' && !amountUnfinished(perDay)} />
-        </div>
-        <div>
           <label htmlFor={`${ids}-bonus`} style={labelStyle}>Drive bonus a trip</label>
           <MoneyBox id={`${ids}-bonus`} value={bonus} onChange={edit(setBonus)} isMobile={isMobile} width={160}
-            invalid={!!bonusWrong && !amountUnfinished(bonus)} />
+            invalid={!!bonusWrong && !amountUnfinished(bonus)} describedBy={noBonus ? `${ids}-bonus-note` : undefined} />
+          {noBonus && <div id={`${ids}-bonus-note`} style={{ marginTop: 4, fontSize: 12, color: HR.muted }}>Blank or RM 0: staff don’t see this card.</div>}
         </div>
       </div>
       <ConditionsList lines={lines} onChange={edit(setLines)} isMobile={isMobile} />

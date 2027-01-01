@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 export interface ConfirmDialogProps {
   /** Modal title (rendered as <h3>) */
@@ -73,6 +74,7 @@ export default function ConfirmDialog({
   const widths = SIZE_WIDTHS[size];
   const finalConfirmLabel = confirmLabel ?? (destructive ? 'Delete' : 'Confirm');
   const { isMobile } = useIsMobile();
+  useScrollLock(true);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const confirmDisabled = loading || disabled;

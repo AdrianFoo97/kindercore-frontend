@@ -23,12 +23,14 @@ export function coverFade(height: number): string {
   return `linear-gradient(180deg, ${stops.join(', ')})`;
 }
 
-export default function StaffCoverColour({ height, gold = false }: { height: number; gold?: boolean }) {
+/** `colour` overrides the violet / gold (the identity card's colour-neutral placeholder). Colour changes cross-fade. */
+export default function StaffCoverColour({ height, gold = false, colour }: { height: number; gold?: boolean; colour?: string }) {
   const fade = coverFade(height);
   return (
     <div aria-hidden style={{
       position: 'absolute', top: 0, left: 0, right: 0, height,
-      backgroundColor: gold ? COVER.gold : COVER.violet, maskImage: fade, WebkitMaskImage: fade,
+      backgroundColor: colour ?? (gold ? COVER.gold : COVER.violet), maskImage: fade, WebkitMaskImage: fade,
+      transition: 'background-color 300ms',
     }} />
   );
 }

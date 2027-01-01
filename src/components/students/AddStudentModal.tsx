@@ -10,6 +10,7 @@ import { MARKETING_CHANNELS } from '../../constants/marketingChannels.js';
 import LoadingSpinner from '../common/LoadingSpinner.js';
 import AnnounceToStaff, { useAnnounceChoice } from './AnnounceToStaff.js';
 import { firstDayProblem } from './announceRules.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 const OTHERS_VALUE = '__other__';
 
@@ -20,6 +21,8 @@ export default function AddStudentModal({
   onClose: () => void;
   onCreated: (student: Student) => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const todayStr = new Date().toISOString().split('T')[0];
   const [activeTab, setActiveTab] = useState<'personal' | 'package' | 'enrolment'>('personal');
 

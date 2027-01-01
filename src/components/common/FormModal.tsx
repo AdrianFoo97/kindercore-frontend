@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 import { SR_ONLY } from '../../utils/srOnly.js';
 import { PHONE_POPUP_BACKDROP_CLASS, PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_POPUP_MAX_HEIGHT, phonePopupBackdrop } from './phonePopup.js';
 
@@ -94,6 +95,7 @@ const DANGER = '#b91c1c';
 export default function FormModal({ title, subtitle, onClose, onCancel, children, primary, cancelLabel, secondary, destructive, header, width = 520, tabs, problemText, problemTone = 'error', notice, noticeAbove, footer, accent = INDIGO }: Props) {
   const textBtn: React.CSSProperties = { ...sheetTextBtn, color: accent };
   const { isMobile } = useIsMobile();
+  useScrollLock(true);
   const cancelText = cancelLabel ?? (primary ? 'Cancel' : 'Close');
   const canSubmit = !!primary && !primary.busy && !primary.disabled;
 

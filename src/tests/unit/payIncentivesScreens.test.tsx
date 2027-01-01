@@ -70,11 +70,12 @@ const growDefaults = (): GrowMyPay => ({
   defaults: {
     promotion: { description: 'Step up to the next career stage.', note: 'Promotion is recorded by admin once all gates are met.' },
     level: { description: 'Your level allowance can move at each review.', note: 'Applied at the next review cycle.' },
-    trainingDay: { description: 'Earn an allowance for each approved training day.', note: 'Submit attendance and trip details to HR.' },
+    // The drive card's defaults from 2027-01-01 (grow-my-pay.md BR-GMP-14, 25).
+    trainingDay: { description: 'Drive your own vehicle to approved training and carpool with other teachers to earn a bonus for each trip, paid above petrol cost.', note: 'Submit trip details to HR.' },
     enrolment: { description: 'Earn commission for each enrolled student.', note: 'Tracked by HR.' },
     requiredTraining: { description: 'Allowance paid the following semester.', note: '' },
     qualification: { description: 'A monthly allowance for a qualification.', note: 'Submit qualification documents to HR for verification.' },
-    trainingDayConditions: ['Attended approved training', 'Drives own vehicle (for drive bonus)'],
+    trainingDayConditions: ['Drives own vehicle', 'Carpools with other teachers'],
     enrolmentConditions: ['Successfully enrolled student', 'Full payment received'],
   },
 });
@@ -516,7 +517,7 @@ describe('Earn more — the cards from Settings → Grow my pay (grow-my-pay.md)
     withCards(g => { g.cards.trainingDay.enabled = false; });
     showEarnMore();
     expect(await cardOf('Enrol new student with full payment')).toBeInTheDocument();
-    expect(screen.queryByText('Attend approved training')).toBeNull();
+    expect(screen.queryByText('Drive to approved training')).toBeNull();
     expect(await cardOf('Complete all required training')).toBeInTheDocument();
   });
 
@@ -550,25 +551,44 @@ describe('Earn more — the cards from Settings → Grow my pay (grow-my-pay.md)
   it('shows HR’s words where saved, else the defaults — and no note line for a blank note (AC-GMP-3, 4)', async () => {
     withCards(g => { g.cards.trainingDay.description = 'Our own words for training days.'; g.cards.trainingDay.note = ''; });
     showEarnMore();
-    const training = await cardOf('Attend approved training');
+    const training = await cardOf('Drive to approved training');
     expect(training).toHaveTextContent('Our own words for training days.');
-    expect(training).not.toHaveTextContent('Earn an allowance for each approved training day.');
-    expect(training).not.toHaveTextContent('Submit attendance and trip details to HR.');
+    expect(training).not.toHaveTextContent('Drive your own vehicle to approved training');
+    expect(training).not.toHaveTextContent('Submit trip details to HR.');
     const enrolment = await cardOf('Enrol new student with full payment');
     expect(enrolment).toHaveTextContent('Earn commission for each enrolled student.');
     expect(enrolment).toHaveTextContent('Tracked by HR.');
   });
 
-  it('shows the allowance a day HR set and no drive bonus when it’s RM 0, with exactly the condition lines saved (AC-GMP-7, 10)', async () => {
-    withCards(g => { g.cards.trainingDay.perDaySen = 2500; g.cards.trainingDay.driveBonusSen = 0; g.cards.enrolment.conditions = ['Bring the enrolment form to the office', 'Successfully enrolled student']; });
+  it('shows “Drive to approved training” with its drive bonus of RM 60 a trip — and no amount a day, though one is still stored (AC-GMP-7, 19, 22)', async () => {
+    // A daily allowance of RM 20 saved before the change is still in the record; staff must never see it (BR-GMP-10).
+    withCards(g => { g.cards.trainingDay.perDaySen = 2000; g.cards.trainingDay.driveBonusSen = 6000; });
     showEarnMore();
-    const training = await cardOf('Attend approved training');
-    expect(training).toHaveTextContent('RM 25 / day');
-    expect(training).not.toHaveTextContent('drive bonus / trip');
-    expect(training).toHaveTextContent('Attended approved training');
+    const drive = await cardOf('Drive to approved training');
+    expect(drive).toHaveTextContent('RM 60 a trip');
+    expect(drive).not.toHaveTextContent(/a day|\/ day/);
+    expect(drive).not.toHaveTextContent('RM 20');
+    expect(screen.queryByText('Attend approved training')).toBeNull();
+  });
+
+  it('lists the drive card’s default lines — “Drives own vehicle” and “Carpools with other teachers”, no “Attended approved training” — and exactly the enrolment lines saved (AC-GMP-10, 19)', async () => {
+    withCards(g => { g.cards.enrolment.conditions = ['Bring the enrolment form to the office', 'Successfully enrolled student']; });
+    showEarnMore();
+    const drive = await cardOf('Drive to approved training');
+    expect(drive).toHaveTextContent('Drives own vehicle');
+    expect(drive).toHaveTextContent('Carpools with other teachers');
+    expect(drive).not.toHaveTextContent('Attended approved training');
     const enrolment = await cardOf('Enrol new student with full payment');
     expect(enrolment).toHaveTextContent('Bring the enrolment form to the office');
     expect(enrolment).not.toHaveTextContent('Full payment received');
+  });
+
+  it('hides “Drive to approved training” from staff while the drive bonus is RM 0, though it is switched on — and shows the other cards (AC-GMP-20)', async () => {
+    withCards(g => { g.cards.trainingDay.enabled = true; g.cards.trainingDay.driveBonusSen = 0; });
+    showEarnMore();
+    expect(await cardOf('Enrol new student with full payment')).toBeInTheDocument();
+    expect(await cardOf('Complete all required training')).toBeInTheDocument();
+    expect(screen.queryByText('Drive to approved training')).toBeNull();
   });
 
   it('reads the commission as the tiers’ range, and labels each tier in HR’s order with “+” on the last (AC-GMP-9)', async () => {
@@ -684,6 +704,6 @@ describe('Earn more — the cards from Settings → Grow my pay (grow-my-pay.md)
     showEarnMore();
     expect(await screen.findByText('Couldn’t load the ways to earn more.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Retry|Try again/ }));
-    expect(await cardOf('Attend approved training')).toBeInTheDocument();
+    expect(await cardOf('Drive to approved training')).toBeInTheDocument();
   });
 });

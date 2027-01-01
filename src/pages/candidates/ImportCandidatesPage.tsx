@@ -7,6 +7,7 @@ import { faArrowLeft, faCheck, faXmark, faTriangleExclamation, faFileImport, faP
 import { fetchCandidateFormOptions, importCandidates, CreateCandidateInput, ImportResult } from '../../api/candidates.js';
 import { useToast } from '../../components/common/Toast.js';
 import type { CommuteTime } from '../../types/index.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // Bulk-import candidates from a Google Sheet paste (TSV) or a spreadsheet
 // file. Content flow: paste/upload → parse → header mapping → preview
@@ -1117,6 +1118,8 @@ export default function ImportCandidatesPage({ embedded = false }: { embedded?: 
 }
 
 function ImportProgressOverlay({ done, total }: { done: number; total: number }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const pct = total > 0 ? Math.floor((done / total) * 100) : 0;
   const radius = 54;
   const circumference = 2 * Math.PI * radius;

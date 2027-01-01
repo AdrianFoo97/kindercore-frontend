@@ -33,6 +33,8 @@ const storeLang = (lang: Lang) => {
 };
 
 /** Over this many characters the vision reads as a paragraph (smaller), not a headline — English / Chinese. */
+// The words run over the icons, so the icons stay faint enough to keep them easy to read (designer, 2027-01-01).
+const ICON_FADE = 0.12;
 const LONG_VISION = 160;
 const LONG_VISION_ZH = 60;
 /** The page's one hero: deep violet to sky, white words (≥ 4.5 : 1 on every stop). */
@@ -177,9 +179,10 @@ function VisionCard({ vision, lang, imageId }: { vision: Vision; lang: Lang; ima
         </>
       ) : (
         <div style={{ position: 'relative', padding: pad, minHeight: isMobile ? 168 : 200, boxSizing: 'border-box' }}>
-          <FontAwesomeIcon icon={faSun} aria-hidden style={{ position: 'absolute', top: 16, right: 16, fontSize: isMobile ? 56 : 72, color: '#ffffff', opacity: 0.22 }} />
-          <FontAwesomeIcon icon={faSeedling} aria-hidden style={{ position: 'absolute', bottom: 16, right: 24, fontSize: isMobile ? 48 : 64, color: '#fff', opacity: 0.2 }} />
-          <div style={{ position: 'relative', paddingRight: isMobile ? 64 : 96 }}>{words}</div>
+          <FontAwesomeIcon icon={faSun} aria-hidden style={{ position: 'absolute', top: 16, right: 16, fontSize: isMobile ? 56 : 72, color: '#ffffff', opacity: ICON_FADE }} />
+          <FontAwesomeIcon icon={faSeedling} aria-hidden style={{ position: 'absolute', bottom: 16, right: 24, fontSize: isMobile ? 48 : 64, color: '#fff', opacity: ICON_FADE }} />
+          {/* The words run the card's full width, over the faint icons (the user, 2027-01-01). */}
+          <div style={{ position: 'relative' }}>{words}</div>
         </div>
       )}
     </section>

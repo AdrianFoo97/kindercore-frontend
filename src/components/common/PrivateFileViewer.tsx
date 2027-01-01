@@ -8,6 +8,7 @@ import {
 import ConfirmDialog from './ConfirmDialog.js';
 import { useToast } from './Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { fileSizeLabel } from '../../pages/facilities/facilityDisplay.js';
 import { POPUP_BLOCKED_TEXT, isGone, kindNoun, openPrivatePdf, usePrivateFileUrl, type PrivateFile, type ShownFile } from './privateFiles.js';
@@ -86,11 +87,7 @@ export function PrivateFileViewer({
   }, []);
 
   // The page behind doesn't scroll while the viewer is open.
-  useEffect(() => {
-    const before = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = before; };
-  }, []);
+  useScrollLock(true);
 
   const cancelConfirm = useCallback(() => {
     backToRemove.current = true;

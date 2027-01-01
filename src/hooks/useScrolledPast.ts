@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { scrollParent } from '../utils/scrollParent.js';
+import { scrollEvents, scrollParent } from '../utils/scrollParent.js';
 
 /**
  * Whether the nearest scrollable ancestor of the element you attach the
@@ -33,8 +33,9 @@ export function useScrolledPast(
     if (!scroller) return;
     const onScroll = () => setScrolled(scroller.scrollTop > threshold);
     onScroll();
-    scroller.addEventListener('scroll', onScroll, { passive: true });
-    return () => scroller.removeEventListener('scroll', onScroll);
+    const events = scrollEvents(scroller);
+    events.addEventListener('scroll', onScroll, { passive: true });
+    return () => events.removeEventListener('scroll', onScroll);
   }, [active, threshold, node]);
 
   return { ref, scrolled };

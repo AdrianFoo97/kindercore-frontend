@@ -1,7 +1,7 @@
 import {
   faRoad, faClipboardCheck, faCalendarDays, faPeopleArrows, faStar,
   faBookOpen, faGraduationCap, faChalkboardUser, faShieldHalved,
-  faHeart, faTrophy, faMedal,
+  faHeart, faTrophy, faMedal, faSchool,
 } from '@fortawesome/free-solid-svg-icons';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { useQuery } from '@tanstack/react-query';
@@ -12,7 +12,7 @@ import { fetchMissionCategories, MissionCategoryRecord } from '../api/mission-ca
 const ICON_MAP: Record<string, IconDefinition> = {
   faRoad, faClipboardCheck, faCalendarDays, faPeopleArrows, faStar,
   faBookOpen, faGraduationCap, faChalkboardUser, faShieldHalved,
-  faHeart, faTrophy, faMedal,
+  faHeart, faTrophy, faMedal, faSchool,
 };
 
 export function resolveCategoryIcon(name: string): IconDefinition {

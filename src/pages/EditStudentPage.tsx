@@ -18,6 +18,7 @@ import AnnounceToStaff, { useAnnounceChoice } from '../components/students/Annou
 import { firstDayProblem } from '../components/students/announceRules.js';
 import { ageInYear, packageProblem, packagesForAge, useFollowPackage, yearsWith } from './packageForYear.js';
 import { LIVE } from '../api/refresh.js';
+import { useScrollLock } from '../hooks/useScrollLock.js';
 
 // ── Design tokens (mirrors EditTeacherPage) ─────────────────────────────
 const C = {
@@ -1056,6 +1057,8 @@ interface ChangePackageModalProps {
 function ChangePackageModal({
   studentId, studentDob, ageOffset, currentEnrollment, onClose, onCreated,
 }: ChangePackageModalProps) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   // Default effective date must satisfy the backend rule "effective > current
   // period start". For most cases that means today. But after a year rollover
   // a student's current period starts on Jan 1 of next year — today would be
@@ -1245,6 +1248,8 @@ interface EditEnrollmentModalProps {
 }
 
 function EditEnrollmentModal({ enrollment, studentDob, ageOffset, onClose, onSaved }: EditEnrollmentModalProps) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [packageId, setPackageId] = useState(enrollment.packageId);
   const [year, setYear] = useState(() => enrollment.package?.year ?? new Date().getFullYear());
   const [feeOverridden, setFeeOverridden] = useState(enrollment.feeOverridden);

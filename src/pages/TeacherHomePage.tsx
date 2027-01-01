@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -27,6 +27,7 @@ import HeroLoading from './teacherHome/HeroLoading.js';
 import StrengthsRow from './teacherHome/StrengthsRow.js';
 import { fetchStrengths, strengthsKey } from '../api/strengths.js';
 import { fetchTeacherAppraisals } from '../api/teacher-appraisals.js';
+import { fetchSettings } from '../api/settings.js';
 import { latestScore } from './appraisals/scoreBands.js';
 import { useIsHighPerformer } from './teacherHome/useHighPerformer.js';
 import { useSignedInUser } from '../utils/signedInUser.js';
@@ -145,12 +146,23 @@ export default function TeacherHomePage() {
   // are) is still on its way, so the card doesn't grow when its progress arrives; a Retry line, kept while it tries again, when
   // their career failed with nothing to show.
   const careerLoad = useFailedLoad(careerQuery);
-  const heroLoading = !careerLoad.failed && ((!!id && careerQuery.isPending) || (!heroName && teachersQuery.isPending));
+  // Their latest appraisal — a High Performer score (the Pay page's rule) turns the Home ring gold.
+  const appraisalQuery = useQuery({ queryKey: ['teacher-appraisals', id], queryFn: () => fetchTeacherAppraisals(id!), enabled: !!id });
+  const appraisalHistory = appraisalQuery.data;
+  const latestAppraisal = latestScore(appraisalHistory?.items ?? []);
+  // The school's score bands (the ['settings'] cache useIsHighPerformer reads) decide where gold starts.
+  const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
+  // The card waits until gold is decided too — the appraisal and, when there's a score, the score bands — so it never
+  // shows a guess first: a High performer never sees violet, and nobody sees gold judged by the usual 80.
+  const goldPending = !!id && (appraisalQuery.isPending || (latestAppraisal != null && settingsQuery.isPending));
+  // …but at most 1 s after their career arrives: then the everyday violet card, turning gold if gold comes later.
+  // Once their card has shown it stays, whatever a later refresh does (a read that failed goes back to pending when retried).
+  const [cardShownFor, setCardShownFor] = useState<string | undefined>();
+  const goldWaitOver = useGoldWaitOver(careerQuery.data !== undefined && goldPending, id) || cardShownFor === id;
+  const heroLoading = !careerLoad.failed && ((!!id && careerQuery.isPending) || (!heroName && teachersQuery.isPending) || (goldPending && !goldWaitOver));
+  useEffect(() => { if (!heroLoading && careerQuery.data !== undefined) setCardShownFor(id); }, [heroLoading, careerQuery.data, id]);
   const currentRole = career?.currentPosition?.name ?? null;
   const badgeUrl = career?.currentPosition?.badgeUrl ?? null;
-  // Their latest appraisal — a High Performer score (the Pay page's rule) turns the Home ring gold.
-  const { data: appraisalHistory } = useQuery({ queryKey: ['teacher-appraisals', id], queryFn: () => fetchTeacherAppraisals(id!), enabled: !!id });
-  const latestAppraisal = latestScore(appraisalHistory?.items ?? []);
   const isHighPerformer = useIsHighPerformer();
   // Their photo shows only on their own Home, or in View Staff App on the viewed person's.
   const showsOwn = isOwnHome(id) || viewedStaffId() === id;
@@ -239,7 +251,8 @@ export default function TeacherHomePage() {
             pct,
             label: isFinalStage ? 'Top role reached' : mDone >= mTotal ? 'Ready for what’s next' : `${pct}% of the way to ${nextRole ?? 'your next role'}`,
           } : null}
-          topPerformer={latestAppraisal != null && isHighPerformer(latestAppraisal)}
+          // Gold only on the school's own score bands — never guessed from the usual 80 while they're loading or failed.
+          topPerformer={latestAppraisal != null && isHighPerformer != null && isHighPerformer(latestAppraisal)}
           footer={id && topStrength ? <StrengthsRow teacherId={id} top={topStrength} /> : undefined} />}
 
         {/* A new child joining — a slim banner for 3 days, dismissable */}
@@ -393,4 +406,19 @@ function isOwnHome(teacherId: string | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+/** How long the identity card waits, after their career arrives, for what decides the gold High performer look. */
+const GOLD_WAIT_MS = 1000;
+
+/** True once this person's card has waited GOLD_WAIT_MS for gold to be decided; the wait starts when `waiting` turns true,
+ *  and starts afresh for another person. */
+function useGoldWaitOver(waiting: boolean, id: string | undefined): boolean {
+  const [overFor, setOverFor] = useState<string | undefined>();
+  useEffect(() => {
+    if (!waiting || overFor === id) return;
+    const timer = setTimeout(() => setOverFor(id), GOLD_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, overFor, id]);
+  return overFor === id;
 }

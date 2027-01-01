@@ -23,8 +23,11 @@ const TEXT_BLOCK = TEXT_LINES.greeting + TEXT_LINES.name + TEXT_LINES.gap + TEXT
 /** The card itself — white on the wash, no hairline or shadow (§3); a High Performer's keeps its gold edge and glow (meaning). */
 export const heroFrame = (gold: boolean): CSSProperties => ({
   position: 'relative', overflow: 'hidden', width: '100%', boxSizing: 'border-box', color: 'inherit', marginBottom: 28,
-  background: gold ? GOLD.wash : STAFF.card, border: gold ? `1px solid ${GOLD.border}` : undefined, borderRadius: STAFF_RADIUS.hero,
+  background: gold ? GOLD.wash : STAFF.card, // Always a 1 px border (clear on the everyday card), so turning gold never makes the card taller.
+  border: `1px solid ${gold ? GOLD.border : 'transparent'}`, borderRadius: STAFF_RADIUS.hero,
   boxShadow: gold ? GOLD.glow : undefined,
+  // Gold arriving late eases in with the cover (the wash itself, a gradient, can't fade).
+  transition: 'border-color 300ms, box-shadow 300ms',
 });
 /**
  * The photo and the text beside it, the photo reaching up into the cover. The text starts at a fixed spot, just under the

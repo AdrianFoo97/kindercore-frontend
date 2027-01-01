@@ -11,6 +11,7 @@ import { memberActivity } from './memberActivity.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { fetchPositions } from '../../api/salary.js';
 import { positionRoleFor } from './accessRoleForm.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 interface UserRecord {
   id: string;
@@ -98,6 +99,8 @@ export default function ManageUsersPage() {
   };
 
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(!!deleteTarget);
   const [deleting, setDeleting] = useState(false);
 
   const confirmDelete = async () => {

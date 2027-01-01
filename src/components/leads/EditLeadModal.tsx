@@ -6,6 +6,7 @@ import { Lead, LeadStatus } from '../../types/index.js';
 // Shared with the enquiry form + student-creation modal so the source
 // dropdown stays consistent (adding a channel only happens in one file).
 import { MARKETING_CHANNELS } from '../../constants/marketingChannels.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 const currentYear = new Date().getFullYear();
 const ENROLMENT_YEARS = [currentYear - 1, currentYear, currentYear + 1, currentYear + 2];
@@ -77,6 +78,8 @@ const TABS: { key: ViewTab; label: string }[] = [
 export default function EditLeadModal({ lead, lostReasons, onClose, onSaved }: {
   lead: Lead; lostReasons: string[]; onClose: () => void; onSaved: (updated: Lead) => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [tab, setTab] = useState<ViewTab>('child');
   const [editing, setEditing] = useState(false);
   const initialNotesRaw = lead.notes ?? '';

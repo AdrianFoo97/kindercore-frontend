@@ -74,7 +74,9 @@ function ValuesForm({ rewards, onSaved, goBack }: { rewards: ManagedRewardItem[]
       if (!onScreen.current) return;
       if (kept.length + gone.length === 0) { goBack(); return; }
       setNotSaved([
-        ...kept.map(r => `${r.label} already has ${formatMoney(Number(r.rmValue))}, so yours wasn’t saved.`),
+        ...kept.map(r => (r.rmValue === null
+          ? `${r.label} has no money value now, so yours wasn’t saved.`
+          : `${r.label} already has ${formatMoney(Number(r.rmValue))}, so yours wasn’t saved.`)),
         ...gone.map(id => `${rewards.find(r => r.id === id)?.label} was deleted.`),
       ]);
       const done = new Set([...set, ...kept.map(r => r.id), ...gone]);

@@ -4,6 +4,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { ICON_ACCENT, ICON_ACCENT_VIOLET, ICON_BORDER as BORDER, ensureIconChoiceStyles } from './iconChoiceStyles.js';
 import { PHONE_POPUP_BACKDROP_CLASS, PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_POPUP_MAX_HEIGHT, phonePopupBackdrop } from './phonePopup.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // The grid of icons to choose one from (UI-CONVENTIONS §5 "Core value icons" → Picker): a popover under its button on a
 // desktop (flips up when there's no room), a centred pop-up on a phone — title, grid, Cancel (never a bottom sheet). A
@@ -48,6 +49,8 @@ export interface IconChoicesProps {
 
 /** The small set's plain grid (the earning rule / reward form's 9). */
 export default function IconChoices({ anchor, options, perRow, chosen, title, noteFor, phone, accent = 'indigo', onChoose, onClose }: IconChoicesProps) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(!!phone);
   const look = ACCENTS[accent];
   const panel = useRef<HTMLDivElement>(null);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);

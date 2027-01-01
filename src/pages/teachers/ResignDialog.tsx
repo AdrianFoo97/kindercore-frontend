@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
 import { TP_C } from './tokens.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 interface ResignDialogProps {
   name: string;
@@ -11,6 +12,8 @@ interface ResignDialogProps {
 }
 
 export function ResignDialog({ name, onConfirm, onCancel }: ResignDialogProps) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
 

@@ -6,6 +6,7 @@ import { fetchAppraisalOverview, upsertTeacherAppraisal, type TeacherAppraisal }
 import { MONTH_LABELS, appraisalYearOptions, selectableMonths } from './appraisalDisplay.js';
 import { useScoreBand } from './useScoreBand.js';
 import UseFormPanel from './UseFormPanel.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // Record or edit one staff member's appraisal — the one pop-up used by
 // HR → Appraisals and the staff record's Appraisals tab. Shows their previous
@@ -43,6 +44,8 @@ export function AppraisalFormModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const qc = useQueryClient();
   const bandOf = useScoreBand();
   const now = thisMonth();

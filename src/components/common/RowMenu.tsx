@@ -7,6 +7,7 @@ import { useDelayedFlag } from '../../hooks/useDelayedFlag.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { moveMenuFocus } from '../../utils/menuKeys.js';
 import { PHONE_POPUP_BACKDROP_CLASS, PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_POPUP_MAX_HEIGHT, phonePopupBackdrop } from './phonePopup.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // A row's ⋯ menu (UI-CONVENTIONS §4): icon + label items, separators, a red last item for the destructive one. A disabled
 // item stays in the list, greyed, and its reason is one line at the menu's foot (a phone has no tooltip) and its title.
@@ -54,6 +55,8 @@ export default function RowMenu({ label, items, title, busy = false }: {
   const { isMobile } = useIsMobile();
   const spinning = useDelayedFlag(busy);
   const [open, setOpen] = useState(false);
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(open && isMobile);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   // Phone: only a press that starts AND ends on the backdrop closes — not a drag out of the card.

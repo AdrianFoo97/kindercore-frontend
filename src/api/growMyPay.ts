@@ -18,7 +18,8 @@ export interface CommissionTier { enrolments: number; ratePct: number }
 export interface GrowCards {
   promotion: GrowCardBase & { appraisalRequired: number; needsSupervisorApproval: boolean };
   level: GrowCardBase;
-  trainingDay: GrowCardBase & { perDaySen: number; driveBonusSen: number; conditions: string[] | null };
+  // perDaySen: the old allowance a day, no longer paid or shown; only a value saved before comes back.
+  trainingDay: GrowCardBase & { perDaySen?: number; driveBonusSen: number; conditions: string[] | null };
   enrolment: GrowCardBase & { tiers: CommissionTier[]; conditions: string[] | null };
   requiredTraining: GrowCardBase;
   qualification: GrowCardBase;

@@ -10,6 +10,7 @@ import {
 import { useToast } from '../../components/common/Toast.js';
 import { useDeleteDialog } from '../../components/common/DeleteDialog.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // Marketing campaigns — each has a promo code parents can enter on the
 // public enquiry form, valid only while today falls within
@@ -327,6 +328,8 @@ function CampaignEditorModal({
   onCancel: () => void;
   onSave: (payload: { name: string; code: string; startDate: string; endDate: string }, isEdit: boolean) => Promise<void>;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [name, setName] = useState(campaign?.name ?? '');
   const [code, setCode] = useState(campaign?.code ?? '');
   const [startDate, setStartDate] = useState(campaign?.startDate.slice(0, 10) ?? todayStr());

@@ -8,7 +8,7 @@ import ToyShelf from './ToyShelf.js';
 export const COVER_HEIGHT = 108;
 /** The colour runs on past the cover, behind the photo and greeting (which paint over it), and has faded out before the
  *  progress below. */
-const COLOUR_HEIGHT = 156;
+export const COLOUR_HEIGHT = 156;
 
 export default function CardCover({ gold = false }: { gold?: boolean }) {
   return (

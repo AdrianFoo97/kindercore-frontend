@@ -9,6 +9,7 @@ import { PHONE_POPUP_CLASS, PHONE_POPUP_CSS, PHONE_POPUP_MAX_HEIGHT, PHONE_POPUP
 import { STAFF } from '../common/staffTheme.js';
 import { categoryToneStyle } from '../common/categoryTone.js';
 import RingTile, { RING_TILE_CSS } from './RingTile.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // Skill Badges — capability identities the teacher earns by completing
 // real missions, not decorative points. Shared between the HR career
@@ -420,6 +421,8 @@ export function BadgeDetailSheet({ badge, relatedMissions, onClose, isMobile }: 
   onClose: () => void;
   isMobile: boolean;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const { meta, total, completed, state } = badge;
   const isUnlocked = state === 'unlocked';
   const isLocked = state === 'locked';

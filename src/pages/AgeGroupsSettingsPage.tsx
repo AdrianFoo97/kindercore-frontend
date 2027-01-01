@@ -10,6 +10,7 @@ import ConfirmDialog from '../components/common/ConfirmDialog.js';
 import DeleteDialog from '../components/common/DeleteDialog.js';
 import { useToast } from '../components/common/Toast.js';
 import { Package } from '../types/index.js';
+import { useScrollLock } from '../hooks/useScrollLock.js';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -558,6 +559,8 @@ function SaveIndicator({ type }: { type: 'saving' | 'saved' }) {
 }
 
 function PackageModal({ age, packages: pkgs, onClose }: { age: number; packages: Package[]; onClose: () => void }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', handler);

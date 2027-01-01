@@ -112,6 +112,7 @@ import ConfirmDialog from '../components/common/ConfirmDialog.js';
 import { CandidateQuickViewModal } from './candidates/CandidateQuickViewModal.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { useSearchParams } from 'react-router-dom';
+import { useScrollLock } from '../hooks/useScrollLock.js';
 
 
 /** Builds a WhatsApp send URL from any phone shape. Strips non-digits and,
@@ -3448,6 +3449,8 @@ function RejectCandidateModal(props: {
   onClose: () => void;
   onRejected: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const { candidate, defaultReason, onClose, onRejected } = props;
   const { showToast } = useToast();
   const [reason, setReason] = useState(defaultReason ?? '');
@@ -3576,6 +3579,8 @@ function TalentBankModal(props: {
   onClose: () => void;
   onBanked: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const { candidate, onClose, onBanked } = props;
   const { showToast } = useToast();
   const [notes, setNotes] = useState(candidate.adminNotes ?? '');
@@ -3667,6 +3672,8 @@ function SendOfferModal(props: {
   onClose: () => void;
   onSent: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const { candidate, onClose, onSent } = props;
   const { showToast } = useToast();
   const [salary, setSalary] = useState<string>(String(candidate.expectedSalary ?? ''));
@@ -3912,6 +3919,8 @@ function ConfirmInterviewModal(props: {
   onClose: () => void;
   onConfirmed: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const { candidate, onClose, onConfirmed } = props;
   const { showToast } = useToast();
   const [saving, setSaving] = useState(false);
@@ -4115,6 +4124,8 @@ function NoteEditorModal(props: {
   onClose: () => void;
   onSaved: (updated?: Candidate | null) => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const { candidate, onClose, onSaved } = props;
   const { showToast } = useToast();
   const [note, setNote] = useState(candidate.adminNotes ?? '');
@@ -4189,6 +4200,8 @@ function InterviewSchedulerModal(props: {
   onClose: () => void;
   onSaved: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const { candidate, onClose, onSaved } = props;
   const qc = useQueryClient();
   const { showToast } = useToast();

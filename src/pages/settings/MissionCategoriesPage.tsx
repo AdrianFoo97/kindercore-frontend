@@ -13,6 +13,7 @@ import { useToast } from '../../components/common/Toast.js';
 import { useDeleteDialog } from '../../components/common/DeleteDialog.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { useNavigate } from 'react-router-dom';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 const C = {
   bg: '#f8fafc',
@@ -255,6 +256,8 @@ function CategoryEditorModal({
   onCancel: () => void;
   onSave: (payload: any, isEdit: boolean) => Promise<void>;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [code, setCode] = useState(category?.code ?? '');
   const [name, setName] = useState(category?.name ?? '');
   const [achievementName, setAchievementName] = useState(category?.achievementName ?? '');

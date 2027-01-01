@@ -28,6 +28,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCalendarDays, faCircleCheck, faClock, faEnvelope, faGraduationCap, faXmark, faTrash, faPen, faTriangleExclamation, faArrowUpRightFromSquare, faCircleXmark, faMagnifyingGlass, faPhone, faNoteSticky, faChevronLeft, faChevronRight, faFire, faSun, faSnowflake, faBolt, faScaleBalanced, faFilter, faArrowRight, faPerson, faPersonDress, faUser, faVideo, faUsers, faQuestion, faGlobe, faQrcode, faPenToSquare, faArrowRotateLeft, faPersonWalking, faCar, faComments, faSeedling, faChildren, faRectangleAd, faArrowsRotate, faTags, faBullhorn, faPlus, faCheck, faChevronDown } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp, faFacebook, faGoogle, faTiktok, faInstagram } from '@fortawesome/free-brands-svg-icons';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import { useScrollLock } from '../hooks/useScrollLock.js';
 
 const STATUSES: LeadStatus[] = ['NEW', 'CONTACTED', 'APPOINTMENT_BOOKED', 'FOLLOW_UP', 'ENROLLED', 'LOST', 'REJECTED'];
 
@@ -304,6 +305,8 @@ function CampaignFilterSelect({
 // is small and only ever touched from right here. Self-contained (own
 // query client + toast) since it's only ever mounted from one place.
 function ManageLabelsModal({ onClose }: { onClose: () => void }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const qc = useQueryClient();
   const { showToast } = useToast();
   const { confirm } = useDeleteDialog();
@@ -1015,6 +1018,8 @@ function AppointmentModal({
   onConfirm: (appointmentStart: string, waMessage: string, isPlaceholder: boolean) => Promise<void>;
   onConfirmNoCalendar: (appointmentStart: string, waMessage: string, isPlaceholder: boolean) => Promise<void>;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const initialDateTime = lead.appointmentStart
     ? (() => {
         const d = new Date(lead.appointmentStart);
@@ -1384,6 +1389,8 @@ function applyTemplatePlaceholders(template: string, contact: WhatsAppContact, a
 function WhatsAppModal({ contact, defaultTemplate = 'none', templates, address, durationMinutes, onClose }: {
   contact: WhatsAppContact; defaultTemplate?: string; templates: WaTemplateOption[]; address: string; durationMinutes: number; onClose: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [templateId, setTemplateId] = useState(defaultTemplate);
   const [lang, setLang] = useState<'en' | 'zh'>('zh');
   const [edited, setEdited] = useState<Record<string, boolean>>({});
@@ -1588,6 +1595,8 @@ function WhatsAppModal({ contact, defaultTemplate = 'none', templates, address, 
 function DeclineModal({ lead, lostReasons, onClose, onDeclined }: {
   lead: Lead; lostReasons: string[]; onClose: () => void; onDeclined: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [reason, setReason] = useState('');
   const [otherText, setOtherText] = useState('');
   const [notes, setNotes] = useState(lead.notes ?? '');
@@ -1683,6 +1692,8 @@ function DeclineModal({ lead, lostReasons, onClose, onDeclined }: {
 function RejectModal({ lead, lostReasons, onClose, onRejected }: {
   lead: Lead; lostReasons: string[]; onClose: () => void; onRejected: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [reason, setReason] = useState('');
   const [otherText, setOtherText] = useState('');
   const [notes, setNotes] = useState(lead.notes ?? '');
@@ -1759,6 +1770,8 @@ function RejectModal({ lead, lostReasons, onClose, onRejected }: {
 function NotesModal({ lead, onClose, onSaved }: {
   lead: Lead; onClose: () => void; onSaved: (updated: Lead) => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [notes, setNotes] = useState(lead.notes ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -1858,6 +1871,8 @@ function statusDisplayLabel(s: string): string {
 function EditModal({ lead, lostReasons, onClose, onSaved }: {
   lead: Lead; lostReasons: string[]; onClose: () => void; onSaved: (updated: Lead) => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [tab, setTab] = useState<EditTab>('child');
   const [editing, setEditing] = useState(false);
   const initialNotesRaw = lead.notes ?? '';
@@ -2135,6 +2150,8 @@ function EditModal({ lead, lostReasons, onClose, onSaved }: {
 // ── Enrollment Modal ────────────────────────────────────────────────────────────
 
 function EnrollmentModal({ lead, onClose, onEnrolled }: { lead: Lead; onClose: () => void; onEnrolled: () => void }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [selectedProgramme, setSelectedProgramme] = useState('');
   const [selectedAge, setSelectedAge] = useState<number | ''>('');
   const [paymentDate, setPaymentDate] = useState(todayInMalaysia);
@@ -2307,6 +2324,8 @@ export default function LeadsPage() {
   const [isExporting, setIsExporting] = useState(false);
   const [selectedTrashIds, setSelectedTrashIds] = useState<Set<string>>(new Set());
   const [attendedLead, setAttendedLead] = useState<Lead | null>(null);
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(!!attendedLead || !!confirmDialog || !!confirmBookingLead);
   const [attendedNotes, setAttendedNotes] = useState('');
   const [attendedDate, setAttendedDate] = useState('');
   const [decliningLead, setDecliningLead] = useState<Lead | null>(null);

@@ -15,6 +15,7 @@ import { useIsMobile } from '../hooks/useIsMobile.js';
 import { useToast } from '../components/common/Toast.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { parseChecklistTemplate } from './checklistItems.js';
+import { useScrollLock } from '../hooks/useScrollLock.js';
 
 const CURRENT_YEAR  = new Date().getFullYear();
 
@@ -128,6 +129,8 @@ export default function StudentsPage() {
   const [page,             setPage]             = useState(1);
   const [openMenuId,       setOpenMenuId]       = useState<string | null>(null);
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void; destructive?: boolean } | null>(null);
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(!!confirmModal || !!withdrawingStudent || !!viewingReasonStudent || !!reactivatingStudent || !!deletingStudent);
   const [menuPos, setMenuPos] = useState<{ top: number; right: number }>({ top: 0, right: 0 });
   const menuRef = useRef<HTMLDivElement>(null);
 

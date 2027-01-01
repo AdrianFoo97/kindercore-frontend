@@ -32,6 +32,9 @@ import { managerStartPath } from '../../utils/landingPath.js';
 
 import { shownName, useSignedInUser } from '../../utils/signedInUser.js';
 import { FRESH } from '../../api/refresh.js';
+import { ADMIN_BAR_BLUE } from '../../utils/themeColour.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
+import { NAVBAR_HEIGHT } from './navbarHeight.js';
 
 /** A staff member's own app, in the phone tabs' order (TeacherMobileNav TABS); Guides needs the Operation module. */
 const STAFF_LINKS = [
@@ -167,6 +170,8 @@ export default function Navbar({ mode }: { mode?: BarView } = {}) {
   const [devOpen, setDevOpen] = useState(false);
   const [developerOpen, setDeveloperOpen] = useState(false);
   const [whatsappModal, setWhatsappModal] = useState(false);
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock((navCollapsed && mobileMenuOpen) || whatsappModal);
   const [templatesModal, setTemplatesModal] = useState(false);
   const [formLinksModal, setFormLinksModal] = useState(false);
   const [waPhone, setWaPhone] = useState('');
@@ -1013,8 +1018,8 @@ export default function Navbar({ mode }: { mode?: BarView } = {}) {
     {/* ── Mobile drawer ── */}
     {navCollapsed && mobileMenuOpen && (
       <>
-        <div onClick={closeAll} style={{ position: 'fixed', inset: 0, top: 50, background: 'rgba(0,0,0,0.3)', zIndex: 99 }} />
-        <div style={{ position: 'fixed', top: 50, left: 0, right: 0, bottom: 0, background: '#fff', zIndex: 100, overflowY: 'auto', boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}>
+        <div onClick={closeAll} style={{ position: 'fixed', inset: 0, top: NAVBAR_HEIGHT, background: 'rgba(0,0,0,0.3)', zIndex: 99 }} />
+        <div style={{ position: 'fixed', top: NAVBAR_HEIGHT, left: 0, right: 0, bottom: 0, background: '#fff', zIndex: 100, overflowY: 'auto', boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}>
           {renderNavItems(true)}
           {/* Account: My Notifications, Bug Reports, Feature Requests, then user info + Sign out at bottom (same as the desktop account menu) */}
           <Link to={myNotificationsPath} onClick={closeAll}
@@ -1248,8 +1253,8 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     padding: '0 24px',
-    height: 50,
-    background: '#5a79c8',
+    height: NAVBAR_HEIGHT,
+    background: ADMIN_BAR_BLUE,
     color: '#fff',
     gap: 20,
     fontFamily: 'system-ui, sans-serif',

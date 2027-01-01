@@ -13,6 +13,7 @@ import { fetchCandidate, downloadCandidateResume } from '../../api/candidates.js
 import { Candidate, CandidateStatus, CommuteTime } from '../../types/index.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { openExternalUrl } from '../../utils/externalLink.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 const COMMUTE_LABEL: Record<CommuteTime, string> = {
   UNDER_15:  'Less than 15 minutes',
@@ -75,6 +76,8 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 export function CandidateQuickViewModal(props: Props) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [tab, setTab] = useState<Tab>('contact');
 
   const { data: candidate, isLoading } = useQuery({

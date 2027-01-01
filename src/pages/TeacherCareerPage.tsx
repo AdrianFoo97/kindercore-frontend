@@ -24,6 +24,7 @@ import { useToast } from '../components/common/Toast.js';
 import { AchievementStrip } from '../components/career/AchievementStrip.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { payRangeCompact } from './settings/payRange.js';
+import { useScrollLock } from '../hooks/useScrollLock.js';
 
 // ── Design tokens ────────────────────────────────────────────────────────────
 // Slate-based neutral scale + a single primary accent. Lighter borders and
@@ -2173,6 +2174,8 @@ function PositionDetailSheet({
   supervisorRequired?: boolean;
   teacherId?: string;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const stateLabel = state === 'current' ? 'Current Rank'
     : state === 'completed' ? 'Completed'
     : state === 'next' ? 'Next Target'
@@ -3102,6 +3105,8 @@ export function MissionDetailModal({
   onClose: () => void;
   onSave: (status: MissionStatus, evidenceCount: number, evidenceTotal: number, notes: string | null) => Promise<void>;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const { isMobile } = useIsMobile();
   const { getMeta } = useCategoryMeta();
   const [status, setStatus] = useState<MissionStatus>(mission.progress?.status ?? 'PENDING');

@@ -16,45 +16,62 @@ export function scrollNextBackToTop(): void {
  * Scroll memory for the app's scrolling area (the user, 2026-12-31: "when i go back, it should show where i left, instead
  * of start from the top"). Each history entry remembers how far it was scrolled; Back or Forward returns there. Opening a
  * new page starts at the top; a change of only the query or hash leaves the scroll alone. Kept for this tab only, in memory.
+ *
+ * With `pageScrolls` (a phone, where the page itself scrolls so Safari's bars can shrink, the user 2027-01-01) it remembers
+ * and moves the window instead of the box, and turns off the browser's own restore so the two never fight.
  */
-export function useScrollMemory(scrollRef: RefObject<HTMLElement | null>): void {
+export function useScrollMemory(scrollRef: RefObject<HTMLElement | null>, { pageScrolls = false }: { pageScrolls?: boolean } = {}): void {
   const { key, pathname } = useLocation();
   const navType = useNavigationType();
   const remembered = useRef(new Map<string, number>());
   const currentKey = useRef(key);
   const lastPath = useRef(pathname);
 
+  // What scrolls: the window on a phone, else the layout's box. Restores are instant, never smooth.
+  const scroller = (): Scroller | null => {
+    if (pageScrolls) return windowScroller;
+    const el = scrollRef.current;
+    return el ? boxScroller(el) : null;
+  };
+
+  useEffect(() => {
+    if (!pageScrolls || !('scrollRestoration' in history)) return;
+    const before = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
+    return () => { history.scrollRestoration = before; };
+  }, [pageScrolls]);
+
   // Set before the browser can fire a scroll event for the new page, so a scroll is never filed under the old entry. A
   // replaced entry (e.g. the board saving its place before opening a notice) keeps the scroll it had under its new key.
   useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (navType === 'REPLACE' && el && !remembered.current.has(key)) remembered.current.set(key, el.scrollTop);
+    const sc = scroller();
+    if (navType === 'REPLACE' && sc && !remembered.current.has(key)) remembered.current.set(key, sc.top());
     currentKey.current = key;
-  }, [key, navType, scrollRef]);
+  }, [key, navType, scrollRef, pageScrolls]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const note = () => { remembered.current.set(currentKey.current, el.scrollTop); };
-    el.addEventListener('scroll', note, { passive: true });
-    return () => el.removeEventListener('scroll', note);
-  }, [scrollRef]);
+    const sc = scroller();
+    if (!sc) return;
+    const note = () => { remembered.current.set(currentKey.current, sc.top()); };
+    sc.events.addEventListener('scroll', note, { passive: true });
+    return () => sc.events.removeEventListener('scroll', note);
+  }, [scrollRef, pageScrolls]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const el = scrollRef.current;
+    const sc = scroller();
     const pathChanged = lastPath.current !== pathname;
     lastPath.current = pathname;
-    if (!el) return;
+    if (!sc) return;
     // Read once by the very next move, whatever it is, so a flag whose Back never came can't surprise a later one.
     const toTop = navType === 'POP' && nextBackToTop;
     nextBackToTop = false;
     const target = navType === 'POP' && !toTop ? remembered.current.get(key) : undefined;
     if (toTop) {
-      el.scrollTo({ top: 0, left: 0 });
+      sc.to(0);
       return;
     }
     if (target === undefined) {
-      if (pathChanged) el.scrollTo({ top: 0, left: 0 });
+      if (pathChanged) sc.to(0);
       return;
     }
     // The page may still be filling in (cached data draws at once, the rest a moment later): keep trying until it's tall
@@ -63,23 +80,39 @@ export function useScrollMemory(scrollRef: RefObject<HTMLElement | null>): void 
     let frame = 0;
     let stopped = false;
     const stop = () => { stopped = true; };
-    el.addEventListener('wheel', stop, { passive: true });
-    el.addEventListener('touchstart', stop, { passive: true });
-    el.addEventListener('pointerdown', stop);
+    const t = sc.touch;
+    t.addEventListener('wheel', stop, { passive: true });
+    t.addEventListener('touchstart', stop, { passive: true });
+    t.addEventListener('pointerdown', stop);
     window.addEventListener('keydown', stop);
     const tryRestore = () => {
       if (stopped) return;
-      el.scrollTo({ top: target, left: 0 });
-      if (Math.abs(el.scrollTop - target) <= 1 || performance.now() > until) return;
+      sc.to(target);
+      if (Math.abs(sc.top() - target) <= 1 || performance.now() > until) return;
       frame = requestAnimationFrame(tryRestore);
     };
     tryRestore();
     return () => {
       cancelAnimationFrame(frame);
-      el.removeEventListener('wheel', stop);
-      el.removeEventListener('touchstart', stop);
-      el.removeEventListener('pointerdown', stop);
+      t.removeEventListener('wheel', stop);
+      t.removeEventListener('touchstart', stop);
+      t.removeEventListener('pointerdown', stop);
       window.removeEventListener('keydown', stop);
     };
-  }, [key, pathname, navType, scrollRef]);
+  }, [key, pathname, navType, scrollRef, pageScrolls]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** How far it's scrolled, how to move it, where its scroll events arrive and where the person's touches land. */
+type Scroller = { top: () => number; to: (top: number) => void; events: EventTarget; touch: EventTarget };
+
+const windowScroller: Scroller = {
+  top: () => window.scrollY,
+  to: top => window.scrollTo({ top, left: 0, behavior: 'instant' as ScrollBehavior }),
+  // A browser fires the page's scroll at the document.
+  events: document,
+  touch: window,
+};
+
+function boxScroller(el: HTMLElement): Scroller {
+  return { top: () => el.scrollTop, to: top => el.scrollTo({ top, left: 0 }), events: el, touch: el };
 }

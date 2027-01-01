@@ -1,13 +1,16 @@
 import { Component, ReactNode, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
 import Navbar from './components/common/Navbar.js';
+import { NAVBAR_HEIGHT } from './components/common/navbarHeight.js';
 import TeacherMobileNav, { teacherNavMatch, TEACHER_NAV_SPACE } from './components/common/TeacherMobileNav.js';
 import ViewOnlyPill, { StaffAppSignedOut } from './components/common/ViewOnlyPill.js';
 import { viewedStaffId } from './utils/staffAppWindow.js';
-import TeacherTopBar from './components/common/TeacherTopBar.js';
+import TeacherTopBar, { TEACHER_TOPBAR_SPACE } from './components/common/TeacherTopBar.js';
 import { useIsMobile } from './hooks/useIsMobile.js';
 import { FIRST_ENTRY_STATE } from './hooks/useGoBack.js';
 import { useScrollMemory } from './hooks/useScrollMemory.js';
+import { usePhonePageChrome } from './hooks/usePhonePageChrome.js';
+import { FULL_SCREEN, useThemeColour } from './utils/themeColour.js';
 import { ToastProvider } from './components/common/Toast.js';
 import { DeleteDialogProvider } from './components/common/DeleteDialog.js';
 import LoginPage from './pages/LoginPage.js';
@@ -93,7 +96,7 @@ import TeacherReportBugPage from './pages/TeacherReportBugPage.js';
 import TeacherRequestFeaturePage from './pages/featureRequests/TeacherRequestFeaturePage.js';
 import FeatureRequestsPage from './pages/featureRequests/FeatureRequestsPage.js';
 import ManagerHomePage from './pages/manage/ManagerHomePage.js';
-import ManagerTopBar from './pages/manage/ManagerTopBar.js';
+import ManagerTopBar, { MANAGER_TOPBAR_HEIGHT } from './pages/manage/ManagerTopBar.js';
 import { managerHeaderTeacherId } from './pages/manage/useManagerHeader.js';
 import { STAFF_PAGE_TOP_ON_COMPUTER } from './constants/layout.js';
 import { useSignedInUser } from './utils/signedInUser.js';
@@ -246,7 +249,6 @@ const STAFF_ONBOARDING_SECTIONS: ChecklistSection[] = [
 ];
 
 /** Pages that fill the whole window in their own tab (no nav bar). */
-const FULL_SCREEN = /^\/tools\/operations-planner(\/edit)?\/?$/;
 
 /** One guide's page, started afresh for each guide: opening a linked guide resets the section, folds, edit mode and
  *  step panel (and a crash on one guide doesn't stay on the next). */
@@ -255,15 +257,31 @@ function GuidePageRoute() {
   return <ErrorBoundary key={templateId}><SopTemplateStepsPage /></ErrorBoundary>;
 }
 
+/**
+ * The phone's sticky top bar starts a stacking layer of its own, so everything the admin bar draws (its menu drawer at 100,
+ * the bell's phone list, its pop-ups) is held to this level: above the page's own fixed bars (50), as the drawer was.
+ */
+const STICKY_BAR_Z = 100;
+
 function ProtectedLayout() {
   const signedIn = isSignedIn();
-  // The page content scrolls inside this div (the shell is height:100vh / overflow:hidden), so the scroll is this
-  // element's, not the window's: a new page starts at the top, Back returns to where it was left (useScrollMemory).
+  // From 768 the page content scrolls inside this div (the shell is height:100vh / overflow:hidden). Below 768 the page
+  // itself scrolls, so iOS Safari's toolbar can shrink as you scroll (the user, 2027-01-01; UI-CONVENTIONS §5). Either
+  // way a new page starts at the top and Back returns to where it was left (useScrollMemory).
   const scrollRef = useRef<HTMLDivElement>(null);
   const { pathname, search } = useLocation();
   const { isMobile } = useIsMobile();
   const user = useSignedInUser();
-  useScrollMemory(scrollRef);
+  const pageScrolls = isMobile && !FULL_SCREEN.test(pathname);
+  const staffView = isTeacherSurface(pathname, search);
+  useScrollMemory(scrollRef, { pageScrolls });
+  // Staff on a phone, off the staff app = the manager view: a plain header
+  // (back + "Staff app") instead of the admin nav bar — its tiles replace the menus.
+  const managerTeacherId = managerHeaderTeacherId(isMobile, pathname, search, user?.teacherId);
+  // What is stuck to the top of the screen on a phone: the staff top bar, the Manager view's bar, or the admin bar.
+  const topSpace = staffView ? TEACHER_TOPBAR_SPACE
+    : managerTeacherId ? `calc(${MANAGER_TOPBAR_HEIGHT}px + env(safe-area-inset-top))` : `${NAVBAR_HEIGHT}px`;
+  usePhonePageChrome(pageScrolls && signedIn, { staffView, topSpace });
   useStaffFocusColour();
   // The Planner's ← returns to the page they came from (plannerBack.ts).
   useEffect(() => {
@@ -272,51 +290,54 @@ function ProtectedLayout() {
   }, [signedIn, pathname, search]);
   // A View Staff App window never shows the login page (ADR 0067): signing in there would replace the admin's sign-in.
   if (!signedIn) return viewedStaffId() ? <StaffAppSignedOut /> : <Navigate to={loginUrlReturningTo(pathname + search)} replace />;
-  const teacherSurface = isTeacherSurface(pathname, search);
   // The floating teacher chrome (top bar + bottom tab capsule) is a
   // phone-first pattern — on desktop these routes fall back to the
   // normal admin Navbar/footer, same as every other page, so the
-  // gate is teacherSurface AND isMobile, not teacherSurface alone.
-  const showTeacherChrome = teacherSurface && isMobile;
+  // gate is staffView AND isMobile, not staffView alone.
+  const showTeacherChrome = staffView && isMobile;
   const showBottomNavSpace = showTeacherChrome && !!teacherNavMatch(pathname, search);
   // Full-screen work pages (the Planner) bring their own header — no nav bar, no footer.
   if (FULL_SCREEN.test(pathname)) return <><Outlet /><IdleSignOut /></>;
-  // Staff on a phone, off the staff app = the manager view: a plain header
-  // (back + "Staff app") instead of the admin nav bar — its tiles replace the menus.
-  const managerTeacherId = managerHeaderTeacherId(isMobile, pathname, search, user?.teacherId);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
-      {managerTeacherId ? <ManagerTopBar teacherId={managerTeacherId} /> : !showTeacherChrome && <Navbar mode={teacherSurface ? 'staff' : 'manager'} />}
+    <div style={pageScrolls
+      ? { display: 'flex', flexDirection: 'column', minHeight: '100vh' }
+      : { display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+      {/* On a phone the page scrolls, so the admin bar and the Manager view's bar stick to the top as they did before. */}
+      <div style={pageScrolls ? { position: 'sticky', top: 0, zIndex: STICKY_BAR_Z } : { display: 'contents' }}>
+        {managerTeacherId ? <ManagerTopBar teacherId={managerTeacherId} /> : !showTeacherChrome && <Navbar mode={staffView ? 'staff' : 'manager'} />}
+      </div>
       <div
         ref={scrollRef}
         style={{
-          flex: 1, overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column',
+          flex: 1, display: 'flex', flexDirection: 'column',
+          ...(pageScrolls ? null : { overflowY: 'auto', minHeight: 0 }),
           // The containing block for anything absolutely placed without a positioned parent (e.g. screen-reader-only
           // text): without it, such text is placed against the page itself and makes the whole window scroll too.
           position: 'relative',
           paddingBottom: showBottomNavSpace ? TEACHER_NAV_SPACE : undefined,
           // Same colour as the page (the staff app's pale violet in the staff view, at every width), so the space kept
           // free under the floating bottom nav doesn't show as a strip of another colour.
-          background: teacherSurface ? TEACHER_PALE : '#f8fafc',
+          background: staffView ? TEACHER_PALE : '#f8fafc',
           // TEACHER_CONTENT_TOP when the real Navbar (in-flow, not floating) shows — see TeacherTopBar.tsx's comment: a
           // staff page on a computer starts 28 below the bar, as Home does; elsewhere (the phone's Manager view) 0.
-          ...(!showTeacherChrome ? { '--teacher-content-top': teacherSurface && !isMobile ? STAFF_PAGE_TOP_ON_COMPUTER : '0px' } as React.CSSProperties : null),
+          ...(!showTeacherChrome ? { '--teacher-content-top': staffView && !isMobile ? STAFF_PAGE_TOP_ON_COMPUTER : '0px' } as React.CSSProperties : null),
         }}
       >
         {showTeacherChrome && <TeacherTopBar />}
         {/* Every staff-app page gets the violet wash behind its title, on a phone and a computer alike (the user's rule:
             staff pages keep the violet tint) — teacherPageBg, the one copy; a page with its own taller hero marks its
             root data-own-wash. Painted on the page's root, so it scrolls with it. */}
-        {teacherSurface && <style>{`.teacher-wash > :first-child:not([data-own-wash]) { background-image: ${teacherWash('title')} !important; }`}</style>}
-        <div className={teacherSurface ? 'teacher-wash' : undefined} style={{ flex: 1, background: teacherSurface ? TEACHER_PALE : '#f8fafc' }}>
+        {staffView && <style>{`.teacher-wash > :first-child:not([data-own-wash]) { background-image: ${teacherWash('title')} !important; }`}</style>}
+        <div className={staffView ? 'teacher-wash' : undefined} style={{ flex: 1, background: staffView ? TEACHER_PALE : '#f8fafc' }}>
           <Outlet />
         </div>
-        <AppFooter staffView={teacherSurface} />
+        <AppFooter staffView={staffView} />
       </div>
       {showTeacherChrome && <TeacherMobileNav />}
       <ViewOnlyPill />
-      {/* Admin screens sign out after a while unused (office computers); the teacher app doesn't. */}
-      {!teacherSurface && <IdleSignOut />}
+      {/* Admin screens sign out after a while unused (office computers); the staff view doesn't, but its use counts as
+          activity, so an admin tab left open isn't signed out meanwhile. */}
+      {staffView ? <IdleSignOut recordOnly /> : <IdleSignOut />}
     </div>
   );
 }
@@ -344,11 +365,18 @@ function AppFooter({ staffView }: { staffView: boolean }) {
   );
 }
 
+/** Keeps the browser bar's colour in step with the page (useThemeColour); renders nothing. */
+function ThemeColour() {
+  useThemeColour();
+  return null;
+}
+
 export default function App() {
   return (
     <ToastProvider>
     <DeleteDialogProvider>
     <BrowserRouter>
+      <ThemeColour />
       <Routes>
         {/* Public homepage — explains the product, links visibly to
             /privacy and /terms, and lives outside any auth gate so

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // Reusable withdraw dialog. Mounted from both StudentsPage (row action)
 // and EditStudentPage (Enrolments tab action). Parent owns the mutation;
@@ -19,6 +20,8 @@ export interface WithdrawDialogProps {
 export default function WithdrawDialog({
   studentName, context, onConfirm, onCancel, submitting,
 }: WithdrawDialogProps) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [reason, setReason] = useState('');
 

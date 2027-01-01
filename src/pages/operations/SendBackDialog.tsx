@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReviewComment } from '../../api/sop-revisions.js';
 import { commentCountLabel, hasFeedback } from './reviewComments.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 const MAX_FEEDBACK_LENGTH = 1000;
 
@@ -25,6 +26,8 @@ interface Props {
  * pressing it with nothing typed says why it can't send yet.
  */
 export default function SendBackDialog({ proposerName, stepComments, sending, onCancel, onSend }: Props) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [feedback, setFeedback] = useState('');
   const [tried, setTried] = useState(false);
   const boxRef = useRef<HTMLTextAreaElement>(null);

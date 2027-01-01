@@ -26,11 +26,12 @@ const growDefaults = (): GrowMyPay => ({
   defaults: {
     promotion: { description: 'Step up to the next career stage.', note: 'Promotion is recorded by admin once all gates are met.' },
     level: { description: 'Your level allowance can move at each review.', note: 'Applied at the next review cycle.' },
-    trainingDay: { description: 'Earn an allowance for each approved training day.', note: 'Submit attendance and trip details to HR.' },
+    // The drive card's defaults from 2027-01-01 (grow-my-pay.md BR-GMP-14, 25).
+    trainingDay: { description: 'Drive your own vehicle to approved training and carpool with other teachers to earn a bonus for each trip, paid above petrol cost.', note: 'Submit trip details to HR.' },
     enrolment: { description: 'Earn commission for each enrolled student.', note: 'Tracked by HR.' },
     requiredTraining: { description: 'Allowance paid the following semester.', note: '' },
     qualification: { description: 'A monthly allowance for a qualification.', note: 'Submit qualification documents to HR for verification.' },
-    trainingDayConditions: ['Attended approved training', 'Drives own vehicle (for drive bonus)'],
+    trainingDayConditions: ['Drives own vehicle', 'Carpools with other teachers'],
     enrolmentConditions: ['Successfully enrolled student', 'Full payment received'],
   },
 });
@@ -71,13 +72,14 @@ const offWith = (title: string, reason: string) => {
 const LEVEL = 'Level up within their position';
 const PROMOTION = 'Get promoted to the next position';
 const ENROLMENT = 'Enrol new student with full payment';
+const DRIVE = 'Drive to approved training';
 
 describe('Settings → Grow my pay — the cards', () => {
   it('shows the six cards in the staff app’s order, each with its own Save and “Show on staff app” switch (AC-GMP-1)', async () => {
     open();
     await screen.findByRole('heading', { name: PROMOTION });
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
-      PROMOTION, LEVEL, 'Attend approved training', ENROLMENT, 'Complete all required training', 'Earn a qualification',
+      PROMOTION, LEVEL, DRIVE, ENROLMENT, 'Complete all required training', 'Earn a qualification',
     ]);
     expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(6);
     expect(screen.getAllByRole('switch', { name: /^Show .* on the staff app$/ }).map(s => s.getAttribute('aria-checked'))).toEqual(Array(6).fill('true'));
@@ -162,19 +164,32 @@ describe('Settings → Grow my pay — the words and the save (AC-GMP-4, 6)', ()
     }]]);
   });
 
-  it('sends a blank note as no note, the condition lines as typed, and a cleared drive bonus as RM 0 (AC-GMP-7, 10)', async () => {
+  it('has no “Allowance a day” on the drive card, and sends a blank note as no note, the condition lines as typed and a cleared drive bonus as RM 0 — with no daily allowance (AC-GMP-7, 10)', async () => {
     open();
-    await screen.findByRole('heading', { name: 'Attend approved training' });
-    const training = 'Attend approved training';
-    type(note(training), '');
-    type(card(training).getByLabelText('Drive bonus a trip'), '');
-    type(card(training).getByLabelText('Condition 2'), 'Carpools with other teachers');
-    fireEvent.click(save(training));
+    await screen.findByRole('heading', { name: DRIVE });
+    expect(card(DRIVE).queryByLabelText('Allowance a day')).toBeNull();
+    type(note(DRIVE), '');
+    type(card(DRIVE).getByLabelText('Drive bonus a trip'), '');
+    type(card(DRIVE).getByLabelText('Condition 2'), 'Carpools with a colleague');
+    fireEvent.click(save(DRIVE));
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
     expect(api.save.mock.calls[0]).toEqual(['trainingDay', {
-      enabled: true, description: 'Earn an allowance for each approved training day.', note: '',
-      perDaySen: 2000, driveBonusSen: 0, conditions: ['Attended approved training', 'Carpools with other teachers'],
+      enabled: true, description: 'Drive your own vehicle to approved training and carpool with other teachers to earn a bonus for each trip, paid above petrol cost.', note: '',
+      driveBonusSen: 0, conditions: ['Drives own vehicle', 'Carpools with a colleague'],
     }]);
+  });
+
+  it('says “Blank or RM 0: staff don’t see this card.” under the drive bonus while it is RM 0 or blank — and not once a bonus is typed (AC-GMP-20)', async () => {
+    const HIDDEN = 'Blank or RM 0: staff don’t see this card.';
+    server.cards.trainingDay.driveBonusSen = 0;
+    open();
+    await screen.findByRole('heading', { name: DRIVE });
+    expect(card(DRIVE).getByText(HIDDEN)).toBeInTheDocument();
+    const bonus = card(DRIVE).getByLabelText('Drive bonus a trip');
+    type(bonus, '60');
+    expect(card(DRIVE).queryByText(HIDDEN)).toBeNull();
+    type(bonus, '');
+    expect(card(DRIVE).getByText(HIDDEN)).toBeInTheDocument();
   });
 
   it('says the cards couldn’t be loaded, with Try again that loads them', async () => {

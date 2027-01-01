@@ -7,6 +7,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faBell, faCheckDouble, faChevronLeft, faGear } from '@fortawesome/free-solid-svg-icons';
 import { fetchNotificationSettings, fetchNotifications, markAllNotificationsRead, markNotificationRead, type AppNotification } from '../../api/notifications.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 import { FRESH, NOTIFICATION_REFRESHES, arrivedKinds } from '../../api/refresh.js';
 import { badgeText, isAppLink, notificationSettingsPath } from './notificationDisplay.js';
 import { isTeacherSurface } from '../../teacherSurface.js';
@@ -86,12 +87,7 @@ export default function NotificationBell({ variant = 'navbar' }: { variant?: 'na
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
   // Phone: the list fills the screen — the page behind it doesn't scroll.
-  useEffect(() => {
-    if (!open || !isMobile) return;
-    const before = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = before; };
-  }, [open, isMobile]);
+  useScrollLock(open && isMobile);
   // Phone: the back button (or back swipe) closes the list instead of leaving the page —
   // opening it adds a history step (same address) that "back" removes.
   useEffect(() => {

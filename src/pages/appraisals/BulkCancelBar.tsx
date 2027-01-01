@@ -40,7 +40,7 @@ export default function BulkCancelBar({ picked, onClear }: Props) {
     <>
       <div role="region" aria-label="Selected appraisals" style={{
         display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 14px', marginTop: 12,
-        background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: 10, position: 'sticky', top: 8, zIndex: 2,
+        background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: 10, position: 'sticky', top: 'calc(var(--sticky-top, 0px) + 8px)', zIndex: 2,
       }}>
         <strong style={{ fontSize: 14, color: '#0f172a' }}>{n} selected</strong>
         <span style={{ flex: 1 }} />

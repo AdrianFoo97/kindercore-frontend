@@ -8,7 +8,7 @@ import {
   faCheck, faClock, faLock, faLockOpen, faAward,
   faPiggyBank, faGift,
   faCircleCheck, faTrophy, faFire,
-  faCircle, faGraduationCap, faUserPlus,
+  faCircle, faGraduationCap, faUserPlus, faCar,
   faBookOpen, faLeaf,
   faMedal,
   faChartLine, } from '@fortawesome/free-solid-svg-icons';
@@ -1373,7 +1373,8 @@ export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide', tit
   const shows = {
     promotion: cards.promotion.enabled && !!nextPos,
     level: cards.level.enabled && !!showLevel && incLevels.length > 0,
-    trainingDay: cards.trainingDay.enabled,
+    // No drive bonus, nothing to offer: the card isn't shown (BR-GMP-24).
+    trainingDay: cards.trainingDay.enabled && (cards.trainingDay.driveBonusSen ?? 0) > 0,
     enrolment: cards.enrolment.enabled && cards.enrolment.tiers.length > 0,
     requiredTraining: cards.requiredTraining.enabled,
     // Hides itself with no tiers — known once the incentives are in (until then it may yet show).
@@ -1474,10 +1475,9 @@ export function MoneyQuests({ eligibility: _eligibility, whenEmpty = 'hide', tit
         })()}
         {shows.trainingDay && (
           <BenefitCard
-            icon={faGraduationCap}
-            title="Attend approved training"
-            amount={`${moneyText(cards.trainingDay.perDaySen)} / day`}
-            bonus={cards.trainingDay.driveBonusSen > 0 ? `${moneyText(cards.trainingDay.driveBonusSen)} drive bonus / trip` : undefined}
+            icon={faCar}
+            title="Drive to approved training"
+            amount={`${moneyText(cards.trainingDay.driveBonusSen)} a trip`}
             status="eligible"
             description={trainingText.description}
             requirements={trainingConditions.map(label => ({ label, met: false, optional: true }))}

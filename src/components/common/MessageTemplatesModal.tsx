@@ -9,6 +9,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import LoadingSpinner from './LoadingSpinner.js';
 import { usePermissions } from '../../hooks/usePermissions.js';
 import { BUILT_IN_TEMPLATES, groupLabel, templateGroupOf, visibleTemplateGroups } from '../../pages/messageTemplateGroups.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // Tools → Messaging → Message Templates. Read-only quick-copy of every
 // WhatsApp template, for pasting outside the system (personal WhatsApp,
@@ -33,6 +34,8 @@ interface Tpl { id: string; group: string; name: string; en: string; zh: string 
 const textOf = (t: Tpl, lang: Lang) => (lang === 'en' ? t.en : t.zh);
 
 export default function MessageTemplatesModal({ onClose, canEdit }: { onClose: () => void; canEdit: boolean }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
   const { data: settings, isLoading: settingsLoading } = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });

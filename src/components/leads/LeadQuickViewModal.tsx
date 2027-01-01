@@ -8,6 +8,7 @@ import {
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import { Lead } from '../../types/index.js';
 import { getChannelColor } from '../../utils/chartColors.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // ── Shared read-only lead detail modal ──────────────────────────────────
 // Used by both Marketing Analysis and Sales Analysis leads-detail tables.
@@ -58,6 +59,8 @@ function fmtDate(iso: string | null): string | null {
 }
 
 export default function LeadQuickViewModal({ lead, pill, onClose }: { lead: Lead; pill: LeadQuickViewPill; onClose: () => void }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const heat = leadHeat(lead);
   const reasonLabel = lead.status === 'REJECTED' ? 'Reject Reason' : lead.status === 'LOST' ? 'Lost Reason' : null;
   const reason = reasonLabel ? lead.lostReason : null;

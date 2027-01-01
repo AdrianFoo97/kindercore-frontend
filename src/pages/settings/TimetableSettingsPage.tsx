@@ -19,6 +19,7 @@ import { cleanPreferred, daysShort, samePreferred, type PreferredDays } from '..
 import { lengthChoicesWith, lengthLabel } from '../planner/plannerStyle.js';
 import SubjectPeriodFields, { OutsideNotice, useOutsideCount } from '../planner/SubjectPeriodFields.js';
 import { classesTaking, periodFields, periodOf, periodText, saveAnyway, type SubjectPeriod } from '../planner/subjectPeriod.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 const C = {
   primary: '#5a67d8', primaryLight: '#eef0fa', card: '#fff', text: '#1e293b',
@@ -170,6 +171,8 @@ export default function TimetableSettingsPage() {
   };
 
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; name: string } | null>(null);
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(formOpen || !!deleteConfirm);
 
   // Switching tabs should never leave a stale form/menu open for the
   // resource type you just navigated away from.

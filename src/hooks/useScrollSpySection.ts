@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { scrollEvents, scrollParent } from '../utils/scrollParent.js';
 
 /**
  * Tracks which of several named sections is currently at the top of
@@ -29,12 +30,10 @@ export function useScrollSpySection(offsetPx = 70): {
 
   useEffect(() => {
     if (!anchorNode) return;
-    let el: HTMLElement | null = anchorNode.parentElement;
-    while (el && getComputedStyle(el).overflowY !== 'auto' && getComputedStyle(el).overflowY !== 'scroll') {
-      el = el.parentElement;
-    }
-    if (!el) return;
-    const scroller = el;
+    // The box it scrolls in, or the page itself on a phone (scrollParent, the one copy).
+    const scroller = scrollParent(anchorNode);
+    if (!scroller) return;
+    const events = scrollEvents(scroller);
     const onScroll = () => {
       // Among all registered headers, the one closest to (but still
       // above/at) the offset line wins — the section you're "in the
@@ -48,8 +47,8 @@ export function useScrollSpySection(offsetPx = 70): {
       setCurrentSection(best);
     };
     onScroll();
-    scroller.addEventListener('scroll', onScroll, { passive: true });
-    return () => scroller.removeEventListener('scroll', onScroll);
+    events.addEventListener('scroll', onScroll, { passive: true });
+    return () => events.removeEventListener('scroll', onScroll);
   }, [anchorNode, offsetPx]);
 
   return { anchorRef, sectionRef, currentSection };

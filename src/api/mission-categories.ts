@@ -16,7 +16,7 @@ export interface MissionCategoryRecord {
 export const ALLOWED_ICONS = [
   'faRoad', 'faClipboardCheck', 'faCalendarDays', 'faPeopleArrows', 'faStar',
   'faBookOpen', 'faGraduationCap', 'faChalkboardUser', 'faShieldHalved',
-  'faHeart', 'faTrophy', 'faMedal',
+  'faHeart', 'faTrophy', 'faMedal', 'faSchool',
 ] as const;
 
 // Curated palette of category-friendly colors. Admin picks from these via

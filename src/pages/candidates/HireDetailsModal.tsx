@@ -14,6 +14,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { todayInMalaysia } from '../../utils/malaysiaDate.js';
 import ReportsToField from '../settings/ReportsToField.js';
 import { leftBy, managementFrom, reportsToAnswer, reportsToProblem, type LinePerson } from '../settings/orgStructure.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // "Confirm & hire" / "Approve & add to staff": collects position, salary,
 // statutory contributions, allowances and schedule, then hands them to
@@ -56,6 +57,8 @@ export function HireDetailsModal(props: {
   onClose: () => void;
   onDone: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const { person, actionLabel, onConfirm, onClose, onDone } = props;
   const { showToast } = useToast();
   const { data: allPositions = [] } = useQuery({ queryKey: ['salary-positions'], queryFn: fetchPositions });

@@ -111,7 +111,7 @@ export default function RunScoreSummary({ sections, values, policy, current, onJ
 
       {/* Where the card ends: once this has scrolled up past the (zero-height, sticky) pin below, the card is out of sight. */}
       <div ref={passed.mark} aria-hidden />
-      <div ref={passed.pin} aria-hidden={!passed.past} style={{ position: 'sticky', top: 0, height: 0, zIndex: 20 }}>
+      <div ref={passed.pin} aria-hidden={!passed.past} style={{ position: 'sticky', top: 'var(--sticky-top, 0px)', height: 0, zIndex: 20 }}>
         {passed.past && barHidden && (
           <div className="kc-slim-bar" style={{ position: 'absolute', right: 0, top: BAR_TOP }}>
             <button type="button" onClick={() => setBarHidden(false)} aria-label="Show the score bar"

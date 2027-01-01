@@ -6,6 +6,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { faFacebook, faInstagram, faGoogle, faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import { joinFormUrl } from '../../api/staffJoins.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // Tools → Forms → Form Links. Shareable links for the public forms, one tab each:
 //   • Enquiry form (/enquiry)          — a fixed set of marketing channels
@@ -62,6 +63,8 @@ export default function FormLinksModal({ initialTab = 'enquiry', applySources, o
   applySources: string[];
   onClose: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [tab, setTab] = useState<FormTab>(initialTab);
   const [copied, setCopied] = useState('');
 

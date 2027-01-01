@@ -5,6 +5,7 @@ import type { OnboardingTask } from '../../types/index.js';
 import ChecklistLinkButton from './ChecklistLinkButton.js';
 import ChecklistStepInfo from './ChecklistStepInfo.js';
 import { matchesTemplate, parseChecklistTemplate, updateToTemplate } from '../../pages/checklistItems.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // The onboarding checklist window — the same one for Students → Onboarding
 // and HR → Onboarding (staff). Callers decide what Save does.
@@ -35,6 +36,8 @@ export function ChecklistModal({
    */
   onSave: (items: OnboardingTask[], finish: boolean, stepsChanged: boolean) => Promise<void>;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [items, setItems] = useState<OnboardingTask[]>(initialItems);
   // "Update to latest steps": their checklist before the update (so it can be
   // discarded until saved) and a line saying what changed.

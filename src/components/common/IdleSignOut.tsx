@@ -16,8 +16,11 @@ const writeStored = (at: number) => { try { localStorage.setItem(LAST_ACTIVITY_K
  * Signs the admin screens out after ADMIN_IDLE_MS without a click, tap, key
  * or scroll in ANY open tab, with a "Still there?" warning for the last
  * minute. Renders nothing until the warning. Mount once, on admin screens.
+ *
+ * recordOnly (the staff view): only records a click, tap, key or scroll as activity for every tab, never warns or signs
+ * out — so an admin tab left open isn't signed out while the staff view is in use (the user, 2027-01-01).
  */
-export default function IdleSignOut({ limitMs = ADMIN_IDLE_MS }: { limitMs?: number }) {
+export default function IdleSignOut({ limitMs = ADMIN_IDLE_MS, recordOnly = false }: { limitMs?: number; recordOnly?: boolean }) {
   const lastActivity = useRef(Date.now());
   const lastWrite = useRef(0);
   const signingOut = useRef(false);
@@ -36,6 +39,7 @@ export default function IdleSignOut({ limitMs = ADMIN_IDLE_MS }: { limitMs?: num
     recordActivity(true);
     const onActivity = () => recordActivity();
     ACTIVITY_EVENTS.forEach(e => window.addEventListener(e, onActivity, { passive: true, capture: true }));
+    if (recordOnly) return () => ACTIVITY_EVENTS.forEach(e => window.removeEventListener(e, onActivity, { capture: true }));
 
     const check = () => {
       if (signingOut.current) return;
@@ -56,9 +60,9 @@ export default function IdleSignOut({ limitMs = ADMIN_IDLE_MS }: { limitMs?: num
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [limitMs, recordActivity]);
+  }, [limitMs, recordOnly, recordActivity]);
 
-  if (secondsLeft === null) return null;
+  if (recordOnly || secondsLeft === null) return null;
   const stay = () => { recordActivity(true); setSecondsLeft(null); };
   return (
     <ConfirmDialog

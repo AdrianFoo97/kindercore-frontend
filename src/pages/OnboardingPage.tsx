@@ -15,6 +15,7 @@ import { ProgressBar } from '../components/onboarding/ProgressBar.js';
 import { UpNextTask } from '../components/onboarding/UpNextTask.js';
 import { getAvatarColor, getInitials } from '../components/onboarding/avatar.js';
 import { chipCount, chipStyle, clearFiltersBtn, filterLabel, filterRow, toolbarCard } from '../components/onboarding/filterStyles.js';
+import { useScrollLock } from '../hooks/useScrollLock.js';
 
 const CURRENT_YEAR = new Date().getFullYear();
 const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -335,6 +336,8 @@ function OnboardingWhatsAppModal({ phone, childName, templates, onClose }: {
   templates: { id: string; name: string; en: string; zh: string }[];
   onClose: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const [tplId, setTplId] = useState('none');
   const [lang, setLang] = useState<'en' | 'zh'>('en');
   const [message, setMessage] = useState('');

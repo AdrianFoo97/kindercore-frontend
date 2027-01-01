@@ -5,6 +5,7 @@ import { faCircleInfo, faGraduationCap, faArrowRightArrowLeft, faTriangleExclama
 import { runYearRollover, undoYearRollover, repairStuckRollovers, RolloverSummary, RolloverUndoSummary, RolloverRepairSummary } from '../../api/admin.js';
 import { useToast } from '../../components/common/Toast.js';
 import SettingsNote from './SettingsNote.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 const C = {
   bg: '#f8fafc', card: '#fff', border: '#e2e8f0', text: '#1e293b',
@@ -40,6 +41,8 @@ export default function YearRolloverPage() {
   const [repairYear, setRepairYear] = useState(currentYear);
   const [repairing, setRepairing] = useState(false);
   const [repairConfirmOpen, setRepairConfirmOpen] = useState(false);
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(confirmOpen || undoConfirmOpen || repairConfirmOpen);
   const [repairPreview, setRepairPreview] = useState<RolloverRepairSummary | null>(null);
   const [repairSummary, setRepairSummary] = useState<RolloverRepairSummary | null>(null);
 

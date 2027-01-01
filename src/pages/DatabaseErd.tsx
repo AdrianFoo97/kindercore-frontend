@@ -6,6 +6,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import type { DbSchema } from '../api/admin.js';
 import { DOMAIN_ORDER, Domain, TABLE_NOTES } from './dbTableNotes.js';
+import { useScrollLock } from '../hooks/useScrollLock.js';
 
 // Entity-relationship diagram for the Database Design page — table names
 // only, one line per link. Built from the same live schema as the table
@@ -119,6 +120,7 @@ export default function DatabaseErd({ schema, visibleNames, onOpenTable }: {
   // Full screen = the diagram covers the whole window (above the navbar);
   // Esc or the same button exits. Entering it fits the diagram to the window.
   const [full, setFull] = useState(false);
+  useScrollLock(full); // no page scroll behind the overlay
   const canvasRef = useRef<HTMLDivElement>(null);
 
   /** Zoom so the whole diagram fits the visible canvas. */
@@ -133,10 +135,8 @@ export default function DatabaseErd({ schema, visibleNames, onOpenTable }: {
     if (!full) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFull(false); };
     document.addEventListener('keydown', onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden'; // no page scroll behind the overlay
     requestAnimationFrame(fit); // after the canvas has its full-screen size
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
+    return () => { document.removeEventListener('keydown', onKey); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [full]);
 

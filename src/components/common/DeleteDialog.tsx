@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faTriangleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // ─── Public types ────────────────────────────────────────────────────────────
 
@@ -120,6 +121,7 @@ export default function DeleteDialog({
   onCancel,
 }: DeleteDialogProps) {
   const { isMobile } = useIsMobile();
+  useScrollLock(true);
   const blockingDeps = dependencies.filter(d => d.count > 0);
   const isBlocked = blocked || blockingDeps.length > 0 || places.length > 0;
   const [showAll, setShowAll] = useState(false);

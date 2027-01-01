@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import APP from '../../App.tsx?raw';
 import { forgetBeforePlanner, plannerBackPath, rememberBeforePlanner } from '../../pages/planner/home/plannerBack.js';
 import { MODULE_HOME } from '../../utils/landingPath.js';
+import { FULL_SCREEN } from '../../utils/themeColour.js';
 
 // The Planner's ← goes back where the person came from (UI-CONVENTIONS: Back = where you came from), and who may open the
 // Planner at all (operations-planner.md BR-PLAN-58; ADR 0034). The app shell notes the last page outside the Planner; ←
@@ -49,7 +50,9 @@ describe('Planner home — where ← goes', () => {
   it('is noted by the app shell on every page but the Planner itself, and forgotten when signed out', () => {
     const shell = APP.slice(APP.indexOf('function ProtectedLayout'), APP.indexOf('function ProtectedLayout') + 2500);
     expect(shell).toMatch(/if \(!signedIn\) forgetBeforePlanner\(\);\s*else if \(!FULL_SCREEN\.test\(pathname\)\) rememberBeforePlanner\(pathname \+ search\);/);
-    const fullScreen = new RegExp(APP.match(/const FULL_SCREEN = \/(.+)\/;/)![1]);
+    // The full-screen pages' one list lives beside the browser bar's colour rule, which App.tsx uses too.
+    expect(APP).toMatch(/import \{[^}]*\bFULL_SCREEN\b[^}]*\} from '\.\/utils\/themeColour\.js';/);
+    const fullScreen = FULL_SCREEN;
     expect(['/tools/operations-planner', '/tools/operations-planner/edit'].every(p => fullScreen.test(p))).toBe(true);
     expect(fullScreen.exec('/teachers/t-1')).toBeNull();
   });

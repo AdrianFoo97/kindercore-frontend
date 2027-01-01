@@ -140,6 +140,10 @@ function BrowserBack() {
   const navigate = useNavigate();
   return <button type="button" onClick={() => navigate(-1)}>Browser back</button>;
 }
+/** A phone's layout (the user, 2027-01-01): no box of its own scrolls — the page itself does, through <html>. */
+function PageBox({ children }: { children: ReactNode }) {
+  return <div data-testid="page">{children}</div>;
+}
 /** The layout's box that scrolls (pages scroll inside it, not the window). */
 function PlainBox({ children }: { children: ReactNode }) {
   return <div data-testid="scroller" style={{ overflowY: 'auto', height: 600 }}>{children}</div>;
@@ -156,8 +160,8 @@ const scrollBoxTo = (top: number) => { scroller.scrollTop = top; fireEvent.scrol
 /** Long enough for any late restore to have pulled the page away, had it tried. */
 const aMomentLater = () => act(() => new Promise(r => setTimeout(r, 200)));
 /** `address`: where the app opens — or the history up to it (e.g. Home, then the board), last entry current. */
-function show(address: string | string[], qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }), { memory = false } = {}) {
-  const Box = memory ? MemoryBox : PlainBox;
+function show(address: string | string[], qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }), { memory = false, page = false } = {}) {
+  const Box = page ? PageBox : memory ? MemoryBox : PlainBox;
   const entries = Array.isArray(address) ? address : [address];
   const r = render(
     <QueryClientProvider client={qc}>
@@ -183,7 +187,7 @@ function show(address: string | string[], qc = new QueryClient({ defaultOptions:
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  scroller = screen.getByTestId('scroller');
+  scroller = page ? document.documentElement : screen.getByTestId('scroller');
   return { ...r, qc };
 }
 const openBoard = (query = '') => show(`/teachers/t-me/notices${query}`);
@@ -750,6 +754,23 @@ describe('Staff notices — the “New notices” prompt while the board is open
     expect(at.search).toBe('?category=ANNOUNCEMENT');
     await waitFor(() => expect(document.activeElement?.textContent).toContain('Row 41'));
     expect(document.activeElement?.textContent).not.toContain('Past notices');
+  });
+
+  it('on a phone, where the page itself scrolls, tapping “New notices” takes the page back to the top', async () => {
+    fake.fetchBoard.mockResolvedValue(rows(40));
+    fake.fetchUnread.mockResolvedValue({ unread: 2, waiting: 0 });
+    const { qc } = show('/teachers/t-me/notices?shown=30', undefined, { page: true });
+    await waitFor(() => expect(drawn()).toEqual(upTo(30)));
+    await waitFor(() => expect(qc.getQueryState(noticeUnreadKey)?.status).toBe('success'));
+    // Scrolled 900 down the page itself — no box inside the layout scrolls.
+    scroller.scrollTop = 900;
+    try {
+      await check(qc, 5);
+      fireEvent.click(prompt()!);
+      expect(scroller.scrollTop).toBe(0);
+    } finally {
+      scroller.scrollTop = 0;
+    }
   });
 
   it('when the reload it asks for fails, changes nothing — and a later reload doesn’t start the board again unasked', async () => {

@@ -6,6 +6,7 @@ import { useCategoryMeta } from '../../utils/missionCategoryIcons.js';
 import { FOCUS_FULL_MESSAGE } from '../../utils/focusMissions.js';
 import { STAFF, STAFF_PRIMARY_PILL, STAFF_RADIUS } from '../../components/common/staffTheme.js';
 import { GLASS_CIRCLE } from '../../components/common/glassCircle.js';
+import { useScrollLock } from '../../hooks/useScrollLock.js';
 
 // A quest's details in a centred pop-up over a blurred page — opened from the
 // quest board and from Home's Current focus, so looking at a quest never
@@ -70,6 +71,8 @@ export default function MissionDetailPopup({
   isTargeted?: boolean;
   onToggleTarget?: () => void;
 }) {
+  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
+  useScrollLock(true);
   const { getMeta } = useCategoryMeta();
   const cat = getMeta(mission.category);
   const status: MissionStatus = mission.progress?.status ?? 'PENDING';

@@ -136,6 +136,21 @@ describe('Settings → Rewards — setting the missing RM values in one go', () 
     expect(api.setValues.mock.calls[1]).toEqual([[{ id: 'w-book', rmValue: '30' }]]);
   });
 
+  it('says a reward ticked “No money value” meanwhile has no money value now, so the value typed for it wasn’t saved — and saves the rest', async () => {
+    api.setValues.mockImplementationOnce(async () => {
+      server.rewards = EIGHT.map(r => (r.id === 'w-cake' ? { ...r, rmValue: '9.00' } : r));
+      return { set: ['w-cake'], kept: [{ id: 'w-coffee', label: 'Coffee voucher', rmValue: null }], gone: [] };
+    });
+    await open('/settings/rewards');
+    type('Coffee voucher', '20'); type('Cake', '9');
+    press('Save');
+    const told = await screen.findByText('Coffee voucher has no money value now, so yours wasn’t saved.');
+    expect(told.closest('[role="status"]')!.textContent).toBe('Coffee voucher has no money value now, so yours wasn’t saved.');
+    expect(screen.queryByText(/already has/)).toBeNull();
+    expect(where()).toBe(PAGE);
+    expect(api.toast.mock.calls).toEqual([['Values saved']]);
+  });
+
   it('doesn’t say “Values saved” when none were, and says every reward has a value once none is left', async () => {
     server.rewards = [EIGHT[2]];
     api.setValues.mockImplementationOnce(async () => ({ set: [], kept: [{ id: 'w-coffee', label: 'Coffee voucher', rmValue: '15.00' }], gone: [] }));

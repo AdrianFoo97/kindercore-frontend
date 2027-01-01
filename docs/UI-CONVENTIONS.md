@@ -2251,6 +2251,33 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   this person's changes are kept, over the latest saved copy** (a map of id → on / off, dropping any that come back to
   the saved value) — a refetch still shows a colleague's save on every row not touched here, and a refused save
   refetches and drops only changes on items that are gone.
+- **Open to all or some positions** (*designed, not built*: How-to guide categories' "Who can see it", 2026-12-30, in
+  "An ordered settings list saved item by item" below; an earning rule's "Who can receive it", 2027-01-01, FB-165). One pattern wherever something is opened by
+  position — the school picks positions, never a job title in code:
+  - A `Segmented` **"All positions · Some positions"** (`fit`, 32 on desktop; full width, 44 on a phone). *All
+    positions* saves as its own value, so positions added later are in; nothing under it. *Some positions*: 8 below, a
+    `MultiSearchSelect` (`compact` on desktop; 44 / 16 px on a phone), placeholder "Choose positions", positions in the
+    Settings → Positions order with the department as the hint; closed it reads "Teacher and 2 others"; 3 or more picked
+    → every name on one line under it, 12 `#475569`. A new position is never ticked by itself.
+  - Where staff with no position can matter, **"No position"** is the last choice in the list, off unless ticked, and
+    counts as a pick.
+  - Switching to All positions and back keeps the picks. Loading → the select disabled, "Loading…"; failed → disabled +
+    red 12 "Couldn’t load the positions." + Retry; no positions at all → the list holds only "No position" (or, without
+    it, disabled "No positions yet.").
+  - **None picked** is the owner's call: *allowed* where it means "hidden" (guide categories: the `faEyeSlash` line, Save
+    on); *refused* where it means "nobody" (earning rules: grey "Choose at least one position." under the select, Save off).
+  - *List row*: one 12 `#64748b` line naming them — "Teacher and Assistant Teacher" · "Teacher, Assistant Teacher and 3
+    more" (with a `title` holding all), prefixed by what it governs where the row has other facts ("Open to Teacher and
+    Assistant Teacher"); All positions → nothing where that's the default (earning rules), "All positions" where the line
+    is the point (guide categories). Picks that were all deleted → amber `faCircleExclamation` "Open to no one: its
+    position was deleted." ("… its positions were deleted.").
+- **A figure that follows another until typed over** (built: the pools' "Suggested RM 2,424.00 · Use …", §5 "Publishing a
+  month's pools"; *designed 2027-01-01*: a reward's cost from its RM value, FB-165). The box is filled from the source as
+  the person types the source, **never after they've typed in the box** and never on opening a saved item. The fact
+  sits in the box's own line (or at the right of its label where there's room): following → grey "Suggested from the
+  RM value."; typed over → "Set by hand · **Use 300**" (the button 12/600 accent, 28 tall, 44 on a phone), which puts the
+  suggestion back and makes it follow again. Typing exactly the suggestion counts as following. No suggestion possible
+  (a setting not set, the source half typed) → no line, nothing filled.
 - **A settings detail page** (an item of a settings list — Appraisal forms, Rating scales, Talent matrix forms): routed
   under the list's path, so the sidebar highlight and access follow (`itemForPath` prefix) — no `settingsNav` item. Above
   the title the parent's name as a link (13 px `#64748b`), after a `.back-btn` `faChevronLeft` on a phone (hidden on desktop by
@@ -2499,9 +2526,52 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   their Details, "Last day: Wed 31 Dec" (`lastDayLine`).
 - **Staff-app page:** `TEACHER_CONTENT_TOP` padding under the top bar, 16 px gutters, cards stacked in one column,
   the main "add" is the floating `TeacherFab`; content clears the bottom nav (`ProtectedLayout` adds `TEACHER_NAV_SPACE`).
-  The page scrolls inside `ProtectedLayout`'s scroll box, not the window — to bring something into view use
-  `element.scrollIntoView(…)` (with `scroll-margin-top: TEACHER_CONTENT_TOP` + 8 px so the top bar doesn't cover it), never
-  `window.scrollTo`.
+  **Below 768 the page itself scrolls** (built on dev 2027-01-01, not released — so iOS Safari's toolbar can shrink; user:
+  "usually in safari when i scroll down, it will become small"), every page but the full-screen ones (`FULL_SCREEN`,
+  `utils/themeColour.ts`); **768 and up, the page scrolls inside `ProtectedLayout`'s scroll box**. Either way, to bring
+  something into view use `element.scrollIntoView(…)` (with `scroll-margin-top: TEACHER_CONTENT_TOP` + 8 px so the top bar
+  doesn't cover it), and find the scroller with `scrollParent()` (`utils/scrollParent.ts` — the box, or `<html>` on a
+  phone), never a hard-coded `window.scrollTo`. At phone width:
+  - **The bounce shows the view's own colour:** `html` and `body` get `TEACHER_WASH` `#ede9fe` in the staff view (the
+    colour at the top of every staff page, where pull-to-refresh opens; the bottom bounce shows it one shade deeper than
+    `TEACHER_PALE` behind the tab bar — accepted) and `PAGE_BG` `#f8fafc` everywhere else (admin and the Manager view),
+    set by `ProtectedLayout` (`usePhonePageChrome`, `App.tsx`) from `isTeacherSurface`, from `teacherPageBg.ts` (no new hex),
+    and cleared at 768 and up. Never white, never
+    `overscroll-behavior: none` (it kills the bounce and pull-to-refresh).
+  - **Chrome:** the staff top bar is sticky and looks as today (transparent at rest, the glass fades in past 4 px); the
+    admin `Navbar` and `ManagerTopBar` sit in a `position: sticky; top: 0` wrapper (`STICKY_BAR_Z` 100, `App.tsx` — above
+    pages' own fixed bars at 50; the drawer, the bell's phone list and the bar's pop-ups are held to it) so they stay on screen. The tab
+    capsule stays `position: fixed` at `BAR_BOTTOM` — never moved by script (`visualViewport`), never a transition on
+    `bottom`: Safari moves fixed chrome with its own toolbar.
+  - **Heights:** `100vh` for page `minHeight`, never `dvh` (it changes while the toolbar animates and the page jumps).
+  - **Nothing hides under the chrome:** `usePhonePageChrome` (`hooks/usePhonePageChrome.ts`, from `ProtectedLayout`) sets
+    `html { scroll-padding-top }` to the bar stuck to the top — `TEACHER_TOPBAR_SPACE` (staff), `NAVBAR_HEIGHT` 50 px
+    (`components/common/navbarHeight.ts`, admin), `calc(MANAGER_TOPBAR_HEIGHT px + env(safe-area-inset-top))` (Manager
+    view) — plus `scroll-padding-bottom: TEACHER_NAV_SPACE` in the staff view, so a focused field or `scrollIntoView` target
+    never lands under a bar (WCAG 2.4.11). The same height is `--sticky-top` on `html`: **anything else sticky near the top
+    of a page uses `top: calc(var(--sticky-top, 0px) + 8px)`** (e.g. `BulkCancelBar`; `RunScoreSummary` at
+    `var(--sticky-top, 0px)`), never a bare `top: 8` — at phone width that slides under the bar. Sticky heads inside their
+    own scroll box (a table, a pop-up's list) keep `top: 0`.
+  - **Pop-ups lock the window without moving it:** `useScrollLock(open)` (`hooks/useScrollLock.ts`) puts `overflow: hidden`
+    on `html` while any pop-up is open (counted, so one over another is fine); the page behind keeps its spot and is exactly
+    there on close (no `position: fixed` body trick — it jumps and re-opens the toolbar). Built into `FormModal`,
+    `ConfirmDialog`, `DeleteDialog`, `PrivateFileViewer`, `RowMenu` (phone), the phone bell panel, the Navbar's phone
+    drawer, `MissionDetailPopup` and the career badge sheets; **a hand-rolled overlay calls it too** (`useScrollLock(open)`
+    on the component that renders the backdrop).
+  - **Browser bar colour (`theme-color`) = whatever is at the very top of the screen** (user, 2027-01-01: "match each
+    page"; replaces the fixed `#7c3aed`). It follows the top bar when the bar is opaque, the page when the bar is clear:
+    staff chrome on a phone (clear bar) `TEACHER_WASH` `#ede9fe`; anywhere the admin `Navbar` shows (admin at every
+    width, the staff view from 768) its `#5a79c8`; the Manager view (`ManagerTopBar`) `#ffffff`, one value on every
+    manager page; the Planner (`FULL_SCREEN`, white header) `#ffffff`; login `#ffffff` on a phone, `#f8fafc` wider;
+    anything else outside the layout, the static default `#ffffff` (also `index.html` and the manifest's `theme_color` —
+    the installed app starts on login). A pop-up's backdrop leaves it alone (no dimmed value). One value per colour, no
+    dark variant (light only — say so with `<meta name="color-scheme" content="light">`).
+    Built (dev, 2027-01-01): **one pure function** `themeColourFor` and **one effect** `useThemeColour`
+    (`utils/themeColour.ts`, mounted once as `<ThemeColour />` at the router's top in `App.tsx`) that updates the one
+    `<meta>`'s `content` in place, only when the hex changes, in a layout effect — never per page, never remove / re-add
+    the tag, never reset on unmount (each of those flashes on route changes). The Navbar's blue is `ADMIN_BAR_BLUE` there
+    (one copy). iOS 26 Safari ignores `theme-color` and tints from the sticky top bar / `html` background itself (the
+    bullets above), so both must agree — they do.
   Page title: `STAFF_H1` (30 / 800 plum on a phone, 24 wider).
   **Background on a phone: the violet wash** (user, 2026-12-01: "all the page should have this kind of color design … for
   mobile view", pointing at Guides) — built: every page under the staff top bar at phone width (tabs, spokes,
@@ -2738,11 +2808,18 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
       for keyboard focus.
     - Reduced motion: both instant (the global rule in `main.tsx` already does it).
   - **Inline states** (each card its own; no page spinner, no error card on Home):
-    - *Identity card loading*: for the first 250 ms (`useDelayedFlag`) **the empty card frame only** (same 108 px
-      height, no ring, no bars — built so, so the tiles below never jump), then — while neither the staff list nor the career
-      has answered — the same card with the ring's track only (`#ede9fe`, no initial, no "?") and two bars `#eef0f4`
-      radius 6, no shimmer: 40 % × 22 (the name) and 55 % × 14, 8 apart. Never "Welcome back" or a "?" avatar that then
-      swaps (both show today on a slow load — the desktop screenshot of 2026-12-30).
+    - *Identity card loading* (`HeroLoading`, the card's height via `heroLayout.ts`, so the tiles below never jump;
+      *built 2027-01-01, not released*; §6 "A look decided by a slower read"). **Colour-neutral**: a white card
+      (`heroFrame(false)`, whose `1px solid transparent` border means turning gold never makes it taller), no violet cover
+      and no toys; after 250 ms (`useDelayedFlag`) a `STAFF.hairline` cover (`StaffCoverColour colour=…`, the same fade,
+      `COLOUR_HEIGHT` 156), the ring's track and two bars, 70 % × 22 and 50 % × 14, 12 apart, all `STAFF.hairline`, no
+      shimmer. Never "Welcome back" or a "?" avatar. It stays until the career is in **and** gold is decided
+      (`TeacherHomePage` `goldPending`: the appraisals have settled, and, if there is a latest score, the settings too),
+      at most `GOLD_WAIT_MS` 1 s past the career; then the everyday violet card. Gold is judged only on the school's own
+      score bands (`useIsHighPerformer` returns null until the settings are in — never the usual 80). Once shown, the card
+      stays through later refreshes. **Gold landing late:** the cover's colour cross-fades (`background-color 300ms`), the
+      frame's border and glow ease (`border-color 300ms, box-shadow 300ms`); the gold wash (a gradient, which can't
+      transition), the ring, the toys and the pill switch change at once. Reduce Motion: the global rule makes it instant.
     - *Career failed* (no data): the name and ring stay (no %); in place of the role and progress lines one line,
       13 / 600 `#64748b`: "Couldn’t load your progress." + **"Retry"** text button 13 / 700 `#6d28d9`, 44 high, `role="status"`.
     - Strengths, news, Appraisals, Current focus: as built — no data, loading or failed → simply not there.
@@ -4059,7 +4136,7 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   `teacherHome/IdentityHero.tsx`, `CardCover.tsx`, `ToyShelf.tsx`, `heroLayout.ts`, `StrengthsRow.tsx`; `HeroLoading.tsx`
   uses the same layout so nothing jumps). Phone 390 / 360; the same in the desktop column.
   ```
-  ┌──────────────────────────────────────────┐  radius 28, white, no border / shadow (gold: GOLD.border edge + glow)
+  ┌──────────────────────────────────────────┐  radius 28, white, a clear 1px border, no shadow (gold: GOLD.border edge + glow)
   │ ▓▓▓▓▓ cover ▓▓▓ [trophy High performer] │  gold card only: top-right corner, over the cover (absolute, so no height)
   │                 /\    ╭───╮   o          │  the toys: house, rainbow arch (open middle), ball, on a soft shadow
   │  ((photo))      Good morning,             │  15/600 dusk, line 20
@@ -4529,21 +4606,25 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     ```
   - *Vision banner* (only with a vision): one card, radius 16, **no border**, `overflow: hidden`, no shadow.
     **A deep card, white words** (user, 2026-12-30, at 390: "can't see the vision card too celarly" — the first build's
-    `#f5f3ff → #e0f2fe` was lilac on the lilac wash; *revised 2026-12-30, not built*): `linear-gradient(135deg, #6d28d9
+    `#f5f3ff → #e0f2fe` was lilac on the lilac wash; revised 2026-12-30, built): `linear-gradient(135deg, #6d28d9
     0%, #7c3aed 50%, #0369a1 100%)` — the page's one hero, the gradient a brand moment (design-guidelines §4). White on
     each stop: 7.1 · 5.7 · 5.9 : 1, so every part of the card passes 4.5 : 1, the long-vision size included. No photo:
     padding 20 (24 wider), min height 168 (200 wider). Faded icons, `aria-hidden`, behind the text: `faSun` 56 (72
     wider) `#ffffff` at opacity .22, top 16 right 16; `faSeedling` 48 (64 wider) `#ffffff` at opacity .2, bottom 16
     right 24 (review 2026-12-30: the first build's `#fcd34d` at .5 mixed with the violet into a muddy tan — any
-    part-opaque yellow on violet does; white keeps the card one colour). The text column stops 64 (96 wider) short of
-    its padding edge, so the words keep 8 clear of the icons (56 left them 4 apart at 390). Eyebrow
-    `<h2>` "Our vision" 12/800, `text-transform: uppercase`, letter-spacing .08em, `#ede9fe` (6.0 : 1 on the top-left
-    stop, 4.8 on the middle); 8 below it the vision, a `<p>`, 22/800 (24 wider) `#ffffff`, line height 1.3,
+    part-opaque yellow on violet does; white keeps the card one colour). **The words run the card's full width, over the
+    faint icons** (user, 2027-01-01 — replaces the 64 / 96 reserve). White on an icon at .2–.22 is about 4.0 : 1: fine for
+    the large sizes (22 / 24 bold, the short Chinese 20 / 22 bold — large text needs 3 : 1), **not** for the long-vision
+    17 / 18 sizes (need 4.5 : 1) — *review 2027-01-01, to build:* with a long vision (over 160 characters; Chinese over
+    60) both icons drop to opacity .12
+    (≥ 4.6 : 1 on every stop). Eyebrow
+    `<h2>` "Our vision" 13/800, sentence case (the Chinese 13/700, letter-spacing .04em), `#ede9fe` (6.0 : 1 on the top-left
+    stop, 4.8 on the middle); 8 below it the vision, a `<p>`, 22/700 (24 wider) `#ffffff`, line height 1.3,
     `white-space: pre-line`, wraps, never cut; **over 160 characters** it drops to
     17/700 (18 wider), line height 1.45, so a long vision reads as a paragraph. **With a photo**: the photo first, full
     width, `aspect-ratio: 2 / 1`, `object-fit: cover`, centred, `alt=""` (the words carry the meaning) — the same crop as
     Settings' preview (358 × 179 at 390; 640 × 320 at the 640 column); then the eyebrow and vision under it on the same
-    gradient, padding 20 (24), **no faded icons** and no 56 reserve (the photo is the picture). Text is never laid over
+    gradient, padding 20 (24), **no faded icons** (the photo is the picture). Text is never laid over
     the photo, so any photo works without a scrim. The 2 : 1 box is drawn at once (gradient-filled) so nothing jumps;
     the photo fades in over 200 ms (none with reduced motion). **Loading or failed → the no-photo banner** (the box
     collapses to it; no spinner, no error, no Retry — it's decoration). With a photo the gradient is painted on the
@@ -5542,6 +5623,15 @@ Order: **loading → error → empty → content.**
   250 ms) may show a **skeleton** instead, after the same delay: 3 rows of its real height in its real card, no shimmer —
   admin: grey bars `#eef0f4` radius 6 (title 60 %, meta 35 %); staff (v4): a 40 circle and two bars (60 % × 12, 85 % × 10),
   all `STAFF.hairline`, radius 999.
+- **A look decided by a slower read never shows a guess first** (*built 2027-01-01 on Home's identity card, not
+  released* — it showed violet, then turned gold for a High performer; §5 "Identity card loading"): the card's
+  placeholder is **colour-neutral** (no accent, no status colour — `STAFF.hairline` shapes on white) and stays until the
+  read that decides the look has **settled** (data or failed), **at most 1 s longer** than the card's own content; past
+  that, or if that read fails, the card shows its **everyday look** — never a default that could be wrong (e.g.
+  `tierMarksFrom(undefined)`'s 80). If the special look arrives later, what can ease does, in 300 ms (solid colours,
+  borders, shadows); what can't (a gradient, swapped elements) changes at once; none of it moves under Reduce Motion.
+  No error line for a decoration that failed. Reserve what the special look adds to the box (a `1px solid transparent`
+  border where it has a border) so nothing moves when it lands.
 - Error: plain words + **Retry** ("Couldn't load the timetable. Retry").
 - **A failed refresh keeps what's shown** (code review, 2026-12-31; built on the Notices board, `NoticeParts`
   `RefreshFailedLine`, BR-NB-63): when a read fails and data is already on screen, the rows **stay** and one quiet line
@@ -5672,6 +5762,15 @@ Order: **loading → error → empty → content.**
   - **Phone header buttons** with no room: "Grant", "Deduct" (the dialog's title names them).
   - **A back-reference** in the same sentence or dialog after the name is said: "these points", "them". Never as the
     first mention ("Given 12 times. Those happiness points stay, with this name.").
+- **Staff never see money next to happiness points** (user, 2027-01-01; BR-PTS-381, 403): no staff screen or bell shows
+  a reward's RM value, the point value, the monthly budget, or the monthly limit in points — the limit exists for staff
+  only as words ("this month's happiness points limit"), never as a number. The one exception is a receipt reward's "Up
+  to RM 15.00", which is money paid back, not a price. Admin screens name the limit in points and RM.
+- **Fewer happiness points than the activity gives is an outcome, never an error** (FB-165): grey / info tone, never red,
+  the given number first, then "of" the activity's, then why — "10 of 15 pts: …", "0 pts: …". Said to the granter or
+  approver *before* they decide ("This gives 0 happiness points: Aisyah has reached this month’s limit."), to the person
+  *after* ("0 pts: you’ve reached this month’s happiness points limit."), and **never to a nominator** (their colleague's
+  standing is private). A 0 row shows "0" in the muted grey — no sign, never green, never "−0".
 - Buttons are verbs ("Publish", "Mark as bought") — not "OK" / "Submit".
 - **Specific labels beat safe generic ones**: a heading, tab, link or button names what it holds or
   does — "Past notices", "Review notice", "See all 5 events" — not "More", "Details", "View", "Go". (The staff tab
@@ -5682,7 +5781,11 @@ Order: **loading → error → empty → content.**
   incidents… Don’t name a child.": "please don't use this kind of description"; earlier the same day "remove this" of two other
   lines there). App-wide: a field shows **its label, at most a short placeholder, and real errors** — never a hint that
   advises, explains a policy, lists limits or says what to write, above or below it. Limits show only as the red line when
-  broken. The only lines that stay: an error, and a fact the user asked for by name (the points form's consent line, §5).
+  broken. The only lines that stay: an error, a fact the user asked for by name (the points form's consent line, §5),
+  and **a value that hides something from staff**, said only while it does — Settings → Grow my pay, "Drive bonus a
+  trip" blank or RM 0: "Blank or RM 0: staff don’t see this card." 12 `HR.muted` `#64748b`, 4 under the box (built
+  2027-01-01; the card is "Drive to approved training", faCar, "RM 60 a trip" to staff, hidden at 0 — no allowance a day). Tie the
+  line to its box with `aria-describedby` (*review 2027-01-01: not wired yet*).
   Distinct from §6's reasons: a control that's *off* still says why. Older forms (Facilities' "At least one, up to 4 —
   photos under 10 MB…", Settings hints) drop theirs when touched. Nor is a placeholder a place for a hint that matters
   while typing: it's hidden the moment the box takes focus (`main.tsx`).
