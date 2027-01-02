@@ -14,7 +14,7 @@ import { teacherNavMatch } from './TeacherMobileNav.js';
 import { readSignedInUser } from '../../utils/signedInUser.js';
 import { hasInAppHistory } from '../../hooks/useGoBack.js';
 import FormModal from './FormModal.js';
-import { GLASS_CIRCLE, GLASS_RIM_TOP, GLASS_SHEEN } from './glassCircle.js';
+import { GLASS_CIRCLE } from './glassCircle.js';
 import { STAFF } from './staffTheme.js';
 import { SafariEdgeTint } from './SafariEdgeTint.js';
 import { TEACHER_PALE, TEACHER_WASH } from './teacherPageBg.js';
@@ -62,21 +62,15 @@ export const TEACHER_CONTENT_TOP =
 const SCROLL_EDGE = 16;
 const SCROLL_EDGE_MASK = `linear-gradient(to bottom, #000 calc(100% - ${SCROLL_EDGE}px), transparent)`;
 /** The bar's glass states. The circles (back, bell, ⋯, info) carry `kc-glass-circle`; their glass is inline, hence
- *  !important. The collapsed bar is Liquid Glass like the tab bar (user, 2026-12-31): a light top edge, a diagonal
- *  sheen (::before). No rim where it ends: the fade strip is the edge (no hard line, UI-CONVENTIONS §5).
+ *  !important. The collapsed bar is solid pale violet (user, 2027-01-02; it was Liquid Glass): no rim, no sheen, so it
+ *  joins the flat colour iPhone Safari paints behind the clock. The fade strip is its lower edge (UI-CONVENTIONS §5).
  *  The fallbacks come last so they win: Reduce Transparency → solid, no blur; Increase Contrast → solid,
  *  no blur, a defined border (the bar's at its own bottom edge, no fade). */
 const TOPBAR_CSS = `
-  .kc-topbar-glass { isolation: isolate; box-shadow: ${GLASS_RIM_TOP}; }
-  .kc-topbar-glass::before {
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: ${GLASS_SHEEN};
-  }
   .kc-topbar[data-collapsed] .kc-glass-circle { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   @media (prefers-reduced-transparency: reduce) {
     [data-safari-tint="top"][data-collapsed] { background-color: #f8fafc !important; }
     .kc-topbar-glass { background: #f8fafc !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-    .kc-topbar-glass::before { display: none; }
     .kc-topbar .kc-glass-circle { background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   }
   @media (prefers-contrast: more) {
@@ -86,7 +80,6 @@ const TOPBAR_CSS = `
       -webkit-mask-image: none !important; mask-image: none !important;
       height: calc(${TEACHER_TOPBAR_HEIGHT}px + env(safe-area-inset-top)) !important; border-bottom: 1px solid #cbd5e1;
     }
-    .kc-topbar-glass::before { display: none; }
     .kc-topbar .kc-glass-circle {
       background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
       border: 1px solid #cbd5e1 !important;
@@ -403,22 +396,15 @@ export default function TeacherTopBar() {
 
   return (
     <>
-      {/* Continuous blurred bar, behind the back chevron/title/"⋯" —
-          those were each getting their own small floating glass pill on
-          scroll, but nothing tied them together into one bar, so the
-          strip between them just went fully transparent, showing
-          whatever content had scrolled up underneath with no blur at
-          all (most noticeable over a plain white card, where a 55%-
-          white pill is nearly invisible against 100%-white anyway).
-          This sits low z-index, full width, fixed — a real "liquid
-          glass nav bar" the pills now sit on top of, not isolated
-          islands with dead transparent space between them. */}
+      {/* One continuous bar behind the back chevron, title and "⋯" once the page scrolls, so they read as one bar, not
+          separate pills over whatever has scrolled under them. Solid pale violet (user, 2027-01-02), fixed, full width,
+          below the header. */}
       <style>{TOPBAR_CSS}</style>
       {/* The scroll-edge fade (UI-CONVENTIONS §5 "Staff Home in the merged style" → Chrome): no hard line or shadow under
           the bar — the glass layer is SCROLL_EDGE px taller than the bar and fades out over that strip. It fades in
           (opacity) once the page has scrolled. */}
-      {/* iOS 26 Safari colours its status-bar area from a solid fixed element at the top (the glass is see-through and
-          takes no taps, so it's skipped, and the page showed through): the colour under the bar right now. */}
+      {/* iOS 26 Safari colours its status-bar area from the frontmost fixed element at the top (SafariEdgeTint): the
+          colour under the bar right now. */}
       <SafariEdgeTint key={collapsesOnScroll && collapsed ? 'collapsed' : 'open'} edge="top" colour={collapsesOnScroll && collapsed ? TEACHER_PALE : TEACHER_WASH} collapsed={collapsesOnScroll && collapsed} />
       {collapsesOnScroll && (
         <div className="kc-topbar-glass" aria-hidden style={{
@@ -432,10 +418,9 @@ export default function TeacherTopBar() {
           // header's own z-index (5) is what this needs to lose to.
           position: 'fixed', top: 0, left: 0, right: 0, zIndex: 3,
           height: `calc(${TEACHER_TOPBAR_HEIGHT + SCROLL_EDGE}px + env(safe-area-inset-top))`,
-          // Enough white that the title reads clearly over whatever has scrolled under it.
-          background: 'rgba(245,243,255,0.68)',
-          backdropFilter: 'blur(16px) saturate(190%) brightness(1.06)',
-          WebkitBackdropFilter: 'blur(16px) saturate(190%) brightness(1.06)',
+          // Solid, the top strip's own colour (user, 2027-01-02): iPhone Safari paints the clock area one flat colour,
+          // so a see-through bar never joins it; a solid one does, as the Manager view's bar does.
+          background: TEACHER_PALE,
           maskImage: SCROLL_EDGE_MASK,
           WebkitMaskImage: SCROLL_EDGE_MASK,
           opacity: collapsed ? 1 : 0,

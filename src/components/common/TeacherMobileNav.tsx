@@ -15,7 +15,6 @@ import { isOwnRewardsView } from '../../pages/rewards/rewardsViewer.js';
 import { STAFF } from './staffTheme.js';
 import { GLASS_BORDER, GLASS_RIM_BOTTOM, GLASS_RIM_TOP, GLASS_SHEEN } from './glassCircle.js';
 import { TEACHER_PALE } from './teacherPageBg.js';
-import { SafariEdgeTint } from './SafariEdgeTint.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher mobile bottom nav — the app tab bar for the gamified
@@ -263,8 +262,7 @@ export default function TeacherMobileNav() {
   return (
     <>
       <style>{NAV_CSS}</style>
-      {/* iOS 26 Safari colours the strip behind its toolbar from a solid fixed element at the bottom: the page's own. */}
-      <SafariEdgeTint edge="bottom" colour={TEACHER_PALE} />
+      {/* A soft fade under the tab bar. No Safari strip at the bottom: Safari shows the page behind its address bar. */}
       <div aria-hidden className="tnav-edge" style={{
         position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 49, pointerEvents: 'none',
         height: `calc(${TEACHER_NAV_TOP} + 24px)`,
