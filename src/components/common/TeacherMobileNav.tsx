@@ -41,6 +41,8 @@ const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 const SLIDE_MS = 320;
 
 const BAR_HEIGHT = 64;
+/** The capsule's width: narrow enough that iOS 26 Safari lets it float; 300 keeps "Timetable" on a 375px phone. */
+const BAR_WIDTH = 'clamp(300px, 78vw, 480px)';
 const BAR_PADDING = 4;
 /** The capsule's gap from the screen's foot: 12, or on a Face ID phone the home indicator's safe area less 8 (26). */
 const BAR_BOTTOM = 'max(12px, env(safe-area-inset-bottom) - 8px)';
@@ -259,8 +261,10 @@ export default function TeacherMobileNav() {
         className="tnav-bar"
         style={{
           // A floating glass capsule over the content, clear of the home indicator; centred, at most 480 wide.
-          position: 'fixed', left: 16, right: 16, bottom: BAR_BOTTOM, zIndex: 50,
-          maxWidth: 480, margin: '0 auto',
+          // 78% of the screen (at least 300, at most 480), centred (user, 2027-01-02): near full width, iOS 26 Safari takes
+          // a bar near the bottom for the page's own bottom bar, paints it solid white and fills the gap below it.
+          position: 'fixed', left: 0, right: 0, bottom: BAR_BOTTOM, zIndex: 50,
+          width: BAR_WIDTH, margin: '0 auto',
           height: BAR_HEIGHT, padding: BAR_PADDING, boxSizing: 'border-box',
           display: 'flex', alignItems: 'stretch', borderRadius: 999,
           fontFamily: FONT,
@@ -295,6 +299,8 @@ export default function TeacherMobileNav() {
                 gap: 4,
                 border: 'none',
                 borderRadius: 999,
+                // No default button padding: it would squeeze the label in the narrower bar.
+                padding: 0,
                 cursor: 'pointer',
                 fontFamily: 'inherit',
               }}

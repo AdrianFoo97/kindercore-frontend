@@ -3897,10 +3897,15 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
             ▔▔▔▔▔ home indicator ▔▔▔▔▔             bottom: max(12, safe area − 8)
   ```
   - *Shape and place:* a floating capsule (iOS's own tab bar today; kept — it matches the top bar's glass circles).
-    `height` **64** (built 60), `padding` 4, `border-radius: 999px` (a true capsule; built 28 on 60). `left` / `right` 16
-    with `max-width: 480px; margin: 0 auto` (at 767 wide it no longer stretches into a 735 px bar). `bottom:
+    `height` **64** (built 60), `padding` 4, `border-radius: 999px` (a true capsule; built 28 on 60). **Width
+    `clamp(300px, 78vw, 480px)`, centred** (user, 2027-01-02; was `left` / `right` 16, ≈ 92 % of the screen): iOS 26
+    Safari takes a fixed element that nearly spans the width at the foot as the page's bottom bar, paints it solid white
+    and fills the gap under it; narrower ones it leaves floating. The 300 floor keeps every tab ≥ 58 wide on a 375 phone
+    (80 %; the smallest iPhone width on iOS 26) so "Timetable" (11 / 700, ≈ 55 in SF) fits without shrinking the
+    label; 304 at 390. `bottom:
     max(12px, calc(env(safe-area-inset-bottom) - 8px))` — 26 above the screen's edge on a Face ID phone, clear of the home
-    indicator (built: the safe area + 12 = 46, floating high). Each tab `flex: 1`, 56 high (≥ 44), ≈ 70 wide at 390.
+    indicator (built: the safe area + 12 = 46, floating high). Each tab `flex: 1`, `padding: 0`, 56 high (≥ 44), ≈ 59
+    wide at 390.
   - *Material* (glass): `background: rgba(255,255,255,.72)` (built .60 — the labels need a steadier
     ground), `backdrop-filter: blur(24px) saturate(180%)` (+ `-webkit-`), `border: 1px solid rgba(255,255,255,.6)` (the
     lit edge), `box-shadow: 0 10px 30px rgba(15,23,42,.14), 0 1px 3px rgba(15,23,42,.08), 0 0 0 .5px rgba(15,23,42,.06)`

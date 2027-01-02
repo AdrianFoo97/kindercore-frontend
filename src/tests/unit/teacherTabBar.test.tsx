@@ -277,3 +277,30 @@ describe('Staff app — the round + button above the tab bar', () => {
     expect(fab.style.bottom).toBe(expected.style.bottom);
   });
 });
+
+// iPhone Safari (iOS 26; the user, 2027-01-02): a bar fixed near the bottom that spans most of the screen's width (the
+// reported cut-offs are 80 to 90%) is taken for the page's own bottom bar and painted solid white, gap below it and all.
+// At 16px in from each edge the capsule was about 92% of a 390px screen; the user agreed a narrower one, about 78%. The
+// designer floored it at 300px and took the tabs' own padding off so "Timetable" still fits on a 375px phone.
+describe('Staff app — the tab bar’s width on a phone', () => {
+  it('keeps the tab bar to 78% of the screen’s width, never under 300px or over 480px, centred — narrow enough that Safari doesn’t take it for a bottom bar', () => {
+    openAt('/teachers/t-me/home');
+    const bar = screen.getByRole('navigation', { name: 'Teacher navigation' }).style;
+    const clamp = bar.width.match(/^clamp\(\s*([^,]+),\s*([^,]+),\s*([^,)]+)\)$/);
+    expect(clamp, `its width is a clamp — floor, share of the screen, most (width "${bar.width}")`).not.toBeNull();
+    const [floor, share, most] = clamp!.slice(1).map(s => s.trim());
+    expect(floor, 'never under 300px').toBe('300px');
+    expect(share, 'a share of the screen').toMatch(/^\d+(\.\d+)?vw$/);
+    expect(parseFloat(share), 'no more than 78% of the screen').toBeLessThanOrEqual(78);
+    expect(most, 'never over 480px').toMatch(/^\d+px$/);
+    expect(parseFloat(most)).toBeLessThanOrEqual(480);
+    expect([bar.position, bar.left, bar.right, bar.marginLeft, bar.marginRight], 'fixed, centred between the edges').toEqual(['fixed', '0px', '0px', 'auto', 'auto']);
+  });
+
+  it('takes the tabs’ own padding off, so every label, “Timetable” included, fits in the narrower bar', () => {
+    openAt('/teachers/t-me/home');
+    for (const tab of screen.getAllByRole('button')) {
+      expect([tab.style.paddingTop, tab.style.paddingRight, tab.style.paddingBottom, tab.style.paddingLeft], tab.textContent!).toEqual(['0px', '0px', '0px', '0px']);
+    }
+  });
+});

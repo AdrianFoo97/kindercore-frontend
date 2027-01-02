@@ -8426,6 +8426,8 @@ export const TEST_SUITES: TestSuite[] = [
       { name: "sits 16 px above the top of the tab bar", explains: "Proves the round + button (TeacherFab) clears the floating tab bar by 16 px on every phone, Face ID ones included, since both use the bar’s one “top” value." },
       { name: "stretches the pill’s glass more the further it slides — 6 % wider per tab crossed, either way, never past 16 %", explains: "Proves the lit-tab pill stretches in proportion to how far it moves (6 % per tab crossed, left or right) and is capped at 16 %, so a long jump never looks distorted." },
       { name: "stretches the pill’s glass once, wider than it is, when it slides from Home to Notices — and not at all under Reduce Motion", explains: "Proves the pill’s stretch runs once, wider than its resting size, on a slide between tabs — and never for someone who has asked their phone to reduce motion (CSS can’t stop a script animation, so the code must)." },
+      { name: "keeps the tab bar to 78% of the screen’s width, never under 300px or over 480px, centred — narrow enough that Safari doesn’t take it for a bottom bar", explains: "iPhone Safari paints a wide bar near the bottom solid white as if it were the page’s bottom bar; the user agreed a capsule about 78% wide (2027-01-02), centred, never narrower than 300px so the labels fit, nor wider than 480px on bigger screens." },
+      { name: "takes the tabs’ own padding off, so every label, “Timetable” included, fits in the narrower bar", explains: "The narrower bar leaves less room per tab, so the tabs carry no padding of their own and the longest label still fits on a 375px phone." },
     ],
   },
   {
