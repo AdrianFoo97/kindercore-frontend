@@ -14,7 +14,6 @@ import { viewedStaffId } from '../../utils/staffAppWindow.js';
 import { isOwnRewardsView } from '../../pages/rewards/rewardsViewer.js';
 import { STAFF } from './staffTheme.js';
 import { GLASS_BORDER, GLASS_RIM_BOTTOM, GLASS_RIM_TOP, GLASS_SHEEN } from './glassCircle.js';
-import { TEACHER_PALE } from './teacherPageBg.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher mobile bottom nav — the app tab bar for the gamified
@@ -144,11 +143,6 @@ const NAV_CSS = `
     content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
     background: ${GLASS_SHEEN};
   }
-  /* Where content meets the bar it softens instead of showing sharp in the gap beneath it; over a plain page, nothing. */
-  .tnav-edge {
-    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-    -webkit-mask-image: linear-gradient(to top, #000 55%, transparent); mask-image: linear-gradient(to top, #000 55%, transparent);
-  }
   .tnav-pill { z-index: 1; transition: opacity 150ms; }
   .tnav-pill--slide { transition: transform ${SLIDE_MS}ms ${EASE}, opacity 150ms; }
   /* The pill's glass — it stretches as it slides (stretchPill), on this inner layer so the outer slide stays a transition. */
@@ -180,10 +174,6 @@ const NAV_CSS = `
     .tnav-bar { background: #ffffff; -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid #e2e8f0; }
     .tnav-bar::before { display: none; }
     .tnav-tab, .tnav-tab svg { text-shadow: none; filter: none; }
-    .tnav-edge {
-      background: linear-gradient(to top, ${TEACHER_PALE} 45%, rgba(245,243,255,0));
-      -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask-image: none; mask-image: none;
-    }
   }
   @media (prefers-contrast: more) {
     .tnav-bar { border-color: #64748b; }
@@ -262,11 +252,8 @@ export default function TeacherMobileNav() {
   return (
     <>
       <style>{NAV_CSS}</style>
-      {/* A soft fade under the tab bar. No Safari strip at the bottom: Safari shows the page behind its address bar. */}
-      <div aria-hidden className="tnav-edge" style={{
-        position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 49, pointerEvents: 'none',
-        height: `calc(${TEACHER_NAV_TOP} + 24px)`,
-      }} />
+      {/* Nothing fixed at the bottom edge (user, 2027-01-02): Safari shows the page behind its address bar, as in the
+          Manager view; the glass capsule floats over the page. */}
       <nav
         aria-label="Teacher navigation"
         className="tnav-bar"

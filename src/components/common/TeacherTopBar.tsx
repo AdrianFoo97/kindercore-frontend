@@ -58,14 +58,11 @@ export const TEACHER_TOPBAR_SPACE = `calc(${TEACHER_TOPBAR_HEIGHT}px + env(safe-
 export const TEACHER_CONTENT_TOP =
   `var(--teacher-content-top, calc(${TEACHER_TOPBAR_HEIGHT}px + env(safe-area-inset-top) + 10px))`;
 
-/** The glass layer's fade-out strip below the bar (the scroll-edge fade, in place of a hard line). */
-const SCROLL_EDGE = 16;
-const SCROLL_EDGE_MASK = `linear-gradient(to bottom, #000 calc(100% - ${SCROLL_EDGE}px), transparent)`;
 /** The bar's glass states. The circles (back, bell, ⋯, info) carry `kc-glass-circle`; their glass is inline, hence
  *  !important. The collapsed bar is solid pale violet (user, 2027-01-02; it was Liquid Glass): no rim, no sheen, so it
- *  joins the flat colour iPhone Safari paints behind the clock. The fade strip is its lower edge (UI-CONVENTIONS §5).
+ *  joins the flat colour iPhone Safari paints behind the clock; a straight lower edge with a hairline (UI-CONVENTIONS §8).
  *  The fallbacks come last so they win: Reduce Transparency → solid, no blur; Increase Contrast → solid,
- *  no blur, a defined border (the bar's at its own bottom edge, no fade). */
+ *  no blur, a darker hairline. */
 const TOPBAR_CSS = `
   .kc-topbar[data-collapsed] .kc-glass-circle { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   @media (prefers-reduced-transparency: reduce) {
@@ -77,8 +74,7 @@ const TOPBAR_CSS = `
     [data-safari-tint="top"][data-collapsed] { background-color: #f8fafc !important; }
     .kc-topbar-glass {
       background: #f8fafc !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
-      -webkit-mask-image: none !important; mask-image: none !important;
-      height: calc(${TEACHER_TOPBAR_HEIGHT}px + env(safe-area-inset-top)) !important; border-bottom: 1px solid #cbd5e1;
+      box-shadow: 0 1px 0 #cbd5e1 !important;
     }
     .kc-topbar .kc-glass-circle {
       background: #ffffff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
@@ -400,9 +396,7 @@ export default function TeacherTopBar() {
           separate pills over whatever has scrolled under them. Solid pale violet (user, 2027-01-02), fixed, full width,
           below the header. */}
       <style>{TOPBAR_CSS}</style>
-      {/* The scroll-edge fade (UI-CONVENTIONS §5 "Staff Home in the merged style" → Chrome): no hard line or shadow under
-          the bar — the glass layer is SCROLL_EDGE px taller than the bar and fades out over that strip. It fades in
-          (opacity) once the page has scrolled. */}
+      {/* The collapsed bar appears (opacity) once the page has scrolled: solid, exactly the bar's height, hairline below. */}
       {/* iOS 26 Safari colours its status-bar area from the frontmost fixed element at the top (SafariEdgeTint): the
           colour under the bar right now. */}
       <SafariEdgeTint key={collapsesOnScroll && collapsed ? 'collapsed' : 'open'} edge="top" colour={collapsesOnScroll && collapsed ? TEACHER_PALE : TEACHER_WASH} collapsed={collapsesOnScroll && collapsed} />
@@ -417,12 +411,12 @@ export default function TeacherTopBar() {
           // opposite of "behind the pills" the comment above claims;
           // header's own z-index (5) is what this needs to lose to.
           position: 'fixed', top: 0, left: 0, right: 0, zIndex: 3,
-          height: `calc(${TEACHER_TOPBAR_HEIGHT + SCROLL_EDGE}px + env(safe-area-inset-top))`,
+          height: TEACHER_TOPBAR_SPACE,
           // Solid, the top strip's own colour (user, 2027-01-02): iPhone Safari paints the clock area one flat colour,
           // so a see-through bar never joins it; a solid one does, as the Manager view's bar does.
+          // A straight lower edge with a hairline (user, 2027-01-02: solid, not a fade), like the other sticky bars.
           background: TEACHER_PALE,
-          maskImage: SCROLL_EDGE_MASK,
-          WebkitMaskImage: SCROLL_EDGE_MASK,
+          boxShadow: '0 1px 0 #e2e8f0',
           opacity: collapsed ? 1 : 0,
           transition: 'opacity 180ms ease',
           pointerEvents: 'none',

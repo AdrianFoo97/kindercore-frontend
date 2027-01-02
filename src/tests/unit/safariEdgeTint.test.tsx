@@ -21,7 +21,7 @@ vi.mock('../../pages/manage/useManagerAreas.js', () => ({ useManagerAreas: () =>
 vi.mock('../../components/common/Toast.js', () => ({ useToast: () => ({ showToast: () => {} }) }));
 vi.mock('../../hooks/useIsMobile.js', () => ({ useIsMobile: () => ({ isMobile: true, isTablet: false, width: 390 }) }));
 vi.mock('../../api/staffNotices.js', async orig => ({ ...(await orig<object>()), fetchUnread: async () => ({ unread: 0 }) }));
-const { default: TeacherTopBar } = await import('../../components/common/TeacherTopBar.js');
+const { default: TeacherTopBar, TEACHER_TOPBAR_SPACE } = await import('../../components/common/TeacherTopBar.js');
 const { default: TeacherMobileNav } = await import('../../components/common/TeacherMobileNav.js');
 
 /** A pop-up that holds the page still while open, as the app's pop-ups do. */
@@ -151,8 +151,9 @@ describe('iPhone Safari — a strip at the top edge of the staff app that Safari
 
   // The user's choice (2027-01-02): once collapsed, the staff top bar is solid pale violet instead of see-through glass,
   // the colour Safari takes from the top strip, so the area behind the clock and the bar read as one with no line. A blur,
-  // a light rim along its top or a diagonal sheen would each draw a line at the join; the soft fade at its bottom stays.
-  it('turns the top bar solid pale violet once it collapses on scroll — the strip’s own colour, with no blur — and keeps its soft fade at the bottom', () => {
+  // a light rim along its top or a diagonal sheen would each draw a line at the join. Then (the user, 2027-01-02, on the
+  // iPhone): fully solid, with no fade at its lower edge either — a straight edge exactly the bar's own height, marked by a hairline.
+  it('turns the top bar solid pale violet once it collapses on scroll — the strip’s own colour, with no blur — exactly as tall as the bar, with a straight lower edge, no fade and a hairline under it', () => {
     renderStaffChrome();
     scrollPageTo(120);
     const glass = glassLayer().style;
@@ -163,7 +164,29 @@ describe('iPhone Safari — a strip at the top edge of the staff app that Safari
     for (const [name, value] of [['backdropFilter', glass.backdropFilter], ['WebkitBackdropFilter', webkitBlur]] as const) {
       expect(['', 'none', undefined], `${name}: no blur`).toContain(value);
     }
-    expect(glass.maskImage, 'the soft fade at its bottom stays').toMatch(/transparent/);
+    const webkitMask = (glass as unknown as Record<string, string>).WebkitMaskImage ?? (glass as unknown as Record<string, string>).webkitMaskImage;
+    for (const [name, value] of [['maskImage', glass.maskImage], ['WebkitMaskImage', webkitMask]] as const) {
+      expect(['', 'none', undefined], `${name}: no fade at its lower edge`).toContain(value);
+    }
+    expect(glass.height, 'exactly the bar’s own space: its height plus the status bar').toBe(TEACHER_TOPBAR_SPACE);
+    // The designer (2027-01-02): a hairline in STAFF.outline under the solid bar, on the layer that only shows while collapsed.
+    expect(glass.boxShadow, 'a hairline under it').toMatch(/^0(px)? 1px 0(px)? (#e2e8f0|rgb\(226, 232, 240\))$/);
+  });
+
+  // The bottom (the user, 2027-01-02, comparing with the Manager view on the iPhone): a flat band still showed round
+  // Safari's address bar. Safari paints that band from the frontmost element fixed at the bottom edge; the Manager view has
+  // none there, so the page shows behind the address bar. The staff app's soft fade layer under the tab bar was that element.
+  // The tab bar itself floats above the edge, so it isn't one.
+  it('leaves nothing fixed at the bottom edge except the floating tab bar — no fade layer under it — so Safari shows the page behind its address bar, as in the Manager view', () => {
+    renderStaffChrome();
+    const atBottomEdge = () => [...document.querySelectorAll<HTMLElement>('body *')]
+      .filter(el => el.style.position === 'fixed' && /^0(px)?$/.test(el.style.bottom))
+      .map(el => el.outerHTML.slice(0, 120));
+    expect(document.querySelector('.tnav-edge'), 'no fade layer under the tab bar').toBeNull();
+    expect(atBottomEdge(), 'at the top of the page').toEqual([]);
+    scrollPageTo(120);
+    expect(atBottomEdge(), 'scrolled').toEqual([]);
+    expect(screen.getByRole('navigation', { name: 'Teacher navigation' }), 'the tab bar is still there').toBeInTheDocument();
   });
 
   it('gives the collapsed top bar no light rim along its top and no sheen, which would draw a line where it meets the area behind the clock', () => {

@@ -214,8 +214,8 @@ as RM — §5 "Team pools on Pay").
   on staff pages are **circles**.
 - **Hairlines over boxes** — between rows and under sticky bars; shadows only on things that float (menus, pop-ups, the "+" button, tooltips, the
   tab bar) — deeper for a bigger surface (a pill `0 4px 12px rgba(15,23,42,.16)` < a menu `0 8px 24px rgba(15,23,42,.12)` <
-  the tab bar's `0 10px 30px rgba(15,23,42,.16)`), never changed on hover or press. The one exception to the hairline under a sticky bar is the staff top bar / tab bar, whose
-  lower edge fades instead (§8 "Materials").
+  the tab bar's `0 10px 30px rgba(15,23,42,.16)`), never changed on hover or press. The floating tab bar has no hairline (it's a capsule with
+  its own shadow, §8 "Materials"); every sticky bar, the collapsed staff top bar included, has one.
 - **No hover lift** — no `translateY`, no growing shadow. Hover = tint / background / border, only under
   `@media (hover: hover)`.
 - **Press shows at once, on pointer-down** (feel — the apple-design skill): buttons, tiles, chips, icon buttons, compact cards —
@@ -2925,7 +2925,7 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     - Strengths, news, Appraisals, Current focus: as built — no data, loading or failed → simply not there.
   - **Chrome** (shared — `TeacherTopBar` and `TeacherMobileNav`; built first for Home, it changes every staff page):
     - *Top bar once scrolled* (`collapsesOnScroll` backdrop): *since 2027-01-02 solid `TEACHER_PALE`, no blur* (§8
-      "Materials"; the glass values here are history); **no `borderBottom`, no `boxShadow`** —
+      "Materials"; since the same day a straight edge + hairline, no fade — the glass and mask values here are history); **no `borderBottom`, no `boxShadow`** —
       instead the layer is 16 px taller than the bar and fades out over its last 16 px:
       `mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent)` (+ `-webkit-`), so its lower edge fades
       into the page. It fades in with opacity 180 ms when the page passes 4 px (built: a background / shadow transition).
@@ -3906,11 +3906,10 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     lit edge), `box-shadow: 0 10px 30px rgba(15,23,42,.14), 0 1px 3px rgba(15,23,42,.08), 0 0 0 .5px rgba(15,23,42,.06)`
     — the last a hairline so the white capsule still has an edge over white cards. Never another glass layer inside it
     (the active pill is a tint, not glass).
-  - *Edge layer* (no hard edge where content meets the bar): a second fixed layer **behind** the capsule (`zIndex` 49,
-    `pointer-events: none`, `aria-hidden`): full width, `bottom: 0`, `height: calc(64px + max(12px,
-    env(safe-area-inset-bottom) - 8px) + 24px)` (from the screen's foot to 24 above the capsule), `backdrop-filter:
-    blur(8px)`, `mask-image: linear-gradient(to top, #000 55%, transparent)` (+ `-webkit-`), no background colour — over the
-    plain page it's invisible; content passing under the bar softens instead of showing sharp in the gap beneath it.
+  - ~~*Edge layer*~~ — **removed** (user, 2027-01-02): the blurred fade layer behind the capsule reached the screen's
+    foot, and iPhone Safari painted a flat band from it round its address bar. **Nothing is fixed at the bottom edge**:
+    the glass capsule floats straight over the page, as the Manager view has nothing there; content shows sharp in the
+    gap under it.
   - *Icons and labels* (the §3 caption level, on glass a step darker): icon **20** (built 18), label **11 / 700**,
     tracking +0.01em, line-height 1.1, `nowrap`, 4 between. **Inactive `#475569`** icon and label (built `#94a3b8`, 2.6 : 1;
     the Home spec's `#64748b` is superseded — on glass, darker). **Active `#6d28d9`** (7 : 1 on white, ≈ 5.6 : 1 on its pill)
@@ -3943,8 +3942,8 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     the last content ends 16 above the bar); `TeacherFab` `bottom: calc(<TEACHER_NAV_TOP> + 16px)` (built: its own sum of
     the old constants); `ViewOnlyPill` keeps `TEACHER_NAV_SPACE + 8`. `TEACHER_NAV_HEIGHT` / `TEACHER_NAV_BOTTOM` stay
     exported only if still used.
-  - *Top bar:* no change to the Home spec's step 9 — a faded edge instead of a line, the same fallbacks, mirrored at
-    the top (its backdrop solid `TEACHER_PALE` since 2027-01-02, §8 "Materials"; the tab bar stays glass).
+  - *Top bar:* solid `TEACHER_PALE` with a straight edge and hairline once collapsed, since 2027-01-02 (§8
+    "Materials"); the tab bar stays glass.
   - *Build, smallest first:* (1) colours (`#475569` / `#6d28d9`), icon 20, label line-height, remove `tnav-pop` and
     `scale(0.86)`, the press dim; (2) the capsule's height, radius, max-width, bottom and material; (3) `TEACHER_NAV_TOP` /
     `TEACHER_NAV_SPACE` and `TeacherFab` from it; (4) the moving pill, then its reduced-motion tint; (5) the badge ring and
@@ -5930,9 +5929,11 @@ materials are not taken from it beyond the glass already built. In this codebase
   - **The collapsed staff top bar is solid, not glass** (user, 2027-01-02, replacing their 2026-12-31 choice): iPhone
     Safari can't let the page draw behind the clock and paints that strip one flat colour, so a see-through bar never
     joins it cleanly (the Manager view's solid bar does). Once scrolled past 4 px the bar's backdrop is **solid
-    `TEACHER_PALE` `#f5f3ff`** — no blur, no sheen, no top rim — and keeps its **16 px faded lower edge** (the mask), so
-    there's still no line under it. Reduce Transparency / Increase Contrast: unchanged (solid `#f8fafc`; + border, no
-    mask).
+    `TEACHER_PALE` `#f5f3ff`** — no blur, no sheen, no top rim — with a **straight lower edge, no fade** (user, same
+    day, on the iPhone: "make it solid instead of fade"; the "no hard line" rule gives way here): the layer is exactly
+    the bar's height (`TEACHER_TOPBAR_SPACE`, no extra 16 px, no mask), and while collapsed it carries the sticky-bar
+    hairline, `box-shadow: 0 1px 0 #e2e8f0` (`STAFF.outline` — a box-shadow, so the height doesn't change). At rest:
+    transparent, no line. Reduce Transparency / Increase Contrast: unchanged (solid `#f8fafc`; + `#cbd5e1` border).
   - **One glass recipe** (decided 2026-12-31, *being built*; one copy in `glassCircle.ts`):
     - *Sheen* `GLASS_SHEEN` — `linear-gradient(105deg, rgba(255,255,255,.50) 0%, rgba(255,255,255,0) 30%,
       rgba(255,255,255,0) 70%, rgba(255,255,255,.22) 100%)`: the tab bar's `::before` and the circles' first
@@ -5951,8 +5952,8 @@ materials are not taken from it beyond the glass already built. In this codebase
       is never alone. Don't make the lit tab plum (then only the pill differs), don't use `#7C3AED` / `#6D28D9` there
       (4.4 on the pill), and don't bump its weight (700 everywhere, or long labels resize the tabs).
   - **Sticky bars get a hairline** (`1px #e2e8f0`, §3 "Hairlines over boxes"), as do a pop-up's fixed header / footer
-    over its own scrolling body and a sticky table head. The faded edge is only on the staff top bar (solid) and the
-    tab bar (glass) above.
+    over its own scrolling body and a sticky table head — the collapsed staff top bar too (since 2027-01-02). No faded
+    edges on bars any more.
   - **Fallbacks** on the built glass (built: `TeacherMobileNav`, `TeacherTopBar`):
     `prefers-reduced-transparency: reduce` → a solid background, `backdrop-filter: none`; `prefers-contrast: more` →
     the same plus a visible border and no mask. Text stays its normal colour.
