@@ -7997,6 +7997,7 @@ export const TEST_SUITES: TestSuite[] = [
     cases: [
       { name: 'locks the page while a pop-up is open, keeps it locked while a second one is still open, and unlocks it when the last one closes', explains: 'Proves the page behind a pop-up can’t scroll while it is open, that closing a pop-up opened on top of another leaves the page locked for the one still open, and that closing the last one lets the page scroll again — never left frozen.' },
       { name: 'leaves the page exactly where it was when a pop-up opens and closes — never sent back to the top', explains: 'Proves locking the page doesn’t move it: 1200 down while the pop-up is open and after it closes, the page never scrolled by the lock, and no pinning of the page in place (the position: fixed trick that sends it to the top on close).' },
+      { name: "marks the page as having a pop-up open while one is, keeps the mark while a second one is still open, and clears it when the last one closes", explains: "Proves <html> carries a “pop-up open” mark for as long as any pop-up is open, one over another included, and loses it with the last one; that mark is what hides the Safari edge strips." },
     ],
   },
   {
@@ -8132,6 +8133,8 @@ export const TEST_SUITES: TestSuite[] = [
     summary: "The real staff top bar and tab bar on a phone (the user, 2027-01-01): iOS 26 Safari colours its status-bar area and the strip behind its toolbar from a solid element fixed at that edge and ignores theme-color, so each bar puts a thin solid strip at its edge in the colour already there. If this broke, the page would show scrolling through Safari’s top and bottom bars again.",
     cases: [
       { name: "puts a solid strip fixed at the top in the top bar’s violet — the paler violet, marked as collapsed, once the bar collapses on scroll — and one at the bottom in the page’s pale violet, hidden from screen readers", explains: "Proves there is exactly one fixed strip at each edge, hidden from screen readers, and that the top one follows the bar: violet wash at the top of the page, the paler violet — marked as collapsed, so the accessibility settings can repaint it with the solid bar — once the page scrolls under the collapsed bar, and back again — so Safari’s top bar always matches what is under it." },
+      { name: "makes each strip one Safari reads — over 10px tall, in front of everything, full width at its edge — yet invisible and never in the way of a tap", explains: "Safari only reads a fixed strip taller than 10px and in front at its edge, so a thin strip under the glass bar was ignored and the page showed behind the clock (the user, 2027-01-02). This proves the strips are tall enough, frontmost and full width, draw nothing and let taps through, and that the top one is renewed when its colour changes so Safari reads it again." },
+      { name: "hides both strips while a pop-up is open, so Safari takes its colour from the dimmed pop-up, and brings them back when it closes", explains: "With the strips in front, Safari would keep the pale violet round the clock and the toolbar over a dimmed pop-up; this applies the app’s own global rule and proves both strips go while a pop-up is open and come back after." },
     ],
   },
   {

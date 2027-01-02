@@ -42,6 +42,8 @@ globalStyle.textContent = `
      font on their root. (A '*' rule here used to force Segoe UI onto
      every element, overriding both.) Form controls don't inherit by default. */
   body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+  /* While a pop-up is open, the invisible Safari edge strips step aside so Safari colours its bars from the dimmed pop-up. */
+  html[data-popup-open] [data-safari-tint] { display: none; }
   button, input, select, textarea { font-family: inherit; }
 
   /* Keyboard focus — always visible (design guide: Full Keyboard Access).

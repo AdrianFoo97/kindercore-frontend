@@ -24,7 +24,7 @@ function PopUp({ name }: { name: string }) {
 }
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
-afterEach(() => { cleanup(); root.style.overflow = ''; });
+afterEach(() => { cleanup(); root.style.overflow = ''; root.removeAttribute('data-popup-open'); });
 
 describe('The page behind a pop-up stays still (the user, 2027-01-01)', () => {
   it('locks the page while a pop-up is open, keeps it locked while a second one is still open, and unlocks it when the last one closes', () => {
@@ -58,5 +58,18 @@ describe('The page behind a pop-up stays still (the user, 2027-01-01)', () => {
       window.scrollTo = saved.scrollTo;
       if (saved.scrollY) Object.defineProperty(window, 'scrollY', saved.scrollY); else delete (window as unknown as Record<string, unknown>).scrollY;
     }
+  });
+  it('marks the page as having a pop-up open while one is, keeps the mark while a second one is still open, and clears it when the last one closes', () => {
+    // The mark hides the Safari edge strips, so Safari colours the status bar and the toolbar from the dimmed pop-up
+    // instead of the pale violet (safariEdgeTint.test.tsx checks that side).
+    render(<><PopUp name="Filter" /><PopUp name="Confirm" /></>);
+    expect(root.hasAttribute('data-popup-open'), 'no pop-up').toBe(false);
+    press('Open Filter');
+    expect(root.hasAttribute('data-popup-open'), 'Filter open').toBe(true);
+    press('Open Confirm');
+    press('Close Confirm');
+    expect(root.hasAttribute('data-popup-open'), 'Confirm closed, Filter still open').toBe(true);
+    press('Close Filter');
+    expect(root.hasAttribute('data-popup-open'), 'both closed').toBe(false);
   });
 });
