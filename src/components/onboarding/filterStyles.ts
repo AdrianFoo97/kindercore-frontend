@@ -32,13 +32,28 @@ export const clearFiltersBtn: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 5,
 };
 
+// A phone row: the label (and Clear filters) on a header line, the chips below
+// running to the card's edges (the card has 14 px side padding). 4 px above and
+// below keep each chip's 44 px touch area inside the scrolling row.
+export const phoneFilterHeader: React.CSSProperties = {
+  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+};
+
+export const phoneChipRow: React.CSSProperties = {
+  ...filterRow,
+  margin: '2px -14px -4px', padding: '4px 14px', scrollPaddingLeft: 14,
+};
+
+// Spread over chipStyle on a phone: about 36 px visible, 44 px to touch.
+export const phoneChipSize: React.CSSProperties = { padding: '8px 12px', fontSize: 13 };
+
 export function chipStyle(active: boolean, color: string, bg: string, muted: boolean): React.CSSProperties {
   return {
     padding: '5px 11px', borderRadius: 8, fontSize: 12, fontWeight: 600,
     cursor: 'pointer', border: '1px solid', transition: 'all 0.12s',
     whiteSpace: 'nowrap', flexShrink: 0,
     background: active ? color : muted ? '#f8fafc' : bg,
-    color: active ? '#fff' : muted ? '#cbd5e1' : color,
+    color: active ? '#fff' : muted ? '#64748b' : color,
     borderColor: active ? color : 'transparent',
     display: 'flex', alignItems: 'center', gap: 6,
   };
@@ -49,7 +64,7 @@ export function chipCount(active: boolean, color: string, muted = false): React.
     fontSize: 11, fontWeight: 700,
     padding: '0 6px', borderRadius: 8,
     background: active ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.06)',
-    color: active ? '#fff' : muted ? '#cbd5e1' : color,
+    color: active ? '#fff' : muted ? '#64748b' : color,
     fontVariantNumeric: 'tabular-nums',
   };
 }

@@ -262,6 +262,8 @@ export interface PointsEarningRule {
 /** An earning rule as Settings gets it: with its uses, which staff are never sent (BR-PTS-217), and its request limit. */
 export type ManagedEarningRule = PointsEarningRule & {
   usage?: PointsUsage;
+  /** The activity's name in Chinese (FB-165, BR-PTS-386): HR only; staff see the English name. */
+  labelZh?: string | null;
   /** How often one person may ask for the same colleague under it each month; null = no limit (ADR 0049). Absent = 1 (an older server). */
   requestLimit?: number | null;
   /** How often one person may nominate themselves under it each month; null = no limit (ADR 0055). Absent = 1. */
@@ -325,7 +327,7 @@ export const POINTS_LIMITS = {
   /** A ledger row's label (what it's for), its private note, and why a correction, removal or cancel happened. */
   labelMax: 191, noteMax: 2000, reasonMax: 500,
   /** An earning rule's or a reward's name, and what staff read under it. */
-  itemLabelMax: 191, ruleDescriptionMax: 2000, rewardDescriptionMax: 191,
+  itemLabelMax: 191, labelZhMax: 191, ruleDescriptionMax: 2000, rewardDescriptionMax: 191,
   /** What HR gives with a delivered reward (backend redemptions fulfilSchema). */
   voucherCodeMax: 60, instructionsMax: 2000,
   /** What someone saw, when asking for points for a colleague (backend REQUEST_NOTE_MAX). */
@@ -676,6 +678,8 @@ export const fetchAllRewards = () => apiFetch<ManagedRewardItem[]>('/api/points/
 
 export interface RuleBody {
   icon: string; label: string; description: string | null; amount: number; coreValueIds: string[]; active: boolean;
+  /** The Chinese name; null clears it. A new rule with none leaves it out. */
+  labelZh?: string | null;
   /** How often one person may be given it each month; null = no limit (ADR 0071). */
   receiveLimit: number | null;
   staffCanRequest: boolean;

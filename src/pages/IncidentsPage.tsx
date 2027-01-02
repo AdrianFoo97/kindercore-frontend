@@ -15,6 +15,7 @@ import { useToast } from '../components/common/Toast.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import { usePermissions } from '../hooks/usePermissions.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import { PillSelect } from '../components/common/FilterPill.js';
 import { FRESH } from '../api/refresh.js';
 
 // Operation → Incidents. Two levels: incident managers ("Manage incident
@@ -32,6 +33,8 @@ const C = {
 };
 
 type Tab = IncidentStatus | 'ALL';
+const TABS: Tab[] = ['OPEN', 'PARENT_INFORMED', 'RESOLVED', 'ALL'];
+const tabLabel = (t: Tab) => t === 'ALL' ? 'All' : INCIDENT_STATUS_LABEL[t];
 
 // "Repeat" tag: a child with REPEAT_MIN+ incidents in the last REPEAT_DAYS days.
 const REPEAT_DAYS = 90;
@@ -111,29 +114,37 @@ export default function IncidentsPage() {
             <FontAwesomeIcon icon={faTriangleExclamation} style={{ color: C.primary, fontSize: 16, marginRight: 8 }} />
             {canManage ? 'Incidents' : 'My incident reports'}
           </h1>
-          <span style={{ fontSize: 12.5, color: C.muted, flex: 1, minWidth: 0 }}>
-            {canManage
-              ? 'Every report filed by staff — follow each one up until it’s resolved.'
-              : 'Reports you’ve filed. A supervisor follows them up; their notes show in each report’s log.'}
-          </span>
-          <Link to="/operations/incidents/new" style={{ ...st.primaryBtn, textDecoration: 'none' }}>
+          <Link to="/operations/incidents/new" style={{ ...st.primaryBtn, marginLeft: 'auto', textDecoration: 'none' }}>
             <FontAwesomeIcon icon={faPlus} style={{ fontSize: 11 }} /> Report incident
           </Link>
         </div>
 
         <div style={st.toolbar}>
-          <div style={st.tabs} role="tablist">
-            {(['OPEN', 'PARENT_INFORMED', 'RESOLVED', 'ALL'] as Tab[]).map(t => (
-              <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} style={st.tab(tab === t)}>
-                {t === 'ALL' ? 'All' : INCIDENT_STATUS_LABEL[t]}
-                <span style={st.tabCount(tab === t)}>{counts[t]}</span>
-              </button>
-            ))}
-          </div>
-          <div style={st.searchWrap}>
+          {isMobile ? (
+            <div style={{ display: 'flex', width: '100%' }}>
+              <PillSelect prefix="Show" grow value={tab} onChange={v => setTab(v as Tab)}
+                options={TABS.map(t => ({ value: t, label: `${tabLabel(t)} · ${counts[t]}` }))} />
+            </div>
+          ) : (
+            <div style={st.tabs} role="tablist">
+              {TABS.map(t => (
+                <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} style={st.tab(tab === t)}>
+                  {tabLabel(t)}
+                  <span style={st.tabCount(tab === t)}>{counts[t]}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div style={isMobile ? { ...st.searchWrap, flex: '1 1 100%' } : st.searchWrap}>
             <FontAwesomeIcon icon={faSearch} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 12, color: C.mutedSoft }} />
-            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search child, location, reporter…" style={st.search} />
-            {query && <button onClick={() => setQuery('')} aria-label="Clear search" title="Clear search" style={st.clearBtn}><FontAwesomeIcon icon={faXmark} /></button>}
+            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search child, location, reporter…"
+              style={isMobile ? { ...st.search, height: 44, fontSize: 16 } : st.search} />
+            {query && (
+              <button onClick={() => setQuery('')} aria-label="Clear search" title="Clear search"
+                style={isMobile ? { ...st.clearBtn, right: 0, width: 44, height: 44 } : st.clearBtn}>
+                <FontAwesomeIcon icon={faXmark} />
+              </button>
+            )}
           </div>
         </div>
 

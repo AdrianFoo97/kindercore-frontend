@@ -12,6 +12,7 @@ import { getChannelColor, getAddressColor } from '../../utils/chartColors.js';
 import LeadQuickViewModal from '../../components/leads/LeadQuickViewModal.js';
 import { computeOutcomeCounts, OutcomeKey } from '../../components/analysis/OutcomeFilterBar.js';
 import LeadsFilterStrip from '../../components/analysis/LeadsFilterStrip.js';
+import LeadPhoneList from '../../components/analysis/LeadPhoneList.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { FilterPillStyles, PillSelect } from '../../components/common/FilterPill.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
@@ -214,14 +215,70 @@ function KpiCard({ label, value, accent, valueColor, trend, bar, segments, break
   );
 }
 
-// Outcome → pill config. The Leads Detail table uses this; the quick-view
-// modal just reuses whichever pill the row showed so the header matches.
+// Outcome → the quick-view modal's header pill (LeadQuickViewModal's { bg, color } shape, darker text).
 const OUTCOME_PILL: Record<string, { label: string; bg: string; color: string }> = {
   attended:    { label: 'Attended',    bg: '#dcfce7', color: '#15803d' },
   noShow:      { label: 'No show',     bg: '#fee2e2', color: '#991b1b' },
   unqualified: { label: 'Unqualified', bg: '#fef3c7', color: '#92400e' },
   pending:     { label: 'Pending',     bg: '#f1f5f9', color: '#475569' },
 };
+
+// Outcome → the small status pill in the Leads Detail table and its phone rows. Kept apart from OUTCOME_PILL
+// because its text colours are the page palette's brighter C.* tones; sharing one map would recolour one of the two.
+const OUTCOME_META: Record<string, { label: string; fg: string; bg: string }> = {
+  attended:    { label: 'Attended', fg: C.green, bg: '#dcfce7' },
+  noShow:      { label: 'No show', fg: C.red, bg: '#fee2e2' },
+  unqualified: { label: 'Unqualified', fg: C.amber, bg: '#fef3c7' },
+  pending:     { label: 'Pending', fg: '#64748b', bg: '#f1f5f9' },
+};
+
+/** The outcome pill, plus a graduation-cap dot when the lead enrolled. `fontSize` is 10 in the table, 11 on a phone. */
+function OutcomeBadge({ outcome, isEnrolled, tooltip, fontSize }: { outcome: string; isEnrolled: boolean; tooltip?: string; fontSize: number }) {
+  const meta = OUTCOME_META[outcome] ?? OUTCOME_META.pending;
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' as const }}>
+      <span title={tooltip} style={{
+        display: 'inline-block',
+        padding: '2px 8px',
+        fontSize,
+        fontWeight: 700,
+        borderRadius: 999,
+        background: meta.bg,
+        color: meta.fg,
+        whiteSpace: 'nowrap',
+        cursor: tooltip ? 'help' : 'default',
+      }}>{meta.label}</span>
+      {isEnrolled && (
+        <span
+          title="Enrolled as a student"
+          aria-label="Enrolled"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 18,
+            height: 18,
+            borderRadius: '50%',
+            background: '#e0e7ff',
+            color: '#4338ca',
+            fontSize: 10,
+            cursor: 'help',
+          }}
+        >
+          <FontAwesomeIcon icon={faGraduationCap} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+// Tooltip reflects the lead's *real* reason when one is stored (lostReason, or
+// free-text notes). For leads with nothing recorded — e.g. legacy REJECTED rows —
+// there is no tooltip rather than an invented label that repeats the pill.
+function reasonTooltip(row: any): string | undefined {
+  const reasonNote = row.notes && row.notes !== row.lostReason ? row.notes : null;
+  return row.lostReason ?? reasonNote ?? undefined;
+}
 // ── Page ──────────────────────────────────────────────────────────
 const STATUS_META: Record<string, { label: string; bg: string; color: string }> = {
   NEW:                { label: 'New',         bg: '#dbeafe', color: '#1e40af' },
@@ -311,6 +368,10 @@ export default function SalesMarketingPage() {
   const pageCount = Math.max(1, Math.ceil(sortedLeads.length / pageSize));
   const safePage = Math.min(page, pageCount);
   const pagedLeads = sortedLeads.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const openLead = async (row: any) => {
+    try { const lead = await fetchLeadById(row.id); setEditingLead({ lead, outcome: row.outcome }); } catch { /* ignore */ }
+  };
 
   const handleSegmentClick = (type: 'address' | 'channel', value: string) => {
     setActiveFilter(prev => (prev?.type === type && prev?.value === value) ? null : { type, value });
@@ -748,8 +809,21 @@ export default function SalesMarketingPage() {
             short tail) doesn't shift the pagination bar vertically. If a
             page is taller than this (unusual divider density), the wrapper
             grows — minor flex, not a full jump. */}
+        {isMobile ? (
+          <LeadPhoneList
+            bleed={24}
+            rows={pagedLeads.map((row: any) => ({
+              id: row.id,
+              enrolmentYear: row.enrolmentYear,
+              name: row.childName,
+              badge: <OutcomeBadge outcome={row.outcome} isEnrolled={row.status === 'ENROLLED'} tooltip={reasonTooltip(row)} fontSize={11} />,
+              meta: [row.age != null ? `Age ${row.age}` : null, row.address, row.channel],
+              onOpen: () => openLead(row),
+            }))}
+          />
+        ) : (
         <div style={{ overflowX: 'auto', minHeight: 40 + pageSize * 40 + 120 }}>
-          <table style={{ ...s.table, tableLayout: 'fixed', ...(isMobile ? { minWidth: 680 } : {}) }}>
+          <table style={{ ...s.table, tableLayout: 'fixed' }}>
             <colgroup>
               <col style={{ width: '26%' }} />
               <col style={{ width: '14%' }} />
@@ -772,12 +846,6 @@ export default function SalesMarketingPage() {
                   </td>
                 </tr>
               ) : (() => {
-                const OUTCOME_META: Record<string, { label: string; fg: string; bg: string }> = {
-                  attended:    { label: 'Attended', fg: C.green, bg: '#dcfce7' },
-                  noShow:      { label: 'No show', fg: C.red, bg: '#fee2e2' },
-                  unqualified: { label: 'Unqualified', fg: C.amber, bg: '#fef3c7' },
-                  pending:     { label: 'Pending', fg: C.slate, bg: '#f1f5f9' },
-                };
                 const rows: React.ReactNode[] = [];
                 let lastYear: number | null = null;
                 pagedLeads.forEach((row: any, i: number) => {
@@ -791,55 +859,12 @@ export default function SalesMarketingPage() {
                       </tr>
                     );
                   }
-                  const meta = OUTCOME_META[row.outcome] ?? OUTCOME_META.pending;
-                  const isEnrolled = row.status === 'ENROLLED';
-                  // Tooltip reflects the lead's *real* reason when one is
-                  // stored (lostReason, or free-text notes). For leads with
-                  // nothing recorded — e.g. legacy REJECTED rows — we skip
-                  // the tooltip rather than inventing a label that repeats
-                  // what the pill already says.
-                  const reasonNote = row.notes && row.notes !== row.lostReason ? row.notes : null;
-                  const pillTooltip: string | undefined = row.lostReason ?? reasonNote ?? undefined;
                   rows.push(
                     <tr key={row.id} className="mk-row" style={{ cursor: 'pointer', transition: 'background 0.1s' }}
-                      onClick={async () => { try { const lead = await fetchLeadById(row.id); setEditingLead({ lead, outcome: row.outcome }); } catch { /* ignore */ } }}>
+                      onClick={() => openLead(row)}>
                       <td style={s.td}><span style={{ fontWeight: 600, color: C.text }}>{row.childName}</span></td>
                       <td style={s.td}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' as const }}>
-                          <span title={pillTooltip} style={{
-                            display: 'inline-block',
-                            padding: '2px 8px',
-                            fontSize: 10,
-                            fontWeight: 700,
-                            borderRadius: 999,
-                            background: meta.bg,
-                            color: meta.fg,
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
-                            whiteSpace: 'nowrap',
-                            cursor: pillTooltip ? 'help' : 'default',
-                          }}>{meta.label}</span>
-                          {isEnrolled && (
-                            <span
-                              title="Enrolled as a student"
-                              aria-label="Enrolled"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                width: 18,
-                                height: 18,
-                                borderRadius: '50%',
-                                background: '#e0e7ff',
-                                color: '#4338ca',
-                                fontSize: 10,
-                                cursor: 'help',
-                              }}
-                            >
-                              <FontAwesomeIcon icon={faGraduationCap} />
-                            </span>
-                          )}
-                        </span>
+                        <OutcomeBadge outcome={row.outcome} isEnrolled={row.status === 'ENROLLED'} tooltip={reasonTooltip(row)} fontSize={10} />
                       </td>
                       <td style={{ ...s.td, textAlign: 'center' }}>
                         <span style={{ display: 'inline-block', minWidth: 24, padding: '2px 8px', fontSize: 11, fontWeight: 700, borderRadius: 10, background: AGE_PALETTE[String(row.age)] ? `${AGE_PALETTE[String(row.age)]}18` : '#f1f5f9', color: AGE_PALETTE[String(row.age)] ?? C.muted, textAlign: 'center' }}>{row.age}</span>
@@ -865,6 +890,7 @@ export default function SalesMarketingPage() {
             </tbody>
           </table>
         </div>
+        )}
 
         {/* Pagination */}
         {filteredLeads.length > 0 && (
@@ -943,6 +969,7 @@ function DonutCard({ title, sub, data, topN, colorFn, filterType, activeValue, o
   filterType?: 'address' | 'channel'; activeValue?: string;
   onSegmentClick?: (type: 'address' | 'channel', value: string) => void;
 }) {
+  const { isMobile } = useIsMobile();
   const getColor = colorFn ?? ((_name: string, i: number) => DONUT_PALETTE[i % DONUT_PALETTE.length]);
   const [showOthers, setShowOthers] = useState(false);
   const hasOthers = topN != null && data.length > topN;
@@ -977,12 +1004,12 @@ function DonutCard({ title, sub, data, topN, colorFn, filterType, activeValue, o
         : (
           <>
             <ResponsiveContainer width="100%" height={260}>
-              <PieChart margin={{ top: 10, right: 80, bottom: 10, left: 80 }} style={{ outline: 'none' }}>
-                {/* Main pie — labels always visible, never changes */}
+              <PieChart margin={isMobile ? { top: 10, right: 10, bottom: 10, left: 10 } : { top: 10, right: 80, bottom: 10, left: 80 }} style={{ outline: 'none' }}>
+                {/* Main pie — labels visible on wider screens (a phone reads the key below), never changes */}
                 <Pie data={pieData} dataKey="value" nameKey="name"
                   cx="50%" cy="50%" innerRadius={60} outerRadius={88}
-                  labelLine={(props: any) => props.percent >= 0.06 ? <polyline stroke={C.border} strokeWidth={1} fill="none" points={props.points?.map((p: any) => `${p.x},${p.y}`).join(' ')} /> : null as any}
-                  label={(props: any) => <DonutLabel {...props} />}
+                  labelLine={isMobile ? false : (props: any) => props.percent >= 0.06 ? <polyline stroke={C.border} strokeWidth={1} fill="none" points={props.points?.map((p: any) => `${p.x},${p.y}`).join(' ')} /> : null as any}
+                  label={isMobile ? false : (props: any) => <DonutLabel {...props} />}
                   isAnimationActive={false} style={{ outline: 'none' }}
                   onClick={handlePieClick}>
                   {pieData.map((entry, i) => (

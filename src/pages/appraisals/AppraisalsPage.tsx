@@ -10,6 +10,7 @@ import NewAppraisalModal from './NewAppraisalModal.js';
 import BulkCancelBar from './BulkCancelBar.js';
 import { getAvatarColor, getInitials } from '../../components/onboarding/avatar.js';
 import SegmentedControl from '../../components/common/SegmentedControl.js';
+import { PillSelect } from '../../components/common/FilterPill.js';
 import { useToast } from '../../components/common/Toast.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { AppraisalFormModal } from './AppraisalFormModal.js';
@@ -81,32 +82,56 @@ export default function AppraisalsPage() {
   };
   const open = (item: AppraisalItem) => (item.run ? navigate(`/appraisals/${item.run.id}`) : setEditing(item));
 
+  // 16 px text on a phone stops iOS zooming in when a select is tapped.
+  const selectStyle = isMobile ? { ...s.select, ...s.phoneControl, fontSize: 16 } : s.select;
+  const title = <h1 style={{ margin: 0, fontSize: isMobile ? 20 : 22, fontWeight: 700, color: '#0f172a' }}>Appraisals</h1>;
+  const positionSelect = (
+    <select aria-label="Position" value={position} onChange={e => setPosition(e.target.value)} style={selectStyle}>
+      <option value={ALL_POSITIONS}>All positions</option>
+      {positions.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+      {position !== ALL_POSITIONS && !positions.some(p => p.value === position) && (
+        <option value={position}>{position === NO_POSITION ? 'No position' : position}</option>
+      )}
+    </select>
+  );
+  const monthSelect = (
+    <select aria-label="Month" value={period.month} onChange={e => setPeriod(p => ({ ...p, month: Number(e.target.value) }))} style={selectStyle}>
+      {selectableMonths(period.year, now).map(m => <option key={m} value={m}>{MONTH_LABELS[m]}</option>)}
+    </select>
+  );
+  const yearSelect = (
+    <select aria-label="Year" value={period.year} onChange={e => changeYear(Number(e.target.value))} style={selectStyle}>
+      {appraisalYearOptions(now).map(y => <option key={y} value={y}>{y}</option>)}
+    </select>
+  );
+  const thisMonthButton = (
+    <button type="button" onClick={() => setPeriod(now)} disabled={atThisMonth}
+      style={isMobile ? { ...s.thisMonthBtn(atThisMonth), ...s.phoneControl } : s.thisMonthBtn(atThisMonth)}>This month</button>
+  );
+  const newButton = (
+    <button type="button" onClick={() => setAdding(true)} style={isMobile ? { ...s.primaryBtn, minHeight: 44 } : s.primaryBtn}>
+      <FontAwesomeIcon icon={faPlus} style={{ marginRight: 6 }} />New appraisal
+    </button>
+  );
+
   return (
     <div style={{ padding: isMobile ? '16px 12px' : '28px 32px', fontFamily: 'system-ui, sans-serif', background: '#f8fafc', minHeight: '100vh' }}>
       <div style={{ maxWidth: isMobile ? '100%' : 860, margin: '0 auto' }}>
 
-        {/* ── Top bar: title + position / month / year ── */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-          <h1 style={{ margin: 0, fontSize: isMobile ? 18 : 22, fontWeight: 700, color: '#0f172a' }}>Appraisals</h1>
-          <div style={{ flex: 1 }} />
-          <select aria-label="Position" value={position} onChange={e => setPosition(e.target.value)} style={s.select}>
-            <option value={ALL_POSITIONS}>All positions</option>
-            {positions.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-            {position !== ALL_POSITIONS && !positions.some(p => p.value === position) && (
-              <option value={position}>{position === NO_POSITION ? 'No position' : position}</option>
-            )}
-          </select>
-          <select aria-label="Month" value={period.month} onChange={e => setPeriod(p => ({ ...p, month: Number(e.target.value) }))} style={s.select}>
-            {selectableMonths(period.year, now).map(m => <option key={m} value={m}>{MONTH_LABELS[m]}</option>)}
-          </select>
-          <select aria-label="Year" value={period.year} onChange={e => changeYear(Number(e.target.value))} style={s.select}>
-            {appraisalYearOptions(now).map(y => <option key={y} value={y}>{y}</option>)}
-          </select>
-          <button type="button" onClick={() => setPeriod(now)} disabled={atThisMonth} style={s.thisMonthBtn(atThisMonth)}>This month</button>
-          <button type="button" onClick={() => setAdding(true)} style={s.primaryBtn}>
-            <FontAwesomeIcon icon={faPlus} style={{ marginRight: 6 }} />New appraisal
-          </button>
-        </div>
+        {/* ── Top bar: title + position / month / year — three rows on a phone ── */}
+        {isMobile ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>{title}{newButton}</div>
+            <div style={{ display: 'flex', gap: 8 }}>{positionSelect}{monthSelect}</div>
+            <div style={{ display: 'flex', gap: 8 }}>{yearSelect}{thisMonthButton}</div>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+            {title}
+            <div style={{ flex: 1 }} />
+            {positionSelect}{monthSelect}{yearSelect}{thisMonthButton}{newButton}
+          </div>
+        )}
 
         {isPending && <p style={{ textAlign: 'center', padding: 24 }}><LoadingSpinner /></p>}
         {isError && <p role="alert" style={{ color: '#dc2626', fontSize: 14, textAlign: 'center', padding: 24 }}>Could not load appraisals. Please refresh.</p>}
@@ -123,13 +148,18 @@ export default function AppraisalsPage() {
 
         {items.length > 0 && (
           <>
-            {/* Six steps don't fit side by side on a phone — the bar scrolls sideways there instead of squashing them. */}
-            <div style={{ marginBottom: 12, overflowX: 'auto' }}>
-              <div style={{ minWidth: isMobile ? 640 : undefined }}>
-              <SegmentedControl<AppraisalTab> ariaLabel="Status" accent="#5a67d8" value={tab} onChange={setTab}
-                segments={APPRAISAL_TABS.map(t => ({ key: t.key, label: `${t.label} ${counts[t.key]}` }))} />
+            {/* Six steps don't fit side by side on a phone — one pill there instead. */}
+            {isMobile ? (
+              <div style={{ display: 'flex', marginBottom: 12 }}>
+                <PillSelect prefix="Show" grow value={tab} onChange={v => setTab(v as AppraisalTab)}
+                  options={APPRAISAL_TABS.map(t => ({ value: t.key, label: `${t.label} · ${counts[t.key]}` }))} />
               </div>
-            </div>
+            ) : (
+              <div style={{ marginBottom: 12, overflowX: 'auto' }}>
+                <SegmentedControl<AppraisalTab> ariaLabel="Status" accent="#5a67d8" value={tab} onChange={setTab}
+                  segments={APPRAISAL_TABS.map(t => ({ key: t.key, label: `${t.label} ${counts[t.key]}` }))} />
+              </div>
+            )}
             <SearchBox value={search} onChange={setSearch} />
             {shown.length === 0 ? (
               <div style={s.noneYet}>{search.trim() ? `No one matches “${search.trim()}”.` : `Nothing ${tab === 'ALL' ? '' : APPRAISAL_TABS.find(t => t.key === tab)!.label.toLowerCase()} for ${MONTH_LABELS[period.month]} ${period.year}.`}</div>
@@ -248,6 +278,13 @@ function Breakdown({ label, average, scores }: { label: string; average: number 
 
 const pct = (n: number | null, bandOf: (score: number) => Band) => (n != null ? <strong style={{ color: bandOf(n).color }}>{Math.round(n)}%</strong> : <span>—</span>);
 
+/** Phone: the avatar's size and the gaps, so the actions row lines up under the text. */
+const AVATAR = 40;
+const ROW_GAP = 12;
+const PICK_BOX = 44;
+/** The 44 px tick box reaches this far into the card's padding, so the tick sits near the edge. */
+const PICK_PULL = 12;
+
 /** One appraisal: who, which form and period, their averages so far, where it is, and Start / Continue / View. */
 function AppraisalLine({ item, month, onOpen, onCancel, picked, onPick }: {
   item: AppraisalItem; month: number; onOpen: () => void; onCancel: () => void;
@@ -255,38 +292,78 @@ function AppraisalLine({ item, month, onOpen, onCancel, picked, onPick }: {
   picked: boolean; onPick?: () => void;
 }) {
   const { row, run, manual } = item;
+  const { isMobile } = useIsMobile();
   const bandOf = useScoreBand();
   const avatar = getAvatarColor(row.name);
   const score = run?.totalScore ?? manual?.score ?? null;
   const verb = actionLabel(item);
   const what = run ? `${run.formName} · ${periodLabel(run.periodType, run.period)}` : 'Recorded by hand';
-  return (
-    <div className="m-wrap" style={{ display: 'flex', alignItems: 'center', gap: 12, background: picked ? '#f8f9ff' : '#fff', border: `1px solid ${picked ? '#5a67d8' : '#e2e8f0'}`, borderRadius: 14, padding: '14px 16px' }}>
-      {onPick && (
-        <input type="checkbox" checked={picked} onChange={onPick} aria-label={`Select ${item.row.name}’s appraisal`}
-          style={{ width: 16, height: 16, flexShrink: 0, accentColor: '#5a67d8', cursor: 'pointer' }} />
-      )}
-      <div aria-hidden style={{ width: 40, height: 40, borderRadius: 12, flexShrink: 0, background: avatar.bg, color: avatar.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700 }}>
+  const hasAverages = row.averages.quarter != null || row.averages.year != null || row.previous != null;
+  const phoneBtn = isMobile ? { minHeight: 44 } : {};
+
+  const checkbox = onPick && (
+    <input type="checkbox" checked={picked} onChange={onPick} aria-label={`Select ${item.row.name}’s appraisal`}
+      style={{ width: 16, height: 16, flexShrink: 0, accentColor: '#5a67d8', cursor: 'pointer', margin: isMobile ? 0 : undefined }} />
+  );
+  const who = (
+    <>
+      <div aria-hidden style={{ width: AVATAR, height: AVATAR, borderRadius: 12, flexShrink: 0, background: avatar.bg, color: avatar.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700 }}>
         {getInitials(row.name)}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <Link to={`/teachers/${row.teacherId}/appraisal`} style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', textDecoration: 'none' }}>{row.name}</Link>
         <div style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>{row.positionName ?? 'No position'} · {what}</div>
-        <div style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>
-          <Breakdown label="Quarter" average={row.averages.quarter} scores={quarterScores(row.yearScores, month)} />
-          {' · '}
-          <Breakdown label="Year" average={row.averages.year} scores={row.yearScores} />
-          {row.previous && <> · Previous {pct(row.previous.score, bandOf)} ({MONTH_LABELS[row.previous.month]} {row.previous.year})</>}
+        {hasAverages && (
+          <div style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>
+            <Breakdown label="Quarter" average={row.averages.quarter} scores={quarterScores(row.yearScores, month)} />
+            {' · '}
+            <Breakdown label="Year" average={row.averages.year} scores={row.yearScores} />
+            {row.previous && <> · Previous {pct(row.previous.score, bandOf)} ({MONTH_LABELS[row.previous.month]} {row.previous.year})</>}
+          </div>
+        )}
+      </div>
+    </>
+  );
+  const actions = (
+    <>
+      {item.stage === 'DONE' && score != null && (
+        <span title={bandOf(score).label} style={{ ...s.pill, background: bandOf(score).bg, color: bandOf(score).color }}>{Math.round(score)}% · {bandOf(score).label}</span>
+      )}
+      {item.stage === 'IN_PROGRESS' && run && (isMobile
+        // A phone: the note takes its own line, so Cancel and Continue stay side by side.
+        ? <div style={{ flexBasis: '100%' }}><span style={s.status}>{inProgressNote(run.status)}</span></div>
+        : <span style={s.status}>{inProgressNote(run.status)}</span>)}
+      {/* Only an unfinished appraisal can be cancelled; a done one is part of their record. */}
+      {run && item.stage !== 'DONE' && <button type="button" onClick={onCancel} style={{ ...s.cancelBtn, ...phoneBtn }}>Cancel</button>}
+      <button type="button" onClick={onOpen} style={{ ...(verb === 'Start' ? s.primaryBtn : s.secondaryBtn), ...phoneBtn }}>{verb}</button>
+    </>
+  );
+  const box = { background: picked ? '#f8f9ff' : '#fff', border: `1px solid ${picked ? '#5a67d8' : '#e2e8f0'}`, borderRadius: 14, padding: '14px 16px' };
+
+  if (isMobile) {
+    // A column: checkbox · avatar · text on top, the actions under the text so the name never squeezes.
+    return (
+      <div style={box}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: ROW_GAP }}>
+          {checkbox && (
+            <label style={{ width: PICK_BOX, height: PICK_BOX, margin: `-2px 0 0 -${PICK_PULL}px`, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+              {checkbox}
+            </label>
+          )}
+          {who}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 12, paddingLeft: (checkbox ? PICK_BOX - PICK_PULL + ROW_GAP : 0) + AVATAR + ROW_GAP }}>
+          {actions}
         </div>
       </div>
+    );
+  }
+  return (
+    <div className="m-wrap" style={{ ...box, display: 'flex', alignItems: 'center', gap: ROW_GAP }}>
+      {checkbox}
+      {who}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-        {item.stage === 'DONE' && score != null && (
-          <span title={bandOf(score).label} style={{ ...s.pill, background: bandOf(score).bg, color: bandOf(score).color }}>{Math.round(score)}% · {bandOf(score).label}</span>
-        )}
-        {item.stage === 'IN_PROGRESS' && run && <span style={s.status}>{inProgressNote(run.status)}</span>}
-        {/* Only an unfinished appraisal can be cancelled; a done one is part of their record. */}
-        {run && item.stage !== 'DONE' && <button type="button" onClick={onCancel} style={s.cancelBtn}>Cancel</button>}
-        <button type="button" onClick={onOpen} style={verb === 'Start' ? s.primaryBtn : s.secondaryBtn}>{verb}</button>
+        {actions}
       </div>
     </div>
   );
@@ -294,6 +371,8 @@ function AppraisalLine({ item, month, onOpen, onCancel, picked, onPick }: {
 
 const s = {
   select: { padding: '7px 12px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 600, color: '#374151', background: '#fff', cursor: 'pointer', fontFamily: 'inherit' } as React.CSSProperties,
+  // A phone top-bar control: an equal share of its row, 44 px high.
+  phoneControl: { flex: 1, minWidth: 0, height: 44, minHeight: 44, boxSizing: 'border-box' } as React.CSSProperties,
   // Jump back to the current month — greyed out when you're already on it.
   thisMonthBtn: (current: boolean): React.CSSProperties => ({
     padding: '7px 12px', borderRadius: 8, fontSize: 13, fontWeight: 600, fontFamily: 'inherit',

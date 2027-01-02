@@ -8,6 +8,8 @@ import { decisionWord } from './operations/mySuggestions.js';
 import { commentCountLabel } from './operations/reviewComments.js';
 import { fetchTemplates } from '../api/sop-templates.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
+import { PillSelect } from '../components/common/FilterPill.js';
+import { useIsMobile } from '../hooks/useIsMobile.js';
 import { CALM } from '../api/refresh.js';
 
 const C = {
@@ -50,6 +52,7 @@ function fmtDate(iso: string) {
 // ─────────────────────────────────────────────────────────────────────────────
 export default function HrSopRevisionsPage() {
   const navigate = useNavigate();
+  const { isMobile } = useIsMobile();
 
   // The tab lives in the URL (?tab=TRIAL) so other pages can open a tab and Back keeps it.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -71,25 +74,32 @@ export default function HrSopRevisionsPage() {
     <div className="m-pad" style={s.page}>
       <style>{`
         .hr-rev-tab:hover { color: ${C.text} !important; background: #f1f5f9 !important; }
-        .hr-rev-row:hover { border-color: ${C.primary}55 !important; box-shadow: 0 1px 2px rgba(15,23,42,0.04), 0 4px 16px rgba(90,103,216,0.08) !important; }
+        .hr-rev-row:hover { border-color: ${C.primary}55 !important; }
       `}</style>
       <div style={s.inner}>
         <div style={{ marginBottom: 22 }}>
-          <h1 style={s.heading}>Improvement Inbox</h1>
+          <h1 style={isMobile ? { ...s.heading, fontSize: 20 } : s.heading}>Improvement Inbox</h1>
         </div>
 
-        <div style={s.tabStrip}>
-          {TABS.map(t => (
-            <button
-              key={t.key}
-              className="hr-rev-tab"
-              onClick={() => setTab(t.key)}
-              style={{ ...s.tabBtn, ...(tab === t.key ? s.tabBtnActive : {}) }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        {isMobile ? (
+          <div style={{ display: 'flex', marginBottom: 20 }}>
+            <PillSelect prefix="Show" grow value={tab} onChange={v => setTab(v as SopRevisionStatus)}
+              options={TABS.map(t => ({ value: t.key, label: t.label }))} />
+          </div>
+        ) : (
+          <div style={s.tabStrip}>
+            {TABS.map(t => (
+              <button
+                key={t.key}
+                className="hr-rev-tab"
+                onClick={() => setTab(t.key)}
+                style={{ ...s.tabBtn, ...(tab === t.key ? s.tabBtnActive : {}) }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {isLoading ? (
           <p style={{ padding: 32, textAlign: 'center', color: C.mutedSoft }}><LoadingSpinner /></p>
@@ -105,16 +115,19 @@ export default function HrSopRevisionsPage() {
             {revisions.map(rev => {
               const target = rev.sopTemplateId ? templateById.get(rev.sopTemplateId) : null;
               const sections = [...new Set(rev.stepsJson.map(st => st.section))];
+              const metaItem = isMobile ? { ...s.metaItem, fontSize: 12 } : s.metaItem;
 
               return (
                 <div
                   key={rev.id}
                   className="hr-rev-row"
                   onClick={() => navigate(`/hr/sop-revisions/${rev.id}`)}
-                  style={{ ...s.card, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, cursor: 'pointer', transition: 'box-shadow 120ms ease, border-color 120ms ease' }}
+                  style={{ ...s.card, ...(isMobile ? { padding: 16 } : {}), display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, cursor: 'pointer', transition: 'border-color 120ms ease' }}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' as const, marginBottom: 4 }}>
+                    <div style={isMobile
+                      ? { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6, marginBottom: 4 }
+                      : { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' as const, marginBottom: 4 }}>
                       <span style={rev.sopTemplateId ? s.badgeEdit : s.badgeNew}>
                         {rev.sopTemplateId ? `Edit${target ? ` · v${target.currentVersion} → v${target.currentVersion + 1}` : ''}` : 'New How-To Guide'}
                       </span>
@@ -124,11 +137,11 @@ export default function HrSopRevisionsPage() {
                       <div style={{ fontSize: 12, color: C.mutedSoft, marginBottom: 4 }}>Currently: "{target.title}"</div>
                     )}
                     <div style={s.metaRow}>
-                      <span style={s.metaItem}><FontAwesomeIcon icon={faUserPen} style={{ fontSize: 10.5 }} />{rev.proposedByName}</span>
+                      <span style={metaItem}><FontAwesomeIcon icon={faUserPen} style={{ fontSize: 10.5 }} />{rev.proposedByName}</span>
                       <span style={s.metaDot} />
-                      <span style={s.metaItem}><FontAwesomeIcon icon={faClock} style={{ fontSize: 10.5 }} />{fmtDate(rev.createdAt)}</span>
-                      <span style={s.metaDot} />
-                      <span style={s.metaItem}>{rev.stepsJson.length} step{rev.stepsJson.length === 1 ? '' : 's'} · {sections.length} section{sections.length === 1 ? '' : 's'}</span>
+                      <span style={metaItem}><FontAwesomeIcon icon={faClock} style={{ fontSize: 10.5 }} />{fmtDate(rev.createdAt)}</span>
+                      {!isMobile && <span style={s.metaDot} />}
+                      <span style={isMobile ? { ...metaItem, flexBasis: '100%' } : metaItem}>{rev.stepsJson.length} step{rev.stepsJson.length === 1 ? '' : 's'} · {sections.length} section{sections.length === 1 ? '' : 's'}</span>
                     </div>
                     {rev.status !== 'PENDING' && rev.reviewedByName && (
                       <div style={{ fontSize: 11.5, color: C.mutedSoft, marginTop: 6 }}>
@@ -164,11 +177,11 @@ const s: Record<string, React.CSSProperties> = {
     padding: '18px 22px', boxShadow: SHADOW,
   },
   badgeNew: {
-    display: 'inline-flex', padding: '2px 9px', borderRadius: 999, fontSize: 10.5, fontWeight: 700,
+    display: 'inline-flex', padding: '2px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700,
     background: C.primarySoft, color: C.primary, textTransform: 'uppercase' as const, letterSpacing: '0.03em',
   },
   badgeEdit: {
-    display: 'inline-flex', padding: '2px 9px', borderRadius: 999, fontSize: 10.5, fontWeight: 700,
+    display: 'inline-flex', padding: '2px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700,
     background: '#fff7ed', color: '#b45309', textTransform: 'uppercase' as const, letterSpacing: '0.03em',
   },
   metaRow: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' as const },

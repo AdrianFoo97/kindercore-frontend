@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import ReactDOM from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPlus, faTrash, faPen, faTimes, faCheck, faBullhorn, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faPlus, faTrash, faPen, faBullhorn, faUsers } from '@fortawesome/free-solid-svg-icons';
 import {
   fetchMarketingCampaigns, createMarketingCampaign, updateMarketingCampaign, deleteMarketingCampaign,
   MarketingCampaignRecord,
@@ -10,7 +9,10 @@ import {
 import { useToast } from '../../components/common/Toast.js';
 import { useDeleteDialog } from '../../components/common/DeleteDialog.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
-import { useScrollLock } from '../../hooks/useScrollLock.js';
+import FormModal from '../../components/common/FormModal.js';
+import RowMenu from '../../components/common/RowMenu.js';
+import { PillSelect } from '../../components/common/FilterPill.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 // Marketing campaigns — each has a promo code parents can enter on the
 // public enquiry form, valid only while today falls within
@@ -23,7 +25,7 @@ const C = {
   bg: '#f8fafc',
   card: '#ffffff',
   cardBorder: '#eef0f4',
-  divider: '#eef0f3',
+  hairline: '#e2e8f0',
   text: '#0f172a',
   textSub: '#475569',
   muted: '#64748b',
@@ -119,6 +121,7 @@ export default function MarketingCampaignsPage() {
   const qc = useQueryClient();
   const { showToast } = useToast();
   const { confirm } = useDeleteDialog();
+  const { isMobile } = useIsMobile();
 
   const { data: campaigns = [], isLoading } = useQuery({
     queryKey: ['marketing-campaigns'],
@@ -175,42 +178,38 @@ export default function MarketingCampaignsPage() {
     });
   };
 
+  const filters = ['all', ...STATUS_ORDER] as Filter[];
+  const countOf = (f: Filter) => f === 'all' ? campaigns.length : byStatus[f].length;
+  const labelOf = (f: Filter) => f === 'all' ? 'All' : STATUS_STYLE[f].label;
+
   return (
     <div className="m-pad" style={s.page}>
       <div style={s.inner}>
-        <div style={{ marginBottom: 24 }}>
+        <div style={s.titleRow}>
           <h1 style={s.heading}>Campaigns</h1>
-          <p style={s.subheading}>
-            A promo code only works between its start and end date.
-          </p>
+          <button onClick={() => { setEditing(null); setEditorOpen(true); }} style={{ ...s.primaryBtn, ...(isMobile ? { minHeight: 44 } : {}) }}>
+            <FontAwesomeIcon icon={faPlus} style={{ marginRight: 6 }} />
+            Add campaign
+          </button>
         </div>
 
-        <div style={s.card}>
-          <div style={s.cardHeader}>
-            <div>
-              <h3 style={s.cardTitle}>Campaigns</h3>
-              <div style={s.cardSub}>
-                {campaigns.length === 0
-                  ? 'No campaigns yet'
-                  : `${byStatus.active.length} active · ${byStatus.upcoming.length} upcoming · ${byStatus.ended.length} ended`}
-              </div>
-            </div>
-            <button onClick={() => { setEditing(null); setEditorOpen(true); }} style={s.primaryBtn}>
-              <FontAwesomeIcon icon={faPlus} style={{ marginRight: 6 }} />
-              Add campaign
-            </button>
+        {isMobile && campaigns.length > 0 && (
+          <div style={{ display: 'flex', width: '100%', margin: '0 0 16px' }}>
+            <PillSelect prefix="Show" grow value={filter} onChange={v => setFilter(v as Filter)}
+              options={filters.map(f => ({ value: f, label: `${labelOf(f)} · ${countOf(f)}` }))} />
           </div>
+        )}
 
-          {campaigns.length > 0 && (
+        <div style={isMobile ? { ...s.card, padding: 0, overflow: 'hidden' } : s.card}>
+          {campaigns.length > 0 && !isMobile && (
             <div style={s.filterBar} role="tablist" aria-label="Filter campaigns by status">
-              {(['all', ...STATUS_ORDER] as Filter[]).map(f => {
+              {filters.map(f => {
                 const on = filter === f;
-                const n = f === 'all' ? campaigns.length : byStatus[f].length;
                 return (
                   <button key={f} role="tab" aria-selected={on} onClick={() => setFilter(f)} style={filterBtnStyle(on)}>
                     {f !== 'all' && <span style={{ ...s.dot, background: STATUS_STYLE[f].tileFg }} />}
-                    {f === 'all' ? 'All' : STATUS_STYLE[f].label}
-                    <span style={filterCountStyle(on)}>{n}</span>
+                    {labelOf(f)}
+                    <span style={filterCountStyle(on)}>{countOf(f)}</span>
                   </button>
                 );
               })}
@@ -228,24 +227,26 @@ export default function MarketingCampaignsPage() {
               No {filter === 'all' ? '' : STATUS_STYLE[filter].label.toLowerCase() + ' '}campaigns.
             </p>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-              {shownStatuses.filter(st => byStatus[st].length > 0).map(st => (
-                <section key={st}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 0 : 18 }}>
+              {shownStatuses.filter(st => byStatus[st].length > 0).map((st, sectionIndex) => (
+                // Phone: hairline rows in the one card — a hairline above each section after the first.
+                <section key={st} style={isMobile && sectionIndex > 0 ? { borderTop: `1px solid ${C.hairline}` } : undefined}>
                   {/* Section headers only in the All view — a filtered view
                       is already one status, so a header would just repeat
                       the selected tab. */}
                   {filter === 'all' && (
-                    <div style={s.sectionLabel}>
+                    <div style={isMobile ? { ...s.sectionLabel, margin: 0, padding: '12px 16px 4px' } : s.sectionLabel}>
                       {STATUS_STYLE[st].section}
                       <span style={{ color: C.mutedSoft, fontWeight: 600 }}>{byStatus[st].length}</span>
                     </div>
                   )}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {sortForStatus(byStatus[st], st).map(c => (
-                      <CampaignRow key={c.id} campaign={c} status={st}
-                        onEdit={() => { setEditing(c); setEditorOpen(true); }}
-                        onDelete={() => onDelete(c)} />
-                    ))}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 0 : 10 }}>
+                    {sortForStatus(byStatus[st], st).map((c, rowIndex) => {
+                      const onEdit = () => { setEditing(c); setEditorOpen(true); };
+                      return isMobile
+                        ? <CampaignPhoneRow key={c.id} campaign={c} status={st} first={rowIndex === 0} onEdit={onEdit} onDelete={() => onDelete(c)} />
+                        : <CampaignRow key={c.id} campaign={c} status={st} onEdit={onEdit} onDelete={() => onDelete(c)} />;
+                    })}
                   </div>
                 </section>
               ))}
@@ -321,6 +322,46 @@ function CampaignRow({ campaign: c, status, onEdit, onDelete }: {
   );
 }
 
+/** Phone: a hairline row in the one card — no tile, no lead column; Edit / Delete behind a ⋯. The row itself opens nothing. */
+function CampaignPhoneRow({ campaign: c, status, first, onEdit, onDelete }: {
+  campaign: MarketingCampaignRecord;
+  status: Status;
+  first: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const st = STATUS_STYLE[status];
+  const ended = status === 'ended';
+  return (
+    <div style={{ minHeight: 64, padding: '12px 16px', boxSizing: 'border-box', borderTop: first ? 'none' : `1px solid ${C.hairline}` }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', fontSize: 15, fontWeight: 600, color: ended ? C.textSub : C.text }}>{c.name}</span>
+        <RowMenu label={`Actions for ${c.name}`} title={c.name} items={[
+          { icon: faPen, label: 'Edit…', onClick: onEdit },
+          'separator',
+          { icon: faTrash, label: 'Delete…', danger: true, onClick: onDelete },
+        ]} />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+        <span style={s.codeChip}>{c.code}</span>
+        <span style={{ ...s.statusPill, fontSize: 12, background: st.bg, color: st.color }}>{st.label}</span>
+      </div>
+      <div style={{ marginTop: 4, fontSize: 13, color: C.muted }}>
+        {fmtDate(c.startDate)} – {fmtDate(c.endDate)}
+        {' · '}
+        <span style={ended ? undefined : { color: st.color, fontWeight: 600 }}>{timingOf(c, status)}</span>
+        {' · '}
+        {plural(c.leadCount, 'lead')}
+      </div>
+      {status === 'active' && (
+        <div style={s.progressTrack} aria-hidden>
+          <div style={{ ...s.progressFill, width: `${Math.round(progressOf(c) * 100)}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CampaignEditorModal({
   campaign, onCancel, onSave,
 }: {
@@ -328,8 +369,7 @@ function CampaignEditorModal({
   onCancel: () => void;
   onSave: (payload: { name: string; code: string; startDate: string; endDate: string }, isEdit: boolean) => Promise<void>;
 }) {
-  // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
-  useScrollLock(true);
+  const { isMobile } = useIsMobile();
   const [name, setName] = useState(campaign?.name ?? '');
   const [code, setCode] = useState(campaign?.code ?? '');
   const [startDate, setStartDate] = useState(campaign?.startDate.slice(0, 10) ?? todayStr());
@@ -337,9 +377,9 @@ function CampaignEditorModal({
   const [saving, setSaving] = useState(false);
 
   const isEdit = !!campaign;
-  const codeValid = /^[A-Z0-9_-]+$/.test(code);
-  const datesValid = !!startDate && !!endDate && startDate <= endDate;
-  const canSave = name.trim().length > 0 && datesValid && (isEdit || codeValid);
+  const problem = campaignProblem({ name, code, startDate, endDate, isEdit });
+  const canSave = !problem;
+  const input: React.CSSProperties = { ...modal.input, ...(isMobile ? { height: 44, fontSize: 16 } : {}) };
 
   const submit = async () => {
     if (!canSave) return;
@@ -350,98 +390,86 @@ function CampaignEditorModal({
     finally { setSaving(false); }
   };
 
-  return ReactDOM.createPortal(
-    <div style={modal.overlay}>
-      <div style={modal.dialog} onClick={e => e.stopPropagation()}>
-        <div style={modal.header}>
-          <div>
-            <h2 style={modal.title}>{isEdit ? 'Edit campaign' : 'New campaign'}</h2>
-            <div style={modal.subtitle}>
-              {isEdit ? `Editing ${campaign!.name}` : 'A promo code valid for a specific date range'}
-            </div>
-          </div>
-          <button onClick={onCancel} style={modal.closeBtn} aria-label="Close" title="Close">
-            <FontAwesomeIcon icon={faTimes} />
-          </button>
+  return (
+    <FormModal
+      title={isEdit ? 'Edit campaign' : 'New campaign'}
+      onClose={onCancel}
+      primary={{ label: primaryLabel(isEdit, isMobile), onClick: submit, busy: saving, disabled: !canSave, hint: problem?.text }}
+      problemText={problem?.text}
+      problemTone={problem?.missing ? 'info' : 'error'}
+    >
+      <div style={modal.field}>
+        <label style={modal.label}>Campaign name</label>
+        <input
+          type="text"
+          value={name}
+          onChange={e => setName(e.target.value)}
+          placeholder="Chinese New Year 2026 — Facebook"
+          style={input}
+        />
+      </div>
+
+      <div style={modal.field}>
+        <label style={modal.label}>Promo code</label>
+        <input
+          type="text"
+          value={code}
+          onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
+          disabled={isEdit}
+          placeholder="CNY2026"
+          style={{
+            ...input,
+            fontFamily: 'ui-monospace, SFMono-Regular, monospace',
+            background: isEdit ? '#f8fafc' : '#fff',
+            color: isEdit ? C.muted : C.text,
+          }}
+        />
+      </div>
+
+      <div className="m-stack" style={modal.row2}>
+        <div style={modal.field}>
+          <label style={modal.label}>Start date</label>
+          <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} style={input} />
         </div>
-
-        <div style={modal.body}>
-          <div style={modal.field}>
-            <label style={modal.label}>Campaign name</label>
-            <input
-              autoFocus
-              type="text"
-              value={name}
-              onChange={e => setName(e.target.value)}
-              placeholder="Chinese New Year 2026 — Facebook"
-              style={modal.input}
-            />
-          </div>
-
-          <div style={modal.field}>
-            <label style={modal.label}>
-              Promo code
-              <span style={modal.labelHint}>What parents type on the form. Letters, numbers, underscore, dash.</span>
-            </label>
-            <input
-              type="text"
-              value={code}
-              onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
-              disabled={isEdit}
-              placeholder="CNY2026"
-              style={{
-                ...modal.input,
-                fontFamily: 'ui-monospace, SFMono-Regular, monospace',
-                background: isEdit ? '#f8fafc' : '#fff',
-                color: isEdit ? C.muted : C.text,
-              }}
-            />
-          </div>
-
-          <div className="m-stack" style={modal.row2}>
-            <div style={modal.field}>
-              <label style={modal.label}>Start date</label>
-              <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} style={modal.input} />
-            </div>
-            <div style={modal.field}>
-              <label style={modal.label}>End date</label>
-              <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} style={modal.input} />
-            </div>
-          </div>
-          {startDate && endDate && startDate > endDate && (
-            <p style={{ margin: '-10px 0 16px', fontSize: 12, color: C.danger }}>Start date must be on or before end date.</p>
-          )}
-        </div>
-
-        <div style={modal.footer}>
-          <button onClick={onCancel} style={modal.cancelBtn}>Cancel</button>
-          <button
-            onClick={submit}
-            disabled={!canSave || saving}
-            style={{ ...modal.saveBtn, opacity: !canSave || saving ? 0.5 : 1 }}
-          >
-            <FontAwesomeIcon icon={faCheck} style={{ marginRight: 6 }} />
-            {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Add campaign'}
-          </button>
+        <div style={modal.field}>
+          <label style={modal.label}>End date</label>
+          <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} style={input} />
         </div>
       </div>
-    </div>,
-    document.body,
+    </FormModal>
   );
+}
+
+/** The phone pop-up's header has room for one short word beside the title. */
+function primaryLabel(isEdit: boolean, isMobile: boolean) {
+  if (isMobile) return isEdit ? 'Save' : 'Add';
+  return isEdit ? 'Save changes' : 'Add campaign';
+}
+
+/**
+ * Why the campaign can't be saved yet, first that applies — or null. `missing`: a field still to fill in (the next
+ * step, not a mistake), as against dates in the wrong order.
+ */
+function campaignProblem({ name, code, startDate, endDate, isEdit }: {
+  name: string; code: string; startDate: string; endDate: string; isEdit: boolean;
+}): { text: string; missing: boolean } | null {
+  if (!name.trim()) return { text: 'Add a name.', missing: true };
+  if (!isEdit && !/^[A-Z0-9_-]+$/.test(code)) return { text: 'Add a promo code.', missing: true };
+  if (!startDate) return { text: 'Choose a start date.', missing: true };
+  if (!endDate) return { text: 'Choose an end date.', missing: true };
+  if (startDate > endDate) return { text: 'End date must be on or after the start date.', missing: false };
+  return null;
 }
 
 const s: Record<string, React.CSSProperties> = {
   page: { padding: '28px 32px', fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', background: C.bg, minHeight: '100vh', color: C.text },
   inner: { maxWidth: 1100, margin: '0 auto' },
-  heading: { margin: '0 0 4px', fontSize: 24, fontWeight: 700, color: C.text, letterSpacing: '-0.02em' },
-  subheading: { margin: 0, fontSize: 13, color: C.muted, lineHeight: 1.5, maxWidth: 720 },
+  titleRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 24 },
+  heading: { margin: 0, fontSize: 24, fontWeight: 700, color: C.text, letterSpacing: '-0.02em' },
   card: {
     background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: RADIUS,
     padding: '22px 26px', boxShadow: SHADOW, marginBottom: 20,
   },
-  cardHeader: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, gap: 12, flexWrap: 'wrap' },
-  cardTitle: { margin: 0, fontSize: 15, fontWeight: 700, color: C.text, letterSpacing: '-0.01em' },
-  cardSub: { fontSize: 11, color: C.mutedSoft, marginTop: 2 },
   primaryBtn: {
     padding: '8px 16px', borderRadius: 10, border: 'none',
     background: C.primary, color: '#fff', fontWeight: 600, fontSize: 13, cursor: 'pointer',
@@ -498,46 +526,12 @@ const filterCountStyle = (on: boolean): React.CSSProperties => ({
 });
 
 const modal: Record<string, React.CSSProperties> = {
-  overlay: {
-    position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.42)',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    zIndex: 1000, padding: 16,
-  },
-  dialog: {
-    background: '#fff', borderRadius: 16, width: '100%', maxWidth: 480,
-    boxShadow: '0 24px 60px rgba(15,23,42,0.25)',
-    maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column',
-  },
-  header: {
-    display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
-    padding: '20px 24px 14px', borderBottom: `1px solid ${C.divider}`, gap: 12,
-  },
-  title: { margin: '0 0 2px', fontSize: 17, fontWeight: 700, color: C.text },
-  subtitle: { fontSize: 12, color: C.muted },
-  closeBtn: {
-    width: 32, height: 32, borderRadius: 8, border: 'none',
-    background: 'transparent', color: C.muted, cursor: 'pointer', fontSize: 14,
-  },
-  body: { padding: '20px 24px', overflowY: 'auto', flex: 1 },
   field: { marginBottom: 16 },
   label: { display: 'block', fontSize: 12, fontWeight: 600, color: C.textSub, marginBottom: 6, letterSpacing: '0.01em' },
-  labelHint: { display: 'block', fontSize: 11, fontWeight: 400, color: C.mutedSoft, marginTop: 2 },
   input: {
     width: '100%', padding: '10px 12px', fontSize: 13,
     border: `1px solid ${C.cardBorder}`, borderRadius: RADIUS_SM,
     outline: 'none', color: C.text, boxSizing: 'border-box',
   },
-  row2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 },
-  footer: {
-    display: 'flex', justifyContent: 'flex-end', gap: 10,
-    padding: '14px 24px 20px', borderTop: `1px solid ${C.divider}`,
-  },
-  cancelBtn: {
-    padding: '10px 18px', borderRadius: 10, border: `1px solid ${C.cardBorder}`,
-    background: '#fff', color: C.textSub, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-  },
-  saveBtn: {
-    padding: '10px 18px', borderRadius: 10, border: 'none',
-    background: C.primary, color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer',
-  },
+  row2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }, // no row gap: stacked on a phone, the fields' own margin spaces them
 };

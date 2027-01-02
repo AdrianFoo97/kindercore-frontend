@@ -36,6 +36,8 @@ interface Props<T extends PointsItem> {
   staffOrder: (a: T, b: T) => number;
   icon: (item: T) => IconDefinition;
   description: (item: T) => string | null;
+  /** Rows and table: a line right under the name (a rule's Chinese name). */
+  subName?: (item: T) => ReactNode;
   /** Table: after the item itself, before On. */
   columns: PointsColumn<T>[];
   /** Rows: what the columns say, as one line under the description. */
@@ -120,7 +122,7 @@ function useSettledOrder<T extends PointsItem>(items: T[], upToDate: boolean, st
   return { inOrder, settle: () => { order.current.settled = true; } };
 }
 
-function Items<T extends PointsItem>({ kind, query, items, staffOrder, icon, description, columns, facts, extraLine, lastLine, waiting, menuItems }: Props<T> & { items: T[] }) {
+function Items<T extends PointsItem>({ kind, query, items, staffOrder, icon, description, subName, columns, facts, extraLine, lastLine, waiting, menuItems }: Props<T> & { items: T[] }) {
   const navigate = useNavigate();
   const { isMobile, width } = useIsMobile();
   const { busy, change: save } = useChangePointsItem(kind);
@@ -173,7 +175,7 @@ function Items<T extends PointsItem>({ kind, query, items, staffOrder, icon, des
             style={{ padding: '12px 4px 12px 16px', borderTop: i ? `1px solid ${C.line}` : 'none', cursor: 'pointer' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 }}>
               <IconTile icon={icon(item)} />
-              <div style={{ flex: '1 1 8em', minWidth: 0, lineHeight: 1.4 }}>{name(item, 15)}</div>
+              <div style={{ flex: '1 1 8em', minWidth: 0, lineHeight: 1.4 }}>{name(item, 15)}{subName?.(item)}</div>
               {/* Wider than a phone the ⋯ is small, with a 44 px touch area around it: kept off the switch. */}
               <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 0 : 8, flexShrink: 0, marginLeft: 'auto', marginRight: isMobile ? 0 : 8 }}>{onOff(item)}{menu(item)}</div>
             </div>
@@ -209,6 +211,7 @@ function Items<T extends PointsItem>({ kind, query, items, staffOrder, icon, des
                   <IconTile icon={icon(item)} />
                   <div style={{ minWidth: 0 }}>
                     {name(item, 14)}
+                    {subName?.(item)}
                     {description(item) && <div style={{ ...twoLines, marginTop: 2, fontSize: 12, color: C.muted }}>{description(item)}</div>}
                     {owed(item)}
                     {lastLine?.(item)}

@@ -1,3 +1,4 @@
+import { BELOW_TOP_BAR } from '../components/common/navbarHeight.js';
 import { whatsappSendUrl } from '../utils/whatsapp.js';
 import { openExternalUrl } from '../utils/externalLink.js';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -26,6 +27,7 @@ import { fetchUpcomingAppointments } from '../api/leads.js';
 import { fetchSettings } from '../api/settings.js';
 import { fetchAllowanceTypes } from '../api/allowance.js';
 import { useIsMobile } from '../hooks/useIsMobile.js';
+import { FilterPillStyles, PillSelect, type PillOption } from '../components/common/FilterPill.js';
 import { recruitmentAttention } from './candidates/attention.js';
 import { C, SHADOW } from './candidates/theme.js';
 import { ISM } from './candidates/modalStyles.js';
@@ -195,6 +197,31 @@ function computeFlags(c: Candidate, positions: { name: string; minSalary: number
 // bar) instead of the spreadsheet-style list: NEW for triage, TALENT_BANK
 // for browsing parked candidates. Everything else defaults to list.
 const CARD_DEFAULT_TABS = ['NEW', 'TALENT_BANK'];
+
+type CandidateSort = 'recent_action' | 'newest' | 'oldest' | 'salary_asc' | 'salary_desc' | 'name_asc';
+/** The list's orders; `short` is the phone pill's closed text ("Sort  Newest"). */
+const SORT_OPTIONS: { value: CandidateSort; label: string; short: string }[] = [
+  { value: 'recent_action', label: 'Latest action first', short: 'Latest action' },
+  { value: 'newest',        label: 'Newest first',        short: 'Newest' },
+  { value: 'oldest',        label: 'Oldest first',        short: 'Oldest' },
+  { value: 'salary_asc',    label: 'Salary ↑',            short: 'Salary ↑' },
+  { value: 'salary_desc',   label: 'Salary ↓',            short: 'Salary ↓' },
+  { value: 'name_asc',      label: 'Name A → Z',          short: 'Name A → Z' },
+];
+
+/** The phone's one "Stage" pick: the five live stages ("New · 7"), then the closed ones under a "Closed" heading. */
+function stageOptions(counts: Record<CandidateStatus, number> | undefined, closedTotal: number): PillOption[] {
+  const withCount = (label: string, n: number | undefined) => (Number.isFinite(n) ? `${label} · ${n}` : label);
+  const live: [CandidateStatus, string][] = [
+    ['NEW', 'New'], ['CONTACTED', 'Contacted'], ['INTERVIEWING', 'Interview'], ['PENDING_DECISION', 'Deciding'], ['OFFER_SENT', 'Offer sent'],
+  ];
+  const closed: [CandidateStatus, string][] = [['HIRED', 'Hired'], ['REJECTED', 'Rejected'], ['TALENT_BANK', 'Talent Bank']];
+  return [
+    ...live.map(([key, label]) => ({ value: key, label: withCount(label, counts?.[key]) })),
+    { value: 'closed', label: withCount('All closed', counts ? closedTotal : undefined), group: 'Closed' },
+    ...closed.map(([key, label]) => ({ value: key, label: withCount(label, counts?.[key]), group: 'Closed' })),
+  ];
+}
 
 const STATUS_META: Record<CandidateStatus, { label: string; bg: string; fg: string; icon: any }> = {
   NEW:          { label: 'New',          bg: C.infoSoft,    fg: C.info,    icon: faUserClock },
@@ -494,7 +521,7 @@ export default function CandidatesPage() {
   // with REJECTION_SENTINELS in ImportCandidatesPage.
   const [noShowOnly, setNoShowOnly] = useState<boolean>(false);
   const [declinedOfferOnly, setDeclinedOfferOnly] = useState<boolean>(false);
-  const [sortBy, setSortBy] = useState<'recent_action' | 'newest' | 'oldest' | 'salary_asc' | 'salary_desc' | 'name_asc'>('newest');
+  const [sortBy, setSortBy] = useState<CandidateSort>('newest');
   // Client-side pagination for the terminal tabs (Hired / Rejected /
   // All closed) — those lists grow indefinitely as hires and rejections
   // accumulate (a bulk import can drop 800 rows at once), so they need
@@ -526,7 +553,9 @@ export default function CandidatesPage() {
   // Focused review view — sidebar + card + decision bar interface.
   // Snapshotted queue so mutations don't reshuffle candidates mid-review;
   // session sets track outcomes so the sidebar can show ✓ / ⭐ / ✕.
-  const reviewOpen = viewMode === 'card';
+  // It doesn't fit a phone, so a phone always shows the list (and no switch).
+  const { isMobile } = useIsMobile();
+  const reviewOpen = !isMobile && viewMode === 'card';
   const [queueSnapshot, setQueueSnapshot] = useState<Candidate[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [sessionActioned, setSessionActioned] = useState<Set<string>>(new Set());
@@ -1088,13 +1117,23 @@ export default function CandidatesPage() {
   // right-side whitespace on wide viewports. On a phone it would cover
   // the list, so it's dropped — the attention strip at the top covers
   // the same ground there.
-  const { isMobile } = useIsMobile();
   const showCtxPanel = !isMobile;
 
   // The context panel is position:fixed over the right edge, so reserve
   // its width here — the shell then centres in what's left, keeping the
   // gap to the panel equal to the gap from the screen's left edge.
   const ctxPanelWidth = showCtxPanel ? (ctxPanelExpanded ? 280 : 44) : 0;
+
+  const filtersButton = (
+    <button
+      onClick={() => setShowFilters(f => !f)}
+      style={{ ...S.filterToggleBtn(showFilters || activeFilterCount > 0), ...(isMobile ? { height: 44 } : {}) }}
+    >
+      <FontAwesomeIcon icon={faFilter} />
+      Filters
+      {activeFilterCount > 0 && <span style={S.filterCountBadge}>{activeFilterCount}</span>}
+    </button>
+  );
 
   return (
     <>
@@ -1121,6 +1160,7 @@ export default function CandidatesPage() {
           .cand-id { flex: 1 1 100%; }
           .cand-actions { flex: 1 1 100%; justify-content: flex-start !important; }
           .cand-review-side { position: static !important; height: auto !important; max-height: 50vh; }
+          .cand-attention::-webkit-scrollbar { display: none; }
         }
       `}</style>
       <div style={S.headerRow}>
@@ -1145,7 +1185,15 @@ export default function CandidatesPage() {
       <div style={S.stageHead}>
       {/* Pipeline stage tabs — the five live stages stay flat (daily
           work); the archive (Hired / Rejected / Talent Bank / All closed)
-          folds into one "Closed" dropdown, since you only look back at it. */}
+          folds into one "Closed" dropdown, since you only look back at it.
+          A phone has no room for the row: one "Stage" pick, closed stages under their own heading. */}
+      {isMobile ? (
+        <div style={{ display: 'flex', width: '100%', marginBottom: 8 }}>
+          <FilterPillStyles />
+          <PillSelect prefix="Stage" grow value={tab} onChange={v => selectTab(v as typeof tab)}
+            options={stageOptions(counts, closedTotal)} />
+        </div>
+      ) : (
       <div style={S.tabBar}>
         <TabBtn label="New"        count={counts?.NEW}              active={tab === 'NEW'}              onClick={() => selectTab('NEW')} />
         <TabBtn label="Contacted"  count={counts?.CONTACTED}        active={tab === 'CONTACTED'}        onClick={() => selectTab('CONTACTED')} />
@@ -1164,18 +1212,19 @@ export default function CandidatesPage() {
           onSelect={selectTab}
         />
       </div>
+      )}
       </div>
       {/* Only the stage tabs stay pinned; the search / filter toolbar scrolls away with the page. */}
 
       {/* Toolbar — search + position + filter button + sort + density */}
-      <div style={S.toolbar}>
-        <div style={S.searchWrap}>
+      <div style={isMobile ? S.toolbarPhone : S.toolbar}>
+        <div style={isMobile ? { ...S.searchWrap, minWidth: 0, flex: 'none' } : S.searchWrap}>
           <FontAwesomeIcon icon={faSearch} style={{
             position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)',
             color: C.muted, fontSize: 13,
           }} />
           <input
-            style={S.search}
+            style={isMobile ? { ...S.search, ...S.phoneField } : S.search}
             placeholder="Search by name or phone…"
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -1192,57 +1241,58 @@ export default function CandidatesPage() {
             </button>
           )}
         </div>
-        <select
-          style={S.select}
-          value={desiredPosition}
-          onChange={e => setDesiredPosition(e.target.value)}
-        >
-          <option value="">All positions</option>
-          {positions.map(p => (
-            <option key={p.name} value={p.name}>{p.name}</option>
-          ))}
-        </select>
+        {isMobile ? (
+          // A phone: Position and Sort two to a row, Filters under them.
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <PillSelect prefix="Position" grow value={desiredPosition} onChange={setDesiredPosition}
+                options={[{ value: '', label: 'All positions', short: 'All' }, ...positions.map(p => ({ value: p.name, label: p.name }))]} />
+              <PillSelect prefix="Sort" grow value={sortBy} onChange={v => setSortBy(v as CandidateSort)} options={SORT_OPTIONS} />
+            </div>
+            <div>{filtersButton}</div>
+          </>
+        ) : (
+          <>
+            <select
+              style={S.select}
+              value={desiredPosition}
+              onChange={e => setDesiredPosition(e.target.value)}
+            >
+              <option value="">All positions</option>
+              {positions.map(p => (
+                <option key={p.name} value={p.name}>{p.name}</option>
+              ))}
+            </select>
 
-        <button
-          onClick={() => setShowFilters(f => !f)}
-          style={S.filterToggleBtn(showFilters || activeFilterCount > 0)}
-        >
-          <FontAwesomeIcon icon={faFilter} />
-          Filters
-          {activeFilterCount > 0 && <span style={S.filterCountBadge}>{activeFilterCount}</span>}
-        </button>
+            {filtersButton}
 
-        <select
-          style={S.select}
-          value={sortBy}
-          onChange={e => setSortBy(e.target.value as any)}
-          title="Sort"
-        >
-          <option value="recent_action">Latest action first</option>
-          <option value="newest">Newest first</option>
-          <option value="oldest">Oldest first</option>
-          <option value="salary_asc">Salary ↑</option>
-          <option value="salary_desc">Salary ↓</option>
-          <option value="name_asc">Name A → Z</option>
-        </select>
+            <select
+              style={S.select}
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value as CandidateSort)}
+              title="Sort"
+            >
+              {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
 
-        <div style={S.densitySwitch}>
-          <button
-            onClick={() => setViewMode('list')}
-            style={S.densityBtn(viewMode === 'list')}
-            title="List view — spreadsheet-style rows"
-          >
-            <FontAwesomeIcon icon={faList} />
-          </button>
-          <button
-            onClick={() => setViewMode('card')}
-            style={S.densityBtn(viewMode === 'card')}
-            title="Card view — one candidate at a time with sidebar queue"
-          >
-            <FontAwesomeIcon icon={faIdCard} />
-          </button>
-        </div>
-
+            <div style={S.densitySwitch}>
+              <button
+                onClick={() => setViewMode('list')}
+                style={S.densityBtn(viewMode === 'list')}
+                title="List view — spreadsheet-style rows"
+              >
+                <FontAwesomeIcon icon={faList} />
+              </button>
+              <button
+                onClick={() => setViewMode('card')}
+                style={S.densityBtn(viewMode === 'card')}
+                title="Card view — one candidate at a time with sidebar queue"
+              >
+                <FontAwesomeIcon icon={faIdCard} />
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Filter drawer — chips + quick toggles. Collapses to save vertical
@@ -1278,7 +1328,7 @@ export default function CandidatesPage() {
               value={maxSalary}
               onChange={e => setMaxSalary(e.target.value)}
               placeholder="e.g. 2500"
-              style={{ ...S.select, width: 140 }}
+              style={{ ...S.select, width: 140, ...(isMobile ? S.phoneField : {}) }}
             />
             <label style={S.toggleChip(shortCommute)}>
               <input type="checkbox" checked={shortCommute} onChange={e => setShortCommute(e.target.checked)} style={{ display: 'none' }} />
@@ -1704,14 +1754,16 @@ export default function CandidatesPage() {
                   {groupHeader}
                   <div
                       data-candidate-id={c.id}
-                      className="cand-row"
+                      className={isMobile ? 'cand-row card-link' : 'cand-row'}
+                      // A phone: a tap anywhere on the row opens the quick view; the keyboard's way in is the name.
+                      onClick={isMobile ? () => setOpenId(c.id) : undefined}
                       style={{
                         ...S.divRow,
                         background: isHighlighted ? '#fef3c7' : c.isShortlisted ? '#fcfaf3' : 'transparent',
                         boxShadow: isHighlighted
                           ? 'inset 3px 0 0 0 #f59e0b, 0 0 0 2px #fde68a'
                           : c.isShortlisted ? `inset 3px 0 0 0 #d97706` : 'inset 3px 0 0 0 transparent',
-                        cursor: 'default',
+                        cursor: isMobile ? 'pointer' : 'default',
                         transition: isHighlighted ? 'background 0.3s, box-shadow 0.3s' : undefined,
                       } as React.CSSProperties}
                       onMouseEnter={e => {
@@ -1728,7 +1780,15 @@ export default function CandidatesPage() {
                         {/* Col 1 — identity + role */}
                         <div className="cand-id" style={S.colIdentity}>
                           <div style={S.rowHeader}>
-                            <span style={S.nameText}>{displayName(c.fullName)}</span>
+                            {isMobile ? (
+                              // Looks like the name; its touch area is the app's 44 px one (main.tsx).
+                              <button type="button" style={{ ...S.nameText, ...S.nameButton }}
+                                onClick={e => { e.stopPropagation(); setOpenId(c.id); }}>
+                                {displayName(c.fullName)}
+                              </button>
+                            ) : (
+                              <span style={S.nameText}>{displayName(c.fullName)}</span>
+                            )}
                             {age != null && (
                               <span title={`${age} years old`} style={S.ageText}>{age} yrs</span>
                             )}
@@ -1814,7 +1874,7 @@ export default function CandidatesPage() {
                         <div style={S.colSalary}>
                           {c.expectedSalary != null ? (
                             <div style={S.salaryValue}>
-                              <span style={S.currencyLabel}>RM</span>
+                              <span style={isMobile ? { ...S.currencyLabel, fontSize: 12 } : S.currencyLabel}>RM</span>
                               {c.expectedSalary.toLocaleString()}
                               {c.expectedSalaryMax != null && c.expectedSalaryMax !== c.expectedSalary && (
                                 <> – {c.expectedSalaryMax.toLocaleString()}</>
@@ -2330,7 +2390,7 @@ function CandidateContextPanel(props: {
   // between them — matches how the Leads context panel sits.
   const wrapperStyle: React.CSSProperties = {
     position: 'fixed',
-    top: 50, right: 0, bottom: 0,
+    top: BELOW_TOP_BAR, right: 0, bottom: 0,
     zIndex: 40,
     background: '#fff',
     borderLeft: '1px solid #e2e8f0',
@@ -2880,9 +2940,10 @@ function CandidateActionsMenu(props: {
 }) {
   const { candidate: c, onClose } = props;
   const { showToast } = useToast();
+  const { isMobile } = useIsMobile();
   const sep = <div style={S.menuSep} />;
   const sectionLabel = (label: string, icon?: any) => (
-    <div style={S.menuSectionLabel}>
+    <div style={isMobile ? { ...S.menuSectionLabel, fontSize: 11 } : S.menuSectionLabel}>
       {icon && <FontAwesomeIcon icon={icon} style={{ fontSize: 10, color: '#c0c7d1' }} />}
       {label}
     </div>
@@ -4700,12 +4761,19 @@ function AttentionStrip(props: {
       color: props.offerStale > 0 ? '#d97706' : '#16a34a', bg: props.offerStale > 0 ? '#fffbeb' : '#f0fdf4',
     },
   ];
+  const { isMobile } = useIsMobile();
+  // A phone: one sideways row running to the screen edges, so the cut-off chip shows there's more. The 7 px above
+  // and below (taken back by the margin) keep the chips' 44 px touch areas from being clipped by the scroller.
+  const rowStyle: React.CSSProperties = isMobile
+    ? { flexWrap: 'nowrap', overflowX: 'auto', scrollbarWidth: 'none', margin: '-7px -16px 7px', padding: '7px 16px' }
+    : { flexWrap: 'wrap', marginBottom: 14 };
   return (
-    <div className="cand-attention" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+    <div className="cand-attention" style={{ display: 'flex', gap: 8, ...rowStyle }}>
       {items.map(it => (
         <button key={it.key} type="button" onClick={() => props.onOpen(it.key)} className="cand-attention-chip"
           style={{
             display: 'inline-flex', alignItems: 'center', gap: 7, padding: '7px 12px',
+            ...(isMobile ? { flexShrink: 0, whiteSpace: 'nowrap' } : {}),
             background: it.alert ? it.bg : C.surface, border: `1px solid ${it.alert ? it.color + '55' : C.border}`,
             borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600,
             color: it.count > 0 ? it.color : C.mutedSoft,
@@ -4874,6 +4942,9 @@ const S = {
     display: 'flex', gap: 10, marginBottom: 16, alignItems: 'center',
     flexWrap: 'wrap',
   } as React.CSSProperties,
+  toolbarPhone: { display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 } as React.CSSProperties,
+  // A phone's text field: 44 px high, 16 px text (iOS zooms the page into anything smaller).
+  phoneField: { height: 44, fontSize: 16 } as React.CSSProperties,
   // No max width — search takes whatever the toolbar's fixed-size controls
   // leave, so the row always spans the full page width.
   searchWrap: { position: 'relative', flex: 1, minWidth: 220 } as React.CSSProperties,
@@ -5252,6 +5323,10 @@ const S = {
   nameText: {
     fontSize: 14.5, fontWeight: 650, color: C.text,
     letterSpacing: -0.1, lineHeight: 1.2,
+  } as React.CSSProperties,
+  // The phone's name (with nameText), a button that opens the quick view — no button chrome, just the name.
+  nameButton: {
+    padding: 0, border: 'none', background: 'none', fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer',
   } as React.CSSProperties,
   ageText: {
     fontSize: 12, color: C.mutedSoft, fontWeight: 500,

@@ -19,6 +19,8 @@ import { firstDayProblem } from '../components/students/announceRules.js';
 import { ageInYear, packageProblem, packagesForAge, useFollowPackage, yearsWith } from './packageForYear.js';
 import { LIVE } from '../api/refresh.js';
 import { useScrollLock } from '../hooks/useScrollLock.js';
+import { useIsMobile } from '../hooks/useIsMobile.js';
+import SegmentedControl from '../components/common/SegmentedControl.js';
 
 // ── Design tokens (mirrors EditTeacherPage) ─────────────────────────────
 const C = {
@@ -78,6 +80,10 @@ function EditStudentForm() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { showToast } = useToast();
+  const { isMobile, input, card } = usePhoneStyles();
+  // A field's box: side by side on a desktop (wrapping below minWidth), one column on a phone.
+  const field = (minWidth: number): React.CSSProperties => (isMobile ? s.phoneField : { flex: 1, minWidth });
+  const fixedField = (width: number): React.CSSProperties => (isMobile ? s.phoneField : { width });
 
   // Mode detection. The same component handles three flows:
   //   - Edit existing: id is a real student id
@@ -534,21 +540,27 @@ function EditStudentForm() {
               <span style={{ fontSize: 13, color: C.muted, fontWeight: 500 }}>{ageBadge}</span>
             )}
           </div>
-          <p style={{ margin: '0 0 20px', fontSize: 13, color: C.muted }}>
+          <p style={{ margin: isMobile ? '0 0 16px' : '0 0 20px', fontSize: 13, color: C.muted }}>
             {subheadingText}
           </p>
 
           {/* Layout: tabs left + content right */}
-          <div style={s.layout}>
-            <div style={s.tabNav}>
-              {TABS.map(t => (
-                <button key={t.key} type="button" className="es-tab" onClick={() => setTab(t.key)}
-                  style={{ ...s.tabBtn, ...(tab === t.key ? s.tabBtnActive : {}) }}>
-                  <FontAwesomeIcon icon={t.icon} style={{ fontSize: 12, width: 16 }} />
-                  {t.label}
-                </button>
-              ))}
-            </div>
+          {/* A phone: the side tabs become one segmented control above the content. */}
+          <div style={isMobile ? s.phoneLayout : s.layout}>
+            {isMobile ? (
+              <SegmentedControl<Tab> ariaLabel="Sections" accent={C.primary} value={tab} onChange={setTab}
+                segments={TABS.map(t => ({ key: t.key, label: t.label }))} />
+            ) : (
+              <div style={s.tabNav}>
+                {TABS.map(t => (
+                  <button key={t.key} type="button" className="es-tab" onClick={() => setTab(t.key)}
+                    style={{ ...s.tabBtn, ...(tab === t.key ? s.tabBtnActive : {}) }}>
+                    <FontAwesomeIcon icon={t.icon} style={{ fontSize: 12, width: 16 }} />
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div style={s.content}>
               {tab === 'personal' && (
@@ -561,20 +573,20 @@ function EditStudentForm() {
                       · Parent contact and marketing source are inherited from this lead.
                     </div>
                   )}
-                  <div style={s.card}>
+                  <div style={card}>
                     <h2 style={s.sectionTitle}>Personal Details</h2>
                     <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
-                      <div style={{ flex: 1, minWidth: 200 }}>
+                      <div style={field(200)}>
                         <label style={s.label}>Child Name</label>
-                        <input style={s.input} value={childName} onChange={e => setChildName(e.target.value)} required autoFocus={isCreateSibling} />
+                        <input style={input} value={childName} onChange={e => setChildName(e.target.value)} required autoFocus={isCreateSibling} />
                       </div>
-                      <div style={{ flex: 1, minWidth: 200 }}>
+                      <div style={field(200)}>
                         <label style={s.label}>
                           Parent Phone
                           {isCreateSibling && <span style={{ marginLeft: 6, fontWeight: 500, color: C.muted }}>(inherited)</span>}
                         </label>
                         <input
-                          style={{ ...s.input, ...(isCreateSibling ? { background: '#f8fafc', color: C.muted } : {}) }}
+                          style={{ ...input, ...(isCreateSibling ? { background: '#f8fafc', color: C.muted } : {}) }}
                           value={parentPhone}
                           onChange={e => setParentPhone(e.target.value)}
                           required
@@ -583,13 +595,13 @@ function EditStudentForm() {
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
-                      <div style={{ flex: 1, minWidth: 200 }}>
+                      <div style={field(200)}>
                         <label style={s.label}>Date of Birth</label>
-                        <input style={s.input} type="date" value={dob} onChange={e => setDob(e.target.value)} required />
+                        <input style={input} type="date" value={dob} onChange={e => setDob(e.target.value)} required />
                       </div>
-                      <div style={{ flex: 1, minWidth: 200 }}>
+                      <div style={field(200)}>
                         <label style={s.label}>Age</label>
-                        <div style={{ ...s.input, background: '#f8fafc', color: C.muted }}>
+                        <div style={{ ...input, background: '#f8fafc', color: C.muted }}>
                           {formatExactAge(dob) || '—'}
                         </div>
                       </div>
@@ -606,7 +618,7 @@ function EditStudentForm() {
                         </label>
                       </div>
                       <input id="class-age" type="number" min={0} max={6} step={1}
-                        style={{ ...s.input, maxWidth: 200, background: classAgeOverridden ? '#fff' : '#f8fafc', color: classAgeOverridden ? C.text : C.muted }}
+                        style={{ ...input, maxWidth: 200, background: classAgeOverridden ? '#fff' : '#f8fafc', color: classAgeOverridden ? C.text : C.muted }}
                         value={classAgeOverridden ? classAge : calculatedAge}
                         onChange={e => {
                           const v = Number(e.target.value);
@@ -628,7 +640,7 @@ function EditStudentForm() {
                         </label>
                         <input
                           id="student-rfid"
-                          style={{ ...s.input, maxWidth: 320, fontFamily: 'ui-monospace, SFMono-Regular, monospace' }}
+                          style={{ ...input, maxWidth: 320, fontFamily: 'ui-monospace, SFMono-Regular, monospace' }}
                           value={rfid}
                           onChange={e => setRfid(e.target.value)}
                           placeholder="Tap card or type ID (e.g. 0006129321)"
@@ -646,7 +658,7 @@ function EditStudentForm() {
                       the same lead and offers a one-click action to add a new
                       one (which navigates to /students/new?siblingOf=:id). */}
                   {!isNew && student && (
-                    <div style={s.card}>
+                    <div style={card}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' as const, marginBottom: student.siblings.length > 0 ? 12 : 0 }}>
                         <h2 style={{ ...s.sectionTitle, margin: 0 }}>Siblings</h2>
                         <button
@@ -687,16 +699,16 @@ function EditStudentForm() {
               )}
 
               {tab === 'enrolments' && isNew && (
-                <div style={s.card}>
+                <div style={card}>
                   <h2 style={s.sectionTitle}>Initial Enrolment</h2>
                   <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
-                    <div style={{ width: 140 }}>
+                    <div style={fixedField(140)}>
                       <label style={s.label}>Year</label>
-                      <select style={s.input} value={year} onChange={e => setYear(Number(e.target.value))}>
+                      <select style={input} value={year} onChange={e => setYear(Number(e.target.value))}>
                         {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
                       </select>
                     </div>
-                    <div style={{ flex: 1, minWidth: 240 }}>
+                    <div style={field(240)}>
                       <label style={s.label}>Package</label>
                       <PackageSelect ready={packagesReady} failed={packagesFailed} onRetry={() => packagesQuery.refetch()} year={year} packages={packages} shown={shownPackages} value={packageId}
                         note={packageNote} onPick={pickPackage} />
@@ -717,7 +729,7 @@ function EditStudentForm() {
                       </label>
                     </div>
                     <input id="monthly-fee-new" type="number" min={0} step={1}
-                      style={{ ...s.input, maxWidth: 200, background: feeOverridden ? '#fff' : '#f8fafc', color: feeOverridden ? C.text : C.muted }}
+                      style={{ ...input, maxWidth: 200, background: feeOverridden ? '#fff' : '#f8fafc', color: feeOverridden ? C.text : C.muted }}
                       value={monthlyFee}
                       onChange={e => setMonthlyFee(Number(e.target.value))}
                       disabled={!feeOverridden}
@@ -730,7 +742,7 @@ function EditStudentForm() {
               {tab === 'enrolments' && !isNew && (
                 <>
                   {/* ── Current enrolment card ───────────────────────── */}
-                  <div style={s.card}>
+                  <div style={card}>
                     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' as const, marginBottom: editCurrent ? 16 : 0 }}>
                       <div>
                         <div style={s.sectionTitle}>Current Enrolment</div>
@@ -781,22 +793,22 @@ function EditStudentForm() {
                     {editCurrent && (
                       <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 16 }}>
                         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
-                          <div style={{ width: 160 }}>
+                          <div style={fixedField(160)}>
                             <label style={s.label}>Period Start Date</label>
                             <input
-                              style={s.input}
+                              style={input}
                               type="date"
                               value={currentStartDate}
                               onChange={e => setCurrentStartDate(e.target.value)}
                             />
                           </div>
-                          <div style={{ width: 140 }}>
+                          <div style={fixedField(140)}>
                             <label style={s.label}>Year</label>
-                            <select style={s.input} value={year} onChange={e => setYear(Number(e.target.value))}>
+                            <select style={input} value={year} onChange={e => setYear(Number(e.target.value))}>
                               {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
                             </select>
                           </div>
-                          <div style={{ flex: 1, minWidth: 240 }}>
+                          <div style={field(240)}>
                             <label style={s.label}>Package</label>
                             <PackageSelect ready={packagesReady} failed={packagesFailed} onRetry={() => packagesQuery.refetch()} year={year} packages={packages} shown={shownPackages} value={packageId}
                               note={packageNote} onPick={pickPackage} />
@@ -817,7 +829,7 @@ function EditStudentForm() {
                             </label>
                           </div>
                           <input id="monthly-fee" type="number" min={0} step={1}
-                            style={{ ...s.input, maxWidth: 200, background: feeOverridden ? '#fff' : '#f8fafc', color: feeOverridden ? C.text : C.muted }}
+                            style={{ ...input, maxWidth: 200, background: feeOverridden ? '#fff' : '#f8fafc', color: feeOverridden ? C.text : C.muted }}
                             value={monthlyFee}
                             onChange={e => setMonthlyFee(Number(e.target.value))}
                             disabled={!feeOverridden}
@@ -847,7 +859,7 @@ function EditStudentForm() {
                   </div>
 
                   {/* ── History ──────────────────────────────────────── */}
-                  <div style={s.card}>
+                  <div style={card}>
                     <div style={s.sectionTitle}>History</div>
                     {!isHistoryAvailable ? (
                       <div style={{ fontSize: 12, color: C.muted, padding: '6px 0', lineHeight: 1.5 }}>
@@ -909,22 +921,22 @@ function EditStudentForm() {
               )}
 
               {tab === 'dates' && (
-                <div style={s.card}>
+                <div style={card}>
                   <h2 style={s.sectionTitle}>Key Dates</h2>
                   <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
-                    <div style={{ flex: 1, minWidth: 200 }}>
+                    <div style={field(200)}>
                       <label style={s.label}>Payment Date</label>
-                      <input style={s.input} type="date" value={paymentDate} onChange={e => setPaymentDate(e.target.value)} required />
+                      <input style={input} type="date" value={paymentDate} onChange={e => setPaymentDate(e.target.value)} required />
                     </div>
-                    <div style={{ flex: 1, minWidth: 200 }}>
+                    <div style={field(200)}>
                       <label style={s.label}>First Day of School</label>
-                      <input style={s.input} type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
+                      <input style={input} type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
                     </div>
                   </div>
                   <div>
                     <label style={s.label}>Notes</label>
                     <textarea
-                      style={{ ...s.input, height: 110, resize: 'vertical' as const, fontFamily: 'inherit' }}
+                      style={{ ...input, height: 110, resize: 'vertical' as const, fontFamily: 'inherit' }}
                       value={notes}
                       onChange={e => setNotes(e.target.value)}
                       placeholder="Optional notes…"
@@ -1013,23 +1025,34 @@ const NO_PACKAGES: Package[] = [];
  * A package box: loading, none for the year, or the list with "Choose a package" first, so it never shows a package it
  * doesn't hold. Then the quiet line saying the package followed the year.
  */
+/** The page's input and card looks — on a phone inputs are 44 px at 16 px (no iOS zoom) and cards pad 16. */
+function usePhoneStyles() {
+  const { isMobile } = useIsMobile();
+  return {
+    isMobile,
+    input: isMobile ? { ...s.input, ...s.phoneInput } : s.input,
+    card: isMobile ? { ...s.card, padding: 16 } : s.card,
+  };
+}
+
 function PackageSelect({ ready, failed, onRetry, year, packages, shown, value, note, onPick }: {
   ready: boolean; failed: boolean; onRetry: () => void; year: number; packages: Package[]; shown: Package[]; value: string;
   note: string | null; onPick: (pkg: Package | null) => void;
 }) {
+  const { input } = usePhoneStyles();
   if (failed) {
     return (
-      <div style={{ ...s.input, background: '#f8fafc', color: C.muted, display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ ...input, background: '#f8fafc', color: C.muted, display: 'flex', alignItems: 'center', gap: 8 }}>
         Couldn’t load the packages.
         <button type="button" onClick={onRetry} style={{ border: 'none', background: 'none', padding: 0, color: C.primary, fontWeight: 600, fontSize: 'inherit', cursor: 'pointer' }}>Retry</button>
       </div>
     );
   }
-  if (!ready) return <div style={{ ...s.input, color: C.muted }}><LoadingSpinner label="Loading packages" inline /></div>;
-  if (packages.length === 0) return <div style={{ ...s.input, background: '#f8fafc', color: C.muted }}>No packages for {year} yet.</div>;
+  if (!ready) return <div style={{ ...input, color: C.muted }}><LoadingSpinner label="Loading packages" inline /></div>;
+  if (packages.length === 0) return <div style={{ ...input, background: '#f8fafc', color: C.muted }}>No packages for {year} yet.</div>;
   return (
     <>
-      <select style={s.input} value={shown.some(p => p.id === value) ? value : ''}
+      <select style={input} value={shown.some(p => p.id === value) ? value : ''}
         onChange={e => onPick(packages.find(p => p.id === e.target.value) ?? null)}>
         <option value="" disabled>Choose a package</option>
         {shown.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -1412,6 +1435,7 @@ const modal: Record<string, React.CSSProperties> = {
 // student's RFID, and lets admins delete erroneous records. The physical
 // reader writes to the same /api/attendance/scan endpoint we use here.
 function AttendanceTab({ student }: { student: Student }) {
+  const { isMobile, card } = usePhoneStyles();
   const qc = useQueryClient();
   const { showToast } = useToast();
   const { confirm: confirmDelete } = useDeleteDialog();
@@ -1501,7 +1525,7 @@ function AttendanceTab({ student }: { student: Student }) {
   const cantGenerate = !isAdmin || !greetingText.trim();
 
   return (
-    <div style={s.card}>
+    <div style={card}>
       {/* Header — title + manual mark-present action. */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
         <div>
@@ -1585,6 +1609,7 @@ function AttendanceTab({ student }: { student: Student }) {
             width: '100%', padding: '8px 10px', borderRadius: 8,
             border: '1px solid #cbd5e1', fontSize: 13, fontFamily: 'inherit',
             marginBottom: 8, boxSizing: 'border-box',
+            ...(isMobile ? s.phoneInput : {}),
           }}
         />
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -1734,6 +1759,9 @@ const s: Record<string, React.CSSProperties> = {
   breadcrumbLink: { fontSize: 13, fontWeight: 600, color: C.primary, cursor: 'pointer' },
   heading: { fontSize: 22, fontWeight: 800, color: C.text, margin: 0 },
   layout: { display: 'flex', gap: 24 },
+  phoneLayout: { display: 'flex', flexDirection: 'column' as const, gap: 16 },
+  phoneField: { flex: 1, minWidth: 0, flexBasis: '100%' },
+  phoneInput: { minHeight: 44, fontSize: 16 },
   tabNav: { width: 180, flexShrink: 0, display: 'flex', flexDirection: 'column' as const, gap: 2, position: 'sticky' as const, top: 28, alignSelf: 'flex-start' as const },
   tabBtn: {
     display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', fontSize: 13, fontWeight: 500,

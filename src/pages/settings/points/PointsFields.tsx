@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCaretDown } from '@fortawesome/free-solid-svg-icons';
 import IconChoices from '../../../components/common/IconChoices.js';
 import type { PointsIconOption } from '../../../constants/pointsMeta.js';
 import { C } from './pointsSettings.js';
@@ -27,6 +28,9 @@ export function Field({ label, hint, problem, children }: {
 
 /** Icons in a row of the picker (9 icons: 5 + 4). */
 const ICONS_PER_ROW = 5;
+/** The icon button leading the name's box: the icon and its caret. */
+const ICON_BUTTON_WIDTH = 48;
+const ICON_COLOR = '#5a67d8';
 
 /**
  * The item's icon, leading the name's box: the list's tile look, opening the icon picker (IconChoices). A pick shows at
@@ -43,17 +47,20 @@ export function ItemIconButton({ options, fallback, value, onChange, mobile, she
   const btn = useRef<HTMLButtonElement>(null);
   const choices = useMemo(() => options.map(o => ({ key: o.name, icon: o.icon, label: o.label })), [options]);
   const shown = choices.find(o => o.key === value) ?? choices.find(o => o.key === fallback) ?? choices[0];
-  const size = mobile ? 44 : 36;
+  const height = mobile ? 44 : 36;
   const close = (refocus: boolean) => { setOpen(false); if (refocus) btn.current?.focus(); };
   return (
     <>
       <button ref={btn} type="button" className="pts-icon-btn" aria-label={`Icon: ${shown.label}`} title="Change icon"
         aria-haspopup="listbox" aria-expanded={open} onClick={() => (open ? close(false) : setOpen(true))}
         style={{
-          width: size, height: size, flexShrink: 0, padding: 0, borderRadius: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          background: C.accentSoft, color: C.accent, fontSize: 16, border: `1px solid ${C.border}`, cursor: 'pointer',
+          // Fused to the name's box on its left (UI-CONVENTIONS §5 "Rule form, v2"): no right border, square right corners.
+          width: ICON_BUTTON_WIDTH, minHeight: height, flexShrink: 0, padding: 0, borderRadius: '8px 0 0 8px',
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+          background: '#f8fafc', border: `1px solid ${C.border}`, borderRight: 'none', cursor: 'pointer',
         }}>
-        <FontAwesomeIcon icon={shown.icon} aria-hidden />
+        <FontAwesomeIcon icon={shown.icon} aria-hidden style={{ fontSize: 14, color: ICON_COLOR }} />
+        <FontAwesomeIcon icon={faCaretDown} aria-hidden style={{ fontSize: 9, color: C.muted }} />
       </button>
       {open && (
         <IconChoices anchor={btn} options={choices} perRow={ICONS_PER_ROW} chosen={shown.key} title={sheetTitle} phone={mobile}

@@ -210,7 +210,7 @@ export default function PrivacyPolicyPage() {
 const pageStyle: React.CSSProperties = {
   minHeight: '100vh',
   background: '#f8fafc',
-  padding: '40px 20px 80px',
+  paddingRight: 20, paddingBottom: 80, paddingLeft: 20,
   ...safeTopPage(40),
   fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
   color: '#1e293b',

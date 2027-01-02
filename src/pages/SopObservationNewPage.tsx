@@ -13,6 +13,7 @@ import { fetchTemplates } from '../api/sop-templates.js';
 import { fetchCategories } from '../api/sop-categories.js';
 import { createObservation } from '../api/sop-observations.js';
 import { useToast } from '../components/common/Toast.js';
+import { getInitials } from '../components/onboarding/avatar.js';
 
 const C = {
   bg: '#f8fafc',
@@ -30,15 +31,10 @@ const C = {
 const RADIUS = 14;
 const SHADOW = '0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.06)';
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase();
-}
-
 function PersonPickRow({ name, onClick }: { name: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="sop-obs-pick-row" style={s.pickRow}>
-      <span style={s.avatar}>{initials(name)}</span>
+      <span style={s.avatar}>{getInitials(name)}</span>
       <span>{name}</span>
     </button>
   );
@@ -137,7 +133,7 @@ export default function SopObservationNewPage() {
         </button>
 
         <div style={{ marginBottom: 20 }}>
-          <h1 style={s.heading}>New Observation</h1>
+          <h1 style={s.heading}>New observation</h1>
         </div>
 
         <div style={s.card}>

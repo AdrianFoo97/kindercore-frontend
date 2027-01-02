@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useFailedLoad } from '../hooks/useFailedLoad.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCalendarCheck, faChevronDown, faChevronRight, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faCalendarCheck, faChevronDown, faChevronRight, faUserPlus, faUsers, faUserTie } from '@fortawesome/free-solid-svg-icons';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { fetchEarningRules, type PointsEarningRule } from '../api/points.js';
 import { fetchSettings } from '../api/settings.js';
@@ -14,6 +14,7 @@ import { byMostPoints } from '../utils/pointsOrder.js';
 import { readCoreValues } from '../utils/coreValues.js';
 import { RC, RewardsFrame, LoadState, EmptyCard, SectionLabel, card, fmtPts } from './rewards/rewardsUi.js';
 import StaffSearchField from '../components/common/StaffSearchField.js';
+import { STAFF } from '../components/common/staffTheme.js';
 
 // How to earn points (FB-102; UI-CONVENTIONS §5), opened from Rewards. Layout from the user's mock-up (2026-12-29):
 // the core values as cards ("Collaborative · 7 activities"), each opening its activities as rows that expand to show
@@ -159,7 +160,9 @@ function RuleList({ rules, showValues = false }: { rules: PointsEarningRule[]; s
         const isOpen = openId === rule.id;
         const panel = `earn-rule-${rule.id}`;
         return (
-          <li key={rule.id} style={{ borderTop: i === 0 ? 'none' : `1px solid ${RC.hairline}`, background: isOpen ? '#faf7ff' : undefined }}>
+          <li key={rule.id}>
+            {/* The line between rows starts where the text does, as elsewhere in the staff app; an open row stays white. */}
+            {i > 0 && <div aria-hidden style={{ height: 1, marginLeft: 16, background: RC.hairline }} />}
             <button type="button" aria-expanded={isOpen} aria-controls={panel} onClick={() => setOpenId(isOpen ? null : rule.id)} style={{
               width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', minHeight: 52,
               border: 'none', background: 'transparent', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
@@ -172,7 +175,7 @@ function RuleList({ rules, showValues = false }: { rules: PointsEarningRule[]; s
                 +{fmtPts(rule.amount)} pts
               </span>
               <FontAwesomeIcon icon={faChevronDown} aria-hidden style={{
-                fontSize: 12, color: RC.muted, transition: 'transform 200ms ease', transform: isOpen ? 'rotate(180deg)' : undefined,
+                fontSize: 11, color: STAFF.chevron, transition: 'transform 200ms ease', transform: isOpen ? 'rotate(180deg)' : undefined,
               }} />
             </button>
             {isOpen && <RuleDetail id={panel} rule={rule} />}
@@ -191,33 +194,31 @@ function monthlyLimit(limit: number | null | undefined): string | null {
 
 type DetailItem = { icon: IconDefinition; text: string };
 
-/** What an open row shows: who can put it forward and its monthly limit, then what it asks for (the rule's description). */
+/** Who puts it forward, always one line (UI-CONVENTIONS §5 "How to earn — an opened activity"; BR-PTS-281). */
+function whoPutsItForward(rule: PointsEarningRule): DetailItem {
+  if (rule.staffCanRequestSelf && rule.staffCanRequest) return { icon: faUsers, text: 'Nominated by you or a colleague' };
+  if (rule.staffCanRequestSelf) return { icon: faUserPlus, text: 'Nominated by you' };
+  if (rule.staffCanRequest) return { icon: faUsers, text: 'Nominated by a colleague' };
+  return { icon: faUserTie, text: 'Given by your manager' };
+}
+
+/** What an open row shows: what it asks for (the rule's description) first, then who puts it forward and its monthly limit. */
 function RuleDetail({ id, rule }: { id: string; rule: PointsEarningRule }) {
-  const ways = [
-    rule.staffCanRequestSelf ? { icon: faUserPlus, text: 'You can nominate yourself' } : null,
-    rule.staffCanRequest ? { icon: faUsers, text: 'Colleagues can nominate you' } : null,
-  ].filter((w): w is DetailItem => w !== null);
   const limit = monthlyLimit(rule.receiveLimit);
-  const items: DetailItem[] = [
-    ...(ways.length ? ways : [{ icon: faUsers, text: 'Given by your manager' }]),
-    ...(limit ? [{ icon: faCalendarCheck, text: limit }] : []),
-  ];
+  const facts: DetailItem[] = [whoPutsItForward(rule), ...(limit ? [{ icon: faCalendarCheck, text: limit }] : [])];
   return (
-    <div id={id} style={{ padding: '0 16px 14px' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', fontSize: 13, color: RC.sub }}>
-        {items.map(w => (
-          <span key={w.text} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <FontAwesomeIcon icon={w.icon} aria-hidden style={{ fontSize: 12, color: RC.muted }} />
+    <div id={id} style={{ padding: '0 16px 16px', marginTop: -4 }}>
+      {rule.description && (
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: STAFF.ink, whiteSpace: 'pre-wrap' }}>{rule.description}</p>
+      )}
+      <div style={{ marginTop: rule.description ? 12 : 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {facts.map(w => (
+          <span key={w.text} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: STAFF.dusk }}>
+            <FontAwesomeIcon icon={w.icon} aria-hidden style={{ fontSize: 14, width: 16, color: STAFF.violetText }} />
             {w.text}
           </span>
         ))}
       </div>
-      {rule.description && (
-        <>
-          <div style={{ marginTop: 12, fontSize: 13, fontWeight: 800, color: RC.heading }}>What it takes</div>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: RC.sub, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{rule.description}</p>
-        </>
-      )}
     </div>
   );
 }

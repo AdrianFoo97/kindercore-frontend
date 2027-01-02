@@ -20,7 +20,7 @@ export function UpNextTask({ task, overdue = false, cardHasAccent = false, label
       ...(cardHasAccent ? {} : { borderLeft: `3px solid ${theme.accent}` }),
       borderRadius: 8, display: 'flex', alignItems: 'center', gap: 8,
     }}>
-      <span style={{ fontSize: 10, fontWeight: 800, color: theme.label, letterSpacing: '0.06em', whiteSpace: 'nowrap' as const, textTransform: 'uppercase' as const }}>
+      <span style={{ fontSize: 11, fontWeight: 800, color: theme.label, letterSpacing: '0.06em', whiteSpace: 'nowrap' as const, textTransform: 'uppercase' as const }}>
         {label}
       </span>
       <span style={{ width: 1, height: 12, background: theme.divider, flexShrink: 0 }} />

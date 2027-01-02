@@ -17,6 +17,7 @@ import ReportFacilityModal from './ReportFacilityModal.js';
 import PrivateAttachments from '../../components/common/PrivateAttachments.js';
 import UpdateFacilityStatusModal from './UpdateFacilityStatusModal.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
+import { PillSelect } from '../../components/common/FilterPill.js';
 import { FRESH } from '../../api/refresh.js';
 
 // Operation → Facilities: things broken or unsafe in the building (door,
@@ -65,11 +66,6 @@ export default function FacilityIssuesPage() {
               <FontAwesomeIcon icon={faScrewdriverWrench} style={{ color: C.primary, fontSize: 17 }} />
               {canManage ? 'Facilities' : 'My facility reports'}
             </h1>
-            <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>
-              {canManage
-                ? 'Broken or unsafe things staff have reported — work through them until each one is resolved.'
-                : 'Things you’ve reported. Whoever looks after the building updates the status here.'}
-            </div>
           </div>
           <button type="button" onClick={() => setReporting(true)} style={{
             display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 16px', borderRadius: 8, border: 'none',
@@ -90,32 +86,41 @@ export default function FacilityIssuesPage() {
         )}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-          <div role="tablist" style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', maxWidth: '100%' }}>
-            {FILTERS.map(f => {
-              const on = filter === f.key;
-              const count = issues.filter(i => matchesFilter(i, f.key)).length;
-              return (
-                <button key={f.key} type="button" role="tab" aria-selected={on} onClick={() => setFilter(f.key)} style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, padding: '7px 12px', borderRadius: 999,
-                  border: `1px solid ${on ? C.primary : C.border}`, background: on ? C.primarySoft : C.card,
-                  color: on ? C.primary : C.muted, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-                }}>
-                  {f.label}
-                  <span style={{ fontSize: 11, fontWeight: 700, padding: '0 7px', borderRadius: 999, background: on ? '#e0e7ff' : '#f1f5f9' }}>{count}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div style={{ position: 'relative', flex: 1, minWidth: 200 }}>
+          {isMobile ? (
+            <div style={{ display: 'flex', width: '100%' }}>
+              <PillSelect prefix="Show" grow value={filter} onChange={v => setFilter(v as FacilityFilter)}
+                options={FILTERS.map(f => ({ value: f.key, label: `${f.label} · ${issues.filter(i => matchesFilter(i, f.key)).length}` }))} />
+            </div>
+          ) : (
+            <div role="tablist" style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', maxWidth: '100%' }}>
+              {FILTERS.map(f => {
+                const on = filter === f.key;
+                const count = issues.filter(i => matchesFilter(i, f.key)).length;
+                return (
+                  <button key={f.key} type="button" role="tab" aria-selected={on} onClick={() => setFilter(f.key)} style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, padding: '7px 12px', borderRadius: 999,
+                    border: `1px solid ${on ? C.primary : C.border}`, background: on ? C.primarySoft : C.card,
+                    color: on ? C.primary : C.muted, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                  }}>
+                    {f.label}
+                    <span style={{ fontSize: 11, fontWeight: 700, padding: '0 7px', borderRadius: 999, background: on ? '#e0e7ff' : '#f1f5f9' }}>{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div style={{ position: 'relative', flex: isMobile ? '1 1 100%' : 1, minWidth: 200 }}>
             <FontAwesomeIcon icon={faSearch} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 12, color: C.mutedSoft }} />
             <input type="search" aria-label="Search issues" value={search} onChange={e => setSearch(e.target.value)}
               placeholder={canManage ? 'Search issue, place, reporter…' : 'Search issue or place…'} style={{
                 width: '100%', boxSizing: 'border-box', padding: '8px 32px', borderRadius: 8, border: `1px solid ${C.border}`,
-                fontSize: 13, fontFamily: 'inherit', outline: 'none', background: C.card,
+                fontSize: isMobile ? 16 : 13, fontFamily: 'inherit', outline: 'none', background: C.card,
+                ...(isMobile ? { height: 44 } : {}),
               }} />
             {search && (
               <button type="button" aria-label="Clear search" title="Clear search" onClick={() => setSearch('')} style={{
-                position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', color: C.mutedSoft, cursor: 'pointer',
+                position: 'absolute', right: isMobile ? 0 : 6, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', color: C.mutedSoft, cursor: 'pointer',
+                ...(isMobile ? { width: 44, height: 44 } : {}),
               }}>
                 <FontAwesomeIcon icon={faXmark} />
               </button>
@@ -149,10 +154,11 @@ export default function FacilityIssuesPage() {
 }
 
 function FacilityIssueCard({ issue: i, canManage, onMove }: { issue: FacilityIssue; canManage: boolean; onMove: (to: FacilityStatus) => void }) {
+  const { isMobile } = useIsMobile();
   const look = STATUS_LOOK[i.status];
   return (
     <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: '14px 16px', opacity: i.status === 'RESOLVED' ? 0.85 : 1 }}>
-      <div className="m-wrap" style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
         <div style={{
           width: 38, height: 38, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
           background: '#f1f5f9', color: C.muted, fontSize: 15,
@@ -179,16 +185,23 @@ function FacilityIssueCard({ issue: i, canManage, onMove }: { issue: FacilityIss
             </div>
           )}
         </div>
-        {canManage && <IssueActions status={i.status} onMove={onMove} />}
+        {canManage && !isMobile && <IssueActions status={i.status} onMove={onMove} />}
       </div>
+      {canManage && isMobile && (
+        // Under the text on a phone, lined up with it (icon 38 + gap 12), so the title keeps the width.
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, paddingLeft: 50 }}>
+          <IssueActions status={i.status} onMove={onMove} />
+        </div>
+      )}
     </div>
   );
 }
 
 /** The next step(s) for an issue: Mark in progress / Resolve while open, Resolve while in progress, Reopen once resolved. */
 function IssueActions({ status, onMove }: { status: FacilityStatus; onMove: (to: FacilityStatus) => void }) {
+  const { isMobile } = useIsMobile();
   return (
-    <div style={{ display: 'flex', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', gap: isMobile ? 8 : 6, flexShrink: 0, flexWrap: 'wrap', ...(isMobile ? { flex: 1 } : {}) }}>
       {/* "In progress" = being handled, whoever does the fixing — often a contractor the principal calls. */}
       {status === 'OPEN' && <ActionBtn icon={faClock} label="Mark in progress" onClick={() => onMove('IN_PROGRESS')} />}
       {status !== 'RESOLVED' && <ActionBtn icon={faCheck} label="Resolve" primary onClick={() => onMove('RESOLVED')} />}
@@ -198,11 +211,13 @@ function IssueActions({ status, onMove }: { status: FacilityStatus; onMove: (to:
 }
 
 function ActionBtn({ icon, label, onClick, primary }: { icon: typeof faClock; label: string; onClick: () => void; primary?: boolean }) {
+  const { isMobile } = useIsMobile();
   return (
     <button type="button" className={primary ? 'fac-btn-primary' : 'fac-btn'} onClick={onClick} style={{
-      display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 600,
+      display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 8, fontSize: isMobile ? 14 : 12.5, fontWeight: 600,
       fontFamily: 'inherit', cursor: 'pointer',
       border: primary ? 'none' : `1px solid ${C.border}`, background: primary ? '#047857' : C.card, color: primary ? '#fff' : C.sub,
+      ...(isMobile ? { flex: 1, minHeight: 44, justifyContent: 'center' } : {}),
     }}>
       <FontAwesomeIcon icon={icon} style={{ fontSize: 10.5 }} /> {label}
     </button>

@@ -14,7 +14,9 @@ import { ActionMenu } from '../components/onboarding/ActionMenu.js';
 import { ProgressBar } from '../components/onboarding/ProgressBar.js';
 import { UpNextTask } from '../components/onboarding/UpNextTask.js';
 import { getAvatarColor, getInitials } from '../components/onboarding/avatar.js';
-import { chipCount, chipStyle, clearFiltersBtn, filterLabel, filterRow, toolbarCard } from '../components/onboarding/filterStyles.js';
+import {
+  chipCount, chipStyle, clearFiltersBtn, filterLabel, filterRow, phoneChipRow, phoneChipSize, phoneFilterHeader, toolbarCard,
+} from '../components/onboarding/filterStyles.js';
 import { useScrollLock } from '../hooks/useScrollLock.js';
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -228,7 +230,7 @@ function StudentOnboardingCard({
                 boxShadow: '0 1px 4px rgba(59,130,246,0.25)',
               }}
             >
-              {total === 0 ? 'Set Up Tasks' : 'Continue Tasks'}
+              {total === 0 ? 'Set up tasks' : 'Continue tasks'}
             </button>
             <StudentActionMenu
               onViewTasks={onViewTasks}
@@ -266,7 +268,7 @@ function StudentOnboardingCard({
               boxShadow: '0 1px 4px rgba(59,130,246,0.25)',
             }}
           >
-            {total === 0 ? 'Set Up Tasks' : 'Continue Tasks'}
+            {total === 0 ? 'Set up tasks' : 'Continue tasks'}
           </button>
         </div>
       )}
@@ -462,6 +464,16 @@ export default function OnboardingPage() {
   const yearOptions = selectedYear !== 'all' && !availableYears.includes(selectedYear as number) ? [selectedYear as number, ...availableYears] : availableYears;
   const { total: onboardingTotal, notStarted: notStartedCount, inProgress: inProgressCount } = data?.onboardingCounts ?? { total: 0, notStarted: 0, inProgress: 0, readyToComplete: 0 };
   const monthlyBreakdown = data?.monthlyBreakdown ?? { months: [], overdue: 0, startingSoon: 0, noDate: 0 };
+  const showStartingRow = monthlyBreakdown.overdue > 0 || monthlyBreakdown.months.length > 0;
+  const chipSize = isMobile ? phoneChipSize : {};
+  const clearFilters = (onboardingStatusFilter || startMonthFilter) ? (
+    <button
+      onClick={() => { setOnboardingStatusFilter(null); setStartMonthFilter(null); setPage(1); }}
+      style={clearFiltersBtn}
+    >
+      <FontAwesomeIcon icon={faXmark} style={{ fontSize: 10 }} /> Clear filters
+    </button>
+  ) : null;
 
   const invalidateStudents = () => queryClient.invalidateQueries({ queryKey: ['students'] });
 
@@ -508,7 +520,7 @@ export default function OnboardingPage() {
       <div style={{ maxWidth: isMobile ? '100%' : 860, margin: '0 auto' }}>
 
         {/* ── Top Bar ── */}
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: isMobile ? 8 : 12, marginBottom: isMobile ? 14 : 20 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: isMobile ? 8 : 12, marginBottom: isMobile ? 14 : 20, ...(isMobile ? { flexWrap: 'wrap' as const } : {}) }}>
           <h1 style={{ margin: 0, fontSize: isMobile ? 18 : 22, fontWeight: 700, color: '#0f172a' }}>
             Student Onboarding
           </h1>
@@ -525,9 +537,11 @@ export default function OnboardingPage() {
               padding: '6px 12px', borderRadius: 8, border: '1px solid #e2e8f0',
               fontSize: 13, fontWeight: 600, color: '#374151', background: '#fff',
               cursor: 'pointer', outline: 'none',
+              // A phone: its own line, full width, 44 px; 16 px stops iOS zooming in.
+              ...(isMobile ? { width: '100%', height: 44, fontSize: 16 } : {}),
             }}
           >
-            <option value="all">All Years</option>
+            <option value="all">All years</option>
             {yearOptions.map(y => <option key={y} value={y}>{y === CURRENT_YEAR ? `${y} (Current)` : y}</option>)}
           </select>
         </div>
@@ -556,68 +570,50 @@ export default function OnboardingPage() {
 
           {!isPending && !isError && onboardingTotal > 0 && (
             <>
-              {(monthlyBreakdown.overdue > 0 || monthlyBreakdown.months.length > 0) && (
-              <div style={filterRow}>
-                <span style={filterLabel}>Starting</span>
+              {showStartingRow && (
+                <FilterGroup label="Starting" isMobile={isMobile} clear={clearFilters}>
+                  {[
+                    ...(monthlyBreakdown.overdue > 0 ? [{ key: 'overdue', label: 'Overdue', count: monthlyBreakdown.overdue, color: '#b91c1c', bg: '#fef2f2' }] : []),
+                    ...monthlyBreakdown.months.map(m => {
+                      const [yr, mo] = m.month.split('-');
+                      return { key: m.month, label: `${MONTH_NAMES[Number(mo) - 1]} ${yr.slice(2)}`, count: m.count, color: '#1d4ed8', bg: '#eff6ff' };
+                    }),
+                  ].map(chip => {
+                    const active = startMonthFilter === chip.key;
+                    return (
+                      <button
+                        key={chip.key}
+                        onClick={() => { setStartMonthFilter(active ? null : chip.key); setPage(1); }}
+                        style={{ ...chipStyle(active, chip.color, chip.bg, false), ...chipSize }}
+                      >
+                        <span>{chip.label}</span>
+                        <span style={chipCount(active, chip.color)}>{chip.count}</span>
+                      </button>
+                    );
+                  })}
+                </FilterGroup>
+              )}
+              {/* When the Starting row isn't rendered, Clear filters lives here instead. */}
+              <FilterGroup label="Progress" isMobile={isMobile} clear={showStartingRow ? null : clearFilters}>
                 {[
-                  ...(monthlyBreakdown.overdue > 0 ? [{ key: 'overdue', label: 'Overdue', count: monthlyBreakdown.overdue, color: '#b91c1c', bg: '#fef2f2' }] : []),
-                  ...monthlyBreakdown.months.map(m => {
-                    const [yr, mo] = m.month.split('-');
-                    return { key: m.month, label: `${MONTH_NAMES[Number(mo) - 1]} ${yr.slice(2)}`, count: m.count, color: '#1d4ed8', bg: '#eff6ff' };
-                  }),
-                ].map(chip => {
-                  const active = startMonthFilter === chip.key;
+                  { key: null as string | null, label: 'All',         count: onboardingTotal, color: '#334155', bg: '#f1f5f9' },
+                  { key: 'notStarted',          label: 'Not started', count: notStartedCount, color: '#6d28d9', bg: '#f5f3ff' },
+                  { key: 'inProgress',          label: 'In progress', count: inProgressCount, color: '#b45309', bg: '#fffbeb' },
+                ].map(f => {
+                  const active = onboardingStatusFilter === f.key;
+                  const muted = !active && f.count === 0;
                   return (
                     <button
-                      key={chip.key}
-                      onClick={() => { setStartMonthFilter(active ? null : chip.key); setPage(1); }}
-                      style={chipStyle(active, chip.color, chip.bg, false)}
+                      key={f.key ?? 'all'}
+                      onClick={() => { setOnboardingStatusFilter(active ? null : f.key); setPage(1); }}
+                      style={{ ...chipStyle(active, f.color, f.bg, muted), ...chipSize }}
                     >
-                      <span>{chip.label}</span>
-                      <span style={chipCount(active, chip.color)}>{chip.count}</span>
+                      <span>{f.label}</span>
+                      <span style={chipCount(active, f.color, muted)}>{f.count}</span>
                     </button>
                   );
                 })}
-                {(onboardingStatusFilter || startMonthFilter) && (
-                  <button
-                    onClick={() => { setOnboardingStatusFilter(null); setStartMonthFilter(null); setPage(1); }}
-                    style={clearFiltersBtn}
-                  >
-                    <FontAwesomeIcon icon={faXmark} style={{ fontSize: 10 }} /> Clear filters
-                  </button>
-                )}
-              </div>
-            )}
-            <div style={filterRow}>
-              <span style={filterLabel}>Progress</span>
-              {[
-                { key: null as string | null, label: 'All',         count: onboardingTotal, color: '#334155', bg: '#f1f5f9' },
-                { key: 'notStarted',          label: 'Not Started', count: notStartedCount, color: '#6d28d9', bg: '#f5f3ff' },
-                { key: 'inProgress',          label: 'In progress', count: inProgressCount, color: '#b45309', bg: '#fffbeb' },
-              ].map(f => {
-                const active = onboardingStatusFilter === f.key;
-                const muted = !active && f.count === 0;
-                return (
-                  <button
-                    key={f.key ?? 'all'}
-                    onClick={() => { setOnboardingStatusFilter(active ? null : f.key); setPage(1); }}
-                    style={chipStyle(active, f.color, f.bg, muted)}
-                  >
-                    <span>{f.label}</span>
-                    <span style={chipCount(active, f.color, muted)}>{f.count}</span>
-                  </button>
-                );
-              })}
-              {/* When the Priority row isn't rendered, Clear filters lives here instead. */}
-              {!(monthlyBreakdown.overdue > 0 || monthlyBreakdown.startingSoon > 0) && (onboardingStatusFilter || startMonthFilter) && (
-                <button
-                  onClick={() => { setOnboardingStatusFilter(null); setStartMonthFilter(null); setPage(1); }}
-                  style={clearFiltersBtn}
-                >
-                  <FontAwesomeIcon icon={faXmark} style={{ fontSize: 10 }} /> Clear filters
-                </button>
-              )}
-            </div>
+              </FilterGroup>
             </>
           )}
         </div>
@@ -757,6 +753,21 @@ export default function OnboardingPage() {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** One filter dimension: label, chips, Clear filters. On a phone the label and Clear sit above a sideways chip row. */
+function FilterGroup({ label, isMobile, clear, children }: {
+  label: string; isMobile: boolean; clear: React.ReactNode; children: React.ReactNode;
+}) {
+  if (!isMobile) {
+    return <div style={filterRow}><span style={filterLabel}>{label}</span>{children}{clear}</div>;
+  }
+  return (
+    <div>
+      <div style={phoneFilterHeader}><span style={{ ...filterLabel, minWidth: 0 }}>{label}</span>{clear}</div>
+      <div style={phoneChipRow}>{children}</div>
+    </div>
+  );
+}
 
 function pgBtn(disabled: boolean): React.CSSProperties {
   return {

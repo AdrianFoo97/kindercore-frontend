@@ -30,6 +30,7 @@ function startingValues(kind: PointsItemKind, item: PointsItem | null) {
   return {
     icon: item?.icon ?? (kind === 'rule' ? RULE_ICON_OPTIONS : REWARD_ICON_OPTIONS)[0].name,
     label: item?.label ?? '',
+    labelZh: rule?.labelZh ?? '',
     detail: rule?.description ?? reward?.sub ?? '',
     coreValues: rule?.coreValues ?? [],
     // Points and RM value stay exactly as typed; the line under the box says what's wrong and keeps Save off. Empty on a
@@ -60,7 +61,7 @@ function startingValues(kind: PointsItemKind, item: PointsItem | null) {
 type Values = ReturnType<typeof startingValues>;
 
 const ruleBody = (v: Values): RuleBody => ({
-  icon: v.icon, label: v.label.trim(), description: v.detail.trim() || null, amount: Number(v.points.trim()),
+  icon: v.icon, label: v.label.trim(), labelZh: v.labelZh.trim() || null, description: v.detail.trim() || null, amount: Number(v.points.trim()),
   coreValueIds: v.coreValues.map(c => c.id).sort(), active: v.active,
   receiveLimit: v.receiveLimitMode === 'none' ? null : Number(v.receiveLimit.trim()),
   staffCanRequest: v.staffCanRequest,
@@ -69,6 +70,11 @@ const ruleBody = (v: Values): RuleBody => ({
   selfRequestLimit: v.selfLimitMode === 'none' ? null : Number(v.selfLimit.trim()),
   evidenceRequired: v.evidenceRequired,
 });
+/** A new rule with no Chinese name leaves the field out. */
+const newRuleBody = (v: Values): RuleBody => {
+  const { labelZh, ...body } = ruleBody(v);
+  return labelZh ? { ...body, labelZh } : body;
+};
 /**
  * While a kind of nomination is off, its limit isn't shown and saves as it was saved, whatever was typed before switching
  * off, so a hidden limit never holds Save off (BR-PTS-223, 244). Switched on again, what was typed comes back.
@@ -96,7 +102,7 @@ function changesOnly<T extends object>(before: T, after: T): Partial<T> {
  */
 async function send(kind: PointsItemKind, item: PointsItem | null, start: Values, typed: Values, expectedFreed?: number): Promise<void> {
   const v = withSavedLimit(start, typed);
-  if (!item) { await (kind === 'rule' ? createRule(ruleBody(v)) : createReward(rewardBody(v))); return; }
+  if (!item) { await (kind === 'rule' ? createRule(newRuleBody(v)) : createReward(rewardBody(v))); return; }
   if (kind === 'rule') {
     const changes = changesOnly(ruleBody(start), ruleBody(v));
     if (Object.keys(changes).length) await updateRule(item.id, changes);
@@ -149,6 +155,7 @@ export default function PointsItemForm({ kind, item, onDone }: { kind: PointsIte
   const rmWrong = rmBlocks && !rmValueUnfinished(v.rmValue);
   const nameMissing = v.label.trim() === '';
   const nameTooLong = tooLongText(v.label.trim(), POINTS_LIMITS.itemLabelMax);
+  const zhTooLong = isRule ? tooLongText(v.labelZh.trim(), POINTS_LIMITS.labelZhMax) : null;
   const detailTooLong = tooLongText(v.detail.trim(), isRule ? POINTS_LIMITS.ruleDescriptionMax : POINTS_LIMITS.rewardDescriptionMax);
   // Checked only while it can be changed and a number is wanted (BR-PTS-223).
   const limitWrong = isRule && v.staffCanRequest && v.limitMode === 'set' ? requestLimitProblem(v.limit) : null;
@@ -160,7 +167,7 @@ export default function PointsItemForm({ kind, item, onDone }: { kind: PointsIte
   const switchWrong = isRule ? null : rewardSwitchProblem(
     { needsUseApproval: v.needsUseApproval, readyAtOnce: v.needsUseApproval && v.readyAtOnce, needsReceipt: v.needsUseApproval && v.needsReceipt }, v.rmValue);
   const noRmForReceipt = !isRule && rewardSwitchProblem({ needsUseApproval: true, readyAtOnce: false, needsReceipt: true }, v.rmValue) !== null;
-  const canSave = !nameMissing && !nameTooLong && !detailTooLong && !pointsWrong && !rmBlocks && !limitWrong && !selfLimitWrong
+  const canSave = !nameMissing && !nameTooLong && !zhTooLong && !detailTooLong && !pointsWrong && !rmBlocks && !limitWrong && !selfLimitWrong
     && !receiveLimitWrong && !useWithinWrong && !switchWrong && !saving;
   /** Turning HR's OK off frees this many redeemed ones: asked before saving (ADR 0073 §2). */
   const [freeing, setFreeing] = useState<number | null>(null);
@@ -232,15 +239,23 @@ export default function PointsItemForm({ kind, item, onDone }: { kind: PointsIte
       <Field label={isRule ? 'Activity' : 'Reward name'}
         problem={nameMissing ? <span style={quietLine}>{isRule ? 'Enter the activity.' : 'Enter the reward’s name.'}</span> : nameTooLong && <Wrong>{nameTooLong}</Wrong>}>
         {a11y => (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'stretch' }}>
             <ItemIconButton options={isRule ? RULE_ICON_OPTIONS : REWARD_ICON_OPTIONS} fallback={isRule ? 'excellence' : 'gift'}
               value={v.icon} onChange={icon => set({ icon })}
               mobile={isMobile} sheetTitle={isRule ? 'Icon for this rule' : 'Icon for this reward'} />
             <input {...a11y} aria-invalid={!!nameTooLong} className="pts-input" autoFocus={!item} value={v.label} onChange={e => set({ label: e.target.value })}
-              placeholder={isRule ? 'Complete a mission' : 'Coffee voucher'} style={box} />
+              placeholder={isRule ? 'Complete a mission' : 'Coffee voucher'} style={{ ...box, borderRadius: '0 8px 8px 0' }} />
           </div>
         )}
       </Field>
+      {isRule && (
+        <Field label="Activity in Chinese" problem={zhTooLong && <Wrong>{zhTooLong}</Wrong>}>
+          {a11y => (
+            <input {...a11y} aria-invalid={!!zhTooLong} className="pts-input" lang="zh" value={v.labelZh}
+              onChange={e => set({ labelZh: e.target.value })} style={box} />
+          )}
+        </Field>
+      )}
       <Field label="Description" problem={detailTooLong && <Wrong>{detailTooLong}</Wrong>}>
         {a11y => (
           // Grows to about 6 rows, then scrolls inside, so the form still fits the screen.
@@ -294,7 +309,7 @@ export default function PointsItemForm({ kind, item, onDone }: { kind: PointsIte
   const nominations = isRule && (
     <div role="group" aria-labelledby={nominationsId} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div>
-        <span id={nominationsId} style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155' }}>Nominations</span>
+        <span id={nominationsId} style={{ display: 'block', fontSize: 13, fontWeight: 600, color: C.text }}>Nominations</span>
         {!v.active && <span style={{ display: 'block', marginTop: 4, fontSize: 12, color: C.muted }}>No one can nominate for this rule while it’s inactive.</span>}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: FIELD_GAP }}>

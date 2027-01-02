@@ -14,6 +14,17 @@ export function getAvatarColor(name: string) {
   return AVATAR_COLORS[idx];
 }
 
+const BRACKETED = /\([^)]*\)|\[[^\]]*\]/g;
+const STARTS_WITH_LETTER = /^\p{L}/u;
+/** Malaysian name connectors — "son / daughter of" and "alias" — which aren't part of the person's own names. */
+const CONNECTOR = /^(bin|binti|bte|bt|b\.|a\/l|a\/p|s\/o|d\/o|@)$/i;
+
+/** A person's initials: the first letters of their first two names, in capitals. Skipped: words in brackets
+ *  ("(demo)"), name connectors ("binti", "a/l", "@"), and any other word that doesn't start with a letter.
+ *  "Aisyah binti Rahman" is AR, "Raj a/l Kumar" is RK. Falls back to the name's first character. */
 export function getInitials(name: string) {
-  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const words = name.replace(BRACKETED, ' ').trim().split(/\s+/)
+    .filter(w => !CONNECTOR.test(w) && STARTS_WITH_LETTER.test(w));
+  const letters = words.slice(0, 2).map(w => w[0]).join('') || name.trim().charAt(0);
+  return letters.toUpperCase();
 }

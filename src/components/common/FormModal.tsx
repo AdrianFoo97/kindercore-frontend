@@ -161,7 +161,7 @@ export default function FormModal({ title, subtitle, onClose, onCancel, children
   const problemLine = isMobile && footer ? (
     <div style={{ padding: '12px 16px 0' }}>{footer}</div>
   ) : problemText ? (
-    <div role={problemRole} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: isMobile ? '12px 16px 0' : '8px 24px 0', fontSize: 12, color: problemColor }}>{problemContent}</div>
+    <div role={problemRole} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: isMobile ? '12px 16px 0' : '12px 24px 0', fontSize: 12, color: problemColor }}>{problemContent}</div>
   ) : isMobile && notice ? (
     <div role="status" style={{ padding: '12px 16px 0', fontSize: 12, lineHeight: 1.4, color: '#475569' }}>{notice}</div>
   ) : null;
@@ -314,7 +314,7 @@ export const formTabPanelProps = (key: string) => ({ role: 'tabpanel', id: panel
 
 const sheetTextBtn: React.CSSProperties = {
   minHeight: 44, minWidth: 44, padding: '0 8px', border: 'none', background: 'none', color: INDIGO,
-  fontSize: 16, fontWeight: 500, fontFamily: 'inherit', cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
+  fontSize: 16, fontWeight: 500, fontFamily: 'inherit', cursor: 'pointer', WebkitTapHighlightColor: 'transparent', whiteSpace: 'nowrap',
 };
 
 export const modalBtn = {

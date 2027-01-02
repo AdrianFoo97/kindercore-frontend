@@ -11,6 +11,7 @@ import { FilterPillStyles, PillSelect } from '../components/common/FilterPill.js
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import PublishMonthsPanel from './profitSharing/PublishMonthsPanel.js';
+import { MiniTag, TeacherNameCell, smallText } from './profitSharing/PoolTableParts.js';
 
 // ── Design tokens ───────────────────────────────────────────────────────
 const C = {
@@ -387,11 +388,11 @@ export default function AnnualBonusPage() {
                 {/* Phone: the four quarter columns are dropped (they're the
                     breakdown of Weight, which stays) — 9 columns can't fit. */}
                 <colgroup>
-                  <col style={{ width: isMobile ? '40%' : '24%' }} />
+                  <col style={{ width: isMobile ? '37%' : '24%' }} />
                   {!isMobile && QUARTER_KEYS.map(qi => <col key={qi} style={{ width: '8%' }} />)}
-                  <col style={{ width: isMobile ? '17%' : '12%' }} />
+                  <col style={{ width: isMobile ? '15%' : '12%' }} />
                   <col style={{ width: isMobile ? '18%' : '14%' }} />
-                  <col style={{ width: isMobile ? '25%' : '18%' }} />
+                  <col style={{ width: isMobile ? '30%' : '18%' }} />
                 </colgroup>
                 <thead>
                   <tr>
@@ -415,16 +416,19 @@ export default function AnnualBonusPage() {
                     return (
                       <tr key={r.teacherId} className="ab-row" style={{ borderTop: `1px solid ${C.dividerSoft}` }}>
                         <td style={tdLeft}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' as const }}>
-                            <span style={{ width: 9, height: 9, borderRadius: '50%', background: r.color, flexShrink: 0 }} />
-                            <span style={{ fontWeight: 600, color: C.text, fontSize: 14 }}>{r.name}</span>
-                            {r.isOverride && <MiniTag>Override</MiniTag>}
-                            {partial && (
-                              <MiniTag color={C.brand} bg={C.brandBg}>
-                                {r.activeMonths}/12 months
-                              </MiniTag>
-                            )}
-                          </div>
+                          <TeacherNameCell
+                            name={r.name}
+                            color={r.color}
+                            compact={isMobile}
+                            tags={(r.isOverride || partial) && <>
+                              {r.isOverride && <MiniTag compact={isMobile}>Override</MiniTag>}
+                              {partial && (
+                                <MiniTag color={C.brand} bg={C.brandBg} compact={isMobile}>
+                                  {r.activeMonths}/12 months
+                                </MiniTag>
+                              )}
+                            </>}
+                          />
                         </td>
                         {!isMobile && r.quarters.map(q => (
                           <td
@@ -460,7 +464,8 @@ export default function AnnualBonusPage() {
                         <td style={{
                           ...tdNum,
                           fontWeight: 700,
-                          fontSize: 14.5,
+                          fontSize: isMobile ? 13 : 14.5,
+                          whiteSpace: 'nowrap',
                           color: amount > 0 ? C.text : C.faint,
                         }}>
                           {amount > 0 ? fmtRM(r.amount) : '–'}
@@ -485,7 +490,8 @@ export default function AnnualBonusPage() {
                     <td style={{ ...tdFootNum, color: C.textSub }}>100.0%</td>
                     <td style={{
                       ...tdFootNum,
-                      fontSize: 14.5,
+                      fontSize: isMobile ? 13 : 14.5,
+                      whiteSpace: 'nowrap',
                       color: amount > 0 ? C.text : C.faint,
                     }}>
                       {amount > 0 ? fmtRM(distribution.rows.reduce((s, r) => s + r.amount, 0)) : '–'}
@@ -521,6 +527,7 @@ function PoolCard({
   compact?: boolean;
 }) {
   const targetPctNum = expenseTarget * 100;
+  const monthsPerRow = compact ? 4 : 12;
   const targetPct = `${targetPctNum.toFixed(0)}%`;
   const sharePctNum = annualBonusPct * 100;
   const sharePct = `${sharePctNum.toFixed(sharePctNum % 1 === 0 ? 0 : 1)}%`;
@@ -622,15 +629,15 @@ function PoolCard({
       </div>
 
       {/* ── 12-month status strip ─────────────────────────── */}
-      {/* Phone: two rows of six (twelve ~25px columns are unreadable). */}
+      {/* Phone: three rows of four (twelve ~25px columns are unreadable). */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: `repeat(${compact ? 6 : 12}, minmax(0, 1fr))`,
+        gridTemplateColumns: `repeat(${monthsPerRow}, minmax(0, 1fr))`,
         borderTop: `1px solid ${C.divider}`,
       }}>
         {monthlyPools.map((m, i) => (
-          <div key={m.monthIdx} style={compact && i >= 6 ? { borderTop: `1px solid ${C.divider}` } : undefined}>
-            <MonthCell m={m} targetPctNum={targetPctNum} hasLeftBorder={compact ? i % 6 > 0 : i > 0} />
+          <div key={m.monthIdx} style={i >= monthsPerRow ? { borderTop: `1px solid ${C.divider}` } : undefined}>
+            <MonthCell m={m} targetPctNum={targetPctNum} hasLeftBorder={i % monthsPerRow > 0} compact={compact} />
           </div>
         ))}
       </div>
@@ -672,10 +679,13 @@ function MonthCell({
   m,
   targetPctNum,
   hasLeftBorder,
+  compact,
 }: {
   m: MonthlyPool;
   targetPctNum: number;
   hasLeftBorder: boolean;
+  /** Phone width: the month label goes up to 11 px and a pending month isn't faded. */
+  compact?: boolean;
 }) {
   const ratioPct = m.ratio === null ? null : m.ratio * 100;
   const ratioLabel = ratioPct === null ? '—' : `${ratioPct.toFixed(0)}%`;
@@ -700,7 +710,8 @@ function MonthCell({
         position: 'relative',
         padding: `${SP[3] + 2}px 6px ${SP[3]}px`,
         borderLeft: hasLeftBorder ? `1px solid ${C.divider}` : 'none',
-        opacity: isPending ? 0.55 : 1,
+        // The fade drops text below readable contrast on a phone; the "~" and italics already mark a forecast.
+        opacity: isPending && !compact ? 0.55 : 1,
         background: isMissed ? C.surfaceFail : C.surface,
         textAlign: 'center' as const,
         minWidth: 0,
@@ -714,7 +725,7 @@ function MonthCell({
 
       {/* Month label */}
       <div style={{
-        fontSize: 10, fontWeight: 700,
+        fontSize: smallText(10, compact), fontWeight: 700,
         color: C.muted, letterSpacing: '0.06em',
         textTransform: 'uppercase' as const,
         marginBottom: 6,
@@ -747,29 +758,6 @@ function MonthCell({
             : 'RM 0'}
       </div>
     </div>
-  );
-}
-
-// ── Mini tag ───────────────────────────────────────────────────────────
-function MiniTag({ children, color, bg, title }: { children: React.ReactNode; color?: string; bg?: string; title?: string }) {
-  return (
-    <span
-      title={title}
-      style={{
-        display: 'inline-block',
-        padding: '2px 7px',
-        fontSize: 10,
-        fontWeight: 700,
-        borderRadius: 999,
-        background: bg ?? C.divider,
-        color: color ?? C.muted,
-        textTransform: 'uppercase',
-        letterSpacing: '0.06em',
-        lineHeight: 1.4,
-      }}
-    >
-      {children}
-    </span>
   );
 }
 

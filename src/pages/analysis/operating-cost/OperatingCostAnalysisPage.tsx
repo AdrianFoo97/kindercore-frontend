@@ -57,9 +57,6 @@ const SHADOW = '0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.0
 /** Categories beyond this many are folded into "Other" so the stack stays readable. */
 const MAX_STACK_SERIES = 8;
 
-/** The app's Navbar is always on screen above the scroll container, so anything
- *  fixed to the viewport has to clear it. */
-
 function fmtRM(v: number) {
   const sign = v < 0 ? '−' : '';
   return `${sign}RM ${Math.abs(Math.round(v)).toLocaleString('en-MY')}`;

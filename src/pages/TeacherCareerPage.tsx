@@ -25,6 +25,7 @@ import { AchievementStrip } from '../components/career/AchievementStrip.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { payRangeCompact } from './settings/payRange.js';
 import { useScrollLock } from '../hooks/useScrollLock.js';
+import { getInitials } from '../components/onboarding/avatar.js';
 
 // ── Design tokens ────────────────────────────────────────────────────────────
 // Slate-based neutral scale + a single primary accent. Lighter borders and
@@ -886,8 +887,7 @@ function OffLadderHero({ teacherName, positionName, color }: { teacherName: stri
 }
 
 function Avatar({ name, color }: { name: string; color: string }) {
-  const initials = name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
-  return <div style={{ ...s.avatar, background: color }}>{initials}</div>;
+  return <div style={{ ...s.avatar, background: color }}>{getInitials(name)}</div>;
 }
 
 // ── Vertical Career Journey ──────────────────────────────────────────────────

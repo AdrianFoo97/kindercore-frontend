@@ -745,10 +745,10 @@ describe('Settings — a rule’s nomination limit, shown only while its switch 
   const selfBox = () => screen.getByRole('textbox', { name: 'Times a month for themselves' }) as HTMLInputElement;
   const COLLEAGUE = 'Limit for nominating a colleague';
   const SELF = 'Limit for nominating themselves';
-  const choice = (group: string, name: 'A set number' | 'No limit') => within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', { name });
+  const choice = (group: string, name: 'Up to' | 'No limit') => within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', { name });
   const picked = (group: string) => within(screen.getByRole('radiogroup', { name: group })).getAllByRole('radio')
     .filter(r => r.getAttribute('aria-checked') === 'true').map(r => r.textContent);
-  /** The words after the box: "time a month for each colleague". */
+  /** The words after the box: "a month per colleague" — the same for any number (no time / times). */
   const unitAfter = (box: HTMLElement) => box.nextElementSibling?.textContent;
   async function newRule() {
     open('/settings/earning-rules/new');
@@ -756,7 +756,7 @@ describe('Settings — a rule’s nomination limit, shown only while its switch 
     type(points(), '10');
   }
 
-  it('shows no limit while the switch is off, and once it is switched on shows it at once under the switch: A set number, 1 time a month for each colleague', async () => {
+  it('shows no limit while the switch is off, and once it is switched on shows it at once under the switch: Up to 1 a month per colleague', async () => {
     await newRule();
     expect(ask()).not.toBeChecked();
     // The rule's own “Limit per person” is its own group (BR-PTS-286); no nomination limit shows.
@@ -765,15 +765,16 @@ describe('Settings — a rule’s nomination limit, shown only while its switch 
     expect(ask()).not.toHaveAttribute('aria-controls');
     expect(saveButton('Add rule').disabled).toBe(false);
     fireEvent.click(ask());
-    expect(picked(COLLEAGUE)).toEqual(['A set number']);
+    expect(within(screen.getByRole('radiogroup', { name: COLLEAGUE })).getAllByRole('radio').map(r => r.textContent)).toEqual(['Up to', 'No limit']);
+    expect(picked(COLLEAGUE)).toEqual(['Up to']);
     expect(limitBox()).toHaveValue('1');
-    expect(unitAfter(limitBox())).toBe('time a month for each colleague');
+    expect(unitAfter(limitBox())).toBe('a month per colleague');
     // The switch says what it shows, and the limit comes after it.
     const row = document.getElementById(ask().getAttribute('aria-controls')!);
     expect(row).toContainElement(limitBox());
     expect(ask().compareDocumentPosition(limitBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     type(limitBox(), '3');
-    expect(unitAfter(limitBox())).toBe('times a month for each colleague');
+    expect(unitAfter(limitBox())).toBe('a month per colleague');
     // The other kind's limit stays out of sight while its switch is off.
     expect(screen.queryByRole('radiogroup', { name: SELF })).toBeNull();
   });
@@ -807,7 +808,7 @@ describe('Settings — a rule’s nomination limit, shown only while its switch 
     ]]));
   });
 
-  it('with No limit picked, takes the number box away and lets Save on; A set number brings back what was typed, still wrong; it sends no limit (AC-PTS-255)', async () => {
+  it('with No limit picked, takes the number box away and lets Save on; Up to brings back what was typed, still wrong; it sends no limit (AC-PTS-255)', async () => {
     await newRule();
     fireEvent.click(ask());
     type(limitBox(), '0');
@@ -815,10 +816,10 @@ describe('Settings — a rule’s nomination limit, shown only while its switch 
     fireEvent.click(choice(COLLEAGUE, 'No limit'));
     expect(picked(COLLEAGUE)).toEqual(['No limit']);
     expect(screen.queryByRole('textbox', { name: 'Times a month for each colleague' })).toBeNull();
-    expect(screen.queryByText(/a month for each colleague/)).toBeNull();
+    expect(screen.queryByText(/a month per colleague/)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(saveButton('Add rule').disabled).toBe(false);
-    fireEvent.click(choice(COLLEAGUE, 'A set number'));
+    fireEvent.click(choice(COLLEAGUE, 'Up to'));
     expect(limitBox()).toHaveValue('0');
     expect(saveButton('Add rule').disabled).toBe(true);
     fireEvent.click(choice(COLLEAGUE, 'No limit'));
@@ -858,7 +859,7 @@ describe('Settings — a rule’s nomination limit, shown only while its switch 
     await screen.findByDisplayValue('A saved rule');
     expect(picked(COLLEAGUE)).toEqual(['No limit']);
     expect(screen.queryByRole('textbox', { name: 'Times a month for each colleague' })).toBeNull();
-    fireEvent.click(choice(COLLEAGUE, 'A set number'));
+    fireEvent.click(choice(COLLEAGUE, 'Up to'));
     // The number under No limit is 1.
     expect(limitBox()).toHaveValue('1');
     type(limitBox(), ' 10 ');
@@ -871,25 +872,25 @@ describe('Settings — a rule’s nomination limit, shown only while its switch 
     open('/settings/earning-rules/r-1/edit');
     await screen.findByDisplayValue('A saved rule');
     expect(limitBox()).toHaveValue('1');
-    expect(picked(COLLEAGUE)).toEqual(['A set number']);
+    expect(picked(COLLEAGUE)).toEqual(['Up to']);
     type(points(), '60');
     fireEvent.click(saveButton('Save'));
     await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-1', { amount: 60 }]]));
   });
 
-  it('gives “Staff can nominate themselves” its own limit — 1 time a month for themselves at first, checked the same way — and sends both kinds apart (AC-PTS-277)', async () => {
+  it('gives “Staff can nominate themselves” its own limit — up to 1 a month at first, checked the same way — and sends both kinds apart (AC-PTS-277)', async () => {
     await newRule();
     fireEvent.click(askSelf());
     expect(screen.queryByRole('radiogroup', { name: COLLEAGUE })).toBeNull();
-    expect(picked(SELF)).toEqual(['A set number']);
+    expect(picked(SELF)).toEqual(['Up to']);
     expect(selfBox()).toHaveValue('1');
-    expect(unitAfter(selfBox())).toBe('time a month');
+    expect(unitAfter(selfBox())).toBe('a month');
     expect(document.getElementById(askSelf().getAttribute('aria-controls')!)).toContainElement(selfBox());
     type(selfBox(), '32');
     expect(described(selfBox())).toEqual(['Use 1 to 31.']);
     expect(saveButton('Add rule').disabled).toBe(true);
     type(selfBox(), '2');
-    expect(unitAfter(selfBox())).toBe('times a month');
+    expect(unitAfter(selfBox())).toBe('a month');
     fireEvent.click(ask());
     type(limitBox(), '3');
     expect(saveButton('Add rule').disabled).toBe(false);
@@ -1174,7 +1175,7 @@ describe('Settings — how a reward is used: HR’s OK, ready at once, a receipt
 describe('Settings — a rule’s “Limit per person”: how often one person may be given it a month (ADR 0071; BR-PTS-286 to 288; AC-PTS-325, 326)', () => {
   const GROUP = 'Limit per person';
   const box = () => screen.getByRole('textbox', { name: 'Times a month for each person' }) as HTMLInputElement;
-  const choice = (name: 'A set number' | 'No limit') => within(screen.getByRole('radiogroup', { name: GROUP })).getByRole('radio', { name });
+  const choice = (name: 'Up to' | 'No limit') => within(screen.getByRole('radiogroup', { name: GROUP })).getByRole('radio', { name });
   const picked = () => within(screen.getByRole('radiogroup', { name: GROUP })).getAllByRole('radio')
     .filter(r => r.getAttribute('aria-checked') === 'true').map(r => r.textContent);
   async function newRule() {
@@ -1185,6 +1186,7 @@ describe('Settings — a rule’s “Limit per person”: how often one person m
 
   it('starts a new rule on No limit, with no number box, shows it after Active and before Nominations with both nomination switches off, and sends no limit', async () => {
     await newRule();
+    expect(within(screen.getByRole('radiogroup', { name: GROUP })).getAllByRole('radio').map(r => r.textContent)).toEqual(['Up to', 'No limit']);
     expect(picked()).toEqual(['No limit']);
     expect(screen.queryByRole('textbox', { name: 'Times a month for each person' })).toBeNull();
     const group = screen.getByRole('radiogroup', { name: GROUP });
@@ -1200,11 +1202,11 @@ describe('Settings — a rule’s “Limit per person”: how often one person m
     await waitFor(() => expect(api.createRule.mock.calls[0][0]).toMatchObject({ receiveLimit: null, active: false, staffCanRequest: false }));
   });
 
-  it('with A set number, starts at 1 time a month for each person, keeps Save off with the reason for 0, 32, 2.5 or nothing, and sends a whole number from 1 to 31 (AC-PTS-326)', async () => {
+  it('with Up to, starts at 1 a month, keeps Save off with the reason for 0, 32, 2.5 or nothing, and sends a whole number from 1 to 31 (AC-PTS-326)', async () => {
     await newRule();
-    fireEvent.click(choice('A set number'));
+    fireEvent.click(choice('Up to'));
     expect(box()).toHaveValue('1');
-    expect(box().nextElementSibling?.textContent).toBe('time a month for each person');
+    expect(box().nextElementSibling?.textContent).toBe('a month');
     for (const [text, why] of [['0', 'Use 1 to 31.'], ['32', 'Use 1 to 31.'], ['2.5', 'Use a whole number.']]) {
       type(box(), text);
       expect(box(), text).toHaveValue(text);
@@ -1215,14 +1217,14 @@ describe('Settings — a rule’s “Limit per person”: how often one person m
     type(box(), '');
     expect(described(box())).toEqual(['Enter the limit.']);
     expect(saveButton('Add rule').disabled).toBe(true);
-    // No limit takes a wrong number away and lets Save on; A set number brings it back.
+    // No limit takes a wrong number away and lets Save on; Up to brings it back.
     type(box(), '0');
     fireEvent.click(choice('No limit'));
     expect(saveButton('Add rule').disabled).toBe(false);
-    fireEvent.click(choice('A set number'));
+    fireEvent.click(choice('Up to'));
     expect(box()).toHaveValue('0');
     type(box(), ' 3 ');
-    expect(box().nextElementSibling?.textContent).toBe('times a month for each person');
+    expect(box().nextElementSibling?.textContent).toBe('a month');
     expect(saveButton('Add rule').disabled).toBe(false);
     fireEvent.click(saveButton('Add rule'));
     await waitFor(() => expect(api.createRule.mock.calls[0][0]).toMatchObject({ receiveLimit: 3 }));
@@ -1232,7 +1234,7 @@ describe('Settings — a rule’s “Limit per person”: how often one person m
     api.rules = [{ ...rule('r-1'), receiveLimit: 4 }, rule('r-2'), { ...rule('r-3'), receiveLimit: 2 }];
     const first = open('/settings/earning-rules/r-1/edit');
     await screen.findByDisplayValue('A saved rule');
-    expect(picked()).toEqual(['A set number']);
+    expect(picked()).toEqual(['Up to']);
     expect(box()).toHaveValue('4');
     fireEvent.click(choice('No limit'));
     fireEvent.click(saveButton('Save'));
@@ -1252,5 +1254,54 @@ describe('Settings — a rule’s “Limit per person”: how often one person m
     type(box(), '5');
     fireEvent.click(saveButton('Save'));
     await waitFor(() => expect(api.updateRule.mock.calls[2]).toEqual(['r-3', { receiveLimit: 5 }]));
+  });
+});
+
+describe('Settings — a rule’s “Activity in Chinese” (FB-165; BR-PTS-386; ADR 0099 §1)', () => {
+  const zh = () => screen.getByRole('textbox', { name: 'Activity in Chinese' }) as HTMLInputElement;
+
+  it('puts “Activity in Chinese” under Activity, marked as Chinese with no placeholder, opens a rule on its Chinese name, and sends it trimmed — or null once cleared', async () => {
+    api.rules = [{ ...rule('r-1'), labelZh: '帮助同事' }, rule('r-2')];
+    const first = open('/settings/earning-rules/r-1/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(zh()).toHaveValue('帮助同事');
+    expect(zh()).toHaveAttribute('lang', 'zh');
+    expect(zh()).not.toHaveAttribute('placeholder');
+    const activity = screen.getByRole('textbox', { name: 'Activity' });
+    expect(activity.compareDocumentPosition(zh()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    type(zh(), '');
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls).toEqual([['r-1', { labelZh: null }]]));
+    await screen.findByText('Left the form');
+    first.unmount();
+    open('/settings/earning-rules/r-2/edit');
+    await screen.findByDisplayValue('A saved rule');
+    expect(zh()).toHaveValue('');
+    type(zh(), '  关爱孩子 ');
+    fireEvent.click(saveButton('Save'));
+    await waitFor(() => expect(api.updateRule.mock.calls[1]).toEqual(['r-2', { labelZh: '关爱孩子' }]));
+  });
+
+  it('sends a new rule’s Chinese name without the spaces around it', async () => {
+    open('/settings/earning-rules/new');
+    type(screen.getByRole('textbox', { name: 'Activity' }), 'Help a colleague');
+    type(points(), '10');
+    type(zh(), ' 帮助同事 ');
+    fireEvent.click(saveButton('Add rule'));
+    await waitFor(() => expect(api.createRule.mock.calls[0][0]).toMatchObject({ label: 'Help a colleague', labelZh: '帮助同事' }));
+  });
+
+  it('keeps a Chinese name over 191 characters as typed, says “Use 191 characters or fewer.” in red, and keeps Save off — 191 is fine', () => {
+    open('/settings/earning-rules/new');
+    type(screen.getByRole('textbox', { name: 'Activity' }), 'Help a colleague');
+    type(points(), '10');
+    type(zh(), '字'.repeat(192));
+    expect(zh().value).toHaveLength(192);
+    expect(screen.getByRole('alert').textContent).toBe('Use 191 characters or fewer.');
+    expect(described(zh()).pop()).toBe('Use 191 characters or fewer.');
+    expect([zh().getAttribute('aria-invalid'), saveButton('Add rule').disabled]).toEqual(['true', true]);
+    type(zh(), '字'.repeat(191));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(saveButton('Add rule').disabled).toBe(false);
   });
 });

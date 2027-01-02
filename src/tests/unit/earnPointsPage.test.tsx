@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Rewards → How to earn points, as staff read it (points-rewards.md BR-PTS-281; AC-PTS-320, 239): the core values as cards
 // ("Love · 1 activity"), in the school's order, with rules that carry no value under "Other activities" last. A card opens
-// that value's activities as rows; a row opens who can put it forward and what it takes. A search finds any activity.
+// that value's activities as rows; a row opens what it takes (its description, no heading), then one line on who puts you
+// forward and, only with a limit, one on how often a month (UI-CONVENTIONS §5, 2027-01-02). A search finds any activity.
 // Only the server's answers are faked; the page renders for real. Nominating lives on the Nominate page
 // (earnPointsRequests.test.tsx checks it is gone from here).
 
@@ -53,6 +54,19 @@ const valueCards = async () => {
 /** The activity rows showing, as read. */
 const rows = () => screen.getAllByRole('button', { expanded: false }).concat(screen.queryAllByRole('button', { expanded: true }))
   .map(b => b.textContent!.replace(/\s+/g, ' ').trim());
+/** The part an activity row opens (the row's aria-controls). */
+const openedPart = (row: HTMLElement) => {
+  const part = document.getElementById(row.getAttribute('aria-controls')!);
+  expect(part, 'the opened part of the row').not.toBeNull();
+  return part!;
+};
+/** What a part reads, piece by piece in order: each bit of text on its own (icons carry none). */
+const reads = (part: HTMLElement) => {
+  const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+  const out: string[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) { const t = n.textContent!.trim(); if (t) out.push(t); }
+  return out;
+};
 
 beforeEach(() => {
   localStorage.setItem('user', JSON.stringify({ id: 'u-1', email: 'x@kindertech.test', name: 'X', role: 'USER', teacherId: 't-1' }));
@@ -77,34 +91,50 @@ describe('Rewards → How to earn points (AC-PTS-320)', () => {
     expect(at).toBe('/teachers/t-1/rewards/earn?value=Love');
   });
 
-  it('opens a row to show “Colleagues can nominate you” and its description under “What it takes”, and closes it again', async () => {
+  it('opens a row to show its description first, with no heading over it, then “Nominated by a colleague”, and closes it again', async () => {
     open('/teachers/t-1/rewards/earn?value=Love');
     const row = await screen.findByRole('button', { name: /Comforted a child/ });
     expect(row).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(row);
     expect(row).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Colleagues can nominate you')).toBeInTheDocument();
-    expect(screen.queryByText('You can nominate yourself')).toBeNull();
-    expect(screen.getByText('What it takes')).toBeInTheDocument();
-    expect(screen.getByText('Stayed with an upset child until they settled.')).toBeInTheDocument();
+    expect(reads(openedPart(row))).toEqual(['Stayed with an upset child until they settled.', 'Nominated by a colleague']);
+    expect(screen.queryByText('What it takes')).toBeNull();
     fireEvent.click(row);
-    expect(screen.queryByText('What it takes')).toBeNull();
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Stayed with an upset child until they settled.')).toBeNull();
   });
 
-  it('says “Given by your manager” for a rule nobody may nominate, with no “What it takes” when it has no description', async () => {
+  it('says “Given by your manager” for a rule nobody may nominate, straight under the title when it has no description', async () => {
     open('/teachers/t-1/rewards/earn?value=Other%20activities');
-    fireEvent.click(await screen.findByRole('button', { name: /Tidied the store room/ }));
-    expect(screen.getByText('Given by your manager')).toBeInTheDocument();
-    expect(screen.queryByText(/nominate/)).toBeNull();
-    expect(screen.queryByText('What it takes')).toBeNull();
+    const row = await screen.findByRole('button', { name: /Tidied the store room/ });
+    fireEvent.click(row);
+    expect(reads(openedPart(row))).toEqual(['Given by your manager']);
+    expect(screen.queryByText(/nominate/i)).toBeNull();
   });
 
-  it('says “You can nominate yourself” for a rule that allows it', async () => {
-    api.rules = [rule('r-self', 'Ran a workshop', 40, { coreValues: [TEAM], staffCanRequestSelf: true })];
+  it('says “Nominated by you” for a rule only the person may put forward', async () => {
+    api.rules = [rule('r-self', 'Ran a workshop', 40, { coreValues: [TEAM], staffCanRequestSelf: true, description: 'Led a workshop for parents.' })];
     open('/teachers/t-1/rewards/earn?value=Teamwork');
-    fireEvent.click(await screen.findByRole('button', { name: /Ran a workshop/ }));
-    expect(screen.getByText('You can nominate yourself')).toBeInTheDocument();
-    expect(screen.queryByText('Colleagues can nominate you')).toBeNull();
+    const row = await screen.findByRole('button', { name: /Ran a workshop/ });
+    fireEvent.click(row);
+    expect(reads(openedPart(row))).toEqual(['Led a workshop for parents.', 'Nominated by you']);
+  });
+
+  it('says “Nominated by you or a colleague” in one line, never two, for a rule both the person and colleagues may put forward', async () => {
+    api.rules = [rule('r-both', 'Shared a lesson idea', 15, { coreValues: [TEAM], staffCanRequest: true, staffCanRequestSelf: true })];
+    open('/teachers/t-1/rewards/earn?value=Teamwork');
+    const row = await screen.findByRole('button', { name: /Shared a lesson idea/ });
+    fireEvent.click(row);
+    expect(reads(openedPart(row))).toEqual(['Nominated by you or a colleague']);
+  });
+
+  it('leaves an opened row white, with no tint, so it doesn’t read as a card inside the card', async () => {
+    open('/teachers/t-1/rewards/earn?value=Love');
+    const row = await screen.findByRole('button', { name: /Comforted a child/ });
+    fireEvent.click(row);
+    for (const part of [row.closest('li') as HTMLElement, openedPart(row)]) {
+      expect(['', 'transparent', 'rgb(255, 255, 255)', 'white']).toContain(part.style.background);
+    }
   });
 
   it('finds activities by name or description — “store” finds only the active store-room rule — and says when nothing matches', async () => {
@@ -181,22 +211,19 @@ describe('Rewards → How to earn points (AC-PTS-320)', () => {
 });
 
 describe('Rewards → How to earn points — an activity’s monthly limit (§6.29; BR-PTS-368 to 370; AC-PTS-419 to 421)', () => {
-  /** Opens the row for `label` and gives what its grey line says, item by item, and the whole opened part. */
+  /** Opens the row for `label` and gives what its opened part reads, piece by piece in order, and the part itself. */
   const openRow = async (label: string) => {
     const row = await screen.findByRole('button', { name: new RegExp(label) });
     fireEvent.click(row);
-    const detail = document.getElementById(row.getAttribute('aria-controls')!)!;
-    const line = detail.firstElementChild as HTMLElement;
-    return { items: [...line.children].map(c => c.textContent!.trim()), detail };
+    const detail = openedPart(row);
+    return { items: reads(detail), detail };
   };
 
-  it('shows the limit as the last of who can put it forward — “Earn it up to 4 times a month” — before “What it takes” (AC-PTS-419)', async () => {
+  it('shows the description first, then “Nominated by a colleague”, then, last, “Earn it up to 4 times a month” (AC-PTS-419)', async () => {
     api.rules = [rule('r-help', 'Help a colleague', 15, { coreValues: [TEAM], staffCanRequest: true, receiveLimit: 4, description: 'Covered a class at short notice.' })];
     open('/teachers/t-1/rewards/earn?value=Teamwork');
-    const { items, detail } = await openRow('Help a colleague');
-    expect(items).toEqual(['Colleagues can nominate you', 'Earn it up to 4 times a month']);
-    const limit = within(detail).getByText('Earn it up to 4 times a month');
-    expect(limit.compareDocumentPosition(within(detail).getByText('What it takes')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const { items } = await openRow('Help a colleague');
+    expect(items).toEqual(['Covered a class at short notice.', 'Nominated by a colleague', 'Earn it up to 4 times a month']);
   });
 
   it('says “Earn it once a month” at 1, and the number in digits from 2 to 31 (AC-PTS-419)', async () => {
@@ -211,14 +238,15 @@ describe('Rewards → How to earn points — an activity’s monthly limit (§6.
   });
 
   it('shows it on an activity “Given by your manager” too, and on the same activity found by searching (AC-PTS-419)', async () => {
-    api.rules = [rule('r-store', 'Tidied the store room', 10, { receiveLimit: 2 })];
+    api.rules = [rule('r-store', 'Tidied the store room', 10, { receiveLimit: 2, description: 'Sorted the art supplies.' })];
+    const expected = ['Sorted the art supplies.', 'Given by your manager', 'Earn it up to 2 times a month'];
     const first = open('/teachers/t-1/rewards/earn?value=Other%20activities');
-    expect((await openRow('Tidied the store room')).items).toEqual(['Given by your manager', 'Earn it up to 2 times a month']);
+    expect((await openRow('Tidied the store room')).items).toEqual(expected);
     first.unmount();
     open();
     await valueCards();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search activities' }), { target: { value: 'store' } });
-    expect((await openRow('Tidied the store room')).items).toEqual(['Given by your manager', 'Earn it up to 2 times a month']);
+    expect((await openRow('Tidied the store room')).items).toEqual(expected);
   });
 
   it('shows no limit line at all for an activity with No limit — nothing like “No limit” or “Unlimited” (AC-PTS-420)', async () => {
@@ -227,11 +255,11 @@ describe('Rewards → How to earn points — an activity’s monthly limit (§6.
       rule('r-absent', 'Older server', 10, { coreValues: [TEAM], staffCanRequest: true }),
     ];
     open('/teachers/t-1/rewards/earn?value=Teamwork');
+    const expected: Record<string, string[]> = { 'No limit set': ['Anything.', 'Nominated by a colleague'], 'Older server': ['Nominated by a colleague'] };
     for (const label of ['No limit set', 'Older server']) {
       const { items, detail } = await openRow(label);
-      expect(items, label).toEqual(['Colleagues can nominate you']);
+      expect(items, label).toEqual(expected[label]);
       expect(detail.textContent, label).not.toMatch(/a month|limit|unlimited/i);
-      if (label === 'No limit set') expect(within(detail).getByText('What it takes')).toBeInTheDocument();
     }
   });
 
@@ -241,7 +269,7 @@ describe('Rewards → How to earn points — an activity’s monthly limit (§6.
     })];
     open('/teachers/t-1/rewards/earn?value=Teamwork');
     const { items, detail } = await openRow('Help a colleague');
-    expect(items).toEqual(['You can nominate yourself', 'Colleagues can nominate you', 'Earn it up to 4 times a month']);
+    expect(items).toEqual(['Nominated by you or a colleague', 'Earn it up to 4 times a month']);
     expect(detail.textContent).not.toMatch(/10|evidence|reached|used|of 4|left/i);
   });
 });

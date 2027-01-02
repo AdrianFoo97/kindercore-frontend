@@ -14,6 +14,7 @@ import { Candidate, CandidateStatus, CommuteTime } from '../../types/index.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
 import { openExternalUrl } from '../../utils/externalLink.js';
 import { useScrollLock } from '../../hooks/useScrollLock.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 const COMMUTE_LABEL: Record<CommuteTime, string> = {
   UNDER_15:  'Less than 15 minutes',
@@ -78,6 +79,7 @@ const TABS: { id: Tab; label: string }[] = [
 export function CandidateQuickViewModal(props: Props) {
   // On a phone the page behind scrolls, so a pop-up holds it still (UI-CONVENTIONS §5).
   useScrollLock(true);
+  const { isMobile } = useIsMobile();
   const [tab, setTab] = useState<Tab>('contact');
 
   const { data: candidate, isLoading } = useQuery({
@@ -94,7 +96,7 @@ export function CandidateQuickViewModal(props: Props) {
   const body = (
     <div style={S.backdrop} onClick={e => { if (e.target === e.currentTarget) props.onClose(); }}>
       <div style={S.modal} role="dialog" aria-modal="true">
-        <button style={S.closeBtn} onClick={props.onClose} aria-label="Close" title="Close">
+        <button style={isMobile ? { ...S.closeBtn, ...S.closeBtnPhone } : S.closeBtn} onClick={props.onClose} aria-label="Close" title="Close">
           <FontAwesomeIcon icon={faXmark} />
         </button>
 
@@ -375,6 +377,8 @@ const S = {
     border: 'none', background: 'transparent', borderRadius: 8, fontSize: 16,
     cursor: 'pointer', color: C.muted,
   } as React.CSSProperties,
+  // A phone's 44 px touch target; the ✕ stays where it was (its centre 28 px in from the corner).
+  closeBtnPhone: { top: 6, right: 6, width: 44, height: 44 } as React.CSSProperties,
   loading: { padding: '40px 20px', textAlign: 'center', color: C.muted } as React.CSSProperties,
   header: { paddingRight: 32, marginBottom: 4 } as React.CSSProperties,
   name: { fontSize: 22, fontWeight: 700, margin: 0, color: C.text } as React.CSSProperties,

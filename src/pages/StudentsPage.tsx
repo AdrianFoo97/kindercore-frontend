@@ -1,10 +1,10 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as XLSX from 'xlsx';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faEllipsisVertical, faArrowRotateLeft, faCircleInfo, faRightFromBracket, faTrash, faListCheck } from '@fortawesome/free-solid-svg-icons';
+import { faPlus, faEllipsisVertical, faArrowRotateLeft, faCircleInfo, faRightFromBracket, faTrash, faListCheck } from '@fortawesome/free-solid-svg-icons';
 import { fetchStudents, updateStudent, withdrawStudent, reactivateStudent, deleteStudent, patchOnboardingProgress } from '../api/students.js';
 import { fetchSettings } from '../api/settings.js';
 import { Student } from '../types/index.js';
@@ -16,12 +16,15 @@ import { useToast } from '../components/common/Toast.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import { parseChecklistTemplate } from './checklistItems.js';
 import { useScrollLock } from '../hooks/useScrollLock.js';
+import { getInitials } from '../components/onboarding/avatar.js';
+import { FilterPillStyles, PillSelect } from '../components/common/FilterPill.js';
 
 const CURRENT_YEAR  = new Date().getFullYear();
 
 type FilterTab = 'active' | 'enrolled' | 'graduated' | 'withdrawn';
 type SortKey   = 'name' | 'age';
 type SortDir   = 'asc'  | 'desc';
+type GroupBy   = 'none' | 'programme' | 'age' | 'year';
 
 function calcAge(dob: string)  { return CURRENT_YEAR - new Date(dob).getFullYear(); }
 function studentAge(s: Student): number { return calcAge(s.lead.childDob) + (s.ageOffset ?? 0); }
@@ -33,11 +36,6 @@ function formatDate(iso: string) {
 const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function formatEnrolmentMonth(month: number, year: number) {
   return `${MONTH_NAMES[month - 1] ?? month} ${year}`;
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/);
-  return parts.length >= 2 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : name.slice(0, 2).toUpperCase();
 }
 
 const AVATAR_COLORS = [
@@ -107,6 +105,78 @@ function actionBtn(variant: 'neutral' | 'red' | 'green'): React.CSSProperties {
   return { padding: '4px 12px', borderRadius: 6, fontSize: 12, fontWeight: 500, cursor: 'pointer', lineHeight: '1.5', ...v };
 }
 
+/** The filters on a phone: search, then Age + Programme, then Group + Sort + the sort direction — all 44 px high. */
+function StudentsPhoneFilters(p: {
+  search: string; onSearch: (v: string) => void;
+  age: string; ages: number[]; onAge: (v: string) => void;
+  programme: string; programmes: string[]; onProgramme: (v: string) => void;
+  groupBy: GroupBy; canGroupByYear: boolean; onGroupBy: (v: GroupBy) => void;
+  sortKey: SortKey; onSortKey: (v: SortKey) => void;
+  sortDir: SortDir; onToggleSortDir: () => void;
+}) {
+  const row: React.CSSProperties = { display: 'flex', gap: 8, width: '100%' };
+  const groupOptions = [
+    { value: 'none', label: 'No grouping', short: 'None' },
+    { value: 'programme', label: 'Group by programme', short: 'Programme' },
+    { value: 'age', label: 'Group by age', short: 'Age' },
+    ...(p.canGroupByYear ? [{ value: 'year', label: 'Group by year', short: 'Year' }] : []),
+  ];
+  const ascending = p.sortDir === 'asc';
+  return (
+    <div style={{
+      display: 'flex', flexDirection: 'column', gap: 8, background: '#fff', border: '1px solid #e8eaed',
+      borderRadius: 10, padding: '10px 12px', boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
+    }}>
+      <FilterPillStyles />
+      <div style={{ position: 'relative' }}>
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none"
+          style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#64748b', pointerEvents: 'none' }}>
+          <circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" strokeWidth="1.6"/>
+          <path d="M10 10l3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
+        </svg>
+        <input
+          className="sp-search"
+          type="text"
+          placeholder="Search students…"
+          value={p.search}
+          onChange={e => p.onSearch(e.target.value)}
+          style={{
+            width: '100%', height: 44, padding: '0 12px 0 34px', fontSize: 16,
+            borderRadius: 9, border: '1px solid #e8eaed',
+            color: '#111827', background: p.search ? '#fff' : '#f9fafb',
+            transition: 'border-color 0.15s, background 0.15s',
+            boxSizing: 'border-box',
+          }}
+        />
+      </div>
+      <div style={row}>
+        <PillSelect prefix="Age" grow value={p.age} onChange={p.onAge}
+          options={[{ value: 'all', label: 'All ages', short: 'All' }, ...p.ages.map(a => ({ value: String(a), label: `Age ${a}`, short: String(a) }))]} />
+        <PillSelect prefix="Programme" grow value={p.programme} onChange={p.onProgramme}
+          options={[{ value: 'all', label: 'All programmes', short: 'All' }, ...p.programmes.map(x => ({ value: x, label: x }))]} />
+      </div>
+      <div style={row}>
+        <PillSelect prefix="Group" grow value={p.groupBy} onChange={v => p.onGroupBy(v as GroupBy)} options={groupOptions} />
+        <PillSelect prefix="Sort" grow value={p.sortKey} onChange={v => p.onSortKey(v as SortKey)}
+          options={[{ value: 'age', label: 'Age' }, { value: 'name', label: 'Name' }]} />
+        <button
+          type="button"
+          onClick={p.onToggleSortDir}
+          aria-label={ascending ? 'Sort ascending' : 'Sort descending'}
+          title={ascending ? 'Ascending' : 'Descending'}
+          style={{
+            width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+            border: '1px solid #e2e8f0', borderRadius: 9, background: '#fff',
+            color: '#374151', cursor: 'pointer', fontSize: 15, fontWeight: 700, lineHeight: 1,
+          }}
+        >
+          {ascending ? '↑' : '↓'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function StudentsPage() {
@@ -121,7 +191,7 @@ export default function StudentsPage() {
   const [withdrawingStudent, setWithdrawingStudent] = useState<Student | null>(null);
   const [viewingReasonStudent, setViewingReasonStudent] = useState<Student | null>(null);
   const [deletingStudent, setDeletingStudent] = useState<Student | null>(null);
-  const [groupBy,          setGroupBy]          = useState<'none' | 'programme' | 'age' | 'year'>('age');
+  const [groupBy,          setGroupBy]          = useState<GroupBy>('age');
   const [filterAge,        setFilterAge]        = useState<string>('all');
   const [filterProgramme,  setFilterProgramme]  = useState<string>('all');
   const [sortKey,          setSortKey]          = useState<SortKey>('age');
@@ -317,7 +387,7 @@ export default function StudentsPage() {
           </div>
 
           {/* ── Lifecycle pipeline ── */}
-          <div className="kc-no-scrollbar" style={{ display: 'flex', alignItems: 'stretch', ...(isMobile ? { overflowX: 'auto', justifyContent: 'flex-start' } : { justifyContent: 'center' }) }}>
+          <div className="kc-no-scrollbar" role="tablist" aria-label="Student status" style={{ display: 'flex', alignItems: 'stretch', ...(isMobile ? { overflowX: 'auto', justifyContent: 'flex-start' } : { justifyContent: 'center' }) }}>
             {LIFECYCLE_STAGES.map((stage, idx) => {
               const active = tab === stage.tab;
               const isWd   = stage.tab === 'withdrawn';
@@ -325,18 +395,20 @@ export default function StudentsPage() {
                 <React.Fragment key={stage.tab}>
                   {/* Pipe separator before Withdrawn */}
                   {isWd && (
-                    <div style={{ display: 'flex', alignItems: 'center', padding: '0 10px 3px', color: '#e2e8f0', fontSize: 22, userSelect: 'none', lineHeight: 1 }}>
+                    <div aria-hidden style={{ display: 'flex', alignItems: 'center', padding: '0 10px 3px', color: '#e2e8f0', fontSize: 22, userSelect: 'none', lineHeight: 1 }}>
                       |
                     </div>
                   )}
                   {/* › between main stages */}
                   {!isWd && idx > 0 && (
-                    <div style={{ display: 'flex', alignItems: 'center', padding: '0 3px 3px', color: '#d1d5db', fontSize: 15, userSelect: 'none' }}>
+                    <div aria-hidden style={{ display: 'flex', alignItems: 'center', padding: '0 3px 3px', color: '#d1d5db', fontSize: 15, userSelect: 'none' }}>
                       ›
                     </div>
                   )}
                   <button
                     className="sp-stage-btn"
+                    role="tab"
+                    aria-selected={active}
                     onClick={() => handleTabSelect(stage.tab)}
                     style={{
                       display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
@@ -373,15 +445,24 @@ export default function StudentsPage() {
       {/* ══ Zone 2 · Toolbar ════════════════════════════════════════════════ */}
       <div style={{ background: '#f7f8fa', padding: '10px 0', flexShrink: 0 }}>
         <div style={{ maxWidth: 960, margin: '0 auto', padding: isMobile ? '0 12px' : '0 32px' }}>
+        {isMobile ? (
+          <StudentsPhoneFilters
+            search={search} onSearch={v => { setSearch(v); setPage(1); }}
+            age={filterAge} ages={allAges} onAge={v => { setFilterAge(v); setPage(1); }}
+            programme={filterProgramme} programmes={allProgrammes} onProgramme={v => { setFilterProgramme(v); setPage(1); }}
+            groupBy={groupBy} canGroupByYear={tab === 'withdrawn'} onGroupBy={setGroupBy}
+            sortKey={sortKey} onSortKey={v => { setSortKey(v); setSortDir('asc'); }}
+            sortDir={sortDir} onToggleSortDir={() => setSortDir(d => d === 'asc' ? 'desc' : 'asc')}
+          />
+        ) : (
         <div style={{
           display: 'flex', alignItems: 'center', gap: 4,
           background: '#fff', border: '1px solid #e8eaed', borderRadius: 10,
-          padding: isMobile ? '10px 12px' : '7px 14px', boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
-          ...(isMobile ? { flexWrap: 'wrap' as const, gap: 8 } : {}),
+          padding: '7px 14px', boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
         }}>
 
           {/* Search */}
-          <div style={{ position: 'relative', flexShrink: isMobile ? undefined : 0, ...(isMobile ? { flex: '1 1 100%' } : {}) }}>
+          <div style={{ position: 'relative', flexShrink: 0 }}>
             <svg width="13" height="13" viewBox="0 0 16 16" fill="none"
               style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: '#64748b', pointerEvents: 'none' }}>
               <circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" strokeWidth="1.6"/>
@@ -394,7 +475,7 @@ export default function StudentsPage() {
               value={search}
               onChange={e => { setSearch(e.target.value); setPage(1); }}
               style={{
-                width: isMobile ? '100%' : 196, padding: '5px 10px 5px 30px', fontSize: 13,
+                width: 196, padding: '5px 10px 5px 30px', fontSize: 13,
                 borderRadius: 7, border: '1px solid #e8eaed',
                 color: '#111827', background: search ? '#fff' : '#f9fafb',
                 transition: 'border-color 0.15s, background 0.15s',
@@ -404,10 +485,10 @@ export default function StudentsPage() {
           </div>
 
           {/* Divider */}
-          {!isMobile && <div style={{ width: 1, height: 18, background: '#e8eaed', margin: '0 6px', flexShrink: 0 }} />}
+          <div style={{ width: 1, height: 18, background: '#e8eaed', margin: '0 6px', flexShrink: 0 }} />
 
           {/* Age filter */}
-          <div style={{ position: 'relative', flexShrink: 0, ...(isMobile ? { flex: 1 } : {}) }}>
+          <div style={{ position: 'relative', flexShrink: 0 }}>
             <select
               value={filterAge}
               onChange={e => { setFilterAge(e.target.value); setPage(1); }}
@@ -418,7 +499,6 @@ export default function StudentsPage() {
                 border: `1px solid ${filterAge !== 'all' ? '#bfdbfe' : '#e8eaed'}`,
                 background: filterAge !== 'all' ? '#eff6ff' : '#f9fafb',
                 cursor: 'pointer', outline: 'none', appearance: 'none' as any,
-                ...(isMobile ? { width: '100%' } : {}),
               }}
             >
               <option value="all">All ages</option>
@@ -431,7 +511,7 @@ export default function StudentsPage() {
           </div>
 
           {/* Programme filter */}
-          <div style={{ position: 'relative', flexShrink: 0, ...(isMobile ? { flex: 1 } : {}) }}>
+          <div style={{ position: 'relative', flexShrink: 0 }}>
             <select
               value={filterProgramme}
               onChange={e => { setFilterProgramme(e.target.value); setPage(1); }}
@@ -442,7 +522,6 @@ export default function StudentsPage() {
                 border: `1px solid ${filterProgramme !== 'all' ? '#bfdbfe' : '#e8eaed'}`,
                 background: filterProgramme !== 'all' ? '#eff6ff' : '#f9fafb',
                 cursor: 'pointer', outline: 'none', appearance: 'none' as any,
-                ...(isMobile ? { width: '100%' } : {}),
               }}
             >
               <option value="all">All programmes</option>
@@ -455,10 +534,10 @@ export default function StudentsPage() {
           </div>
 
           {/* Grouping filter */}
-          <div style={{ position: 'relative', flexShrink: 0, ...(isMobile ? { flex: 1 } : {}) }}>
+          <div style={{ position: 'relative', flexShrink: 0 }}>
             <select
               value={groupBy}
-              onChange={e => setGroupBy(e.target.value as typeof groupBy)}
+              onChange={e => setGroupBy(e.target.value as GroupBy)}
               style={{
                 fontSize: 13, fontWeight: groupBy !== 'none' ? 600 : 400,
                 color: groupBy !== 'none' ? '#1d4ed8' : '#4b5563',
@@ -466,7 +545,6 @@ export default function StudentsPage() {
                 border: `1px solid ${groupBy !== 'none' ? '#bfdbfe' : '#e8eaed'}`,
                 background: groupBy !== 'none' ? '#eff6ff' : '#f9fafb',
                 cursor: 'pointer', outline: 'none', appearance: 'none' as any,
-                ...(isMobile ? { width: '100%' } : {}),
               }}
             >
               <option value="none">No grouping</option>
@@ -480,13 +558,13 @@ export default function StudentsPage() {
             </svg>
           </div>
 
-          {!isMobile && <div style={{ flex: 1 }} />}
+          <div style={{ flex: 1 }} />
 
           {/* Divider */}
-          {!isMobile && <div style={{ width: 1, height: 18, background: '#e8eaed', margin: '0 6px', flexShrink: 0 }} />}
+          <div style={{ width: 1, height: 18, background: '#e8eaed', margin: '0 6px', flexShrink: 0 }} />
 
           {/* Sort */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, ...(isMobile ? { flex: 1 } : {}) }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.07em' }}>Sort</span>
             <div style={{ position: 'relative' }}>
               <select
@@ -521,6 +599,7 @@ export default function StudentsPage() {
             </button>
           </div>
         </div>
+        )}
         </div>
       </div>
 
@@ -548,7 +627,7 @@ export default function StudentsPage() {
               cursor: 'pointer', marginRight: 6,
             }}
           >
-            + Add Student
+            <FontAwesomeIcon icon={faPlus} style={{ fontSize: 11 }} /> Add student
           </button>
           <button
             onClick={() => exportToExcel(sorted, TAB_LABELS[tab])}
@@ -605,11 +684,19 @@ export default function StudentsPage() {
                 {rows.map(s => {
                   const age = studentAge(s);
                   const av  = avatarColor(s.lead.childName);
+                  const childPath = `/students/${s.id}`;
                   return (
-                    <div key={s.id} style={{
-                      background: '#fff', border: '1px solid #e8eaed', borderRadius: 10,
-                      padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10,
-                    }}>
+                    // A tap anywhere on the card opens the child; for the keyboard and screen readers the way in is
+                    // the name link (the card isn't a control itself, so the ⋮ button isn't nested in one).
+                    <div
+                      key={s.id}
+                      className="card-link"
+                      onClick={() => navigate(childPath)}
+                      style={{
+                        background: '#fff', border: '1px solid #e8eaed', borderRadius: 10, cursor: 'pointer',
+                        padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10,
+                      }}
+                    >
                       {/* Top row: avatar + name + menu */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <div style={{
@@ -618,17 +705,23 @@ export default function StudentsPage() {
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                           fontSize: 11, fontWeight: 800, letterSpacing: '0.02em',
                         }}>
-                          {initials(s.lead.childName)}
+                          {getInitials(s.lead.childName)}
                         </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', letterSpacing: '-0.01em' }}>
+                          <Link
+                            to={childPath}
+                            onClick={e => e.stopPropagation()}
+                            style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', letterSpacing: '-0.01em', textDecoration: 'none' }}
+                          >
                             {s.lead.childName}
-                          </div>
+                          </Link>
                         </div>
                         <button
+                          type="button"
+                          aria-label="More actions"
                           onClick={(e) => { e.stopPropagation(); openMenu(s.id, e.currentTarget); }}
                           style={{
-                            width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center',
                             border: '1px solid #e8eaed', background: '#f9fafb', cursor: 'pointer', borderRadius: 8,
                             color: '#64748b', fontSize: 14, flexShrink: 0,
                           }}
@@ -717,7 +810,7 @@ export default function StudentsPage() {
                                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                                   fontSize: 10.5, fontWeight: 800, letterSpacing: '0.02em',
                                 }}>
-                                  {initials(s.lead.childName)}
+                                  {getInitials(s.lead.childName)}
                                 </div>
                                 <div>
                                   <div style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', letterSpacing: '-0.01em', display: 'flex', alignItems: 'center', gap: 6 }}>

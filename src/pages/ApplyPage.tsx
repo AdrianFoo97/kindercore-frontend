@@ -1352,7 +1352,7 @@ const resumeStyles = {
 const makeStyles = (m: boolean) => ({
   shell: {
     minHeight: '100vh', background: C.bg,
-    padding: m ? '32px 16px' : '12px 10px',
+    paddingRight: m ? 16 : 10, paddingBottom: m ? 32 : 12, paddingLeft: m ? 16 : 10,
     ...safeTopPage(m ? 32 : 12),
     display: 'flex', justifyContent: 'center', alignItems: 'flex-start',
     fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',

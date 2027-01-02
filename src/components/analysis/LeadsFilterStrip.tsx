@@ -1,7 +1,9 @@
 import React from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
-import OutcomeFilterBar, { OutcomeKey, OutcomeCounts } from './OutcomeFilterBar.js';
+import OutcomeFilterBar, { OutcomeKey, OutcomeCounts, STATUSES } from './OutcomeFilterBar.js';
+import { PillSelect } from '../common/FilterPill.js';
+import { useIsMobile } from '../../hooks/useIsMobile.js';
 
 // One row, two halves: scope on the left, outcome sub-filter on the right.
 // Makes the parent/child relationship between a channel/address filter and
@@ -32,6 +34,7 @@ export default function LeadsFilterStrip({
   outcomeFilter,
   onOutcomeChange,
 }: LeadsFilterStripProps) {
+  const { isMobile } = useIsMobile();
   const hasScope = !!(scopeLabel && onClearScope);
   const hasOutcome = outcomeFilter !== null;
   const leadsNumber = hasOutcome ? `${displayedTotal} of ${scopeTotal}` : `${scopeTotal}`;
@@ -75,7 +78,21 @@ export default function LeadsFilterStrip({
       </div>
 
       {/* ── Outcome sub-filter (right) ───────────────────────────────── */}
-      {scopeTotal > 0 && (
+      {scopeTotal > 0 && isMobile && (
+        <div style={{ display: 'flex', width: '100%' }}>
+          <PillSelect
+            prefix="Outcome"
+            grow
+            value={outcomeFilter ?? 'all'}
+            onChange={v => onOutcomeChange(v === 'all' ? null : v as OutcomeKey)}
+            options={[
+              { value: 'all', label: `All · ${scopeTotal}`, short: 'All' },
+              ...STATUSES.map(s => ({ value: s.key, label: `${s.label} · ${outcomeCounts[s.key]}` })),
+            ]}
+          />
+        </div>
+      )}
+      {scopeTotal > 0 && !isMobile && (
         <OutcomeFilterBar
           counts={outcomeCounts}
           total={scopeTotal}

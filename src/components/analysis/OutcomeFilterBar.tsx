@@ -15,7 +15,7 @@ export type OutcomeCounts = Record<OutcomeKey, number>;
 //   No show     red-500   — risk
 //   Attended    emerald-500 — success
 //   Unqualified amber-500 — concern, amber matches the chart legend
-const STATUSES: Array<{ key: OutcomeKey; label: string; dot: string }> = [
+export const STATUSES: Array<{ key: OutcomeKey; label: string; dot: string }> = [
   { key: 'pending',     label: 'Pending',     dot: '#64748b' },
   { key: 'noShow',      label: 'No show',     dot: '#ef4444' },
   { key: 'attended',    label: 'Attended',    dot: '#10b981' },

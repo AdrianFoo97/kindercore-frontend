@@ -10,6 +10,7 @@ import { fetchSalesAnalytics, fetchLeadById } from '../../api/leads.js';
 import { Lead } from '../../types/index.js';
 import { getChannelColor, getAddressColor } from '../../utils/chartColors.js';
 import LeadQuickViewModal from '../../components/leads/LeadQuickViewModal.js';
+import LeadPhoneList from '../../components/analysis/LeadPhoneList.js';
 import { useIsMobile } from '../../hooks/useIsMobile.js';
 import { FilterPillStyles, PillSelect } from '../../components/common/FilterPill.js';
 import LoadingSpinner from '../../components/common/LoadingSpinner.js';
@@ -99,6 +100,15 @@ export default function SalesAnalysisPage() {
   const pageCount = Math.max(1, Math.ceil(sortedLeads.length / pageSize));
   const safePage  = Math.min(page, pageCount);
   const pagedLeads = sortedLeads.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const openLead = async (row: (typeof pagedLeads)[number]) => {
+    try { const lead = await fetchLeadById(row.id); setEditingLead({ lead, status: row.status as 'ENROLLED' | 'LOST' }); } catch { /* ignore */ }
+  };
+  const statusBadge = (status: string) => {
+    const sm = STATUS_META[status] ?? { label: status, bg: '#f1f5f9', color: C.muted };
+    return <span style={{ ...s.badge, background: sm.bg, color: sm.color }}>{sm.label}</span>;
+  };
+  const tabBtnSize: React.CSSProperties = isMobile ? { minHeight: 36, padding: '0 14px' } : { padding: '5px 14px' };
 
   const handleSegmentClick = (type: 'address' | 'channel', value: string) => {
     setActiveFilter(prev => (prev?.type === type && prev?.value === value) ? null : { type, value });
@@ -352,7 +362,7 @@ export default function SalesAnalysisPage() {
               label={({ x, y, width, height, index }: any) => {
                 const v = data.monthlyComparison[index]?.enrolled ?? 0;
                 if (!v) return null;
-                if (height < 18) return <text key={`e-${x}`} x={x + width / 2} y={y - 4} textAnchor="middle" fill={C.green} fontSize={10} fontWeight={700}>{v}</text>;
+                if (height < 18) return <text key={`e-${x}`} x={x + width / 2} y={y - 4} textAnchor="middle" fill={C.green} fontSize={11} fontWeight={700}>{v}</text>;
                 return <text key={`e-${x}`} x={x + width / 2} y={y + height / 2} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={11} fontWeight={700}>{v}</text>;
               }}>
               {data.monthlyComparison.map((_, i) => (
@@ -371,7 +381,7 @@ export default function SalesAnalysisPage() {
               label={({ x, y, width, height, index }: any) => {
                 const v = data.monthlyComparison[index]?.lost ?? 0;
                 if (!v) return null;
-                if (height < 18) return <text key={`l-${x}`} x={x + width / 2} y={y - 4} textAnchor="middle" fill={C.red} fontSize={10} fontWeight={700}>{v}</text>;
+                if (height < 18) return <text key={`l-${x}`} x={x + width / 2} y={y - 4} textAnchor="middle" fill={C.red} fontSize={11} fontWeight={700}>{v}</text>;
                 return <text key={`l-${x}`} x={x + width / 2} y={y + height / 2} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={11} fontWeight={700}>{v}</text>;
               }}>
               {data.monthlyComparison.map((_: any, i: number) => (
@@ -422,19 +432,19 @@ export default function SalesAnalysisPage() {
               <div style={{ display: 'flex', borderRadius: 8, overflow: 'hidden', border: `1px solid ${C.border}` }}>
                 <button
                   onClick={() => handleTabChange('ALL')}
-                  style={{ padding: '5px 14px', fontSize: 12, fontWeight: 600, border: 'none', cursor: 'pointer', background: statusTab === 'ALL' ? C.indigo : C.card, color: statusTab === 'ALL' ? '#fff' : C.muted }}
+                  style={{ ...tabBtnSize, fontSize: 12, fontWeight: 600, border: 'none', cursor: 'pointer', background: statusTab === 'ALL' ? C.indigo : C.card, color: statusTab === 'ALL' ? '#fff' : C.muted }}
                 >
                   All
                 </button>
                 <button
                   onClick={() => handleTabChange('ENROLLED')}
-                  style={{ padding: '5px 14px', fontSize: 12, fontWeight: 600, border: 'none', cursor: 'pointer', borderLeft: `1px solid ${C.border}`, background: statusTab === 'ENROLLED' ? C.green : C.card, color: statusTab === 'ENROLLED' ? '#fff' : C.muted }}
+                  style={{ ...tabBtnSize, fontSize: 12, fontWeight: 600, border: 'none', cursor: 'pointer', borderLeft: `1px solid ${C.border}`, background: statusTab === 'ENROLLED' ? C.green : C.card, color: statusTab === 'ENROLLED' ? '#fff' : C.muted }}
                 >
                   Enrolled
                 </button>
                 <button
                   onClick={() => handleTabChange('LOST')}
-                  style={{ padding: '5px 14px', fontSize: 12, fontWeight: 600, border: 'none', cursor: 'pointer', borderLeft: `1px solid ${C.border}`, background: statusTab === 'LOST' ? C.red : C.card, color: statusTab === 'LOST' ? '#fff' : C.muted }}
+                  style={{ ...tabBtnSize, fontSize: 12, fontWeight: 600, border: 'none', cursor: 'pointer', borderLeft: `1px solid ${C.border}`, background: statusTab === 'LOST' ? C.red : C.card, color: statusTab === 'LOST' ? '#fff' : C.muted }}
                 >
                   Lost
                 </button>
@@ -449,8 +459,22 @@ export default function SalesAnalysisPage() {
         </div>
         {/* Reserve height for a full page so navigating doesn't shift the
             pagination bar. Per-row ~40px, header 40px, dividers ~40 each. */}
+        {isMobile ? (
+          <LeadPhoneList
+            bleed={24}
+            rows={pagedLeads.map(row => ({
+              id: row.id,
+              enrolmentYear: row.enrolmentYear,
+              name: row.childName,
+              badge: statusBadge(row.status),
+              meta: [row.age != null ? `Age ${row.age}` : null, row.addressLocation, row.howDidYouKnow],
+              note: row.notes,
+              onOpen: () => openLead(row),
+            }))}
+          />
+        ) : (
         <div style={{ overflowX: 'auto', minHeight: 40 + pageSize * 40 + 120 }}>
-          <table style={{ ...s.table, tableLayout: 'fixed' as const, ...(isMobile ? { minWidth: 760 } : {}) }}>
+          <table style={{ ...s.table, tableLayout: 'fixed' as const }}>
             <colgroup>
               <col style={{ width: '22%' }} />
               <col style={{ width: '12%' }} />
@@ -487,13 +511,10 @@ export default function SalesAnalysisPage() {
                       </tr>
                     );
                   }
-                  const sm = STATUS_META[row.status] ?? { label: row.status, bg: '#f1f5f9', color: C.muted };
                   rows.push(
-                    <tr key={row.id} className="sa-row" style={{ cursor: 'pointer', transition: 'background 0.1s' }} onClick={async () => { try { const lead = await fetchLeadById(row.id); setEditingLead({ lead, status: row.status as 'ENROLLED' | 'LOST' }); } catch { /* ignore */ } }}>
+                    <tr key={row.id} className="sa-row" style={{ cursor: 'pointer', transition: 'background 0.1s' }} onClick={() => openLead(row)}>
                       <td style={s.td}><span style={s.name}>{row.childName}</span></td>
-                      <td style={s.td}>
-                        <span style={{ ...s.badge, background: sm.bg, color: sm.color }}>{sm.label}</span>
-                      </td>
+                      <td style={s.td}>{statusBadge(row.status)}</td>
                       <td style={{ ...s.td, textAlign: 'center' }}>{row.age}</td>
                       <td style={s.td}>{row.addressLocation ?? <span style={{ color: '#cbd5e1' }}>—</span>}</td>
                       <td style={s.td}>{row.howDidYouKnow ? <span style={{ color: getChannelColor(row.howDidYouKnow, 0), fontWeight: 600 }}>{row.howDidYouKnow}</span> : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
@@ -518,6 +539,7 @@ export default function SalesAnalysisPage() {
             </tbody>
           </table>
         </div>
+        )}
 
         {/* Pagination */}
         {filteredLeads.length > 0 && (

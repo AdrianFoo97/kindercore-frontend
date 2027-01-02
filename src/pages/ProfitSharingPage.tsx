@@ -11,6 +11,7 @@ import { FilterPillStyles, PillSelect } from '../components/common/FilterPill.js
 import { useIsMobile } from '../hooks/useIsMobile.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.js';
 import PublishMonthsPanel from './profitSharing/PublishMonthsPanel.js';
+import { MiniTag, TeacherNameCell, smallText } from './profitSharing/PoolTableParts.js';
 
 // ── Design tokens ───────────────────────────────────────────────────────
 const C = {
@@ -380,11 +381,11 @@ export default function ProfitSharingPage() {
                 {/* Phone: the three month columns are dropped (they're the
                     breakdown of Weight, which stays) — 7 columns can't fit. */}
                 <colgroup>
-                  <col style={{ width: isMobile ? '40%' : '28%' }} />
+                  <col style={{ width: isMobile ? '37%' : '28%' }} />
                   {!isMobile && quarter.months.map(mi => <col key={mi} style={{ width: '8%' }} />)}
-                  <col style={{ width: isMobile ? '17%' : '12%' }} />
+                  <col style={{ width: isMobile ? '15%' : '12%' }} />
                   <col style={{ width: isMobile ? '18%' : '16%' }} />
-                  <col style={{ width: isMobile ? '25%' : '20%' }} />
+                  <col style={{ width: isMobile ? '30%' : '20%' }} />
                 </colgroup>
                 <thead>
                   <tr>
@@ -408,16 +409,19 @@ export default function ProfitSharingPage() {
                     return (
                       <tr key={r.teacherId} className="ps-row" style={{ borderTop: `1px solid ${C.dividerSoft}` }}>
                         <td style={tdLeft}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' as const }}>
-                            <span style={{ width: 9, height: 9, borderRadius: '50%', background: r.color, flexShrink: 0 }} />
-                            <span style={{ fontWeight: 600, color: C.text, fontSize: 14 }}>{r.name}</span>
-                            {r.isOverride && <MiniTag>Override</MiniTag>}
-                            {partial && (
-                              <MiniTag color={C.brand} bg={C.brandBg}>
-                                {r.activeMonths}/{r.monthsInQuarter} months
-                              </MiniTag>
-                            )}
-                          </div>
+                          <TeacherNameCell
+                            name={r.name}
+                            color={r.color}
+                            compact={isMobile}
+                            tags={(r.isOverride || partial) && <>
+                              {r.isOverride && <MiniTag compact={isMobile}>Override</MiniTag>}
+                              {partial && (
+                                <MiniTag color={C.brand} bg={C.brandBg} compact={isMobile}>
+                                  {r.activeMonths}/{r.monthsInQuarter} months
+                                </MiniTag>
+                              )}
+                            </>}
+                          />
                         </td>
                         {!isMobile && r.months.map(m => (
                           <td
@@ -451,7 +455,8 @@ export default function ProfitSharingPage() {
                         <td style={{
                           ...tdNum,
                           fontWeight: 700,
-                          fontSize: 14.5,
+                          fontSize: isMobile ? 13 : 14.5,
+                          whiteSpace: 'nowrap',
                           color: amount > 0 ? C.text : C.faint,
                         }}>
                           {amount > 0 ? fmtRM(r.amount) : '–'}
@@ -476,7 +481,8 @@ export default function ProfitSharingPage() {
                     <td style={{ ...tdFootNum, color: C.textSub }}>100.0%</td>
                     <td style={{
                       ...tdFootNum,
-                      fontSize: 14.5,
+                      fontSize: isMobile ? 13 : 14.5,
+                      whiteSpace: 'nowrap',
                       color: amount > 0 ? C.text : C.faint,
                     }}>
                       {amount > 0 ? fmtRM(distribution.rows.reduce((s, r) => s + r.amount, 0)) : '–'}
@@ -622,7 +628,7 @@ function PoolCard({
         borderTop: `1px solid ${C.divider}`,
       }}>
         {monthlyPools.map((m, i) => (
-          <MonthTile key={m.monthIdx} m={m} targetPctNum={targetPctNum} hasLeftBorder={i > 0} />
+          <MonthTile key={m.monthIdx} m={m} targetPctNum={targetPctNum} hasLeftBorder={i > 0} compact={compact} />
         ))}
       </div>
     </div>
@@ -663,10 +669,13 @@ function MonthTile({
   m,
   targetPctNum,
   hasLeftBorder,
+  compact,
 }: {
   m: MonthlyPool;
   targetPctNum: number;
   hasLeftBorder: boolean;
+  /** Phone width: small text goes up to 11 px and a pending month isn't faded. */
+  compact?: boolean;
 }) {
   const ratioPct = m.ratio === null ? null : m.ratio * 100;
   const ratioLabel = ratioPct === null ? '—' : `${ratioPct.toFixed(0)}%`;
@@ -704,7 +713,8 @@ function MonthTile({
       position: 'relative',
       padding: `${SP[4]}px ${SP[5]}px ${SP[4]}px`,
       borderLeft: hasLeftBorder ? `1px solid ${C.divider}` : 'none',
-      opacity: isPending ? 0.6 : 1,
+      // The fade drops text below readable contrast on a phone; the Forecast tag already says it's pending.
+      opacity: isPending && !compact ? 0.6 : 1,
       background: isMissed ? C.surfaceFail : C.surface,
     }}>
       {/* Top accent stripe */}
@@ -720,9 +730,9 @@ function MonthTile({
       }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: SP[2], fontSize: 12.5, fontWeight: 600, color: C.text }}>
           {MONTH_LABELS[m.monthIdx]}
-          {m.isForecast && <MiniTag>Forecast</MiniTag>}
+          {m.isForecast && <MiniTag compact={compact}>Forecast</MiniTag>}
         </span>
-        <StatusPill hit={m.hit} hasRatio={hasRatio} isPending={isPending} />
+        <StatusPill hit={m.hit} hasRatio={hasRatio} isPending={isPending} compact={compact} />
       </div>
 
       {/* Row 2: ratio % — supporting metric, not the focal point */}
@@ -749,7 +759,7 @@ function MonthTile({
       </div>
 
       {/* Row 3: Secondary label */}
-      <div style={{ marginTop: 2, fontSize: 10.5, color: C.faint, fontWeight: 500 }}>
+      <div style={{ marginTop: 2, fontSize: smallText(10.5, compact), color: C.faint, fontWeight: 500 }}>
         Expense ratio · target ≤ {targetPctNum.toFixed(0)}%
       </div>
 
@@ -786,7 +796,7 @@ function MonthTile({
         borderTop: `1px solid ${C.dividerSoft}`,
         display: 'flex', alignItems: 'baseline', justifyContent: 'space-between',
       }}>
-        <span style={{ fontSize: 10.5, color: C.muted, fontWeight: 600, textTransform: 'uppercase' as const, letterSpacing: '0.05em' }}>Pool</span>
+        <span style={{ fontSize: smallText(10.5, compact), color: C.muted, fontWeight: 600, textTransform: 'uppercase' as const, letterSpacing: '0.05em' }}>Pool</span>
         <span
           title={isPending && m.projectedPool > 0
             ? `Projected ${fmtRM(m.projectedPool)} — not in pool until month closes`
@@ -811,11 +821,12 @@ function MonthTile({
 }
 
 // ── Status Pill ────────────────────────────────────────────────────────
-function StatusPill({ hit, hasRatio, isPending }: { hit: boolean; hasRatio: boolean; isPending?: boolean }) {
+function StatusPill({ hit, hasRatio, isPending, compact }: { hit: boolean; hasRatio: boolean; isPending?: boolean; compact?: boolean }) {
+  const fontSize = smallText(10, compact);
   if (isPending) {
     return (
       <span style={{
-        fontSize: 10, fontWeight: 600, color: C.faint,
+        fontSize, fontWeight: 600, color: C.faint,
         textTransform: 'uppercase' as const, letterSpacing: '0.06em',
       }}>
         Pending
@@ -825,7 +836,7 @@ function StatusPill({ hit, hasRatio, isPending }: { hit: boolean; hasRatio: bool
   if (!hasRatio) {
     return (
       <span style={{
-        fontSize: 10, fontWeight: 600, color: C.faint,
+        fontSize, fontWeight: 600, color: C.faint,
         textTransform: 'uppercase' as const, letterSpacing: '0.06em',
       }}>
         No data
@@ -840,35 +851,12 @@ function StatusPill({ hit, hasRatio, isPending }: { hit: boolean; hasRatio: bool
       padding: '2px 8px',
       background: bg, color,
       borderRadius: 999,
-      fontSize: 10, fontWeight: 700,
+      fontSize, fontWeight: 700,
       textTransform: 'uppercase' as const, letterSpacing: '0.06em',
       lineHeight: 1.5,
     }}>
       <FontAwesomeIcon icon={hit ? faCheck : faXmark} style={{ fontSize: 8 }} />
       {hit ? 'Met' : 'Missed'}
-    </span>
-  );
-}
-
-// ── Mini tag (Override / Forecast / partial-months) ────────────────────
-function MiniTag({ children, color, bg, title }: { children: React.ReactNode; color?: string; bg?: string; title?: string }) {
-  return (
-    <span
-      title={title}
-      style={{
-        display: 'inline-block',
-        padding: '2px 7px',
-        fontSize: 10,
-        fontWeight: 700,
-        borderRadius: 999,
-        background: bg ?? C.divider,
-        color: color ?? C.muted,
-        textTransform: 'uppercase',
-        letterSpacing: '0.06em',
-        lineHeight: 1.4,
-      }}
-    >
-      {children}
     </span>
   );
 }

@@ -20,6 +20,7 @@ export default function EarningRulesPage() {
     <PointsItemList<ManagedEarningRule> kind="rule" query={query} staffOrder={byMostPoints}
       allOffNote="Every rule is off, so staff see no ways to earn."
       icon={r => resolveRuleIcon(r.icon)} description={r => r.description}
+      subName={r => r.labelZh ? <div lang="zh" style={{ fontSize: 13, color: C.body }}>{r.labelZh}</div> : null}
       columns={[
         { label: 'Core values', width: 200, cell: r => <CoreValuesCell names={valueNames(r)} /> },
         { label: 'Points', width: 96, right: true, cell: r => <span style={{ fontWeight: 600, color: C.text }}>{pointsOf(r)}</span> },

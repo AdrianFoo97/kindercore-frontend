@@ -37,7 +37,7 @@ const { default: PointsRewardsRedirect } = await import('../../pages/settings/po
 const { default: SettingsLayout } = await import('../../pages/settings/SettingsLayout.js');
 
 const DAY = '2026-12-01T02:00:00Z';
-type Rule = { id: string; label: string; amount?: number; coreValues?: { id: string; name: string }[]; active?: boolean; description?: string | null; staffCanRequest?: boolean; requestLimit?: number | null; staffCanRequestSelf?: boolean; selfRequestLimit?: number | null; receiveLimit?: number | null };
+type Rule = { id: string; label: string; amount?: number; coreValues?: { id: string; name: string }[]; active?: boolean; description?: string | null; staffCanRequest?: boolean; requestLimit?: number | null; staffCanRequestSelf?: boolean; selfRequestLimit?: number | null; receiveLimit?: number | null; labelZh?: string | null };
 type Reward = { id: string; label: string; rmValue: string | null; active?: boolean; cost?: number; stock?: 'in' | 'limited' | 'out' };
 const USED = { last12Months: 0, total: 0, lastOn: null };
 const rule = (r: Rule) => ({ icon: 'star', description: null, amount: 50, coreValues: [], active: true, usage: USED, createdAt: DAY, updatedAt: DAY, ...r });
@@ -236,6 +236,15 @@ describe('Settings — the Earning rules list', () => {
     expect(cells(await rowOf('Kind words'))[0]).toBe('Kind wordsNominate a colleague (no limit)');
     expect(cells(await rowOf('Training'))[0]).toBe('TrainingUp to 2 a month per person · Nominate themselves (2 a month)');
     expect(cells(await rowOf('On time'))[0]).toBe('On time');
+  });
+  it('shows a rule’s Chinese name under its English name, marked as Chinese — and nothing for a rule without one (FB-165)', async () => {
+    openRules({ id: 'r-1', label: 'Love children', labelZh: '关爱孩子', description: 'Every day' }, { id: 'r-2', label: 'On time' });
+    const row = await rowOf('Love children');
+    const zh = within(row).getByText('关爱孩子');
+    expect(zh).toHaveAttribute('lang', 'zh');
+    expect(within(row).getByRole('link', { name: 'Love children' }).compareDocumentPosition(zh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cells(row)[0]).toBe('Love children关爱孩子Every day');
+    expect((await rowOf('On time')).querySelector('[lang="zh"]')).toBeNull();
   });
 });
 
