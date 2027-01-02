@@ -1,3 +1,4 @@
+import { safeTopPage } from '../components/common/safeArea.js';
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleCheck, faIdCard } from '@fortawesome/free-solid-svg-icons';
@@ -100,7 +101,7 @@ function Field({ label, required, children }: { label: string; required?: boolea
 }
 
 const s = {
-  page: { minHeight: '100vh', background: C.bg, display: 'flex', justifyContent: 'center', padding: '32px 16px', fontFamily: 'system-ui, -apple-system, sans-serif' } as React.CSSProperties,
+  page: { minHeight: '100vh', background: C.bg, display: 'flex', justifyContent: 'center', padding: '32px 16px', ...safeTopPage(32), fontFamily: 'system-ui, -apple-system, sans-serif' } as React.CSSProperties,
   card: { position: 'relative', width: '100%', maxWidth: 480, background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: '28px 22px', alignSelf: 'flex-start' } as React.CSSProperties,
   badge: { width: 44, height: 44, borderRadius: 12, background: '#eef2ff', color: C.primary, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, marginBottom: 14 } as React.CSSProperties,
   title: { fontSize: 22, fontWeight: 800, color: C.text, margin: '0 0 6px' } as React.CSSProperties,

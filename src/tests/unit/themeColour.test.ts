@@ -51,4 +51,11 @@ describe('The browser bar’s colour matches the top of each page (the user, 202
       expect(at('/privacy', isMobile)).toBe(WHITE);
     }
   });
+
+  it('is white on the enquiry pages, at every width', () => {
+    for (const isMobile of [true, false]) {
+      expect(at('/enquiry', isMobile)).toBe(WHITE);
+      expect(at('/enquiry/form', isMobile)).toBe(WHITE);
+    }
+  });
 });

@@ -1,3 +1,4 @@
+import { PHONE_POPUP_MAX_HEIGHT, PHONE_POPUP_PADDING } from '../common/phonePopup.js';
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faXmark, faPen } from '@fortawesome/free-solid-svg-icons';
@@ -311,8 +312,8 @@ export default function EditLeadModal({ lead, lostReasons, onClose, onSaved }: {
 }
 
 const mo: Record<string, React.CSSProperties> = {
-  backdrop: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 },
-  card: { background: '#fff', borderRadius: 12, padding: 28, width: '100%', maxWidth: 600, maxHeight: '85vh', overflowY: 'auto' as const, boxShadow: '0 8px 32px rgba(0,0,0,0.2)', boxSizing: 'border-box' },
+  backdrop: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: PHONE_POPUP_PADDING, boxSizing: 'border-box' },
+  card: { background: '#fff', borderRadius: 12, padding: 28, width: '100%', maxWidth: 600, maxHeight: PHONE_POPUP_MAX_HEIGHT, overflowY: 'auto' as const, boxShadow: '0 8px 32px rgba(0,0,0,0.2)', boxSizing: 'border-box' },
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   title: { margin: 0, fontSize: 18 },
   closeBtn: { background: 'none', border: 'none', fontSize: 18, cursor: 'pointer', color: '#718096', lineHeight: 1 },

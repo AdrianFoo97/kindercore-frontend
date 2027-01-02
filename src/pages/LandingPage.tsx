@@ -1,3 +1,4 @@
+import { safeTopPage, SCREEN_BELOW_STATUS_BAR } from '../components/common/safeArea.js';
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -30,10 +31,11 @@ export default function LandingPage() {
   return (
     <div style={{
       minHeight: '100vh',
+      ...safeTopPage(),
       fontFamily: "'Noto Sans SC', 'Inter', system-ui, -apple-system, sans-serif",
       background: '#f5f6fa',
     }}>
-      <div style={{ maxWidth: isDesktop ? undefined : 480, margin: '0 auto', minHeight: '100vh', overflow: isDesktop ? undefined : 'hidden' }}>
+      <div style={{ maxWidth: isDesktop ? undefined : 480, margin: '0 auto', minHeight: SCREEN_BELOW_STATUS_BAR, overflow: isDesktop ? undefined : 'hidden' }}>
 
         {/* ── Top CTA strip — navy full-row banner above the logo so
             visitors who already want to enquire have a single tap to

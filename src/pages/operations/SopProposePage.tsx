@@ -1,3 +1,4 @@
+import { BELOW_TOP_BAR } from '../../components/common/navbarHeight.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
@@ -60,7 +61,6 @@ const TEACHER_FONT =
   'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const RADIUS = 14;
 const SHADOW = '0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.06)';
-const NAVBAR_HEIGHT = 50;
 const SECTION_ACCENTS = ['#5a67d8', '#0d9488', '#b45309', '#be185d', '#0369a1', '#7c3aed'];
 
 // "faClipboardCheck" → "Clipboard Check" — a real label for screen
@@ -756,7 +756,7 @@ export default function SopProposePage() {
   // normally the admin Navbar's height, but the floating TeacherTopBar
   // doesn't reserve real layout space, so the drawer can safely start at
   // the very top there instead.
-  const drawerTopOffset = fromTeacherApp && isMobile ? 0 : NAVBAR_HEIGHT;
+  const drawerTopOffset = fromTeacherApp && isMobile ? 0 : BELOW_TOP_BAR;
 
   return (
     <div style={pageStyle} ref={topRef}>
@@ -1421,7 +1421,7 @@ function ProposeStepDrawer({
   sections: string[];
   /** Fixed top offset for the overlay/panel — see SopProposePage's
    *  drawerTopOffset comment. Defaults to the admin Navbar's height. */
-  topOffset?: number;
+  topOffset?: number | string;
   /** Everything below only matters for teacher mobile — the parent
    *  page's own inputStyle/font-size-16 fix (avoids iOS auto-zoom on
    *  focus) and rounder corners never reached this drawer, since it's a
@@ -1467,12 +1467,12 @@ function ProposeStepDrawer({
   // heading now passing right under the floating collapsed-title pill.
   return createPortal(
     <>
-      <div style={{ ...drawerS.overlay, top: topOffset ?? NAVBAR_HEIGHT }} onClick={onCancel} />
+      <div style={{ ...drawerS.overlay, top: topOffset ?? BELOW_TOP_BAR }} onClick={onCancel} />
       <div
         style={{
           ...drawerS.panel,
           ...sopAccentVars,
-          top: topOffset ?? NAVBAR_HEIGHT,
+          top: topOffset ?? BELOW_TOP_BAR,
           ...(isMobile ? { width: 'auto', left: 0 } : null),
           // Teacher mode: a full-screen takeover, same top-to-bottom
           // panel as admin's drawer (drawerS.panel already sets
@@ -1776,7 +1776,7 @@ const sTeacher: Record<string, React.CSSProperties> = {
 
 const drawerS: Record<string, React.CSSProperties> = {
   overlay: {
-    position: 'fixed', top: NAVBAR_HEIGHT, left: 0, right: 0, bottom: 0,
+    position: 'fixed', top: BELOW_TOP_BAR, left: 0, right: 0, bottom: 0,
     // Above TeacherMobileNav's floating capsule (zIndex 50) — this panel
     // reaches all the way to the bottom of the screen, and without this
     // the nav sat on top of its own footer buttons, blocking taps on
@@ -1784,7 +1784,8 @@ const drawerS: Record<string, React.CSSProperties> = {
     background: 'rgba(15,23,42,0.28)', zIndex: 55,
   },
   panel: {
-    position: 'fixed', top: NAVBAR_HEIGHT, right: 0, bottom: 0, width: 440, maxWidth: '100vw',
+    position: 'fixed', top: BELOW_TOP_BAR, right: 0, bottom: 0, width: 440, maxWidth: '100vw',
+    paddingBottom: 'env(safe-area-inset-bottom)',
     background: '#fff', borderLeft: `1px solid ${C.cardBorder}`,
     boxShadow: '-8px 0 28px rgba(15,23,42,0.08)', zIndex: 56,
     display: 'flex', flexDirection: 'column' as const,

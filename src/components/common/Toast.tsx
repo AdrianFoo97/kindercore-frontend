@@ -48,7 +48,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         // box only gets half the screen to grow into, so on a phone it wrapped
         // into a tall, narrow block over the content.
         <div style={{
-          position: 'fixed', top: 'calc(env(safe-area-inset-top) + 16px)', left: 16, right: 16, zIndex: 9999,
+          position: 'fixed', top: 'calc(env(safe-area-inset-top) + 16px)', left: 'max(16px, env(safe-area-inset-left))', right: 'max(16px, env(safe-area-inset-right))', zIndex: 9999,
           display: 'flex', justifyContent: 'center', pointerEvents: 'none',
         }}>
           <style>{`

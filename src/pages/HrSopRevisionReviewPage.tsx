@@ -1,3 +1,4 @@
+import { BELOW_TOP_BAR } from '../components/common/navbarHeight.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import StepPhoto from './operations/guidePhotos/StepPhoto.js';
@@ -59,7 +60,6 @@ const C = {
 };
 const RADIUS = 14;
 const SHADOW = '0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.06)';
-const NAVBAR_HEIGHT = 50;
 const SECTION_ACCENTS = ['#5a67d8', '#0d9488', '#b45309', '#be185d', '#0369a1', '#7c3aed'];
 
 interface DraftStep extends ProposedStep {
@@ -674,8 +674,8 @@ function StepDrawer({
 
   return createPortal(
     <>
-      <div style={{ ...drawerS.overlay, top: NAVBAR_HEIGHT }} onClick={onCancel} />
-      <div style={{ ...drawerS.panel, top: NAVBAR_HEIGHT }}>
+      <div style={{ ...drawerS.overlay, top: BELOW_TOP_BAR }} onClick={onCancel} />
+      <div style={{ ...drawerS.panel, top: BELOW_TOP_BAR }}>
         <div style={drawerS.header}>
           <div>
             <div style={drawerS.title}>{mode === 'edit' ? 'Edit step' : 'Add step'}</div>
@@ -794,7 +794,7 @@ const sMobile: Record<string, React.CSSProperties> = {
 
 const drawerS: Record<string, React.CSSProperties> = {
   overlay: { position: 'fixed', left: 0, right: 0, bottom: 0, background: 'rgba(15,23,42,0.28)', zIndex: 55 },
-  panel: { position: 'fixed', right: 0, bottom: 0, width: 440, maxWidth: '100vw', background: '#fff', borderLeft: `1px solid ${C.cardBorder}`, boxShadow: '-8px 0 28px rgba(15,23,42,0.08)', zIndex: 56, display: 'flex', flexDirection: 'column' as const },
+  panel: { position: 'fixed', right: 0, bottom: 0, width: 440, maxWidth: '100vw', paddingBottom: 'env(safe-area-inset-bottom)', background: '#fff', borderLeft: `1px solid ${C.cardBorder}`, boxShadow: '-8px 0 28px rgba(15,23,42,0.08)', zIndex: 56, display: 'flex', flexDirection: 'column' as const },
   header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', padding: '18px 20px', borderBottom: `1px solid ${C.divider}` },
   title: { fontSize: 15, fontWeight: 700, color: C.text },
   context: { marginTop: 3, fontSize: 11.5, color: C.mutedSoft },

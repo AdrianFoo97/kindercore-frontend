@@ -1,3 +1,4 @@
+import { PHONE_POPUP_MAX_HEIGHT, PHONE_POPUP_PADDING } from '../../components/common/phonePopup.js';
 import { useEffect, useId, useRef, type CSSProperties } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleInfo, faThumbtack, faXmark } from '@fortawesome/free-solid-svg-icons';
@@ -116,7 +117,7 @@ export default function MissionDetailPopup({
         background: 'rgba(15,23,42,0.45)',
         backdropFilter: 'blur(2px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 20, boxSizing: 'border-box' as const,
+        padding: PHONE_POPUP_PADDING, boxSizing: 'border-box' as const,
         animation: 'tmbv-fade 180ms ease',
       }}
     >
@@ -132,7 +133,7 @@ export default function MissionDetailPopup({
         style={{
           outline: 'none',
           background: '#fff', color: STAFF.ink,
-          width: '100%', maxWidth: 480, maxHeight: '85vh',
+          width: '100%', maxWidth: 480, maxHeight: PHONE_POPUP_MAX_HEIGHT,
           overflowY: 'auto' as const,
           borderRadius: STAFF_RADIUS.banner,
           padding: '16px 20px 24px',

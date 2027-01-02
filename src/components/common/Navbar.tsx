@@ -923,7 +923,7 @@ export default function Navbar({ mode }: { mode?: BarView } = {}) {
     `}</style>
     {/* The compact tier tightens only the left padding: the right-hand cluster stays put between views. */}
     <nav ref={navRef} style={{ ...styles.nav,
-      padding: navCollapsed ? '0 12px' : navCompact ? '0 24px 0 16px' : '0 24px', gap: navCompact ? 12 : styles.nav.gap }}>
+      ...navSidePadding(navCollapsed ? [12, 12] : navCompact ? [16, 24] : [24, 24]), gap: navCompact ? 12 : styles.nav.gap }}>
       {/* ── Mobile/Tablet/overflow: hamburger on left ── */}
       {navCollapsed && (
         <button onClick={() => setMobileMenuOpen(o => !o)} className="nav-bar-control" aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'} title={mobileMenuOpen ? 'Close menu' : 'Open menu'} style={{
@@ -1018,8 +1018,8 @@ export default function Navbar({ mode }: { mode?: BarView } = {}) {
     {/* ── Mobile drawer ── */}
     {navCollapsed && mobileMenuOpen && (
       <>
-        <div onClick={closeAll} style={{ position: 'fixed', inset: 0, top: NAVBAR_HEIGHT, background: 'rgba(0,0,0,0.3)', zIndex: 99 }} />
-        <div style={{ position: 'fixed', top: NAVBAR_HEIGHT, left: 0, right: 0, bottom: 0, background: '#fff', zIndex: 100, overflowY: 'auto', boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}>
+        <div onClick={closeAll} style={{ position: 'fixed', inset: 0, top: `calc(${NAVBAR_HEIGHT}px + env(safe-area-inset-top))`, background: 'rgba(0,0,0,0.3)', zIndex: 99 }} />
+        <div style={{ position: 'fixed', top: `calc(${NAVBAR_HEIGHT}px + env(safe-area-inset-top))`, left: 0, right: 0, bottom: 0, paddingBottom: 'env(safe-area-inset-bottom)', background: '#fff', zIndex: 100, overflowY: 'auto', boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}>
           {renderNavItems(true)}
           {/* Account: My Notifications, Bug Reports, Feature Requests, then user info + Sign out at bottom (same as the desktop account menu) */}
           <Link to={myNotificationsPath} onClick={closeAll}
@@ -1248,11 +1248,15 @@ const modal: Record<string, React.CSSProperties> = {
   },
 };
 
+/** The bar's side padding, kept clear of a phone-on-its-side's notch (the viewport is viewport-fit=cover). */
+function navSidePadding([left, right]: [number, number]): React.CSSProperties {
+  return { paddingLeft: `max(${left}px, env(safe-area-inset-left))`, paddingRight: `max(${right}px, env(safe-area-inset-right))` };
+}
+
 const styles: Record<string, React.CSSProperties> = {
   nav: {
     display: 'flex',
     alignItems: 'center',
-    padding: '0 24px',
     height: NAVBAR_HEIGHT,
     background: ADMIN_BAR_BLUE,
     color: '#fff',

@@ -1,3 +1,4 @@
+import { PHONE_POPUP_MAX_HEIGHT, PHONE_POPUP_PADDING } from '../common/phonePopup.js';
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faXmark } from '@fortawesome/free-solid-svg-icons';
@@ -215,12 +216,12 @@ const modal: Record<string, React.CSSProperties> = {
   notice: { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 12px', marginBottom: 12, borderRadius: 8, border: '1px solid #c7d2fe', background: '#eef2ff', color: '#3730a3', fontSize: 13, lineHeight: 1.45 },
   noticeBtn: { minHeight: 32, padding: '0 12px', borderRadius: 8, border: '1px solid #a5b4fc', background: '#fff', color: '#3730a3', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' },
   backdrop: {
-    position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.4)', padding: 16,
+    position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.4)', padding: PHONE_POPUP_PADDING, boxSizing: 'border-box',
     display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
   },
   card: {
     background: '#fff', borderRadius: 16, padding: '28px 32px',
-    width: '100%', maxWidth: 520, maxHeight: '88vh',
+    width: '100%', maxWidth: 520, maxHeight: PHONE_POPUP_MAX_HEIGHT,
     display: 'flex', flexDirection: 'column',
     boxShadow: '0 24px 64px rgba(0,0,0,0.15)',
   },

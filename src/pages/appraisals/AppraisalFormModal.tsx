@@ -1,3 +1,4 @@
+import { PHONE_POPUP_MAX_HEIGHT, PHONE_POPUP_PADDING } from '../../components/common/phonePopup.js';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -207,8 +208,8 @@ const s = {
   modeOn: { background: '#fff', color: '#5a67d8', boxShadow: '0 1px 2px rgba(15,23,42,0.08)' } as React.CSSProperties,
   context: { display: 'flex', gap: 16, padding: '12px 14px', marginBottom: 16, borderRadius: 12, background: '#f8fafc', border: '1px solid #eef0f4' } as React.CSSProperties,
   warn: { padding: '8px 12px', marginBottom: 12, borderRadius: 8, background: '#fef9c3', color: '#854d0e', fontSize: 12, fontWeight: 500 } as React.CSSProperties,
-  backdrop: { position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 1000 } as React.CSSProperties,
-  card: { background: '#fff', borderRadius: 16, padding: '24px 26px', width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 64px rgba(0,0,0,0.15)' } as React.CSSProperties,
+  backdrop: { position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: PHONE_POPUP_PADDING, boxSizing: 'border-box', zIndex: 1000 } as React.CSSProperties,
+  card: { background: '#fff', borderRadius: 16, padding: '24px 26px', width: '100%', maxWidth: 480, maxHeight: PHONE_POPUP_MAX_HEIGHT, overflowY: 'auto', boxShadow: '0 24px 64px rgba(0,0,0,0.15)' } as React.CSSProperties,
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 16 } as React.CSSProperties,
   title: { margin: 0, fontSize: 18, fontWeight: 700, color: '#0f172a' } as React.CSSProperties,
   sub: { margin: '4px 0 0', fontSize: 13, color: '#64748b' } as React.CSSProperties,

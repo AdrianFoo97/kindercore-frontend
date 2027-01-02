@@ -1,3 +1,5 @@
+import { safeTopPage } from '../components/common/safeArea.js';
+
 // Public page — Terms of Service. Hosted at /terms so the URL can be
 // listed in the Google OAuth consent screen + reviewed by Google's
 // verification team. Edit the COMPANY constants at the top to match
@@ -188,6 +190,7 @@ const pageStyle: React.CSSProperties = {
   minHeight: '100vh',
   background: '#f8fafc',
   padding: '40px 20px 80px',
+  ...safeTopPage(40),
   fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
   color: '#1e293b',
   lineHeight: 1.65,

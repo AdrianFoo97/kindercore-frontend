@@ -14,7 +14,7 @@ const WHITE = '#ffffff';
 export const FULL_SCREEN = /^\/tools\/operations-planner(\/edit)?\/?$/;
 
 /** Pages outside the signed-in app (App.tsx declares their routes; keep the two in step when one is added). */
-const PUBLIC_PATHS = new Set(['/', '/login', '/setup', '/privacy', '/terms', '/apply', '/join']);
+const PUBLIC_PATHS = new Set(['/', '/login', '/setup', '/privacy', '/terms', '/apply', '/join', '/enquiry', '/enquiry/form']);
 
 /**
  * The browser bar's colour (theme-color) matches the very top of the screen (the user, 2027-01-01; UI-CONVENTIONS §5):

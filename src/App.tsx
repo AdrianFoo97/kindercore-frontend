@@ -10,7 +10,7 @@ import { useIsMobile } from './hooks/useIsMobile.js';
 import { FIRST_ENTRY_STATE } from './hooks/useGoBack.js';
 import { useScrollMemory } from './hooks/useScrollMemory.js';
 import { usePhonePageChrome } from './hooks/usePhonePageChrome.js';
-import { FULL_SCREEN, useThemeColour } from './utils/themeColour.js';
+import { ADMIN_BAR_BLUE, FULL_SCREEN, useThemeColour } from './utils/themeColour.js';
 import { ToastProvider } from './components/common/Toast.js';
 import { DeleteDialogProvider } from './components/common/DeleteDialog.js';
 import LoginPage from './pages/LoginPage.js';
@@ -280,7 +280,7 @@ function ProtectedLayout() {
   const managerTeacherId = managerHeaderTeacherId(isMobile, pathname, search, user?.teacherId);
   // What is stuck to the top of the screen on a phone: the staff top bar, the Manager view's bar, or the admin bar.
   const topSpace = staffView ? TEACHER_TOPBAR_SPACE
-    : managerTeacherId ? `calc(${MANAGER_TOPBAR_HEIGHT}px + env(safe-area-inset-top))` : `${NAVBAR_HEIGHT}px`;
+    : managerTeacherId ? `calc(${MANAGER_TOPBAR_HEIGHT}px + env(safe-area-inset-top))` : `calc(${NAVBAR_HEIGHT}px + env(safe-area-inset-top))`;
   usePhonePageChrome(pageScrolls && signedIn, { staffView, topSpace });
   useStaffFocusColour();
   // The Planner's ← returns to the page they came from (plannerBack.ts).
@@ -303,7 +303,9 @@ function ProtectedLayout() {
       ? { display: 'flex', flexDirection: 'column', minHeight: '100vh' }
       : { display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
       {/* On a phone the page scrolls, so the admin bar and the Manager view's bar stick to the top as they did before. */}
-      <div style={pageScrolls ? { position: 'sticky', top: 0, zIndex: STICKY_BAR_Z } : { display: 'contents' }}>
+      {/* The admin bar's blue also fills the status bar's height above it (the Manager view's bar pads itself). */}
+      <div style={pageScrolls ? { position: 'sticky', top: 0, zIndex: STICKY_BAR_Z,
+        ...(managerTeacherId || showTeacherChrome ? null : { paddingTop: 'env(safe-area-inset-top)', background: ADMIN_BAR_BLUE }) } : { display: 'contents' }}>
         {managerTeacherId ? <ManagerTopBar teacherId={managerTeacherId} /> : !showTeacherChrome && <Navbar mode={staffView ? 'staff' : 'manager'} />}
       </div>
       <div
@@ -314,6 +316,8 @@ function ProtectedLayout() {
           // The containing block for anything absolutely placed without a positioned parent (e.g. screen-reader-only
           // text): without it, such text is placed against the page itself and makes the whole window scroll too.
           position: 'relative',
+          // A phone on its side gets this layout: keep content clear of the notch.
+          paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)',
           paddingBottom: showBottomNavSpace ? TEACHER_NAV_SPACE : undefined,
           // Same colour as the page (the staff app's pale violet in the staff view, at every width), so the space kept
           // free under the floating bottom nav doesn't show as a strip of another colour.

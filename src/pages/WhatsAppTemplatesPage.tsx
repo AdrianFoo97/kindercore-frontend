@@ -593,7 +593,7 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 600,
   },
   toast: {
-    position: 'fixed', top: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9999,
+    position: 'fixed', top: 'calc(24px + env(safe-area-inset-top))', left: '50%', transform: 'translateX(-50%)', zIndex: 9999,
     background: '#0f172a', color: '#fff', padding: '10px 24px', borderRadius: 8,
     fontSize: 13, fontWeight: 600, boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
   },

@@ -349,6 +349,7 @@ const s: Record<string, React.CSSProperties> = {
   topBar: {
     position: 'sticky' as const,
     top: 0,
+    paddingTop: 'env(safe-area-inset-top)',
     zIndex: 50,
     background: 'rgba(255,255,255,0.92)',
     backdropFilter: 'blur(10px)',

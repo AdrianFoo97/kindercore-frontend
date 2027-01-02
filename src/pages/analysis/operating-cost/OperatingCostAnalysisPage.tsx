@@ -1,3 +1,4 @@
+import { BELOW_TOP_BAR, NAVBAR_HEIGHT } from '../../../components/common/navbarHeight.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ComposedChart, LineChart, Bar, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid, ReferenceArea, ReferenceLine } from 'recharts';
@@ -58,7 +59,6 @@ const MAX_STACK_SERIES = 8;
 
 /** The app's Navbar is always on screen above the scroll container, so anything
  *  fixed to the viewport has to clear it. */
-const NAVBAR_HEIGHT = 50;
 
 function fmtRM(v: number) {
   const sign = v < 0 ? '−' : '';
@@ -817,7 +817,7 @@ export default function OperatingCostAnalysisPage() {
           className="oc-floating-bar"
           style={{
             position: 'fixed',
-            top: NAVBAR_HEIGHT + SP.md,
+            top: `calc(${BELOW_TOP_BAR} + ${SP.md}px)`,
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 30,

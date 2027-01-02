@@ -1,3 +1,4 @@
+import { safeTopPage, SCREEN_BELOW_STATUS_BAR } from '../components/common/safeArea.js';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -266,10 +267,11 @@ export default function EnquiryFormPage() {
   return (
     <div style={{
       minHeight: '100vh',
+      ...safeTopPage(),
       fontFamily: "'Noto Sans SC', 'Inter', system-ui, -apple-system, sans-serif",
       background: '#f0f4f8',
     }}>
-      <div style={{ maxWidth: 480, margin: '0 auto', minHeight: '100vh' }}>
+      <div style={{ maxWidth: 480, margin: '0 auto', minHeight: SCREEN_BELOW_STATUS_BAR }}>
 
         {/* Back button — hide on success */}
         {!submitted && (

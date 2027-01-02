@@ -5,6 +5,7 @@ import { faCamera, faReceipt } from '@fortawesome/free-solid-svg-icons';
 import { fetchReceipt, markBought, refreshPurchaseLists, type PurchaseRequest, type SaveBought } from '../../api/purchaseRequests.js';
 import FormModal from '../../components/common/FormModal.js';
 import { useToast } from '../../components/common/Toast.js';
+import { PHONE_POPUP_PADDING } from '../../components/common/phonePopup.js';
 
 // Shopping List → a bought item's "Cost & receipt": what it cost (RM) and a
 // photo of the receipt. Both optional — fill in now at the till, or later.
@@ -108,7 +109,7 @@ export function ReceiptThumb({ requestId, size = THUMB }: { requestId: string; s
       </button>
       {open && (
         <div role="dialog" aria-modal="true" aria-label="Receipt" onClick={() => setOpen(false)} style={{
-          position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(2,6,23,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, cursor: 'zoom-out',
+          position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(2,6,23,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: PHONE_POPUP_PADDING, cursor: 'zoom-out',
         }}>
           <img src={url} alt="Receipt" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 8 }} />
         </div>

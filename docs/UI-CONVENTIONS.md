@@ -436,6 +436,19 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   gets a **badge** after the name in the shape of "STARTS · DEC 4", amber (`#fffbeb` / `#b45309`, `faCircleExclamation`):
   "NEEDS A MANAGER" / "MANAGER HAS LEFT"; the row opens the record at Reports to (`?focus=reports-to`). Phone: the
   banner full width, the badge under the name.
+- **An admin page at phone width** (audit of the Manager view pages, 2027-01-02 — what broke most often):
+  - **A card keeps its row's tap.** Where a table row opens a record on desktop, the phone card that replaces it opens
+    it too — the whole card, with a › (`.card-link`). The ⋯ stays for actions; it is never the only way in.
+  - **A card's buttons go under its content.** Only a 44 ⋯ (`RowMenu`) may sit beside the title. Verb buttons (Resolve,
+    Mark in progress, Create now) take their own row under the text, side by side or full width, never a right-hand
+    column that squeezes the title.
+  - **No sideways table that hides what matters.** The money, status or date column is visible without swiping. Keep the
+    first column and the key figure, and move the rest to the card's meta line or the record's page. A table kept for
+    comparing (a 12-month grid) pins its first column at ≤ 140 px so at least two data columns show.
+  - **List + detail becomes list → detail.** A desktop pane beside a list is a page (or a centred pop-up) on a phone,
+    opened by the tap. Never stacked under the list, where a tap seems to do nothing.
+  - State views that wrap onto a second row become the select pill ("Admin list page" above). Filters that don't fit one
+    row go two to a row at full width, or behind one "Filters" pill. Never a select cut to "All |".
 - **Choosing who a new staff member reports to** (*agreed 2026-12-04; built in v1.232.0 — details not yet re-audited*; BR-STAFF-4..17) — `ReportsToField`
   (§4) on every way of adding staff:
   - *`/teachers/new`*: the Reporting group shows for new staff too, as on every record (user's choice; the Edit page has
@@ -1352,6 +1365,23 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
   - *How to earn* (`TeacherEarnPointsPage.tsx`, *in 1.257.0, on the test site, not in production*): one `card`, a row per rule, 12 above and below, hairline between. Tile 36 at the top left ·
     12 · line 1, at least 36 high so it's level with the tile: name 15/700 (`flex: 1 1 8em`, wraps) and "+500 pts" 15/800 tabular at the right, on one baseline
     (very large text drops the points under the name). Then, the full width from the name's left edge: description 13 `RC.muted`, then the values line.
+    *Superseded for the value page and search by the expanding rows below.*
+  - *How to earn — an opened activity* (user, 2027-01-02: "this is hard to read, redesign it"; *designed, not built*;
+    `RuleList` / `RuleDetail`). **What to do first, then the facts**: the description leads, straight under the title
+    with **no "What it takes" heading** (the title is its heading); under it, the facts as **two lines at most**.
+    - Row (closed and open): padding 12 16, min 52; name 15/700 `STAFF.plum`; "+20 pts" 15/800 `STAFF.violet` tabular;
+      chevron 11 `STAFF.chevron` (decorative, never `dusk`), turns 180° (no turn under Reduce Motion). **No tint on the
+      open row** (the old `#faf7ff` made a card inside the card): it stays white; rows split by the `STAFF.hairline`
+      inset 16 (where the text starts), as the v4 look.
+    - Open, `padding: 0 16px 16px`, pulled up 4 (8 under the title block): the description **15 / 1.5 `STAFF.ink`**
+      (`pre-wrap`; ≈ 45 characters a line at 390). 12 below, the facts, a column 8 apart, each icon 14 `STAFF.violetText`
+      + 8 + text 13/500 `STAFF.dusk`:
+      - **Who puts you forward — one line, never two**: both switches → "Nominated by you or a colleague" (`faUsers`);
+        only yourself → "Nominated by you" (`faUserPlus`); only colleagues → "Nominated by a colleague" (`faUsers`);
+        neither → "Given by your manager" (`faUserTie`).
+      - **The monthly limit, only when the activity has one** (user's earlier choice, BR-PTS-368 to 370): "Earn it once
+        a month" / "Earn it up to 4 times a month" (`faCalendarCheck`). No limit → no line.
+      - No description → the facts sit straight under the title (8). Never money (BR-PTS-381).
   - *Grant points* (*1.258.0, on test, not in production*): under For, a `FieldHint` "Core values: Kindness · Respect"; nothing for none or "Other reason".
     The picked rule stays as it was picked (name, points, values) while the pop-up is open: a refresh behind it never changes or removes it, also when the
     rule was only switched off. Only a refused grant does (BR-PTS-161), said in the red `problemText` in place of "Couldn’t grant to Mei: …". Staff not yet
@@ -2564,13 +2594,32 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     `bottom`: Safari moves fixed chrome with its own toolbar.
   - **Heights:** `100vh` for page `minHeight`, never `dvh` (it changes while the toolbar animates and the page jumps).
   - **Nothing hides under the chrome:** `usePhonePageChrome` (`hooks/usePhonePageChrome.ts`, from `ProtectedLayout`) sets
-    `html { scroll-padding-top }` to the bar stuck to the top — `TEACHER_TOPBAR_SPACE` (staff), `NAVBAR_HEIGHT` 50 px
-    (`components/common/navbarHeight.ts`, admin), `calc(MANAGER_TOPBAR_HEIGHT px + env(safe-area-inset-top))` (Manager
-    view) — plus `scroll-padding-bottom: TEACHER_NAV_SPACE` in the staff view, so a focused field or `scrollIntoView` target
+    `html { scroll-padding-top }` to the bar stuck to the top — `TEACHER_TOPBAR_SPACE` (staff), `calc(NAVBAR_HEIGHT 50 px +
+    env(safe-area-inset-top))` (`components/common/navbarHeight.ts`, admin — its sticky wrapper fills the status-bar
+    strip with `ADMIN_BAR_BLUE`), `calc(MANAGER_TOPBAR_HEIGHT px + env(safe-area-inset-top))` (Manager view) — plus `scroll-padding-bottom: TEACHER_NAV_SPACE` in the staff view, so a focused field or `scrollIntoView` target
     never lands under a bar (WCAG 2.4.11). The same height is `--sticky-top` on `html`: **anything else sticky near the top
     of a page uses `top: calc(var(--sticky-top, 0px) + 8px)`** (e.g. `BulkCancelBar`; `RunScoreSummary` at
     `var(--sticky-top, 0px)`), never a bare `top: 8` — at phone width that slides under the bar. Sticky heads inside their
     own scroll box (a table, a pop-up's list) keep `top: 0`.
+  - **Safe areas** (user, 2027-01-02: on iPhone the top bar sat below the status bar and the tab bar above Safari's
+    toolbar, with the page showing through): the viewport is **`viewport-fit=cover`** (`index.html`), so the page runs
+    under the status bar and the home indicator, and **anything fixed or sticky at a screen edge pads
+    `env(safe-area-inset-*)` on that side** — a top bar `paddingTop: env(safe-area-inset-top)` in its own colour; a
+    bottom bar `calc(Npx + env(safe-area-inset-bottom))`; a side edge `max(Npx, env(safe-area-inset-left / right))`.
+    - *Below the top bar* — side panels and floating bars fixed near the top use **`BELOW_TOP_BAR`**
+      (`navbarHeight.ts`: `var(--sticky-top, 50px)` — the phone's bar incl. the status bar, else the computer's
+      Navbar), never `NAVBAR_HEIGHT` alone (e.g. `SopProposePage`, `HrSopRevisionReviewPage` drawers).
+    - *Pages outside the signed-in shell* (login, setup, privacy, terms, apply, join, the enquiry pages): the root
+      spreads **`safeTopPage(topPx)`** (`components/common/safeArea.ts`: border-box + `paddingTop: calc(topPx +
+      env(safe-area-inset-top))`, `topPx` = the page's own top padding), so the page's own background fills the
+      status-bar strip; a one-screen box inside it uses `minHeight: SCREEN_BELOW_STATUS_BAR`, not `100vh`. The public
+      home page's sticky bar pads itself instead.
+    - *Tall pop-ups and full-screen viewers* on a phone use `PHONE_POPUP_PADDING` / `PHONE_POPUP_MAX_HEIGHT`
+      (`phonePopup.ts`, all four insets); the bell's panel, `PrivateFileViewer` and `Toast` pad their own.
+    - Landscape: a phone on its side is ≥ 768, so it gets the computer layout, which keeps clear of the notch's sides —
+      the `Navbar`'s side padding `navSidePadding()` (`max(Npx, env(safe-area-inset-left / right))`), `ProtectedLayout`'s
+      scroll box `paddingLeft / paddingRight: env(safe-area-inset-left / right)` (`App.tsx`), `Toast` left / right
+      `max(16px, env(…))`.
   - **Pop-ups lock the window without moving it:** `useScrollLock(open)` (`hooks/useScrollLock.ts`) puts `overflow: hidden`
     on `html` while any pop-up is open (counted, so one over another is fine); the page behind keeps its spot and is exactly
     there on close (no `position: fixed` body trick — it jumps and re-opens the toolbar). Built into `FormModal`,

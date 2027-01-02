@@ -1,3 +1,4 @@
+import { BELOW_TOP_BAR } from '../../../components/common/navbarHeight.js';
 import type { CSSProperties } from 'react';
 
 // The How-To Guide page's manager view and desktop look (SopTemplateStepsPage, ManagerSteps, StepDrawer). The staff
@@ -30,7 +31,6 @@ export const TEACHER_FONT =
   'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const RADIUS = 14;
 const SHADOW = '0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.06)';
-const NAVBAR_HEIGHT = 50;
 
 export const s: Record<string, CSSProperties> = {
   page: { padding: '28px 32px', fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', background: C.bg, minHeight: '100vh', color: C.text },
@@ -234,7 +234,7 @@ export const s: Record<string, CSSProperties> = {
   // draft happens after resuming (the panel's own Cancel), not from here —
   // one control, one job.
   resumeTab: {
-    position: 'fixed' as const, top: NAVBAR_HEIGHT + 24, right: 0, zIndex: 20,
+    position: 'fixed' as const, top: `calc(${BELOW_TOP_BAR} + 24px)`, right: 0, zIndex: 20,
     width: 40, height: 40, border: 'none', borderRadius: '10px 0 0 10px',
     background: 'var(--sop-accent)', color: '#fff', cursor: 'pointer',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -244,7 +244,8 @@ export const s: Record<string, CSSProperties> = {
 
 export const drawerS: Record<string, CSSProperties> = {
   panel: {
-    position: 'fixed', top: NAVBAR_HEIGHT, right: 0, bottom: 0, width: 440, maxWidth: '100vw',
+    position: 'fixed', top: BELOW_TOP_BAR, right: 0, bottom: 0, width: 440, maxWidth: '100vw',
+    paddingBottom: 'env(safe-area-inset-bottom)',
     background: '#fff', borderLeft: `1px solid ${C.cardBorder}`,
     boxShadow: '-8px 0 28px rgba(15,23,42,0.08)',
     // Above TeacherMobileNav's floating capsule (zIndex 50) — this panel

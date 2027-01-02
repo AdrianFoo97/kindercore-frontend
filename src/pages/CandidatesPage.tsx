@@ -5835,7 +5835,7 @@ const S = {
     display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10,
     background: C.surface, border: `1px solid ${C.border}`,
     padding: 10, borderRadius: 12,
-    position: 'sticky', bottom: 12,
+    position: 'sticky', bottom: 'calc(12px + env(safe-area-inset-bottom))',
     boxShadow: SHADOW.md,
   } as React.CSSProperties,
   rejectBtn: {

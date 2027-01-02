@@ -1,3 +1,5 @@
+import { safeTopPage } from '../components/common/safeArea.js';
+import { PHONE_POPUP_MAX_HEIGHT, PHONE_POPUP_PADDING } from '../components/common/phonePopup.js';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -1094,14 +1096,14 @@ function CompareRolesModal(props: { onClose: () => void; isMobile: boolean }) {
       style={{
         position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        zIndex: 1000, padding: 16,
+        zIndex: 1000, padding: PHONE_POPUP_PADDING, boxSizing: 'border-box',
       }}
     >
       <div
         onClick={e => e.stopPropagation()}
         style={{
           background: '#fff', borderRadius: 16, width: 'min(760px, 100%)',
-          maxHeight: 'calc(100vh - 32px)', display: 'flex',
+          maxHeight: PHONE_POPUP_MAX_HEIGHT, display: 'flex',
           flexDirection: 'column', overflow: 'hidden',
           boxShadow: '0 24px 60px rgba(15,23,42,0.25)',
         }}
@@ -1351,6 +1353,7 @@ const makeStyles = (m: boolean) => ({
   shell: {
     minHeight: '100vh', background: C.bg,
     padding: m ? '32px 16px' : '12px 10px',
+    ...safeTopPage(m ? 32 : 12),
     display: 'flex', justifyContent: 'center', alignItems: 'flex-start',
     fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     color: C.text,

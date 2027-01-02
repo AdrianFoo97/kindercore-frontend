@@ -32,7 +32,7 @@ export function StickySaveBar({
         background: C.card,
         borderTop: `1px solid ${C.border}`,
         boxShadow: SHADOW.stickyBar,
-        padding: '16px 32px',
+        padding: '16px 32px calc(16px + env(safe-area-inset-bottom))',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',

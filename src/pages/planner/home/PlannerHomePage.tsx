@@ -140,7 +140,7 @@ export default function PlannerHomePage() {
 
   return (
     <div style={{ minHeight: '100vh', background: C.bg, fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', color: C.text }}>
-      <header style={{ position: 'sticky', top: 0, zIndex: 10, background: C.card, borderBottom: `1px solid ${C.border}` }}>
+      <header style={{ position: 'sticky', top: 0, zIndex: 10, paddingTop: 'env(safe-area-inset-top)', background: C.card, borderBottom: `1px solid ${C.border}` }}>
         <div style={{ maxWidth: 1040, margin: '0 auto', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           {showBack && <Link to={backPath!} title="Back" aria-label="Back" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: isMobile ? 44 : 32, height: isMobile ? 44 : 32, borderRadius: 8, border: `1px solid ${C.border}`, color: C.sub, textDecoration: 'none' }}>
             <FontAwesomeIcon icon={faArrowLeft} style={{ fontSize: 13 }} />

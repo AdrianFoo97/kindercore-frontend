@@ -1,3 +1,4 @@
+import { safeTopPage } from '../components/common/safeArea.js';
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -399,6 +400,7 @@ const globalStyles = `
 const S: Record<string, React.CSSProperties> = {
   page: {
     minHeight: '100vh',
+    ...safeTopPage(),
     display: 'flex',
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
     WebkitFontSmoothing: 'antialiased',

@@ -167,7 +167,7 @@ export default function AppraisalsPage() {
           onConfirm={() => cancel.mutate(cancelling.run!.id)}
           onCancel={() => { cancel.reset(); setCancelling(null); }} />
       )}
-      {cancel.error && <p role="alert" style={{ position: 'fixed', bottom: 16, left: 16, right: 16, textAlign: 'center', color: '#b91c1c', fontSize: 14 }}>{(cancel.error as Error).message}</p>}
+      {cancel.error && <p role="alert" style={{ position: 'fixed', bottom: 'calc(16px + env(safe-area-inset-bottom))', left: 16, right: 16, textAlign: 'center', color: '#b91c1c', fontSize: 14 }}>{(cancel.error as Error).message}</p>}
 
       {editing?.manual && (
         <AppraisalFormModal

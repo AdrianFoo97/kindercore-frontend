@@ -408,7 +408,7 @@ export default function PlannerPage() {
   }, [afterRun, data.blocksFetching, restRows.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: C.bg, fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif' }}
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', boxSizing: 'border-box', paddingTop: 'env(safe-area-inset-top)', background: C.bg, fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif' }}
       onClick={() => setSelectedIds([])}>
       <PlannerHeader
         branches={branches} branchId={branchId} onBranch={id => void (async () => { if (await autoSave.saveNow()) pick(id); })()} timetableName={timetable?.name ?? null} timetableStatus={openInfo?.status ?? null}
