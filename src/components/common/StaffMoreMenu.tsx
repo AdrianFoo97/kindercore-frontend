@@ -63,7 +63,7 @@ export default function StaffMoreMenu({ teacherId, viewSwitch, font }: {
 
   return (
     <>
-      {/* kc-glass-circle: in the staff top bar it drops its blur while the bar is collapsed (TeacherTopBar.tsx). */}
+      {/* kc-glass-circle: the top bar's glass buttons, no blur (iOS 26 Safari crops blurred fixed elements at the top, user 2027-01-02). */}
       <button className="tap kc-glass-circle" ref={buttonRef} type="button"
         onClick={() => setAnchor(open ? null : buttonRef.current?.getBoundingClientRect() ?? null)}
         aria-label={open ? 'Close menu' : 'Open menu'} title={open ? 'Close menu' : 'Open menu'} aria-expanded={open}

@@ -64,7 +64,6 @@ export const TEACHER_CONTENT_TOP =
  *  The fallbacks come last so they win: Reduce Transparency → solid, no blur; Increase Contrast → solid,
  *  no blur, a darker hairline. */
 const TOPBAR_CSS = `
-  .kc-topbar[data-collapsed] .kc-glass-circle { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   @media (prefers-reduced-transparency: reduce) {
     [data-safari-tint="top"][data-collapsed] { background-color: #f8fafc !important; }
     .kc-topbar-glass { background: #f8fafc !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

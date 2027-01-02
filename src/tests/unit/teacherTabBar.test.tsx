@@ -264,10 +264,10 @@ describe('Staff app — how the tab bar’s pill and badge move', () => {
 });
 
 // The round + button (TeacherFab) sits 16 px above the tab bar's capsule, whose top is its 64 px height over its gap
-// from the screen's foot (12, or the home indicator's safe area less 8).
+// from the screen's foot (12, or 8 above the home indicator's safe area).
 describe('Staff app — the round + button above the tab bar', () => {
   it('sits 16 px above the top of the tab bar', () => {
-    expect(TEACHER_NAV_TOP).toBe('calc(64px + max(12px, env(safe-area-inset-bottom) - 8px))');
+    expect(TEACHER_NAV_TOP).toBe('calc(64px + max(12px, calc(env(safe-area-inset-bottom) + 8px)))');
     render(<TeacherFab label="Report an incident" onClick={() => {}} />);
     const fab = screen.getByRole('button', { name: 'Report an incident' });
     // The browser (here jsdom) rewrites a calc() it is given, so the expected one goes through the same rewriting.
@@ -302,5 +302,28 @@ describe('Staff app — the tab bar’s width on a phone', () => {
     for (const tab of screen.getAllByRole('button')) {
       expect([tab.style.paddingTop, tab.style.paddingRight, tab.style.paddingBottom, tab.style.paddingLeft], tab.textContent!).toEqual(['0px', '0px', '0px', '0px']);
     }
+  });
+});
+
+// iPhone Safari (iOS 26; the user's screenshots, 2027-01-02, toolbar expanded): a pale wash behind the tab bar, ending in a
+// hard line about 8pt under it — the top of the bottom safe area, Safari's toolbar zone. The capsule sat 8px down INTO that
+// zone ("the safe area less 8"), and Safari draws its edge effect for a fixed element reaching in there. So it floats a gap
+// ABOVE the safe area instead; the space kept free under every page follows, as it is worked out from the same value.
+describe('Staff app — the tab bar floats above Safari’s toolbar zone', () => {
+  it('sits the tab bar a gap above the bottom safe area — adding to it, never reaching into it — and the capsule uses that same value', () => {
+    expect(TEACHER_NAV_TOP, 'never the safe area less a gap').not.toMatch(/env\(safe-area-inset-bottom\)\s*-/);
+    const gap = TEACHER_NAV_TOP.match(/env\(safe-area-inset-bottom\)\s*\+\s*(\d+)px/);
+    expect(gap, `a gap added to the safe area (${TEACHER_NAV_TOP})`).not.toBeNull();
+    expect(Number(gap![1]), 'a real gap above it').toBeGreaterThanOrEqual(8);
+    // The capsule's bottom is the same value the clearance is built on: the part of TEACHER_NAV_TOP after its 64px height.
+    const barBottom = TEACHER_NAV_TOP.match(/^calc\(64px \+ (.*)\)$/)?.[1];
+    expect(barBottom, 'the capsule’s gap from the foot of the screen').toBeTruthy();
+    openAt('/teachers/t-me/home');
+    const nav = screen.getByRole('navigation', { name: 'Teacher navigation' });
+    // jsdom rewrites what it is given, so the expected value goes through the same rewriting.
+    const expected = document.createElement('div');
+    expected.style.bottom = barBottom!;
+    expect(expected.style.bottom).not.toBe('');
+    expect(nav.style.bottom).toBe(expected.style.bottom);
   });
 });

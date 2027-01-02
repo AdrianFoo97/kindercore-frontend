@@ -2929,8 +2929,9 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
       instead the layer is 16 px taller than the bar and fades out over its last 16 px:
       `mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent)` (+ `-webkit-`), so its lower edge fades
       into the page. It fades in with opacity 180 ms when the page passes 4 px (built: a background / shadow transition).
-    - *Its glass circles* (back, bell, ⋯) keep their fill, border and shadow but **drop their own `backdrop-filter`
-      while the bar is collapsed** — never glass on glass; at rest (nothing under them) they keep it.
+    - *Its glass circles* (back, bell, ⋯) keep their fill, border and shadow and have **no `backdrop-filter` in any
+      state** (user, 2027-01-02: iOS 26 Safari crops blurred fixed elements at the top — only their lower part showed;
+      §8 "Materials").
     - *Tab bar*: taken out of this build — its own redesign, §5 "The tab bar, redesigned" (under
       "Staff tab bar"), supersedes what was here.
     - *Fallbacks* for the top bar's glass — the backdrop and the circles — in one block after their own rules:
@@ -3894,7 +3895,7 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
    │ │  Home  │ Timetable  Notices  Ranking Guides│
    │ ╰────────╯                                 │
    ╰────────────────────────────────────────────╯
-            ▔▔▔▔▔ home indicator ▔▔▔▔▔             bottom: max(12, safe area − 8)
+            ▔▔▔▔▔ home indicator ▔▔▔▔▔             bottom: max(12, safe area + 8)
   ```
   - *Shape and place:* a floating capsule (iOS's own tab bar today; kept — it matches the top bar's glass circles).
     `height` **64** (built 60), `padding` 4, `border-radius: 999px` (a true capsule; built 28 on 60). **Width
@@ -3902,9 +3903,10 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     Safari takes a fixed element that nearly spans the width at the foot as the page's bottom bar, paints it solid white
     and fills the gap under it; narrower ones it leaves floating. The 300 floor keeps every tab ≥ 58 wide on a 375 phone
     (80 %; the smallest iPhone width on iOS 26) so "Timetable" (11 / 700, ≈ 55 in SF) fits without shrinking the
-    label; 304 at 390. `bottom:
-    max(12px, calc(env(safe-area-inset-bottom) - 8px))` — 26 above the screen's edge on a Face ID phone, clear of the home
-    indicator (built: the safe area + 12 = 46, floating high). Each tab `flex: 1`, `padding: 0`, 56 high (≥ 44), ≈ 59
+    label; 304 at 390. **`bottom: max(12px, calc(env(safe-area-inset-bottom) + 8px))`** — 8 above the bottom safe area,
+    ≈ 42 above the screen's edge on a Face ID phone (user, 2027-01-02; was `− 8`, 26 above): dipping into the safe area
+    put the capsule in Safari's toolbar zone, and Safari drew its edge effect for it (a full-width pale wash behind the
+    capsule with a hard line under it). **Never inside the bottom safe area.** Each tab `flex: 1`, `padding: 0`, 56 high (≥ 44), ≈ 59
     wide at 390.
   - *Material* (glass): `background: rgba(255,255,255,.72)` (built .60 — the labels need a steadier
     ground), `backdrop-filter: blur(24px) saturate(180%)` (+ `-webkit-`), `border: 1px solid rgba(255,255,255,.6)` (the
@@ -3943,7 +3945,7 @@ frame: a `#F5F3FF` tint), focus-within `#7C3AED` + the same violet ring (a quiet
     rgba(248,250,252,0))`, no blur. `prefers-contrast: more` → the same, plus capsule `border: 1px solid #64748b`, inactive
     `#334155`, the pill solid `#ede9fe` with `1px solid #6d28d9`.
   - *Content clears it:* one source for the capsule's top — export `TEACHER_NAV_TOP = calc(64px + max(12px,
-    env(safe-area-inset-bottom) - 8px))`; `TEACHER_NAV_SPACE = calc(<that> + 16px)` (the shell's bottom padding:
+    env(safe-area-inset-bottom) + 8px))`; `TEACHER_NAV_SPACE = calc(<that> + 16px)` (the shell's bottom padding:
     the last content ends 16 above the bar); `TeacherFab` `bottom: calc(<TEACHER_NAV_TOP> + 16px)` (built: its own sum of
     the old constants); `ViewOnlyPill` keeps `TEACHER_NAV_SPACE + 8`. `TEACHER_NAV_HEIGHT` / `TEACHER_NAV_BOTTOM` stay
     exported only if still used.
@@ -5930,7 +5932,12 @@ materials are not taken from it beyond the glass already built. In this codebase
   - **Glass only where it's built** (user, 2026-12-30: the Liquid Glass bars): the staff tab bar (`TeacherMobileNav`)
     and the top bar's glass circles (back, bell, ⋯, the star — `glassCircle.ts` `GLASS_CIRCLE`).
     **Not a pattern for anything else** — pages, cards, pop-ups, menus and admin bars stay solid; never glass on glass
-    (the circles drop their blur while the bar is collapsed).
+    (and the circles have no blur at all — below).
+  - **The top bar's circles have no blur** (user, 2027-01-02): iOS 26 Safari crops a blurred element fixed at the top
+    of the screen, so only the circles' lower part showed. `GLASS_CIRCLE` drops `backdrop-filter` in every state; it
+    keeps the border, rims, sheen and shadow, and its fill goes a touch whiter, `rgba(255,255,255,.72) → .48` (was `.58
+    → .32` + `brightness(1.06)`), so it reads the same over the wash and the solid collapsed bar. Nothing scrolls
+    behind them (flat wash at rest, the solid bar once scrolled), so the blur did nothing there anyway.
   - **The collapsed staff top bar is solid, not glass** (user, 2027-01-02, replacing their 2026-12-31 choice): iPhone
     Safari can't let the page draw behind the clock and paints that strip one flat colour, so a see-through bar never
     joins it cleanly (the Manager view's solid bar does). Once scrolled past 4 px the bar's backdrop is **solid
@@ -5946,7 +5953,7 @@ materials are not taken from it beyond the glass already built. In this codebase
     - *Rim* — `GLASS_RIM_TOP` `inset 0 1px 0 rgba(255,255,255,.95)` and `GLASS_RIM_BOTTOM`
       `inset 0 -1px 0 rgba(255,255,255,.40)` on the closed shapes (the tab bar, the circles).
     - *Body*, per shape: the tab bar a white gradient `.62 → .40 → .50`, `blur(18px) saturate(190%) brightness(1.1)`;
-      a circle a white gradient `.58 → .32`, `blur(10px) saturate(190%) brightness(1.06)` — bigger glass, more blur.
+      a circle a white gradient `.72 → .48`, **no blur** (since 2027-01-02, above).
     - *Glyphs and labels on glass are plum* (`STAFF.plum` — the tab bar's inactive icons and labels, the circles'
       glyphs, the collapsed title), with the built white halo kept; the lit tab `violetDeep` on its lilac pill. Measured
       over a violet button scrolled under: plum 6.1:1, where `#334155` was 4.1 (2026-12-31). Over a dark photo no

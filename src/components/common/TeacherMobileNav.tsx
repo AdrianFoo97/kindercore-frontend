@@ -44,8 +44,9 @@ const BAR_HEIGHT = 64;
 /** The capsule's width: narrow enough that iOS 26 Safari lets it float; 300 keeps "Timetable" on a 375px phone. */
 const BAR_WIDTH = 'clamp(300px, 78vw, 480px)';
 const BAR_PADDING = 4;
-/** The capsule's gap from the screen's foot: 12, or on a Face ID phone the home indicator's safe area less 8 (26). */
-const BAR_BOTTOM = 'max(12px, env(safe-area-inset-bottom) - 8px)';
+/** The capsule's gap from the screen's foot: 12, or 8 above the bottom safe area — never inside it (user, 2027-01-02):
+ *  reaching into Safari's toolbar zone made iOS 26 Safari draw a full-width wash with a hard line under the bar. */
+const BAR_BOTTOM = 'max(12px, calc(env(safe-area-inset-bottom) + 8px))';
 /** The capsule's top, from the screen's foot — the one source for everything that has to clear the bar. */
 export const TEACHER_NAV_TOP = `calc(${BAR_HEIGHT}px + ${BAR_BOTTOM})`;
 /** The shell's bottom padding: the last content ends 16 above the bar. */

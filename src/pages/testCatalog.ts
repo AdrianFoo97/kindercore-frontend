@@ -8124,6 +8124,19 @@ export const TEST_SUITES: TestSuite[] = [
     ],
   },
   {
+    id: 'fe-top-bar-circles',
+    project: 'Frontend',
+    kind: 'Unit',
+    category: 'Tools',
+    file: 'src/tests/unit/topBarCircles.test.tsx',
+    area: "iPhone Safari: the staff top bar’s round buttons",
+    summary: "The real staff top bar, bell and ⋯ menu on a phone (the user, 2027-01-02: the back button was cut off): the round buttons carry no blur, the layer iPhone Safari clipped under the status bar before the bar collapsed.",
+    cases: [
+      { name: "gives the round top-bar buttons’ shared look no blur — the layer Safari cut off under the status bar", explains: "The back, bell, ⋯ and “!” buttons share one look; without a blur in it, none of them is cut off under the iPhone’s status bar." },
+      { name: "draws the back, bell and ⋯ buttons with no blur at the top of the page, before the bar collapses", explains: "Proves the buttons as drawn on Home and on a page with a back button carry no blur of their own while the bar is at rest, where the user saw them cut off." },
+    ],
+  },
+  {
     id: 'fe-safari-edge-tint',
     project: 'Frontend',
     kind: 'Unit',
@@ -8428,6 +8441,7 @@ export const TEST_SUITES: TestSuite[] = [
       { name: "stretches the pill’s glass once, wider than it is, when it slides from Home to Notices — and not at all under Reduce Motion", explains: "Proves the pill’s stretch runs once, wider than its resting size, on a slide between tabs — and never for someone who has asked their phone to reduce motion (CSS can’t stop a script animation, so the code must)." },
       { name: "keeps the tab bar to 78% of the screen’s width, never under 300px or over 480px, centred — narrow enough that Safari doesn’t take it for a bottom bar", explains: "iPhone Safari paints a wide bar near the bottom solid white as if it were the page’s bottom bar; the user agreed a capsule about 78% wide (2027-01-02), centred, never narrower than 300px so the labels fit, nor wider than 480px on bigger screens." },
       { name: "takes the tabs’ own padding off, so every label, “Timetable” included, fits in the narrower bar", explains: "The narrower bar leaves less room per tab, so the tabs carry no padding of their own and the longest label still fits on a 375px phone." },
+      { name: "sits the tab bar a gap above the bottom safe area — adding to it, never reaching into it — and the capsule uses that same value", explains: "On the iPhone a tab bar reaching into Safari’s toolbar zone got a pale wash and a hard line under it (the user’s screenshots, 2027-01-02); this proves the bar floats 8px or more above that zone, and that the capsule and the space kept free under pages use the same value." },
     ],
   },
   {
